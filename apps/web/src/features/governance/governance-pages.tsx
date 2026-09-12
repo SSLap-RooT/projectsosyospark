@@ -1,0 +1,467 @@
+'use client';
+
+import type { CommunityApplication, CommunityRole } from '@sosyospark/contracts';
+import { useEffect, useState, type FormEvent } from 'react';
+import { formatDateTime } from '../../components/format';
+import {
+  EmptyBlock,
+  ErrorBlock,
+  InlineAlert,
+  PageContainer,
+  PageHeader,
+  Panel,
+  PanelBody,
+  PanelHead,
+  RetryButton,
+  RowSkeleton,
+  StatusTag,
+  UserAvatar,
+} from '../../components/ui';
+import { listDistricts, listProvinces } from '../auth/api';
+import { publicUserPath } from '../auth/routes';
+import { fetchMyGroups } from '../groups/groups-api';
+import type { Locale } from '../locale';
+import {
+  COMMUNITY_ROLES,
+  createCommunityApplication,
+  decideCommunityApplication,
+  fetchAdminCommunityApplications,
+  fetchMyCommunityApplications,
+} from './governance-api';
+
+const copy = {
+  tr: {
+    title: 'Yönetici Başvuruları',
+    lead: 'Grup sözcüsü, il veya ilçe yöneticisi olmak için başvur. Roller onaydan sonra atanır; platform yöneticisi olunmaz.',
+    apply: 'Başvuru oluştur',
+    mine: 'Başvurularım',
+    role: 'Rol',
+    group: 'Grup',
+    province: 'İl',
+    district: 'İlçe',
+    statement: 'Gerekçe',
+    experience: 'Deneyim (isteğe bağlı)',
+    submit: 'Başvur',
+    submitting: 'Gönderiliyor',
+    empty: 'Henüz başvurun yok.',
+    emptyAdmin: 'Bekleyen yönetici başvurusu yok.',
+    pending: 'Bekliyor',
+    approved: 'Onaylandı',
+    rejected: 'Reddedildi',
+    withdrawn: 'Geri çekildi',
+    approve: 'Onayla',
+    reject: 'Reddet',
+    rejectReason: 'Red gerekçesi',
+    error: 'Başvuru tamamlanamadı.',
+    loadError: 'Başvurular yüklenemedi.',
+    noGroup: 'Önce bir gruba katılmalısın.',
+    roles: {
+      group_representative: 'Grup Sözcüsü',
+      province_representative: 'İl Yöneticisi',
+      district_representative: 'İlçe Yöneticisi',
+    } as Record<CommunityRole, string>,
+  },
+  en: {
+    title: 'Manager applications',
+    lead: 'Apply to become a group spokesperson or a district/province representative. Roles are assigned after review; this is not a platform admin role.',
+    apply: 'New application',
+    mine: 'My applications',
+    role: 'Role',
+    group: 'Group',
+    province: 'Province',
+    district: 'District',
+    statement: 'Statement',
+    experience: 'Experience (optional)',
+    submit: 'Apply',
+    submitting: 'Submitting',
+    empty: 'You have no applications yet.',
+    emptyAdmin: 'No pending manager applications.',
+    pending: 'Pending',
+    approved: 'Approved',
+    rejected: 'Rejected',
+    withdrawn: 'Withdrawn',
+    approve: 'Approve',
+    reject: 'Reject',
+    rejectReason: 'Rejection reason',
+    error: 'The application could not be completed.',
+    loadError: 'Applications could not be loaded.',
+    noGroup: 'Join a group first.',
+    roles: {
+      group_representative: 'Group spokesperson',
+      province_representative: 'Province representative',
+      district_representative: 'District representative',
+    } as Record<CommunityRole, string>,
+  },
+  de: {
+    title: 'Verwalterbewerbungen',
+    lead: 'Bewerbe dich als Gruppensprecher oder Bezirks-/Provinzvertreter. Rollen werden nach Prüfung vergeben; das ist keine Plattform-Admin-Rolle.',
+    apply: 'Neue Bewerbung',
+    mine: 'Meine Bewerbungen',
+    role: 'Rolle',
+    group: 'Gruppe',
+    province: 'Provinz',
+    district: 'Bezirk',
+    statement: 'Begründung',
+    experience: 'Erfahrung (optional)',
+    submit: 'Bewerben',
+    submitting: 'Wird gesendet',
+    empty: 'Du hast noch keine Bewerbungen.',
+    emptyAdmin: 'Keine offenen Verwalterbewerbungen.',
+    pending: 'Ausstehend',
+    approved: 'Genehmigt',
+    rejected: 'Abgelehnt',
+    withdrawn: 'Zurückgezogen',
+    approve: 'Genehmigen',
+    reject: 'Ablehnen',
+    rejectReason: 'Ablehnungsgrund',
+    error: 'Die Bewerbung konnte nicht abgeschlossen werden.',
+    loadError: 'Bewerbungen konnten nicht geladen werden.',
+    noGroup: 'Tritt zuerst einer Gruppe bei.',
+    roles: {
+      group_representative: 'Gruppensprecher',
+      province_representative: 'Provinzvertreter',
+      district_representative: 'Bezirksvertreter',
+    } as Record<CommunityRole, string>,
+  },
+} as const;
+
+function statusLabel(locale: Locale, status: CommunityApplication['status']) {
+  const t = copy[locale];
+  if (status === 'pending') return t.pending;
+  if (status === 'approved') return t.approved;
+  if (status === 'rejected') return t.rejected;
+  return t.withdrawn;
+}
+
+function statusTone(status: CommunityApplication['status']) {
+  if (status === 'approved') return 'success' as const;
+  if (status === 'rejected') return 'danger' as const;
+  if (status === 'pending') return 'warning' as const;
+  return 'neutral' as const;
+}
+
+function scopeLabel(item: CommunityApplication) {
+  return item.group?.name ?? item.district?.name ?? item.province?.name ?? '';
+}
+
+export function CommunityApplicationsPage({ locale }: { locale: Locale }) {
+  const t = copy[locale];
+  const [applications, setApplications] = useState<CommunityApplication[] | null>(null);
+  const [groups, setGroups] = useState<{ slug: string; name: string }[]>([]);
+  const [provinces, setProvinces] = useState<{ id: string; name: string }[]>([]);
+  const [districts, setDistricts] = useState<{ id: string; name: string }[]>([]);
+  const [role, setRole] = useState<CommunityRole>('group_representative');
+  const [provinceId, setProvinceId] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function load() {
+    try {
+      setApplications(await fetchMyCommunityApplications());
+    } catch {
+      setApplications([]);
+      setError(t.loadError);
+    }
+  }
+
+  useEffect(() => {
+    void load();
+    void fetchMyGroups({ limit: 30 })
+      .then((result) =>
+        setGroups(result.groups.map((item) => ({ slug: item.slug, name: item.name }))),
+      )
+      .catch(() => setGroups([]));
+    void listProvinces()
+      .then((result) =>
+        setProvinces(result.provinces.map((item) => ({ id: item.id, name: item.name }))),
+      )
+      .catch(() => setProvinces([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!provinceId) {
+      setDistricts([]);
+      return;
+    }
+    void listDistricts(provinceId)
+      .then((result) =>
+        setDistricts(result.districts.map((item) => ({ id: item.id, name: item.name }))),
+      )
+      .catch(() => setDistricts([]));
+  }, [provinceId]);
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    const form = new FormData(event.currentTarget);
+    try {
+      await createCommunityApplication({
+        role,
+        statement: String(form.get('statement') ?? ''),
+        experience: String(form.get('experience') ?? '') || null,
+        ...(role === 'group_representative'
+          ? { groupSlug: String(form.get('groupSlug') ?? '') }
+          : {}),
+        ...(role === 'province_representative' ? { provinceId } : {}),
+        ...(role === 'district_representative'
+          ? { provinceId, districtId: String(form.get('districtId') ?? '') }
+          : {}),
+      });
+      event.currentTarget.reset();
+      await load();
+    } catch {
+      setError(t.error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <PageContainer>
+      <PageHeader title={t.title} lead={t.lead} />
+      <Panel>
+        <PanelHead title={t.apply} />
+        <PanelBody>
+          <form className="ss-form" onSubmit={(event) => void onSubmit(event)}>
+            <label className="ss-label">
+              {t.role}
+              <select
+                className="ss-control"
+                value={role}
+                onChange={(event) => setRole(event.target.value as CommunityRole)}
+              >
+                {COMMUNITY_ROLES.map((item) => (
+                  <option key={item} value={item}>
+                    {t.roles[item]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {role === 'group_representative' ? (
+              <label className="ss-label">
+                {t.group}
+                <select
+                  className="ss-control"
+                  name="groupSlug"
+                  required
+                  disabled={groups.length === 0}
+                >
+                  {groups.length === 0 ? <option value="">{t.noGroup}</option> : null}
+                  {groups.map((group) => (
+                    <option key={group.slug} value={group.slug}>
+                      {group.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            {role !== 'group_representative' ? (
+              <label className="ss-label">
+                {t.province}
+                <select
+                  className="ss-control"
+                  value={provinceId}
+                  onChange={(event) => setProvinceId(event.target.value)}
+                  required
+                >
+                  <option value="">{t.province}</option>
+                  {provinces.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            {role === 'district_representative' ? (
+              <label className="ss-label">
+                {t.district}
+                <select className="ss-control" name="districtId" required>
+                  {districts.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            <label className="ss-label">
+              {t.statement}
+              <textarea className="ss-control" name="statement" required minLength={20} rows={4} />
+            </label>
+            <label className="ss-label">
+              {t.experience}
+              <textarea className="ss-control" name="experience" rows={3} />
+            </label>
+            {error ? <InlineAlert>{error}</InlineAlert> : null}
+            <button
+              className="ss-button ss-button--primary"
+              type="submit"
+              disabled={busy || (role === 'group_representative' && groups.length === 0)}
+            >
+              {busy ? t.submitting : t.submit}
+            </button>
+          </form>
+        </PanelBody>
+      </Panel>
+
+      <Panel>
+        <PanelHead title={t.mine} />
+        {applications === null ? (
+          <PanelBody>
+            <RowSkeleton count={3} />
+          </PanelBody>
+        ) : applications.length === 0 ? (
+          <PanelBody>
+            <EmptyBlock title={t.empty} description={t.lead} />
+          </PanelBody>
+        ) : (
+          <ul className="ss-rows">
+            {applications.map((item) => (
+              <li key={item.publicId} className="ss-row">
+                <div>
+                  <strong>{t.roles[item.role]}</strong>
+                  <p className="ss-head__lead" style={{ margin: 0 }}>
+                    {scopeLabel(item)}
+                  </p>
+                </div>
+                <StatusTag tone={statusTone(item.status)}>
+                  {statusLabel(locale, item.status)}
+                </StatusTag>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+    </PageContainer>
+  );
+}
+
+export function AdminCommunityApplicationsPage({
+  locale,
+  role,
+}: {
+  locale: Locale;
+  role?: CommunityRole;
+}) {
+  const t = copy[locale];
+  const [items, setItems] = useState<CommunityApplication[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function load() {
+    setError(null);
+    try {
+      const result = await fetchAdminCommunityApplications(role);
+      setItems(result.applications);
+    } catch {
+      setItems([]);
+      setError(t.loadError);
+    }
+  }
+
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role]);
+
+  async function decide(publicId: string, action: 'approve' | 'reject') {
+    if (busy) return;
+    if (action === 'reject' && reason.trim().length < 1) {
+      setError(t.rejectReason);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await decideCommunityApplication(
+        publicId,
+        action,
+        action === 'reject' ? reason.trim() : undefined,
+      );
+      setReason('');
+      await load();
+    } catch {
+      setError(t.error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (error && items === null) {
+    return (
+      <ErrorBlock
+        title={t.loadError}
+        description={error}
+        actions={<RetryButton label="Retry" onClick={() => void load()} />}
+      />
+    );
+  }
+  if (items === null) return <RowSkeleton count={4} />;
+
+  return (
+    <div className="ss-stack">
+      {error ? <InlineAlert>{error}</InlineAlert> : null}
+      <label className="ss-label">
+        {t.rejectReason}
+        <input
+          className="ss-control"
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          placeholder={t.rejectReason}
+        />
+      </label>
+      {items.length === 0 ? (
+        <EmptyBlock title={t.emptyAdmin} description={t.lead} />
+      ) : (
+        <ul className="ss-rows">
+          {items.map((item) => (
+            <li key={item.publicId} className="ss-row">
+              <UserAvatar
+                name={item.applicant.displayName}
+                href={publicUserPath(locale, item.applicant.username)}
+                size="md"
+              />
+              <div>
+                <strong>
+                  {item.applicant.displayName} @{item.applicant.username}
+                </strong>
+                <p className="ss-head__lead" style={{ margin: 0 }}>
+                  {t.roles[item.role]} · {scopeLabel(item)}
+                </p>
+                <p className="ss-head__lead" style={{ margin: 0 }}>
+                  {item.applicant.districtName ?? item.applicant.provinceName} ·{' '}
+                  {item.applicant.accountStatus} · {formatDateTime(item.createdAt, locale)}
+                </p>
+                <p className="ss-head__lead">{item.statement}</p>
+                {item.experience ? <p className="ss-head__lead">{item.experience}</p> : null}
+              </div>
+              <div className="ss-btn-row">
+                <button
+                  type="button"
+                  className="ss-button ss-button--primary ss-button--sm"
+                  disabled={busy}
+                  onClick={() => void decide(item.publicId, 'approve')}
+                >
+                  {t.approve}
+                </button>
+                <button
+                  type="button"
+                  className="ss-button ss-button--secondary ss-button--sm"
+                  disabled={busy}
+                  onClick={() => void decide(item.publicId, 'reject')}
+                >
+                  {t.reject}
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

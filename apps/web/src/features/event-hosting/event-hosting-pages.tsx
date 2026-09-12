@@ -1,0 +1,1054 @@
+'use client';
+
+import type {
+  AdminSealedHostingBid,
+  BusinessEventHostingOpportunity,
+  Event,
+  EventHostingOffer,
+  ManagedEventHostingRound,
+} from '@sosyospark/contracts';
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { formatDateTime, formatMoney } from '../../components/format';
+import {
+  EmptyBlock,
+  InlineAlert,
+  Panel,
+  PanelBody,
+  PanelHead,
+  RowSkeleton,
+  StatusTag,
+} from '../../components/ui';
+import type { Locale } from '../locale';
+import { businessFacilitiesCopy } from '../organizations/business-facilities';
+import {
+  fetchAdminHostingRounds,
+  fetchBusinessHostingOpportunities,
+  fetchManagedHostingRound,
+  fetchManagedHostingRounds,
+  createHostingRound,
+  openHostingRound,
+  fetchHostingRecommendation,
+  selectHostingWinner,
+  submitFreeHostingOffer,
+  submitSealedHostingBid,
+} from './event-hosting-api';
+
+export function EventHostingRoundSetup({ locale, event }: { locale: Locale; event: Event }) {
+  const [round, setRound] = useState<ManagedEventHostingRound | null>(null);
+  const [recommendation, setRecommendation] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const mode = event.hostingMode;
+  const canHaveRound = mode === 'hosting_offers' || mode === 'sealed_hosting_bid';
+  const refresh = useCallback(async () => {
+    if (!canHaveRound) return;
+    const rounds = await fetchManagedHostingRounds(event.organizer.groupSlug ?? undefined);
+    setRound(rounds.find((item) => item.eventPublicId === event.publicId) ?? null);
+    const suggestion = await fetchHostingRecommendation(event.publicId);
+    setRecommendation(modeLabel(locale, suggestion.recommendedMode));
+  }, [canHaveRound, event.organizer.groupSlug, event.publicId, locale]);
+  useEffect(() => {
+    void refresh().catch(() =>
+      setError(
+        locale === 'tr'
+          ? 'Ev sahipliği round bilgisi yüklenemedi.'
+          : 'Hosting round could not be loaded.',
+      ),
+    );
+  }, [refresh, locale]);
+  if (!canHaveRound)
+    return (
+      <Panel>
+        <PanelHead title={hostingModeText(locale).label} description={modeLabel(locale, mode)} />
+      </Panel>
+    );
+
+  async function create(eventForm: FormEvent<HTMLFormElement>) {
+    eventForm.preventDefault();
+    const form = new FormData(eventForm.currentTarget);
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await createHostingRound({
+        eventPublicId: event.publicId,
+        mode: mode as 'hosting_offers' | 'sealed_hosting_bid',
+        opensAt: new Date(String(form.get('opensAt'))).toISOString(),
+        closesAt: new Date(String(form.get('closesAt'))).toISOString(),
+        minimumCapacity: Number(form.get('minimumCapacity') ?? event.capacity),
+        requiredFacilities: {
+          ...(form.get('hasInternet') === 'on' ? { hasInternet: true as const } : {}),
+          ...(form.get('hasAirConditioning') === 'on' ? { hasAirConditioning: true as const } : {}),
+          ...(form.get('hasKidsArea') === 'on' ? { hasKidsArea: true as const } : {}),
+          ...(form.get('hasMusic') === 'on' ? { hasMusic: true as const } : {}),
+        },
+      });
+      setRound({ ...created, assignment: null });
+    } catch {
+      setError(locale === 'tr' ? 'Round oluşturulamadı.' : 'Round could not be created.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Panel>
+      <PanelHead
+        title={hostingModeText(locale).roundTitle}
+        description={`${modeLabel(locale, mode)}${recommendation ? ` · ${hostingModeText(locale).suggestion}: ${recommendation}` : ''}`}
+      />
+      <PanelBody>
+        {error ? <InlineAlert>{error}</InlineAlert> : null}
+        {round ? (
+          <div className="hosting-round-summary">
+            <dl className="hosting-facts">
+              <Fact label={copy[locale].round} value={statusLabel(locale, round.status)} />
+              <Fact label={copy[locale].capacity} value={String(round.minimumCapacity)} />
+              <Fact label={copy[locale].closes} value={formatDateTime(round.closesAt, locale)} />
+            </dl>
+            {round.status === 'draft' ? (
+              <button
+                type="button"
+                className="ss-button ss-button--primary"
+                disabled={busy}
+                onClick={() => {
+                  setBusy(true);
+                  void openHostingRound(round.publicId)
+                    .then(() => refresh())
+                    .catch(() =>
+                      setError(locale === 'tr' ? 'Round açılamadı.' : 'Round could not be opened.'),
+                    )
+                    .finally(() => setBusy(false));
+                }}
+              >
+                {hostingModeText(locale).openRound}
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <form className="ss-form" onSubmit={(formEvent) => void create(formEvent)}>
+            <div className="ss-form__grid">
+              <label className="ss-label">
+                {hostingModeText(locale).opens}
+                <input name="opensAt" type="datetime-local" required />
+              </label>
+              <label className="ss-label">
+                {hostingModeText(locale).closes}
+                <input name="closesAt" type="datetime-local" required />
+              </label>
+              <label className="ss-label">
+                {copy[locale].capacity}
+                <input
+                  name="minimumCapacity"
+                  type="number"
+                  min={1}
+                  defaultValue={event.capacity}
+                  required
+                />
+              </label>
+            </div>
+            <fieldset className="ss-fieldset">
+              <legend>{copy[locale].facilities}</legend>
+              {(['hasInternet', 'hasAirConditioning', 'hasKidsArea', 'hasMusic'] as const).map(
+                (key) => (
+                  <label className="ss-check" key={key}>
+                    <input name={key} type="checkbox" />
+                    {businessFacilitiesCopy[locale].fields[key].label}
+                  </label>
+                ),
+              )}
+            </fieldset>
+            <button className="ss-button ss-button--primary" disabled={busy}>
+              {hostingModeText(locale).createRound}
+            </button>
+          </form>
+        )}
+      </PanelBody>
+    </Panel>
+  );
+}
+
+const copy = {
+  tr: {
+    title: 'Ev Sahipliği Fırsatları',
+    lead: 'Yaklaşan topluluk buluşmalarına işletmeniz adına ev sahipliği teklif edin.',
+    empty: 'Şu anda işletmenize uygun açık bir ev sahipliği fırsatı yok.',
+    registered: 'Kayıtlı katılımcı',
+    capacity: 'Gerekli kapasite',
+    facilities: 'Gerekli imkânlar',
+    closes: 'Teklif kapanışı',
+    free: 'Ev Sahipliği Teklifi Ver',
+    sealed: 'Kapalı Teklif Ver',
+    benefit: 'Katılımcı avantajı',
+    reserved: 'Ayıracağınız kapasite',
+    message: 'Grup yöneticisine mesaj',
+    amount: 'Platform ev sahipliği teklif tutarı',
+    commitments: 'Taahhütler',
+    commitmentHint: 'Her satıra bir taahhüt yazın.',
+    privacy: 'Teklifler diğer işletmeler tarafından görülmez.',
+    loserPayment:
+      'Yalnız seçilen işletme için ödeme yükümlülüğü oluşur; seçilmeyen işletmeler ödeme yapmaz.',
+    submit: 'Teklifi gönder',
+    submitted: 'Teklifiniz kaydedildi.',
+    own: 'Teklifiniz',
+    legacyBid: 'Eski teklif kaydı eksik; bu teklif seçime kapalıdır.',
+    ineligible: 'Bu fırsat için uygun değilsiniz.',
+    groupTitle: 'Ev sahipliği teklifleri',
+    groupLead: 'Ücretsiz teklifleri karşılaştırın ve etkinliğe en uygun ev sahibini seçin.',
+    choose: 'Ev sahibi seç',
+    reason: 'Seçim gerekçesi',
+    reasonRequired: 'Seçim gerekçesi zorunludur.',
+    selected: 'Resmî ev sahibi atandı.',
+    adminTitle: 'Ev sahipliği yönetimi',
+    adminLead: 'Round, uygunluk, teklif, ödeme ve resmî atama durumlarını birlikte inceleyin.',
+    mode: 'Ev sahipliği modeli',
+    round: 'Round durumu',
+    payment: 'Ödeme durumu',
+    assignment: 'Resmî atama',
+    eligible: 'Uygun',
+    conflict: 'Takvim çakışması',
+    missing: 'Eksik imkânlar',
+    noOffers: 'Henüz teklif yok.',
+    detailUnavailable: 'Bu round’un ayrıntıları şu anda görüntülenemiyor.',
+  },
+  en: {
+    title: 'Hosting opportunities',
+    lead: 'Offer to host upcoming community gatherings at your business.',
+    empty: 'There are no open hosting opportunities suitable for your business.',
+    registered: 'Registered participants',
+    capacity: 'Required capacity',
+    facilities: 'Required facilities',
+    closes: 'Offer closes',
+    free: 'Submit hosting offer',
+    sealed: 'Submit sealed bid',
+    benefit: 'Participant benefit',
+    reserved: 'Reserved capacity',
+    message: 'Message to the group manager',
+    amount: 'Platform hosting bid amount',
+    commitments: 'Commitments',
+    commitmentHint: 'Enter one commitment per line.',
+    privacy: 'Bids are not visible to other businesses.',
+    loserPayment:
+      'Only the selected business incurs a payment obligation; unsuccessful businesses do not pay.',
+    submit: 'Submit',
+    submitted: 'Your offer was saved.',
+    own: 'Your offer',
+    legacyBid: 'This legacy bid is incomplete and cannot be selected.',
+    ineligible: 'Your business is not eligible for this opportunity.',
+    groupTitle: 'Hosting offers',
+    groupLead: 'Compare free offers and choose the most suitable host for the event.',
+    choose: 'Choose host',
+    reason: 'Selection reason',
+    reasonRequired: 'A selection reason is required.',
+    selected: 'The official host was assigned.',
+    adminTitle: 'Hosting management',
+    adminLead: 'Review round, eligibility, bid, payment and official assignment state together.',
+    mode: 'Hosting mode',
+    round: 'Round state',
+    payment: 'Payment state',
+    assignment: 'Official assignment',
+    eligible: 'Eligible',
+    conflict: 'Schedule conflict',
+    missing: 'Missing facilities',
+    noOffers: 'No offers yet.',
+    detailUnavailable: 'Round details are not currently available.',
+  },
+  de: {
+    title: 'Gastgebermöglichkeiten',
+    lead: 'Bieten Sie an, kommende Community-Treffen in Ihrem Unternehmen auszurichten.',
+    empty: 'Derzeit gibt es keine passenden offenen Gastgebermöglichkeiten.',
+    registered: 'Angemeldete Teilnehmer',
+    capacity: 'Erforderliche Kapazität',
+    facilities: 'Erforderliche Ausstattung',
+    closes: 'Angebotsende',
+    free: 'Gastgeberangebot abgeben',
+    sealed: 'Verdecktes Gebot abgeben',
+    benefit: 'Teilnehmervorteil',
+    reserved: 'Reservierte Kapazität',
+    message: 'Nachricht an die Gruppenleitung',
+    amount: 'Gebot für die Plattform',
+    commitments: 'Zusagen',
+    commitmentHint: 'Eine Zusage pro Zeile.',
+    privacy: 'Gebote sind für andere Unternehmen nicht sichtbar.',
+    loserPayment:
+      'Nur für das ausgewählte Unternehmen entsteht eine Zahlungspflicht; nicht ausgewählte Unternehmen zahlen nicht.',
+    submit: 'Absenden',
+    submitted: 'Ihr Angebot wurde gespeichert.',
+    own: 'Ihr Angebot',
+    legacyBid: 'Dieses ältere Gebot ist unvollständig und kann nicht ausgewählt werden.',
+    ineligible: 'Ihr Unternehmen ist für diese Möglichkeit nicht geeignet.',
+    groupTitle: 'Gastgeberangebote',
+    groupLead: 'Vergleichen Sie kostenlose Angebote und wählen Sie den passenden Gastgeber.',
+    choose: 'Gastgeber wählen',
+    reason: 'Auswahlbegründung',
+    reasonRequired: 'Eine Auswahlbegründung ist erforderlich.',
+    selected: 'Der offizielle Gastgeber wurde zugewiesen.',
+    adminTitle: 'Gastgeberverwaltung',
+    adminLead: 'Runde, Eignung, Gebote, Zahlung und offizielle Zuweisung gemeinsam prüfen.',
+    mode: 'Gastgebermodell',
+    round: 'Rundenstatus',
+    payment: 'Zahlungsstatus',
+    assignment: 'Offizielle Zuweisung',
+    eligible: 'Geeignet',
+    conflict: 'Terminkonflikt',
+    missing: 'Fehlende Ausstattung',
+    noOffers: 'Noch keine Angebote.',
+    detailUnavailable: 'Rundendetails sind derzeit nicht verfügbar.',
+  },
+} as const;
+
+export function BusinessHostingOpportunitiesPage({
+  locale,
+  businessProfilePublicId,
+}: {
+  locale: Locale;
+  businessProfilePublicId: string;
+}) {
+  const t = copy[locale];
+  const [items, setItems] = useState<BusinessEventHostingOpportunity[] | null>(null);
+  const [active, setActive] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setItems(await fetchBusinessHostingOpportunities(businessProfilePublicId));
+      setError(null);
+    } catch {
+      setError(locale === 'tr' ? 'Fırsatlar yüklenemedi.' : 'Opportunities could not be loaded.');
+    }
+  }, [businessProfilePublicId, locale]);
+
+  useEffect(() => void load(), [load]);
+
+  async function submit(event: FormEvent<HTMLFormElement>, item: BusinessEventHostingOpportunity) {
+    event.preventDefault();
+    if (busy) return;
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      if (item.mode === 'hosting_offers') {
+        await submitFreeHostingOffer(item.publicId, {
+          businessProfilePublicId,
+          participantBenefit: String(form.get('participantBenefit') ?? ''),
+          reservedCapacity: Number(form.get('reservedCapacity') ?? 0),
+          message: String(form.get('message') || '') || null,
+          relevantOfferTerms: {},
+        });
+      } else {
+        await submitSealedHostingBid(item.publicId, {
+          businessProfilePublicId,
+          hostingFeeOfferKurus: moneyToKurus(String(form.get('amount') ?? '')),
+          committedCapacity: Number(form.get('reservedCapacity') ?? 0),
+          participantBenefit: String(form.get('participantBenefit') ?? ''),
+          facilityCommitments: String(form.get('commitments') ?? '')
+            .split('\n')
+            .map((line) => line.trim())
+            .filter(Boolean),
+          message: String(form.get('message') || '') || null,
+        });
+      }
+      setNotice(t.submitted);
+      setActive(null);
+      await load();
+    } catch {
+      setError(
+        locale === 'tr'
+          ? 'Teklif gönderilemedi. Alanları ve uygunluk durumunu kontrol edin.'
+          : 'The offer could not be submitted.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="ss-page hosting-page">
+      <header className="ss-head">
+        <div className="ss-head__text">
+          <span className="ss-head__eyebrow">SosyoSpark</span>
+          <h1 className="ss-head__title">{t.title}</h1>
+          <p className="ss-head__lead">{t.lead}</p>
+        </div>
+      </header>
+      {error ? <InlineAlert>{error}</InlineAlert> : null}
+      {notice ? <InlineAlert tone="success">{notice}</InlineAlert> : null}
+      {items === null ? (
+        <Panel>
+          <RowSkeleton count={4} />
+        </Panel>
+      ) : items.length === 0 ? (
+        <EmptyBlock title={t.empty} />
+      ) : (
+        <div className="hosting-grid">
+          {items.map((item) => {
+            const own = item.mode === 'hosting_offers' ? item.myOffer : item.myBid;
+            return (
+              <Panel key={item.publicId} className="hosting-card">
+                <PanelHead
+                  title={item.event.title}
+                  description={`${formatDateTime(item.event.startsAt, locale)} · ${item.event.district?.name ?? item.event.province.name}`}
+                  actions={
+                    <StatusTag tone={item.status === 'open' ? 'success' : 'neutral'}>
+                      {statusLabel(locale, item.status)}
+                    </StatusTag>
+                  }
+                />
+                <PanelBody>
+                  <dl className="hosting-facts">
+                    <Fact
+                      label={t.registered}
+                      value={String(item.event.registeredParticipantCount)}
+                    />
+                    <Fact label={t.capacity} value={String(item.minimumCapacity)} />
+                    <Fact label={t.mode} value={modeLabel(locale, item.mode)} />
+                    <Fact label={t.closes} value={formatDateTime(item.closesAt, locale)} />
+                  </dl>
+                  <FacilityChips
+                    locale={locale}
+                    facilities={item.requiredFacilities}
+                    emptyLabel={t.facilities}
+                  />
+                  {item.mode === 'sealed_hosting_bid' ? (
+                    <div className="hosting-privacy">
+                      <strong>{t.privacy}</strong>
+                      <span>{t.loserPayment}</span>
+                    </div>
+                  ) : null}
+                  {own ? (
+                    <div className="hosting-own">
+                      <span>{t.own}</span>
+                      <StatusTag tone={own.status === 'selected' ? 'success' : 'info'}>
+                        {statusLabel(locale, own.status)}
+                      </StatusTag>
+                      {'hostingFeeOfferKurus' in own ? (
+                        <strong>{formatMoney(own.hostingFeeOfferKurus, locale)}</strong>
+                      ) : null}
+                      <p>
+                        {'hostingFeeOfferKurus' in own && isLegacyBid(own)
+                          ? t.legacyBid
+                          : own.participantBenefit}
+                      </p>
+                    </div>
+                  ) : null}
+                  {!item.eligibility.eligible && !own ? (
+                    <InlineAlert>{t.ineligible}</InlineAlert>
+                  ) : null}
+                  {!own && item.status === 'open' && item.eligibility.eligible ? (
+                    <button
+                      type="button"
+                      className="ss-button ss-button--primary"
+                      onClick={() => setActive(active === item.publicId ? null : item.publicId)}
+                    >
+                      {item.mode === 'hosting_offers' ? t.free : t.sealed}
+                    </button>
+                  ) : null}
+                  {active === item.publicId ? (
+                    <form
+                      className="ss-form hosting-form"
+                      onSubmit={(event) => void submit(event, item)}
+                    >
+                      {item.mode === 'sealed_hosting_bid' ? (
+                        <label className="ss-label">
+                          {t.amount}
+                          <input name="amount" inputMode="decimal" placeholder="0,00" required />
+                        </label>
+                      ) : null}
+                      <label className="ss-label">
+                        {t.reserved}
+                        <input
+                          name="reservedCapacity"
+                          type="number"
+                          min={item.minimumCapacity}
+                          defaultValue={item.minimumCapacity}
+                          required
+                        />
+                      </label>
+                      <label className="ss-label">
+                        {t.benefit}
+                        <textarea name="participantBenefit" rows={3} maxLength={4000} required />
+                      </label>
+                      {item.mode === 'sealed_hosting_bid' ? (
+                        <label className="ss-label">
+                          {t.commitments}
+                          <span className="ss-label__hint">{t.commitmentHint}</span>
+                          <textarea name="commitments" rows={4} required />
+                        </label>
+                      ) : null}
+                      <label className="ss-label">
+                        {t.message}
+                        <textarea name="message" rows={3} maxLength={2000} />
+                      </label>
+                      <button className="ss-button ss-button--primary" disabled={busy}>
+                        {t.submit}
+                      </button>
+                    </form>
+                  ) : null}
+                </PanelBody>
+              </Panel>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function GroupHostingManagementPanel({
+  locale,
+  groupSlug,
+}: {
+  locale: Locale;
+  groupSlug: string;
+}) {
+  const t = copy[locale];
+  const [rounds, setRounds] = useState<ManagedEventHostingRound[] | null>(null);
+  const [detail, setDetail] = useState<ManagedEventHostingRound | null>(null);
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(
+    async () =>
+      setRounds(
+        (await fetchManagedHostingRounds(groupSlug)).filter(
+          (round) => round.mode === 'hosting_offers',
+        ),
+      ),
+    [groupSlug],
+  );
+  useEffect(() => {
+    void load().catch(() => setError(t.detailUnavailable));
+  }, [load, t.detailUnavailable]);
+
+  async function open(round: ManagedEventHostingRound) {
+    try {
+      setDetail(await fetchManagedHostingRound(round.publicId));
+      setError(null);
+    } catch {
+      setError(t.detailUnavailable);
+    }
+  }
+  async function choose(offer: EventHostingOffer) {
+    if (!detail || !reason.trim()) {
+      setError(t.reasonRequired);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await selectHostingWinner(detail.publicId, {
+        sourceOfferPublicId: offer.publicId,
+        reason: reason.trim(),
+      });
+      setNotice(t.selected);
+      setReason('');
+      setDetail(await fetchManagedHostingRound(detail.publicId));
+      await load();
+    } catch {
+      setError(t.detailUnavailable);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="hosting-management">
+      <PanelHead title={t.groupTitle} description={t.groupLead} />
+      {error ? <InlineAlert>{error}</InlineAlert> : null}
+      {notice ? <InlineAlert tone="success">{notice}</InlineAlert> : null}
+      {rounds === null ? (
+        <RowSkeleton count={3} />
+      ) : rounds.length === 0 ? (
+        <EmptyBlock inline title={t.noOffers} />
+      ) : (
+        <div className="hosting-split">
+          <ul className="hosting-round-list">
+            {rounds.map((round) => (
+              <li key={round.publicId}>
+                <button
+                  type="button"
+                  className={detail?.publicId === round.publicId ? 'is-active' : ''}
+                  onClick={() => void open(round)}
+                >
+                  <strong>{round.event.title}</strong>
+                  <span>
+                    {formatDateTime(round.event.startsAt, locale)} ·{' '}
+                    {statusLabel(locale, round.status)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="hosting-offers">
+            {detail ? (
+              <>
+                <dl className="hosting-facts">
+                  <Fact
+                    label={t.registered}
+                    value={String(detail.event.registeredParticipantCount)}
+                  />
+                  <Fact label={t.capacity} value={String(detail.minimumCapacity)} />
+                  <Fact label={t.round} value={statusLabel(locale, detail.status)} />
+                </dl>
+                {detail.assignment ? (
+                  <InlineAlert tone="success">
+                    {t.assignment}: {detail.assignment.officialVenue.displayName} ·{' '}
+                    {paymentLabel(locale, detail.assignment.paymentState)}
+                  </InlineAlert>
+                ) : null}
+                <label className="ss-label">
+                  {t.reason}
+                  <textarea
+                    value={reason}
+                    onChange={(event) => setReason(event.target.value)}
+                    rows={2}
+                    maxLength={1000}
+                    required
+                  />
+                </label>
+                {detail.offers?.length ? (
+                  detail.offers.map((offer) => (
+                    <OfferCard
+                      key={offer.publicId}
+                      locale={locale}
+                      offer={offer}
+                      action={
+                        <button
+                          type="button"
+                          className="ss-button ss-button--primary ss-button--sm"
+                          disabled={busy || Boolean(detail.assignment)}
+                          onClick={() => void choose(offer)}
+                        >
+                          {t.choose}
+                        </button>
+                      }
+                    />
+                  ))
+                ) : (
+                  <EmptyBlock inline title={t.noOffers} />
+                )}
+              </>
+            ) : (
+              <p className="ss-head__lead">{t.groupLead}</p>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function AdminHostingPage({ locale }: { locale: Locale }) {
+  const t = copy[locale];
+  const [rounds, setRounds] = useState<ManagedEventHostingRound[] | null>(null);
+  const [detail, setDetail] = useState<ManagedEventHostingRound | null>(null);
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => setRounds(await fetchAdminHostingRounds()), []);
+  useEffect(() => {
+    void load().catch(() => setError(t.detailUnavailable));
+  }, [load, t.detailUnavailable]);
+  async function open(round: ManagedEventHostingRound) {
+    try {
+      setDetail(await fetchManagedHostingRound(round.publicId, true));
+      setError(null);
+    } catch {
+      setError(t.detailUnavailable);
+    }
+  }
+  async function choose(publicId: string) {
+    if (!detail || !reason.trim()) {
+      setError(t.reasonRequired);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await selectHostingWinner(detail.publicId, {
+        sourceOfferPublicId: publicId,
+        reason: reason.trim(),
+      });
+      setNotice(t.selected);
+      setReason('');
+      setDetail(await fetchManagedHostingRound(detail.publicId, true));
+      await load();
+    } catch {
+      setError(t.detailUnavailable);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const candidates = detail?.mode === 'sealed_hosting_bid' ? detail.bids : detail?.offers;
+  return (
+    <div className="ss-page hosting-page">
+      <header className="ss-head">
+        <div className="ss-head__text">
+          <span className="ss-head__eyebrow">{t.adminTitle}</span>
+          <h1 className="ss-head__title">{t.adminTitle}</h1>
+          <p className="ss-head__lead">{t.adminLead}</p>
+        </div>
+      </header>
+      {error ? <InlineAlert>{error}</InlineAlert> : null}
+      {notice ? <InlineAlert tone="success">{notice}</InlineAlert> : null}
+      {rounds === null ? (
+        <Panel>
+          <RowSkeleton count={4} />
+        </Panel>
+      ) : (
+        <div className="hosting-split">
+          <Panel>
+            <ul className="hosting-round-list">
+              {rounds.map((round) => (
+                <li key={round.publicId}>
+                  <button
+                    type="button"
+                    className={detail?.publicId === round.publicId ? 'is-active' : ''}
+                    onClick={() => void open(round)}
+                  >
+                    <strong>{round.event.title}</strong>
+                    <span>
+                      {modeLabel(locale, round.mode)} · {statusLabel(locale, round.status)}
+                    </span>
+                    <small>
+                      {round.event.registeredParticipantCount}/{round.minimumCapacity} ·{' '}
+                      {formatDateTime(round.closesAt, locale)}
+                    </small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+          <Panel>
+            <PanelBody>
+              {detail ? (
+                <>
+                  <dl className="hosting-facts">
+                    <Fact label={t.mode} value={modeLabel(locale, detail.mode)} />
+                    <Fact
+                      label={t.registered}
+                      value={String(detail.event.registeredParticipantCount)}
+                    />
+                    <Fact label={t.capacity} value={String(detail.minimumCapacity)} />
+                    <Fact label={t.round} value={statusLabel(locale, detail.status)} />
+                  </dl>
+                  <FacilityChips
+                    locale={locale}
+                    facilities={detail.requiredFacilities}
+                    emptyLabel={t.facilities}
+                  />
+                  {detail.assignment ? (
+                    <div className="hosting-assignment">
+                      <strong>
+                        {t.assignment}: {detail.assignment.officialVenue.displayName}
+                      </strong>
+                      <span>
+                        {t.payment}: {paymentLabel(locale, detail.assignment.paymentState)}
+                      </span>
+                      <span>{detail.assignment.participantBenefit}</span>
+                      {detail.assignment.financialBidAmountKurus ? (
+                        <span>
+                          {formatMoney(detail.assignment.financialBidAmountKurus, locale)}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {candidates?.length ? (
+                    <>
+                      <label className="ss-label">
+                        {t.reason}
+                        <textarea
+                          value={reason}
+                          onChange={(event) => setReason(event.target.value)}
+                          rows={2}
+                          maxLength={1000}
+                          required
+                        />
+                      </label>
+                      <div className="hosting-candidates">
+                        {candidates.map((candidate) => (
+                          <OfferCard
+                            key={candidate.publicId}
+                            locale={locale}
+                            offer={candidate}
+                            admin
+                            action={
+                              <button
+                                type="button"
+                                className="ss-button ss-button--primary ss-button--sm"
+                                disabled={busy || Boolean(detail.assignment)}
+                                onClick={() => void choose(candidate.publicId)}
+                              >
+                                {t.choose}
+                              </button>
+                            }
+                          />
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <EmptyBlock inline title={t.noOffers} />
+                  )}
+                </>
+              ) : (
+                <p className="ss-head__lead">{t.adminLead}</p>
+              )}
+            </PanelBody>
+          </Panel>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function OfferCard({
+  locale,
+  offer,
+  admin = false,
+  action,
+}: {
+  locale: Locale;
+  offer: EventHostingOffer | AdminSealedHostingBid;
+  admin?: boolean;
+  action: ReactNode;
+}) {
+  const t = copy[locale];
+  const sealed = 'hostingFeeOfferKurus' in offer;
+  const eligibility = admin && 'eligibility' in offer ? offer.eligibility : null;
+  return (
+    <article className="hosting-offer">
+      <div className="hosting-offer__head">
+        <div>
+          <strong>{offer.venueIdentity.displayName}</strong>
+          <span>{offer.venueIdentity.addressText}</span>
+        </div>
+        <StatusTag>{statusLabel(locale, offer.status)}</StatusTag>
+      </div>
+      <dl className="hosting-facts">
+        <Fact
+          label={t.reserved}
+          value={String(sealed ? offer.committedCapacity : offer.reservedCapacity)}
+        />
+        {sealed ? (
+          <Fact label={t.amount} value={formatMoney(offer.hostingFeeOfferKurus, locale)} />
+        ) : null}
+        {eligibility ? <Fact label={t.eligible} value={eligibility.eligible ? '✓' : '—'} /> : null}
+        {eligibility ? (
+          <Fact label={t.conflict} value={eligibility.hasScheduleConflict ? 'Var' : 'Yok'} />
+        ) : null}
+      </dl>
+      <p>
+        <strong>{t.benefit}:</strong>{' '}
+        {sealed && isLegacyBid(offer) ? t.legacyBid : offer.participantBenefit}
+      </p>
+      {offer.message ? <p>{offer.message}</p> : null}
+      {sealed && !isLegacyBid(offer) ? (
+        <ul className="hosting-commitments">
+          {offer.facilityCommitments.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      ) : null}
+      {eligibility?.missingFacilityKeys.length ? (
+        <p className="ss-head__lead">
+          {t.missing}: {eligibility.missingFacilityKeys.join(', ')}
+        </p>
+      ) : null}
+      <div className="hosting-offer__action">{action}</div>
+    </article>
+  );
+}
+
+function isLegacyBid(offer: { participantBenefit: string | null }) {
+  return offer.participantBenefit?.startsWith('Not recorded (legacy bid;') === true;
+}
+
+function FacilityChips({
+  locale,
+  facilities,
+  emptyLabel,
+}: {
+  locale: Locale;
+  facilities: Record<string, unknown>;
+  emptyLabel: string;
+}) {
+  const facilityCopy = businessFacilitiesCopy[locale];
+  const labels = Object.entries(facilities)
+    .filter(([, value]) => value === true || typeof value === 'string')
+    .map(([key, value]) =>
+      key === 'serviceType' && (value === 'SELF_SERVICE' || value === 'WAITER_SERVICE')
+        ? facilityCopy.service[value]
+        : key in facilityCopy.fields
+          ? facilityCopy.fields[key as keyof typeof facilityCopy.fields].label
+          : key,
+    );
+  return (
+    <div className="hosting-chips" aria-label={emptyLabel}>
+      {labels.length ? (
+        labels.map((label) => (
+          <StatusTag key={label} outline>
+            {label}
+          </StatusTag>
+        ))
+      ) : (
+        <span className="ss-head__lead">{emptyLabel}: —</span>
+      )}
+    </div>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+}
+function moneyToKurus(value: string): string {
+  const normalized = value.trim().replace(/\s/g, '').replace(',', '.');
+  const [whole = '0', fraction = ''] = normalized.split('.');
+  const digits = whole.replace(/\D/g, '') || '0';
+  return `${digits}${fraction.replace(/\D/g, '').slice(0, 2).padEnd(2, '0')}`.replace(
+    /^0+(?=\d)/,
+    '',
+  );
+}
+function modeLabel(locale: Locale, mode: string) {
+  const labels = {
+    tr: {
+      no_venue: 'Mekân gerekmiyor',
+      direct_venue: 'Doğrudan mekân',
+      hosting_offers: 'İşletmelerden ev sahipliği teklifleri',
+      sealed_hosting_bid: 'Kapalı ev sahipliği ihalesi',
+    },
+    en: {
+      no_venue: 'No venue needed',
+      direct_venue: 'Direct venue',
+      hosting_offers: 'Business hosting offers',
+      sealed_hosting_bid: 'Sealed hosting bid',
+    },
+    de: {
+      no_venue: 'Kein Veranstaltungsort nötig',
+      direct_venue: 'Direkter Veranstaltungsort',
+      hosting_offers: 'Gastgeberangebote von Unternehmen',
+      sealed_hosting_bid: 'Verdeckte Gastgeberausschreibung',
+    },
+  } as const;
+  return labels[locale][mode as keyof typeof labels.tr] ?? mode;
+}
+function statusLabel(locale: Locale, status: string) {
+  const labels: Record<Locale, Record<string, string>> = {
+    tr: {
+      draft: 'Taslak',
+      scheduled: 'Planlandı',
+      open: 'Açık',
+      closed: 'Kapandı',
+      winner_selected: 'Kazanan seçildi',
+      payment_pending: 'Ödeme bekleniyor',
+      payment_defaulted: 'Ödeme yapılmadı',
+      awarded: 'Atandı',
+      cancelled: 'İptal edildi',
+      submitted: 'Gönderildi',
+      withdrawn: 'Geri çekildi',
+      disqualified: 'Uygun değil',
+      selected: 'Seçildi',
+      not_selected: 'Seçilmedi',
+    },
+    en: {},
+    de: {
+      draft: 'Entwurf',
+      scheduled: 'Geplant',
+      open: 'Offen',
+      closed: 'Geschlossen',
+      winner_selected: 'Gewinner ausgewählt',
+      payment_pending: 'Zahlung ausstehend',
+      payment_defaulted: 'Zahlung ausgefallen',
+      awarded: 'Vergeben',
+      cancelled: 'Storniert',
+      submitted: 'Eingereicht',
+      withdrawn: 'Zurückgezogen',
+      disqualified: 'Disqualifiziert',
+      selected: 'Ausgewählt',
+      not_selected: 'Nicht ausgewählt',
+    },
+  };
+  return labels[locale][status] ?? status.replace(/_/g, ' ');
+}
+function paymentLabel(locale: Locale, status: string) {
+  const labels: Record<Locale, Record<string, string>> = {
+    tr: {
+      not_required: 'Gerekmiyor',
+      payment_pending: 'Ödeme bekleniyor',
+      paid: 'Ödendi',
+      failed: 'Başarısız',
+      refunded: 'İade edildi',
+    },
+    en: {},
+    de: {
+      not_required: 'Nicht erforderlich',
+      payment_pending: 'Zahlung ausstehend',
+      paid: 'Bezahlt',
+      failed: 'Fehlgeschlagen',
+      refunded: 'Erstattet',
+    },
+  };
+  return labels[locale][status] ?? status.replace(/_/g, ' ');
+}
+
+export function hostingModeText(locale: Locale) {
+  return {
+    tr: {
+      label: 'Ev sahipliği modeli',
+      noVenue: 'Mekân gerekmiyor',
+      direct: 'Doğrudan mekân',
+      offers: 'İşletmelerden ev sahipliği teklifleri',
+      sealed: 'Kapalı ev sahipliği ihalesi',
+      choiceHint: 'Öneri yol göstericidir; seçim otomatik olarak zorlanmaz.',
+      offersSuggestion: 'Bu katılımcı ölçeği için Ev Sahipliği Teklifleri öneriliyor.',
+      sealedSuggestion: 'Bu katılımcı ölçeği için Kapalı Ev Sahipliği İhalesi değerlendirilebilir.',
+      roundTitle: 'Ev sahipliği round’u',
+      suggestion: 'Öneri',
+      opens: 'Başlangıç',
+      closes: 'Kapanış',
+      createRound: 'Round oluştur',
+      openRound: 'Tekliflere aç',
+    },
+    en: {
+      label: 'Hosting mode',
+      noVenue: 'No venue needed',
+      direct: 'Direct venue',
+      offers: 'Business hosting offers',
+      sealed: 'Sealed hosting bid',
+      choiceHint: 'The suggestion is guidance; it never forces a selection.',
+      offersSuggestion: 'Hosting Offers is suggested for this participant scale.',
+      sealedSuggestion: 'A sealed hosting bid may suit this participant scale.',
+      roundTitle: 'Hosting round',
+      suggestion: 'Suggestion',
+      opens: 'Opens',
+      closes: 'Closes',
+      createRound: 'Create round',
+      openRound: 'Open for offers',
+    },
+    de: {
+      label: 'Gastgebermodell',
+      noVenue: 'Kein Veranstaltungsort nötig',
+      direct: 'Direkter Veranstaltungsort',
+      offers: 'Gastgeberangebote von Unternehmen',
+      sealed: 'Verdeckte Gastgeberausschreibung',
+      choiceHint: 'Die Empfehlung ist nur eine Orientierung und erzwingt keine Auswahl.',
+      offersSuggestion: 'Für diese Teilnehmerzahl werden Gastgeberangebote empfohlen.',
+      sealedSuggestion: 'Für diese Teilnehmerzahl kann eine verdeckte Ausschreibung sinnvoll sein.',
+      roundTitle: 'Gastgeberrunde',
+      suggestion: 'Empfehlung',
+      opens: 'Beginn',
+      closes: 'Ende',
+      createRound: 'Runde erstellen',
+      openRound: 'Für Angebote öffnen',
+    },
+  }[locale];
+}

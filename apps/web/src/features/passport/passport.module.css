@@ -1,0 +1,83 @@
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.identity > div {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.identity h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.identity p {
+  margin: 0.35rem 0;
+}
+.collection {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 1rem;
+}
+.stamp {
+  padding: 1.25rem;
+  border: 1px solid #475569;
+  border-radius: 16px;
+  background: #172033;
+  color: #f1f5f9;
+  overflow-wrap: anywhere;
+}
+.stamp h3 {
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+}
+.stamp p,
+.stamp time {
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: #cbd5e1;
+}
+.icon {
+  display: inline-flex;
+  padding: 0.8rem;
+  border: 2px solid #38bdf8;
+  border-radius: 12px;
+  color: #7dd3fc;
+}
+.community {
+  border-color: #5eead4;
+  color: #99f6e4;
+}
+.locked {
+  border-style: dashed;
+  background: #1e293b;
+}
+.locked .icon {
+  border-color: #94a3b8;
+  color: #cbd5e1;
+}
+.privacy {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 1.5rem;
+}
+.privacy select {
+  min-height: 44px;
+  width: 100%;
+  max-width: 360px;
+  background: #172033;
+  color: #f1f5f9;
+  border: 1px solid #64748b;
+  padding: 0.6rem;
+  border-radius: 8px;
+}
+.privacy select:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 3px;
+}
+.privacy p {
+  font-size: 0.875rem;
+  max-width: 65ch;
+}

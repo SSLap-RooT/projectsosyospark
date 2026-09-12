@@ -1,0 +1,104 @@
+/*
+ * SosyoSpark design system — product layer.
+ *
+ * Color primitives and Light/Dark semantic tokens live in @sosyospark/ui.
+ * This file only adds social-product extras (type density, avatars, shell,
+ * social action colours, solid covers). Do not reintroduce brand green or
+ * gradients here.
+ */
+
+:root {
+  /* Social accents — like stays semantic red; repost shares the blue family */
+  --ss-color-like: #e11d48;
+  --ss-color-like-bg: #fff1f4;
+  --ss-color-repost: var(--ss-color-primary);
+  --ss-color-repost-bg: var(--ss-color-primary-soft);
+  --ss-color-comment: var(--ss-color-primary);
+  --ss-color-comment-bg: var(--ss-color-primary-soft);
+  --ss-color-premium: #a8630a;
+  --ss-color-premium-bg: #fdf3e3;
+  --ss-color-sponsored: #5b6b8c;
+  --ss-color-sponsored-bg: #eef1f6;
+
+  /* Radii — softer, card-forward */
+  --ss-radius-xs: 0.25rem;
+  --ss-radius-sm: 0.5rem;
+  --ss-radius-md: 0.625rem;
+  --ss-radius-lg: 1rem;
+  --ss-radius-xl: 1.25rem;
+
+  /* Shadows — barely-there elevation, social surfaces stay flat */
+  --ss-shadow-xs: 0 1px 2px rgba(18, 32, 51, 0.04);
+  --ss-shadow-sm: 0 1px 2px rgba(18, 32, 51, 0.05), 0 1px 3px rgba(18, 32, 51, 0.04);
+  --ss-shadow-md: 0 6px 18px rgba(18, 32, 51, 0.08);
+  --ss-shadow-lg: 0 18px 44px rgba(18, 32, 51, 0.14);
+
+  /* Type — 15px content base keeps feed density social, not enterprise */
+  --ss-font-sans:
+    var(--ss-font-jakarta, 'Plus Jakarta Sans'), -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --ss-font-size-2xs: 0.6875rem;
+  --ss-font-size-xs: 0.75rem;
+  --ss-font-size-sm: 0.8125rem;
+  --ss-font-size-base: 0.9375rem;
+  --ss-font-size-md: 0.9375rem;
+  --ss-font-size-lg: 1.0625rem;
+  --ss-font-size-xl: 1.25rem;
+  --ss-font-size-2xl: 1.5rem;
+  --ss-font-size-3xl: 1.875rem;
+  --ss-tracking-tight: -0.015em;
+  --ss-tracking-heading: -0.025em;
+
+  /* Avatar scale — one map used everywhere */
+  --ss-avatar-2xs: 1.5rem;
+  --ss-avatar-xs: 2rem;
+  --ss-avatar-sm: 2.25rem;
+  --ss-avatar-md: 2.75rem;
+  --ss-avatar-lg: 3.5rem;
+  --ss-avatar-xl: 4.5rem;
+  --ss-avatar-2xl: 6.5rem;
+
+  /* Shell geometry */
+  --ss-shell-sidebar-width: 15rem;
+  --ss-shell-sidebar-collapsed: 4.5rem;
+  --ss-shell-aside-width: 19.5rem;
+  --ss-shell-topbar-height: 3.5rem;
+  --ss-shell-bottom-nav-height: 3.5rem;
+  --ss-shell-gutter: 1.5rem;
+  --ss-shell-max: 87.5rem;
+  --ss-touch-min: 2.75rem;
+
+  /* Content measures — social density, not a stretched dashboard */
+  --ss-measure-form: 36rem;
+  --ss-measure-manage: 42rem;
+  --ss-measure-social: 42rem;
+  --ss-measure-page: 72rem;
+  --ss-pad-card: 1rem;
+  --ss-pad-card-compact: 0.75rem;
+  --ss-radius-card: var(--ss-radius-lg);
+  --ss-radius-control: var(--ss-radius-md);
+
+  /* Controls — filled, not raw browser rectangles */
+  --ss-color-control-bg: var(--ss-color-surface-muted);
+  --ss-color-control-border: transparent;
+
+  /* Default covers — solid only, never gradients */
+  --ss-cover-brand: var(--ss-color-primary);
+  --ss-cover-community: var(--ss-color-brand-700);
+  --ss-cover-warm: var(--ss-color-premium);
+  --ss-cover-premium: var(--ss-color-premium);
+}
+
+[data-theme='dark'] {
+  --ss-color-like-bg: #3a1520;
+  --ss-color-repost-bg: var(--ss-color-primary-soft);
+  --ss-color-comment-bg: var(--ss-color-primary-soft);
+  --ss-color-premium-bg: #2c2112;
+  --ss-color-sponsored-bg: #243044;
+  --ss-cover-brand: var(--ss-color-primary);
+  --ss-cover-community: var(--ss-color-brand-300);
+  --ss-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --ss-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32), 0 1px 3px rgba(0, 0, 0, 0.2);
+  --ss-shadow-md: 0 6px 18px rgba(0, 0, 0, 0.36);
+  --ss-shadow-lg: 0 18px 44px rgba(0, 0, 0, 0.42);
+}

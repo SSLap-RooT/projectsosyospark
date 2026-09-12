@@ -1,0 +1,143 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type { DatabaseClient, Sql, TransactionSql } from '@sosyospark/database';
+import type { PassportVisibility } from '@sosyospark/contracts';
+import { DATABASE_CLIENT } from '../tokens.js';
+
+export interface PassportCandidate {
+  definitionId: string;
+  code: string;
+  title: string;
+  earnedAt: Date | string;
+  sourceType: string;
+  sourceId: string;
+}
+
+@Injectable()
+export class PassportRepository {
+  constructor(@Inject(DATABASE_CLIENT) private readonly database: DatabaseClient) {}
+
+  // One query, distinct events, real verification only. Historical memberships survive leaving.
+  private candidates(sql: Sql | TransactionSql, userId: string) {
+    return sql<PassportCandidate[]>`
+      with verified_events as (
+        select distinct on (ci.event_id) ci.event_id, ci.id, ci.verified_at
+        from event_participations ep
+        join event_check_ins ci on ci.participation_id = ep.id and ci.event_id = ep.event_id
+        where ep.user_id = ${userId} and ep.status = 'checked_in'
+          and ci.attendance_level = 'verified' and ci.verified_at is not null
+          and ci.verification_source in ('event_qr', 'event_code', 'organizer', 'ticket_scan')
+        order by ci.event_id, ci.verified_at, ci.id
+      ), ranked as (
+        select id, verified_at, row_number() over (order by verified_at, event_id) as n
+        from verified_events
+      ), evidence as (
+        select case n when 1 then 'first_event' when 5 then 'events_5' when 10 then 'events_10' end as code,
+          verified_at as earned_at, 'event_check_in'::text as source_type, id as source_id
+        from ranked where n in (1, 5, 10)
+        union all
+        (select 'first_group', gm.joined_at, 'group_membership', gm.id
+          from group_memberships gm join groups g on g.id = gm.group_id
+          where gm.user_id = ${userId} and g.approved_at is not null
+          order by gm.joined_at, gm.id limit 1)
+        union all
+        (select 'first_hosted_event', e.completed_at, 'event_organizer', e.id
+          from events e where e.organizer_user_id = ${userId} and e.organizer_type = 'user'
+            and e.status = 'completed' and e.completed_at is not null
+          order by e.completed_at, e.id limit 1)
+      )
+      select d.id as "definitionId", d.code, d.title, e.earned_at as "earnedAt",
+        e.source_type as "sourceType", e.source_id as "sourceId"
+      from evidence e join passport_stamp_definitions d on d.code = e.code and d.is_active
+      where not exists (select 1 from user_passport_stamps s
+        where s.user_id = ${userId} and s.stamp_definition_id = d.id)
+      order by d.sort_order, d.code
+    `;
+  }
+
+  async sync(userId: string, dryRun = false): Promise<PassportCandidate[]> {
+    if (dryRun) return this.candidates(this.database.sql, userId);
+    return this.database.sql.begin(async (tx) => {
+      await tx`set local statement_timeout = '5s'`;
+      await tx`set local lock_timeout = '2s'`;
+      const candidates = await this.candidates(tx, userId);
+      const awarded: PassportCandidate[] = [];
+      for (const candidate of candidates) {
+        const inserted = await tx`
+          insert into user_passport_stamps
+            (user_id, stamp_definition_id, earned_at, source_type, source_id)
+          values (${userId}, ${candidate.definitionId}, ${new Date(candidate.earnedAt).toISOString()},
+            ${candidate.sourceType}, ${candidate.sourceId})
+          on conflict (user_id, stamp_definition_id) do nothing returning id
+        `;
+        if (inserted.length) awarded.push(candidate);
+      }
+      return awarded;
+    });
+  }
+
+  async profile(username: string) {
+    const [row] = await this.database.sql<
+      {
+        userId: string;
+        username: string;
+        firstName: string;
+        lastName: string;
+        hideLastName: boolean;
+        avatarKey: string | null;
+        memberSince: Date | string;
+        visibility: PassportVisibility;
+      }[]
+    >`
+      select p.user_id as "userId", p.username, p.first_name as "firstName",
+        p.last_name as "lastName", p.hide_last_name as "hideLastName",
+        p.avatar_key as "avatarKey", u.created_at as "memberSince", p.passport_visibility as visibility
+      from user_profiles p join users u on u.id = p.user_id
+      where p.normalized_username = ${username.toLowerCase()} and u.status = 'active'
+      limit 1
+    `;
+    return row;
+  }
+
+  async stamps(userId: string, owner: boolean) {
+    return this.database.sql<
+      {
+        code: string;
+        title: string;
+        description: string;
+        iconKey: string;
+        category: string;
+        earnedAt: Date | string | null;
+      }[]
+    >`
+      select d.code, d.title, d.description, d.icon_key as "iconKey", d.category,
+        s.earned_at as "earnedAt"
+      from passport_stamp_definitions d left join user_passport_stamps s
+        on s.stamp_definition_id = d.id and s.user_id = ${userId}
+      where (s.id is not null or (${owner} and d.is_active))
+      order by d.sort_order, d.code
+    `;
+  }
+
+  async setVisibility(userId: string, visibility: PassportVisibility) {
+    await this.database.sql`
+      update user_profiles set passport_visibility = ${visibility}, updated_at = now()
+      where user_id = ${userId}
+    `;
+  }
+
+  async userPage(after: string | null, upper: string, limit: number) {
+    return this.database.sql<{ id: string }[]>`
+      select u.id from users u join user_profiles p on p.user_id = u.id
+      where u.status = 'active' and (${after}::uuid is null or u.id > ${after}::uuid)
+        and u.id <= ${upper}::uuid order by u.id limit ${limit}
+    `;
+  }
+
+  async backfillScope() {
+    const [row] = await this.database.sql<{ count: number; upper: string | null }[]>`
+      select count(*)::int as count, max(u.id::text) as upper
+      from users u join user_profiles p on p.user_id = u.id where u.status = 'active'
+    `;
+    return row ?? { count: 0, upper: null };
+  }
+}

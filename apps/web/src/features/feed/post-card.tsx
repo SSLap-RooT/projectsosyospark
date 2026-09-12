@@ -1,0 +1,660 @@
+'use client';
+
+import type { Post, PostComment } from '@sosyospark/contracts';
+import Link from 'next/link';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  IconCalendar,
+  IconBuilding,
+  IconComment,
+  IconFlag,
+  IconGroups,
+  IconHeart,
+  IconLock,
+  IconMapPin,
+  IconRepost,
+  IconSend,
+  IconTrash,
+  IconUsers,
+} from '../../components/icons';
+import { formatRelative } from '../../components/format';
+import { ConfirmDialog } from '../../components/confirm-dialog';
+import { ActionMenu, InlineAlert, UserAvatar } from '../../components/ui';
+import { eventPath, organizationPath, postPath, publicUserPath } from '../auth/routes';
+import type { Locale, Messages } from '../locale';
+import { ReportDialog } from '../moderation/report-dialog';
+import { BookmarkButton } from '../saved/bookmark-button';
+import { useCompose } from './compose-sheet';
+import {
+  createPostComment,
+  deletePostComment,
+  fetchPostComments,
+  likePost,
+  unlikePost,
+  updatePostComment,
+  votePoll,
+} from './feed-api';
+
+export interface PostCardProps {
+  post: Post;
+  messages: Messages;
+  locale: Locale;
+  /** Rendered above the header, e.g. group name for group feeds. */
+  context?: ReactNode;
+  /** Reposting is only offered where the API accepts it (city feed). */
+  allowRepost?: boolean;
+  onDeleted?: (publicId: string) => void;
+  /** Hide like/comment/bookmark when the viewer cannot use member social APIs. */
+  interactive?: boolean;
+}
+
+/**
+ * One post surface for the city feed, profile timelines and group feeds so the
+ * social language never diverges between them.
+ */
+export function PostCard({
+  post,
+  messages,
+  locale,
+  context,
+  allowRepost = true,
+  onDeleted,
+  interactive = true,
+}: PostCardProps) {
+  const [current, setCurrent] = useState(post);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [comments, setComments] = useState<PostComment[]>([]);
+  const [commentsCursor, setCommentsCursor] = useState<string | null>(null);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [commentsError, setCommentsError] = useState<string | null>(null);
+  const [commentBody, setCommentBody] = useState('');
+  const [commentSubmitting, setCommentSubmitting] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingBody, setEditingBody] = useState('');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const compose = useCompose();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [reportTarget, setReportTarget] = useState<{
+    type: 'post' | 'comment';
+    publicId: string;
+    label: string;
+  } | null>(null);
+
+  useEffect(() => {
+    setCurrent(post);
+  }, [post]);
+
+  const authorHref = current.organization
+    ? organizationPath(locale, current.organization.slug)
+    : publicUserPath(locale, current.author.username);
+  const authorName = current.organization ? current.organization.name : current.author.displayName;
+  const authorAvatar = current.organization
+    ? current.organization.logoUrl
+    : current.author.avatarUrl;
+
+  async function toggleLike() {
+    const previous = current;
+    setCurrent({
+      ...current,
+      likedByViewer: !current.likedByViewer,
+      likeCount: current.likedByViewer ? Math.max(current.likeCount - 1, 0) : current.likeCount + 1,
+    });
+    setActionError(null);
+    try {
+      setCurrent(
+        previous.likedByViewer
+          ? await unlikePost(previous.publicId)
+          : await likePost(previous.publicId),
+      );
+    } catch {
+      setCurrent(previous);
+      setActionError(messages.feed.likeError);
+    }
+  }
+
+  function repost() {
+    if (!compose) {
+      setActionError(messages.feed.submitError);
+      return;
+    }
+    compose.openCompose({ repostOfPublicId: current.publicId });
+  }
+
+  async function vote(optionPublicId: string) {
+    const previous = current;
+    setActionError(null);
+    try {
+      setCurrent(await votePoll(current.publicId, optionPublicId));
+    } catch {
+      setCurrent(previous);
+      setActionError(messages.feed.submitError);
+    }
+  }
+
+  async function toggleComments() {
+    if (commentsOpen) {
+      setCommentsOpen(false);
+      return;
+    }
+    setCommentsOpen(true);
+    if (comments.length > 0) return;
+    setCommentsLoading(true);
+    setCommentsError(null);
+    try {
+      const result = await fetchPostComments(current.publicId);
+      setComments(result.comments);
+      setCommentsCursor(result.nextCursor);
+    } catch {
+      setCommentsError(messages.feed.commentsLoadError);
+    } finally {
+      setCommentsLoading(false);
+    }
+  }
+
+  async function loadMoreComments() {
+    if (!commentsCursor) return;
+    try {
+      const result = await fetchPostComments(current.publicId, commentsCursor);
+      setComments((list) => [...list, ...result.comments]);
+      setCommentsCursor(result.nextCursor);
+    } catch {
+      setCommentsError(messages.feed.commentsLoadError);
+    }
+  }
+
+  async function submitComment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const body = commentBody.trim();
+    if (!body || commentSubmitting) return;
+    setCommentSubmitting(true);
+    setCommentsError(null);
+    try {
+      const result = await createPostComment(current.publicId, {
+        body,
+        clientMutationId: crypto.randomUUID(),
+      });
+      setCurrent(result.post);
+      setComments((list) =>
+        list.some((item) => item.publicId === result.comment.publicId)
+          ? list
+          : [result.comment, ...list],
+      );
+      setCommentBody('');
+    } catch {
+      setCommentsError(messages.feed.commentSubmitError);
+    } finally {
+      setCommentSubmitting(false);
+    }
+  }
+
+  async function saveEdit(commentPublicId: string) {
+    const body = editingBody.trim();
+    if (!body) return;
+    try {
+      const updated = await updatePostComment(current.publicId, commentPublicId, { body });
+      setComments((list) =>
+        list.map((item) => (item.publicId === updated.publicId ? updated : item)),
+      );
+      setEditingId(null);
+      setEditingBody('');
+    } catch {
+      setCommentsError(messages.feed.commentUpdateError);
+    }
+  }
+
+  async function removeComment(commentPublicId: string) {
+    const previousComments = comments;
+    setComments((list) => list.filter((item) => item.publicId !== commentPublicId));
+    try {
+      setCurrent(await deletePostComment(current.publicId, commentPublicId));
+    } catch {
+      setComments(previousComments);
+      setCommentsError(messages.feed.commentDeleteError);
+    }
+  }
+
+  const scopeLabel =
+    current.visibility === 'friends'
+      ? messages.feed.friendsBadge
+      : current.scope === 'district'
+        ? messages.feed.scopeDistrict
+        : messages.feed.scopeProvince;
+
+  return (
+    <article className="post">
+      {context ? <div className="post__context">{context}</div> : null}
+      {current.kind === 'repost' ? (
+        <div className="post__context">
+          <IconRepost size={16} />
+          <span>{messages.feed.repostLabel}</span>
+        </div>
+      ) : null}
+      {current.event ? (
+        <div className="post__context">
+          <IconCalendar size={16} />
+          <Link href={eventPath(locale, current.event.slug)}>{current.event.title}</Link>
+        </div>
+      ) : null}
+
+      <header className="post__head">
+        <UserAvatar name={authorName} src={authorAvatar} size="md" href={authorHref} />
+        <div className="post__ident">
+          <div className="post__names">
+            <Link className="post__author" href={authorHref}>
+              {authorName}
+            </Link>
+            {current.organization ? (
+              <span className="post__handle">{messages.feed.businessBadge}</span>
+            ) : (
+              <span className="post__handle">@{current.author.username}</span>
+            )}
+          </div>
+          <div className="post__meta">
+            <Link className="post__time" href={postPath(locale, current.publicId)}>
+              <time dateTime={current.publishedAt} suppressHydrationWarning>
+                {formatRelative(current.publishedAt, locale)}
+              </time>
+            </Link>
+            <span aria-hidden="true">·</span>
+            {current.visibility === 'friends' ? <IconLock size={14} /> : <IconMapPin size={14} />}
+            <span>{scopeLabel}</span>
+          </div>
+        </div>
+        {interactive ? (
+          <div className="post__tools">
+            <ActionMenu
+              label={messages.shell.more}
+              items={[
+                ...(interactive && !current.viewerCanDelete
+                  ? [
+                      {
+                        key: 'report',
+                        label: (
+                          <span className="ss-cluster ss-cluster--tight">
+                            <IconFlag size={16} />
+                            {messages.feed.report}
+                          </span>
+                        ),
+                        onSelect: () =>
+                          setReportTarget({
+                            type: 'post',
+                            publicId: current.publicId,
+                            label: current.organization
+                              ? current.organization.name
+                              : `@${current.author.username}`,
+                          }),
+                      },
+                    ]
+                  : []),
+                ...(current.viewerCanDelete
+                  ? [
+                      {
+                        key: 'delete',
+                        danger: true,
+                        label: (
+                          <span className="ss-cluster ss-cluster--tight">
+                            <IconTrash size={16} />
+                            {messages.feed.delete}
+                          </span>
+                        ),
+                        onSelect: () => setConfirmDelete(true),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </div>
+        ) : null}
+      </header>
+
+      {current.friendTags.length > 0 || current.businessTags.length > 0 ? (
+        <div className="post__entity-tags">
+          {current.friendTags.length > 0 ? (
+            <span>
+              <IconUsers size={15} />
+              {current.friendTags.map((friend, index) => (
+                <span key={friend.userId}>
+                  {index > 0 ? ', ' : ''}
+                  <Link href={publicUserPath(locale, friend.username)}>{friend.displayName}</Link>
+                </span>
+              ))}{' '}
+              {messages.feed.taggedWith}
+            </span>
+          ) : null}
+          {current.businessTags.map((business) => (
+            <span key={business.publicId}>
+              <IconBuilding size={15} />
+              <Link href={organizationPath(locale, business.slug)}>{business.name}</Link>{' '}
+              {messages.feed.taggedBusinessAt}
+            </span>
+          ))}
+        </div>
+      ) : null}
+
+      {current.body ? (
+        <p className="post__body">
+          <MentionedText text={current.body} locale={locale} />
+        </p>
+      ) : null}
+
+      {current.poll ? (
+        <PollView
+          poll={current.poll}
+          messages={messages}
+          {...(interactive ? { onVote: (id: string) => void vote(id) } : {})}
+        />
+      ) : null}
+
+      {current.media.length > 0 ? (
+        <div className={`post__media post__media--${Math.min(current.media.length, 4)}`}>
+          {current.media.map((item) => (
+            <img key={item.id} src={item.url} alt="" loading="lazy" />
+          ))}
+        </div>
+      ) : null}
+
+      {current.originalPost ? (
+        <QuotedPost post={current.originalPost} locale={locale} />
+      ) : current.kind === 'repost' ? (
+        <div className="post__quote post__quote--missing">{messages.feed.repostUnavailable}</div>
+      ) : null}
+
+      {interactive ? (
+        <div className="post__actions">
+          <button
+            type="button"
+            className={`post__act post__act--like${current.likedByViewer ? ' is-on' : ''}`}
+            aria-pressed={current.likedByViewer}
+            aria-label={current.likedByViewer ? messages.feed.unlike : messages.feed.like}
+            onClick={() => void toggleLike()}
+          >
+            <IconHeart />
+            <span>{current.likeCount}</span>
+          </button>
+          <button
+            type="button"
+            className={`post__act post__act--comment${commentsOpen ? ' is-on' : ''}`}
+            aria-expanded={commentsOpen}
+            aria-label={messages.feed.commentsLabel}
+            onClick={() => void toggleComments()}
+          >
+            <IconComment />
+            <span>{current.commentCount}</span>
+          </button>
+          {allowRepost ? (
+            <button
+              type="button"
+              className="post__act post__act--repost"
+              disabled={false}
+              aria-label={messages.feed.repostLabel}
+              onClick={() => void repost()}
+            >
+              <IconRepost />
+            </button>
+          ) : null}
+          <BookmarkButton
+            entityType="post"
+            publicId={current.publicId}
+            messages={messages}
+            compact
+          />
+        </div>
+      ) : null}
+
+      {actionError ? (
+        <div style={{ padding: '0 1rem 0.75rem' }}>
+          <InlineAlert>{actionError}</InlineAlert>
+        </div>
+      ) : null}
+
+      {interactive && commentsOpen ? (
+        <section className="comments" aria-label={messages.feed.commentsLabel}>
+          {commentsError ? <InlineAlert>{commentsError}</InlineAlert> : null}
+          {commentsLoading ? (
+            <p className="rail-card__empty">{messages.feed.commentsLoading}</p>
+          ) : null}
+          {!commentsLoading && comments.length === 0 ? (
+            <p className="rail-card__empty">{messages.feed.commentsEmpty}</p>
+          ) : null}
+          {comments.length > 0 ? (
+            <div className="comments__list">
+              {comments.map((comment) => (
+                <article key={comment.publicId} className="comment">
+                  <UserAvatar
+                    name={comment.author.displayName}
+                    src={comment.author.avatarUrl}
+                    size="xs"
+                    href={publicUserPath(locale, comment.author.username)}
+                  />
+                  <div className="comment__bubble">
+                    <div className="comment__head">
+                      <Link
+                        className="comment__author"
+                        href={publicUserPath(locale, comment.author.username)}
+                      >
+                        {comment.author.displayName}
+                      </Link>
+                      <span className="comment__time" suppressHydrationWarning>
+                        {formatRelative(comment.createdAt, locale)}
+                      </span>
+                    </div>
+                    {editingId === comment.publicId ? (
+                      <div className="comment__edit">
+                        <textarea
+                          value={editingBody}
+                          maxLength={1000}
+                          aria-label={messages.feed.editComment}
+                          onChange={(event) => setEditingBody(event.target.value)}
+                        />
+                        <div className="ss-btn-row">
+                          <button
+                            type="button"
+                            className="ss-button ss-button--primary ss-button--sm"
+                            onClick={() => void saveEdit(comment.publicId)}
+                          >
+                            {messages.feed.saveComment}
+                          </button>
+                          <button
+                            type="button"
+                            className="ss-button ss-button--ghost ss-button--sm"
+                            onClick={() => setEditingId(null)}
+                          >
+                            {messages.feed.cancelComment}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="comment__text">{comment.body}</p>
+                    )}
+                    {editingId !== comment.publicId ? (
+                      <div className="comment__tools">
+                        {comment.viewerCanEdit ? (
+                          <button
+                            type="button"
+                            className="comment__tool"
+                            onClick={() => {
+                              setEditingId(comment.publicId);
+                              setEditingBody(comment.body);
+                            }}
+                          >
+                            {messages.feed.editComment}
+                          </button>
+                        ) : null}
+                        {comment.viewerCanDelete ? (
+                          <button
+                            type="button"
+                            className="comment__tool comment__tool--danger"
+                            onClick={() => void removeComment(comment.publicId)}
+                          >
+                            {messages.feed.deleteComment}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="comment__tool"
+                            onClick={() =>
+                              setReportTarget({
+                                type: 'comment',
+                                publicId: comment.publicId,
+                                label: `@${comment.author.username}`,
+                              })
+                            }
+                          >
+                            {messages.feed.report}
+                          </button>
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : null}
+          {commentsCursor ? (
+            <button
+              type="button"
+              className="ss-button ss-button--ghost ss-button--sm"
+              onClick={() => void loadMoreComments()}
+            >
+              {messages.feed.loadMoreComments}
+            </button>
+          ) : null}
+          <form className="comment-form" onSubmit={submitComment}>
+            <textarea
+              rows={1}
+              value={commentBody}
+              maxLength={1000}
+              placeholder={messages.feed.commentPlaceholder}
+              aria-label={messages.feed.commentPlaceholder}
+              suppressHydrationWarning
+              onChange={(event) => setCommentBody(event.target.value)}
+            />
+            <button
+              type="submit"
+              className="comment-form__send"
+              disabled={commentSubmitting || commentBody.trim().length === 0}
+              aria-label={messages.feed.commentSubmit}
+            >
+              <IconSend size={20} />
+            </button>
+          </form>
+        </section>
+      ) : null}
+
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={messages.shell.deletePostTitle}
+        description={messages.shell.deletePostBody}
+        confirmLabel={messages.feed.delete}
+        cancelLabel={messages.shell.cancel}
+        closeLabel={messages.shell.close}
+        danger
+        pending={deleting}
+        onConfirm={() => {
+          setDeleting(true);
+          onDeleted?.(current.publicId);
+          setConfirmDelete(false);
+          setDeleting(false);
+        }}
+      />
+
+      {reportTarget ? (
+        <ReportDialog
+          open
+          onOpenChange={(next) => {
+            if (!next) setReportTarget(null);
+          }}
+          locale={locale}
+          targetType={reportTarget.type}
+          targetPublicId={reportTarget.publicId}
+          targetLabel={reportTarget.label}
+        />
+      ) : null}
+    </article>
+  );
+}
+
+function QuotedPost({ post, locale }: { post: Post; locale: Locale }) {
+  return (
+    <div className="post__quote">
+      <div className="post__quote-head">
+        <UserAvatar name={post.author.displayName} src={post.author.avatarUrl} size="2xs" />
+        <strong>{post.author.displayName}</strong>
+        <span suppressHydrationWarning>{formatRelative(post.publishedAt, locale)}</span>
+      </div>
+      {post.body ? <p>{post.body}</p> : null}
+      {post.media.length > 0 ? (
+        <div className="post__quote-media">
+          {post.media.slice(0, 2).map((item) => (
+            <img key={item.id} src={item.url} alt="" loading="lazy" />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function PollView({
+  poll,
+  messages,
+  onVote,
+}: {
+  poll: NonNullable<Post['poll']>;
+  messages: Messages;
+  onVote?: (optionPublicId: string) => void;
+}) {
+  const closed = poll.closesAt ? new Date(poll.closesAt).getTime() < Date.now() : false;
+  const voted = poll.viewerOptionPublicId !== null;
+
+  return (
+    <div className="poll">
+      {poll.question ? <p className="poll__question">{poll.question}</p> : null}
+      {poll.options.map((option) => {
+        const percent =
+          poll.totalVotes > 0 ? Math.round((option.voteCount / poll.totalVotes) * 100) : 0;
+        return (
+          <button
+            key={option.publicId}
+            type="button"
+            className={`poll__option${option.votedByViewer ? ' is-voted' : ''}`}
+            disabled={voted || closed || !onVote}
+            aria-pressed={option.votedByViewer}
+            onClick={() => onVote?.(option.publicId)}
+          >
+            <span className="poll__fill" style={{ width: `${voted || closed ? percent : 0}%` }} />
+            <span className="poll__label">{option.body}</span>
+            {option.votedByViewer ? (
+              <span className="poll__check">
+                <IconGroups size={16} />
+              </span>
+            ) : null}
+            {voted || closed ? <span className="poll__pct">{percent}%</span> : null}
+          </button>
+        );
+      })}
+      <p className="poll__foot">
+        {poll.totalVotes} {messages.feed.pollVotes}
+        {closed ? ` · ${messages.feed.pollClosed}` : ''}
+      </p>
+    </div>
+  );
+}
+
+export function MentionedText({ text, locale }: { text: string; locale: Locale }) {
+  const parts = text.split(/(@[a-zA-Z0-9._-]{3,32})/g);
+  return (
+    <>
+      {parts.map((part, index) =>
+        part.startsWith('@') ? (
+          <Link key={`${part}-${index}`} href={publicUserPath(locale, part.slice(1))}>
+            {part}
+          </Link>
+        ) : (
+          <span key={`${part}-${index}`}>{part}</span>
+        ),
+      )}
+    </>
+  );
+}

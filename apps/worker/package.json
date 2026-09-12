@@ -1,0 +1,33 @@
+{
+  "name": "@sosyospark/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false src/main.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test:unit": "vitest run --passWithNoTests",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "health": "tsx src/health-check.ts",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@sosyospark/config": "workspace:*",
+    "@sosyospark/database": "workspace:*",
+    "bullmq": "^5.34.8",
+    "ioredis": "^5.6.1",
+    "pino": "^9.7.0"
+  },
+  "devDependencies": {
+    "@sosyospark/eslint-config": "workspace:*",
+    "@sosyospark/typescript-config": "workspace:*",
+    "@types/node": "^22.15.32",
+    "eslint": "^9.28.0",
+    "tsx": "^4.20.3",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.3"
+  }
+}

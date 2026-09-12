@@ -1,0 +1,869 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type {
+  GroupMembershipRole,
+  GroupStatus,
+  UpdateGroupCategoryRequest,
+} from '@sosyospark/contracts';
+import type { DatabaseClient } from '@sosyospark/database';
+import { DATABASE_CLIENT } from '../tokens.js';
+import type { ViewerScope } from '../locations/viewer-scope.js';
+
+export interface GroupRow {
+  id: string;
+  publicId: string;
+  slug: string;
+  name: string;
+  description: string;
+  categorySlug: string;
+  categoryNameKey: string;
+  creatorUserId: string;
+  provinceId: string;
+  districtId: string | null;
+  scope: 'province' | 'district';
+  status: GroupStatus;
+  memberCount: number;
+  postCount: number;
+  avatarKey: string | null;
+  coverKey: string | null;
+  rejectionReason: string | null;
+  submittedAt: Date | string | null;
+  approvedAt: Date | string | null;
+  createdAt: Date | string;
+  viewerRole: GroupMembershipRole | null;
+  viewerStatus: 'active' | 'removed' | 'left' | 'banned' | null;
+}
+
+export interface GroupMemberRow {
+  userId: string;
+  username: string;
+  firstName: string;
+  lastName: string;
+  hideLastName: boolean;
+  avatarKey: string | null;
+  role: GroupMembershipRole;
+  status: 'active' | 'removed' | 'left' | 'banned';
+  joinedAt: Date | string;
+}
+
+@Injectable()
+export class GroupsRepository {
+  constructor(@Inject(DATABASE_CLIENT) private readonly database: DatabaseClient) {}
+
+  async categories() {
+    return this.database.sql<{ slug: string; nameKey: string }[]>`
+      select slug, name_key as "nameKey"
+      from group_categories
+      where active = true
+      order by position asc, slug asc
+    `;
+  }
+
+  async createGroup(params: {
+    scope: ViewerScope;
+    name: string;
+    description: string;
+    categorySlug: string;
+    groupScope: 'province' | 'district';
+    slug: string;
+    now: Date;
+  }): Promise<string | null> {
+    const timestamp = params.now.toISOString();
+    const districtId = params.groupScope === 'district' ? params.scope.districtId : null;
+    return this.database.sql.begin(async (sql) => {
+      const category = await sql<{ id: string }[]>`
+        select id from group_categories where slug = ${params.categorySlug} and active = true limit 1
+      `;
+      if (!category[0]) return null;
+      const inserted = await sql<{ id: string; public_id: string }[]>`
+        insert into groups (
+          slug, name, description, category_id, creator_user_id, province_id, district_id,
+          scope, status, member_count, created_at, updated_at
+        )
+        values (
+          ${params.slug}, ${params.name}, ${params.description}, ${category[0].id},
+          ${params.scope.userId}, ${params.scope.provinceId}, ${districtId},
+          ${params.groupScope}, 'draft', 1, ${timestamp}, ${timestamp}
+        )
+        returning id, public_id
+      `;
+      const group = inserted[0];
+      if (!group) return null;
+      await sql`
+        insert into group_memberships (group_id, user_id, role, status, joined_at, created_at, updated_at)
+        values (${group.id}, ${params.scope.userId}, 'owner', 'active', ${timestamp}, ${timestamp}, ${timestamp})
+      `;
+      await sql`
+        insert into group_channels (group_id, slug, name, is_default, created_by_user_id, created_at, updated_at)
+        values (${group.id}, 'genel', 'genel', true, ${params.scope.userId}, ${timestamp}, ${timestamp})
+      `;
+      await sql`
+        insert into group_status_history (group_id, from_status, to_status, actor_user_id, created_at)
+        values (${group.id}, null, 'draft', ${params.scope.userId}, ${timestamp})
+      `;
+      return group.public_id;
+    });
+  }
+
+  async listVisible(
+    scope: ViewerScope,
+    params: { limit: number; cursor?: string; category?: string },
+  ) {
+    return this.database.sql<GroupRow[]>`
+      ${this.baseSelect(scope.userId)}
+      where g.status = 'active'
+        and g.province_id = ${scope.provinceId}
+        and (g.scope = 'province' or (g.scope = 'district' and g.district_id = ${scope.districtId}))
+        and (${params.category ?? null}::text is null or gc.slug = ${params.category ?? null})
+        and (${params.cursor ?? null}::uuid is null or g.public_id < ${params.cursor ?? null}::uuid)
+      order by g.created_at desc, g.public_id desc
+      limit ${params.limit}
+    `;
+  }
+
+  async findVisibleByPublicIds(scope: ViewerScope, publicIds: readonly string[]) {
+    if (publicIds.length === 0) {
+      return [];
+    }
+    return this.database.sql<GroupRow[]>`
+      ${this.baseSelect(scope.userId)}
+      where g.status = 'active'
+        and g.province_id = ${scope.provinceId}
+        and (g.scope = 'province' or (g.scope = 'district' and g.district_id = ${scope.districtId}))
+        and g.public_id = any(${publicIds}::uuid[])
+    `;
+  }
+
+  async listMine(userId: string, limit: number, cursor?: string) {
+    return this.database.sql<GroupRow[]>`
+      ${this.baseSelect(userId)}
+      where (
+          g.creator_user_id = ${userId}
+          or (gm.status = 'active' and g.status = 'active')
+          or (gm.status = 'active' and gm.role in ('owner', 'admin'))
+        )
+        and (${cursor ?? null}::uuid is null or g.public_id < ${cursor ?? null}::uuid)
+      order by g.created_at desc, g.public_id desc
+      limit ${limit}
+    `;
+  }
+
+  async listPendingForAdmin(scope: ViewerScope, limit: number, cursor?: string) {
+    return this.database.sql<GroupRow[]>`
+      ${this.baseSelect(scope.userId)}
+      where g.status = 'pending_approval'
+        and (
+          ${scope.platformRole} = 'super_admin'
+          or (${scope.platformRole} = 'province_admin' and g.province_id = ${scope.adminProvinceId})
+          or (${scope.platformRole} = 'district_admin' and g.scope = 'district' and g.province_id = ${scope.adminProvinceId} and g.district_id = ${scope.adminDistrictId})
+        )
+        and (${cursor ?? null}::uuid is null or g.public_id < ${cursor ?? null}::uuid)
+      order by g.submitted_at desc nulls last, g.public_id desc
+      limit ${limit}
+    `;
+  }
+
+  async findBySlugForViewer(scope: ViewerScope, slug: string, includeInactiveOwn = false) {
+    const rows = await this.database.sql<GroupRow[]>`
+      ${this.baseSelect(scope.userId)}
+      where g.slug = ${slug}
+        and (
+          (g.status = 'active' and g.province_id = ${scope.provinceId}
+            and (g.scope = 'province' or (g.scope = 'district' and g.district_id = ${scope.districtId})))
+          or (${includeInactiveOwn} and gm.status = 'active' and gm.role in ('owner', 'admin'))
+        )
+      limit 1
+    `;
+    return rows[0] ?? null;
+  }
+
+  async listSpokespersons(groupId: string) {
+    const rows = await this.database.sql<
+      {
+        username: string;
+        firstName: string;
+        lastName: string;
+        hideLastName: boolean;
+        avatarKey: string | null;
+      }[]
+    >`
+      select up.username, up.first_name as "firstName", up.last_name as "lastName",
+        up.hide_last_name as "hideLastName", up.avatar_key as "avatarKey"
+      from community_role_assignments cra
+      join user_profiles up on up.user_id = cra.user_id
+      where cra.group_id = ${groupId}
+        and cra.role = 'group_representative'
+        and cra.active = true
+        and cra.revoked_at is null
+      order by cra.created_at asc
+    `;
+    return rows.map((row) => ({
+      username: row.username,
+      displayName: row.hideLastName ? row.firstName : `${row.firstName} ${row.lastName}`,
+      avatarKey: row.avatarKey,
+      role: 'group_representative' as const,
+    }));
+  }
+
+  async findByPublicIdForAdmin(publicId: string, adminUserId: string) {
+    const rows = await this.database.sql<GroupRow[]>`
+      ${this.baseSelect(adminUserId)}
+      where g.public_id = ${publicId}
+      limit 1
+    `;
+    return rows[0] ?? null;
+  }
+
+  async updateGroup(
+    slug: string,
+    values: Partial<{
+      name: string;
+      description: string;
+      categorySlug: string;
+      scope: 'province' | 'district';
+    }>,
+    viewerScope: ViewerScope,
+    now: Date,
+  ) {
+    const timestamp = now.toISOString();
+    return this.database.sql.begin(async (sql) => {
+      const group = (await this.findBySlugForViewer(viewerScope, slug, true)) as GroupRow | null;
+      if (!group) return null;
+      const category = values.categorySlug
+        ? (
+            await sql<
+              { id: string }[]
+            >`select id from group_categories where slug = ${values.categorySlug} and active = true limit 1`
+          )[0]
+        : null;
+      if (values.categorySlug && !category) return null;
+      const districtId =
+        values.scope === 'district'
+          ? viewerScope.districtId
+          : values.scope === 'province'
+            ? null
+            : group.districtId;
+      const rows = await sql<{ public_id: string }[]>`
+        update groups
+        set
+          name = coalesce(${values.name ?? null}, name),
+          description = coalesce(${values.description ?? null}, description),
+          category_id = coalesce(${category?.id ?? null}::uuid, category_id),
+          scope = coalesce(${values.scope ?? null}::group_scope, scope),
+          province_id = ${viewerScope.provinceId},
+          district_id = ${districtId},
+          updated_at = ${timestamp}
+        where id = ${group.id}
+        returning public_id
+      `;
+      return rows[0]?.public_id ?? null;
+    });
+  }
+
+  async transitionGroup(params: {
+    groupId: string;
+    actorUserId: string;
+    toStatus: GroupStatus;
+    reason?: string;
+    now: Date;
+  }) {
+    const timestamp = params.now.toISOString();
+    return this.database.sql.begin(async (sql) => {
+      const rows = await sql<
+        { status: GroupStatus }[]
+      >`select status from groups where id = ${params.groupId} for update`;
+      const previous = rows[0]?.status;
+      if (!previous) return false;
+      await sql`
+        update groups
+        set status = ${params.toStatus}, rejection_reason = ${params.reason ?? null},
+            submitted_at = case when ${params.toStatus} = 'pending_approval' then ${timestamp} else submitted_at end,
+            approved_at = case when ${params.toStatus} = 'active' then ${timestamp} else approved_at end,
+            approved_by_user_id = case when ${params.toStatus} = 'active' then ${params.actorUserId}::uuid else approved_by_user_id end,
+            updated_at = ${timestamp}
+        where id = ${params.groupId}
+      `;
+      await sql`
+        insert into group_status_history (group_id, from_status, to_status, actor_user_id, reason, created_at)
+        values (${params.groupId}, ${previous}, ${params.toStatus}, ${params.actorUserId}, ${params.reason ?? null}, ${timestamp})
+      `;
+      return true;
+    });
+  }
+
+  async join(slug: string, scope: ViewerScope, now: Date): Promise<true | false | 'banned'> {
+    const timestamp = now.toISOString();
+    return this.database.sql.begin(async (sql) => {
+      const group = await sql<{ id: string }[]>`
+        select id from groups
+        where slug = ${slug} and status = 'active' and province_id = ${scope.provinceId}
+          and (scope = 'province' or (scope = 'district' and district_id = ${scope.districtId}))
+        limit 1
+      `;
+      if (!group[0]) return false;
+      const existing = await sql<{ id: string; status: string }[]>`
+        select id, status from group_memberships
+        where group_id = ${group[0].id} and user_id = ${scope.userId}
+        order by created_at desc
+        limit 1
+      `;
+      if (existing[0]?.status === 'active') return true;
+      const ban = await sql<{ id: string }[]>`
+        select id from group_bans
+        where group_id = ${group[0].id}
+          and user_id = ${scope.userId}
+          and lifted_at is null
+          and (expires_at is null or expires_at > ${timestamp}::timestamptz)
+        limit 1
+      `;
+      if (ban[0]) return 'banned';
+      await sql`
+        insert into group_memberships (group_id, user_id, role, status, joined_at, created_at, updated_at)
+        values (${group[0].id}, ${scope.userId}, 'member', 'active', ${timestamp}, ${timestamp}, ${timestamp})
+      `;
+      await sql`update groups set member_count = member_count + 1, updated_at = ${timestamp} where id = ${group[0].id}`;
+      return true;
+    });
+  }
+
+  async leave(slug: string, userId: string, now: Date) {
+    const timestamp = now.toISOString();
+    return this.database.sql.begin(async (sql) => {
+      const memberships = await sql<{ id: string; group_id: string; role: GroupMembershipRole }[]>`
+        select gm.id, gm.group_id, gm.role
+        from group_memberships gm
+        join groups g on g.id = gm.group_id
+        where g.slug = ${slug} and gm.user_id = ${userId} and gm.status = 'active'
+        for update
+      `;
+      const membership = memberships[0];
+      if (!membership) return true;
+      if (membership.role === 'owner') {
+        const owners = await sql<{ count: string }[]>`
+          select count(*)::text as count from group_memberships
+          where group_id = ${membership.group_id} and role = 'owner' and status = 'active'
+        `;
+        if (Number(owners[0]?.count ?? 0) <= 1) return false;
+      }
+      await sql`update group_memberships set status = 'left', ended_at = ${timestamp}, updated_at = ${timestamp} where id = ${membership.id}`;
+      await sql`update groups set member_count = greatest(member_count - 1, 0), updated_at = ${timestamp} where id = ${membership.group_id}`;
+      return true;
+    });
+  }
+
+  async members(
+    slug: string,
+    limit: number,
+    cursor?: string,
+    filter: 'all' | 'admins' | 'moderators' | 'members' | 'banned' = 'all',
+    q?: string,
+  ) {
+    const search = q ? `%${q.toLowerCase()}%` : null;
+    return this.database.sql<GroupMemberRow[]>`
+      select
+        up.user_id as "userId",
+        up.username,
+        up.first_name as "firstName",
+        up.last_name as "lastName",
+        up.hide_last_name as "hideLastName",
+        up.avatar_key as "avatarKey",
+        gm.role,
+        gm.status,
+        gm.joined_at as "joinedAt"
+      from group_memberships gm
+      join groups g on g.id = gm.group_id
+      join user_profiles up on up.user_id = gm.user_id
+      where g.slug = ${slug}
+        and (
+          (${filter} = 'banned' and gm.status = 'banned')
+          or (${filter} <> 'banned' and gm.status = 'active'
+            and (
+              ${filter} = 'all'
+              or (${filter} = 'admins' and gm.role in ('owner', 'admin'))
+              or (${filter} = 'moderators' and gm.role = 'moderator')
+              or (${filter} = 'members' and gm.role = 'member')
+            ))
+        )
+        and (
+          ${search}::text is null
+          or lower(up.username) like ${search}
+          or lower(up.first_name) like ${search}
+          or lower(up.last_name) like ${search}
+        )
+        and (${cursor ?? null}::text is null or up.username > ${cursor ?? null})
+      order by up.username asc
+      limit ${limit}
+    `;
+  }
+
+  async setMemberRole(slug: string, username: string, role: GroupMembershipRole, now: Date) {
+    const timestamp = now.toISOString();
+    return this.database.sql.begin(async (sql) => {
+      const target = await sql<{ id: string; group_id: string; role: GroupMembershipRole }[]>`
+        select gm.id, gm.group_id, gm.role
+        from group_memberships gm
+        join groups g on g.id = gm.group_id
+        join user_profiles up on up.user_id = gm.user_id
+        where g.slug = ${slug}
+          and up.normalized_username = lower(${username})
+          and gm.status = 'active'
+        for update
+      `;
+      const membership = target[0];
+      if (!membership) return false;
+      if (membership.role === 'owner' && role !== 'owner') {
+        const owners = await sql<{ count: string }[]>`
+          select count(*)::text as count from group_memberships
+          where group_id = ${membership.group_id} and role = 'owner' and status = 'active'
+        `;
+        if (Number(owners[0]?.count ?? 0) <= 1) return false;
+      }
+      const rows = await sql<{ id: string }[]>`
+        update group_memberships
+        set role = ${role}, updated_at = ${timestamp}
+        where id = ${membership.id}
+        returning id
+      `;
+      return rows.length > 0;
+    });
+  }
+
+  async removeMember(slug: string, username: string, now: Date) {
+    const timestamp = now.toISOString();
+    return this.database.sql.begin(async (sql) => {
+      const target = await sql<{ id: string; group_id: string; role: GroupMembershipRole }[]>`
+        select gm.id, gm.group_id, gm.role
+        from group_memberships gm
+        join groups g on g.id = gm.group_id
+        join user_profiles up on up.user_id = gm.user_id
+        where g.slug = ${slug}
+          and up.normalized_username = lower(${username})
+          and gm.status = 'active'
+        for update
+      `;
+      const membership = target[0];
+      if (!membership) return false;
+      if (membership.role === 'owner') {
+        const owners = await sql<{ count: string }[]>`
+          select count(*)::text as count from group_memberships
+          where group_id = ${membership.group_id} and role = 'owner' and status = 'active'
+        `;
+        if (Number(owners[0]?.count ?? 0) <= 1) return false;
+      }
+      await sql`
+        update group_memberships
+        set status = 'removed', ended_at = ${timestamp}, updated_at = ${timestamp}
+        where id = ${membership.id}
+      `;
+      await sql`update groups set member_count = greatest(member_count - 1, 0), updated_at = ${timestamp} where id = ${membership.group_id}`;
+      return true;
+    });
+  }
+
+  async activeMembership(groupId: string, userId: string) {
+    const rows = await this.database.sql<{ role: GroupMembershipRole }[]>`
+      select role from group_memberships
+      where group_id = ${groupId} and user_id = ${userId} and status = 'active'
+      limit 1
+    `;
+    return rows[0]?.role ?? null;
+  }
+
+  async incrementPostCount(groupId: string, now: Date) {
+    await this.database
+      .sql`update groups set post_count = post_count + 1, updated_at = ${now.toISOString()} where id = ${groupId}`;
+  }
+
+  async listAllCategories() {
+    return this.database.sql<
+      { slug: string; nameKey: string; active: boolean; position: number }[]
+    >`
+      select slug, name_key as "nameKey", active, position
+      from group_categories
+      order by position asc, slug asc
+    `;
+  }
+
+  async createCategory(params: { slug: string; nameKey: string; position: number; now: Date }) {
+    const rows = await this.database.sql<{ slug: string }[]>`
+      insert into group_categories (slug, name_key, active, position, created_at, updated_at)
+      values (${params.slug}, ${params.nameKey}, true, ${params.position}, ${params.now.toISOString()}, ${params.now.toISOString()})
+      on conflict (slug) do nothing
+      returning slug
+    `;
+    return rows[0]?.slug ?? null;
+  }
+
+  async updateCategory(slug: string, values: UpdateGroupCategoryRequest, now: Date) {
+    const rows = await this.database.sql<{ slug: string }[]>`
+      update group_categories
+      set
+        name_key = coalesce(${values.nameKey ?? null}, name_key),
+        active = coalesce(${values.active ?? null}, active),
+        position = coalesce(${values.position ?? null}, position),
+        updated_at = ${now.toISOString()}
+      where slug = ${slug}
+      returning slug
+    `;
+    return rows[0]?.slug ?? null;
+  }
+
+  async nextCategoryPosition() {
+    const rows = await this.database.sql<{ next: number }[]>`
+      select coalesce(max(position), 0) + 1 as next from group_categories
+    `;
+    return Number(rows[0]?.next ?? 1);
+  }
+
+  async findActiveBan(groupId: string, userId: string, now = new Date()) {
+    const rows = await this.database.sql<{ id: string }[]>`
+      select id from group_bans
+      where group_id = ${groupId}
+        and user_id = ${userId}
+        and lifted_at is null
+        and (expires_at is null or expires_at > ${now.toISOString()}::timestamptz)
+      limit 1
+    `;
+    return rows[0] ?? null;
+  }
+
+  async banMember(params: {
+    slug: string;
+    username: string;
+    actorUserId: string;
+    reason: string | null;
+    expiresAt: Date | null;
+    now: Date;
+  }) {
+    const timestamp = params.now.toISOString();
+    const expiresAt = params.expiresAt?.toISOString() ?? null;
+    return this.database.sql.begin(async (sql) => {
+      const target = await sql<
+        { id: string; group_id: string; user_id: string; role: GroupMembershipRole }[]
+      >`
+        select gm.id, gm.group_id, gm.user_id, gm.role
+        from group_memberships gm
+        join groups g on g.id = gm.group_id
+        join user_profiles up on up.user_id = gm.user_id
+        where g.slug = ${params.slug}
+          and up.normalized_username = lower(${params.username})
+          and gm.status = 'active'
+        for update
+      `;
+      const membership = target[0];
+      if (!membership) return false;
+      if (membership.role === 'owner') return 'owner';
+      await sql`
+        update group_memberships
+        set status = 'banned', ended_at = ${timestamp}, updated_at = ${timestamp}
+        where id = ${membership.id}
+      `;
+      await sql`
+        update groups
+        set member_count = greatest(member_count - 1, 0), updated_at = ${timestamp}
+        where id = ${membership.group_id}
+      `;
+      await sql`
+        insert into group_bans (group_id, user_id, banned_by_user_id, reason, expires_at, created_at)
+        values (
+          ${membership.group_id}, ${membership.user_id}, ${params.actorUserId},
+          ${params.reason}, ${expiresAt}, ${timestamp}
+        )
+      `;
+      return { groupId: membership.group_id, userId: membership.user_id };
+    });
+  }
+
+  async unbanMember(params: { slug: string; username: string; actorUserId: string; now: Date }) {
+    const timestamp = params.now.toISOString();
+    return this.database.sql.begin(async (sql) => {
+      const ban = await sql<{ id: string; group_id: string; user_id: string }[]>`
+        select b.id, b.group_id, b.user_id
+        from group_bans b
+        join groups g on g.id = b.group_id
+        join user_profiles up on up.user_id = b.user_id
+        where g.slug = ${params.slug}
+          and up.normalized_username = lower(${params.username})
+          and b.lifted_at is null
+        for update
+      `;
+      const row = ban[0];
+      if (!row) return false;
+      await sql`
+        update group_bans
+        set lifted_at = ${timestamp}, lifted_by_user_id = ${params.actorUserId}
+        where id = ${row.id}
+      `;
+      await sql`
+        update group_memberships
+        set status = 'removed', updated_at = ${timestamp}
+        where group_id = ${row.group_id}
+          and user_id = ${row.user_id}
+          and status = 'banned'
+      `;
+      return { groupId: row.group_id };
+    });
+  }
+
+  async listBans(groupId: string) {
+    return this.database.sql<
+      {
+        username: string;
+        firstName: string;
+        lastName: string;
+        hideLastName: boolean;
+        avatarKey: string | null;
+        userId: string;
+        reason: string | null;
+        bannedAt: Date | string;
+        expiresAt: Date | string | null;
+        bannedByUsername: string;
+      }[]
+    >`
+      select
+        up.username,
+        up.first_name as "firstName",
+        up.last_name as "lastName",
+        up.hide_last_name as "hideLastName",
+        up.avatar_key as "avatarKey",
+        up.user_id as "userId",
+        b.reason,
+        b.created_at as "bannedAt",
+        b.expires_at as "expiresAt",
+        bup.username as "bannedByUsername"
+      from group_bans b
+      join user_profiles up on up.user_id = b.user_id
+      join user_profiles bup on bup.user_id = b.banned_by_user_id
+      where b.group_id = ${groupId} and b.lifted_at is null
+        and (b.expires_at is null or b.expires_at > now())
+      order by b.created_at desc
+    `;
+  }
+
+  async listGroupComments(groupId: string, limit: number, cursor?: string) {
+    return this.database.sql<
+      {
+        publicId: string;
+        postPublicId: string;
+        body: string | null;
+        authorUsername: string;
+        firstName: string;
+        lastName: string;
+        hideLastName: boolean;
+        createdAt: Date | string;
+      }[]
+    >`
+      select
+        pc.public_id as "publicId",
+        p.public_id as "postPublicId",
+        pc.body,
+        up.username as "authorUsername",
+        up.first_name as "firstName",
+        up.last_name as "lastName",
+        up.hide_last_name as "hideLastName",
+        pc.created_at as "createdAt"
+      from post_comments pc
+      join posts p on p.id = pc.post_id
+      join user_profiles up on up.user_id = pc.author_user_id
+      where p.group_id = ${groupId}
+        and pc.status = 'published'
+        and (${cursor ?? null}::uuid is null or pc.public_id < ${cursor ?? null}::uuid)
+      order by pc.created_at desc, pc.public_id desc
+      limit ${limit}
+    `;
+  }
+
+  async hideGroupComment(groupId: string, commentPublicId: string, now: Date) {
+    const timestamp = now.toISOString();
+    return this.database.sql.begin(async (sql) => {
+      const row = await sql<{ id: string; post_id: string }[]>`
+        select pc.id, pc.post_id
+        from post_comments pc
+        join posts p on p.id = pc.post_id
+        where p.group_id = ${groupId}
+          and pc.public_id = ${commentPublicId}
+          and pc.status = 'published'
+        for update
+      `;
+      if (!row[0]) return false;
+      await sql`
+        update post_comments
+        set status = 'hidden', updated_at = ${timestamp}
+        where id = ${row[0].id}
+      `;
+      await sql`
+        update posts
+        set comment_count = greatest(comment_count - 1, 0), updated_at = ${timestamp}
+        where id = ${row[0].post_id}
+      `;
+      return true;
+    });
+  }
+
+  async listGroupEvents(groupId: string, includeUnpublished: boolean) {
+    return this.database.sql<
+      {
+        publicId: string;
+        slug: string;
+        title: string;
+        status: string;
+        startsAt: Date | string;
+        endsAt: Date | string;
+      }[]
+    >`
+      select public_id as "publicId", slug, title, status,
+        starts_at as "startsAt", ends_at as "endsAt"
+      from events
+      where organizer_group_id = ${groupId}
+        and (${includeUnpublished} or status in ('published', 'completed', 'cancelled'))
+      order by starts_at desc, public_id desc
+      limit 50
+    `;
+  }
+
+  async listGroupReports(groupId: string, groupPublicId: string) {
+    return this.database.sql<
+      {
+        publicId: string;
+        targetType: string;
+        targetPublicId: string;
+        reasonCode: string;
+        status: string;
+        createdAt: Date | string;
+      }[]
+    >`
+      select mr.public_id as "publicId", mr.target_type::text as "targetType",
+        mr.target_public_id::text as "targetPublicId", mr.reason_code::text as "reasonCode",
+        mr.status::text as "status", mr.created_at as "createdAt"
+      from moderation_reports mr
+      where mr.status in ('open', 'reviewing')
+        and (
+          (mr.target_type = 'group' and mr.target_public_id = ${groupPublicId})
+          or (
+            mr.target_type = 'post' and exists (
+              select 1 from posts p
+              where p.public_id = mr.target_public_id and p.group_id = ${groupId}
+            )
+          )
+          or (
+            mr.target_type = 'comment' and exists (
+              select 1 from post_comments pc
+              join posts p on p.id = pc.post_id
+              where pc.public_id = mr.target_public_id and p.group_id = ${groupId}
+            )
+          )
+        )
+      order by mr.created_at desc
+      limit 40
+    `;
+  }
+
+  async listModerationActions(groupId: string, limit = 40) {
+    return this.database.sql<
+      {
+        action: string;
+        actorUsername: string;
+        targetType: string;
+        targetRef: string | null;
+        reason: string | null;
+        createdAt: Date | string;
+      }[]
+    >`
+      select a.action, up.username as "actorUsername", a.target_type as "targetType",
+        a.target_ref as "targetRef", a.reason, a.created_at as "createdAt"
+      from group_moderation_actions a
+      join user_profiles up on up.user_id = a.actor_user_id
+      where a.group_id = ${groupId}
+      order by a.created_at desc
+      limit ${limit}
+    `;
+  }
+
+  async recordModerationAction(params: {
+    groupId: string;
+    actorUserId: string;
+    action: string;
+    targetType: string;
+    targetRef?: string | null;
+    reason?: string | null;
+    metadata?: Record<string, unknown> | null;
+  }) {
+    await this.database.sql`
+      insert into group_moderation_actions (
+        group_id, actor_user_id, action, target_type, target_ref, reason, metadata
+      )
+      values (
+        ${params.groupId}, ${params.actorUserId}, ${params.action}, ${params.targetType},
+        ${params.targetRef ?? null}, ${params.reason ?? null},
+        ${params.metadata ? JSON.stringify(params.metadata) : null}::jsonb
+      )
+    `;
+  }
+
+  async updateAppearance(
+    slug: string,
+    values: { avatarKey?: string | null; coverKey?: string | null },
+    now: Date,
+  ) {
+    const timestamp = now.toISOString();
+    if (values.avatarKey !== undefined) {
+      await this.database.sql`
+        update groups
+        set avatar_key = ${values.avatarKey}, updated_at = ${timestamp}
+        where slug = ${slug}
+      `;
+    }
+    if (values.coverKey !== undefined) {
+      await this.database.sql`
+        update groups
+        set cover_key = ${values.coverKey}, updated_at = ${timestamp}
+        where slug = ${slug}
+      `;
+    }
+  }
+
+  async appearanceKeys(slug: string) {
+    const rows = await this.database.sql<{ avatar_key: string | null; cover_key: string | null }[]>`
+      select avatar_key, cover_key from groups where slug = ${slug} limit 1
+    `;
+    return rows[0] ?? null;
+  }
+
+  private baseSelect(viewerUserId: string) {
+    return this.database.sql`
+      select
+        g.id,
+        g.public_id as "publicId",
+        g.slug,
+        g.name,
+        g.description,
+        gc.slug as "categorySlug",
+        gc.name_key as "categoryNameKey",
+        g.creator_user_id as "creatorUserId",
+        g.province_id as "provinceId",
+        g.district_id as "districtId",
+        g.scope,
+        g.status,
+        g.member_count as "memberCount",
+        g.post_count as "postCount",
+        g.avatar_key as "avatarKey",
+        g.cover_key as "coverKey",
+        g.rejection_reason as "rejectionReason",
+        g.submitted_at as "submittedAt",
+        g.approved_at as "approvedAt",
+        g.created_at as "createdAt",
+        gm.role as "viewerRole",
+        gm.status as "viewerStatus"
+      from groups g
+      join group_categories gc on gc.id = g.category_id
+      left join lateral (
+        select role, status
+        from group_memberships
+        where group_id = g.id
+          and user_id = ${viewerUserId}
+          and status in ('active', 'banned')
+        order by case when status = 'active' then 0 else 1 end, created_at desc
+        limit 1
+      ) gm on true
+    `;
+  }
+}

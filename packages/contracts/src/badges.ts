@@ -1,0 +1,95 @@
+import { z } from 'zod';
+
+export const badgeCategorySchema = z.enum(['event', 'community', 'social', 'campaign']);
+
+export const badgeRequirementTypeSchema = z.enum([
+  'event_attendance_count',
+  'verified_attendance_count',
+  'group_created_count',
+  'group_membership_count',
+  'post_count',
+  'campaign_participation_count',
+  'campaign_redeem_count',
+  'friendship_count',
+]);
+
+export const localizedTextSchema = z.object({
+  tr: z.string(),
+  en: z.string(),
+  de: z.string(),
+});
+
+export const userBadgeSchema = z.object({
+  slug: z.string(),
+  category: badgeCategorySchema,
+  name: localizedTextSchema,
+  description: localizedTextSchema,
+  earnedAt: z.string().datetime(),
+  source: z.string(),
+  iconUrl: z.string().nullable().default(null),
+});
+
+export const userBadgesResponseSchema = z.object({
+  badges: z.array(userBadgeSchema),
+});
+
+export const badgeDefinitionSchema = z.object({
+  publicId: z.string().uuid(),
+  slug: z.string(),
+  category: badgeCategorySchema,
+  name: localizedTextSchema,
+  description: localizedTextSchema,
+  sortOrder: z.number().int(),
+  active: z.boolean(),
+  requirementType: badgeRequirementTypeSchema,
+  requirementThreshold: z.number().int().positive(),
+  iconUrl: z.string().nullable(),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+});
+
+export const badgeDefinitionsResponseSchema = z.object({
+  badges: z.array(badgeDefinitionSchema),
+});
+
+export const badgeDefinitionResponseSchema = z.object({
+  badge: badgeDefinitionSchema,
+});
+
+export const createBadgeDefinitionRequestSchema = z
+  .object({
+    slug: z
+      .string()
+      .trim()
+      .min(2)
+      .max(80)
+      .regex(/^[a-z0-9]+(?:_[a-z0-9]+)*$/),
+    category: badgeCategorySchema,
+    name: localizedTextSchema,
+    description: localizedTextSchema,
+    sortOrder: z.number().int().min(0).max(9999).optional(),
+    active: z.boolean().optional(),
+    requirementType: badgeRequirementTypeSchema,
+    requirementThreshold: z.number().int().positive().max(10_000),
+  })
+  .strict();
+
+export const updateBadgeDefinitionRequestSchema = z
+  .object({
+    category: badgeCategorySchema.optional(),
+    name: localizedTextSchema.optional(),
+    description: localizedTextSchema.optional(),
+    sortOrder: z.number().int().min(0).max(9999).optional(),
+    active: z.boolean().optional(),
+    requirementType: badgeRequirementTypeSchema.optional(),
+    requirementThreshold: z.number().int().positive().max(10_000).optional(),
+  })
+  .strict();
+
+export type BadgeCategory = z.infer<typeof badgeCategorySchema>;
+export type BadgeRequirementType = z.infer<typeof badgeRequirementTypeSchema>;
+export type LocalizedText = z.infer<typeof localizedTextSchema>;
+export type UserBadge = z.infer<typeof userBadgeSchema>;
+export type BadgeDefinition = z.infer<typeof badgeDefinitionSchema>;
+export type CreateBadgeDefinitionRequest = z.infer<typeof createBadgeDefinitionRequestSchema>;
+export type UpdateBadgeDefinitionRequest = z.infer<typeof updateBadgeDefinitionRequestSchema>;

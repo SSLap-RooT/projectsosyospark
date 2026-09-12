@@ -1,0 +1,40 @@
+{
+  "name": "@sosyospark/database",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test:unit": "vitest run --passWithNoTests",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "db:check": "tsx ./scripts/verify-drizzle-config.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx ./scripts/migrate.ts",
+    "db:seed:locations": "tsx ./scripts/seed-locations.ts",
+    "db:status": "tsx ./scripts/status.ts",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@sosyospark/config": "workspace:*",
+    "drizzle-orm": "^0.44.2",
+    "postgres": "^3.4.7"
+  },
+  "devDependencies": {
+    "@sosyospark/eslint-config": "workspace:*",
+    "@sosyospark/typescript-config": "workspace:*",
+    "@types/node": "^22.15.32",
+    "drizzle-kit": "^0.31.1",
+    "eslint": "^9.28.0",
+    "tsx": "^4.20.3",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.3"
+  }
+}

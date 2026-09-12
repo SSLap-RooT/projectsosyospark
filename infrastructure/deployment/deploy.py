@@ -1,0 +1,442 @@
+#!/usr/bin/env python3
+"""Future production orchestrator; default dry-run. Never rolls back databases."""
+import argparse
+from contextlib import contextmanager
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+sys.dont_write_bytecode = True
+from release import BASE, bootstrap, release, switch, validate
+from resources import check as resource_check
+from candidate import validate_candidate
+from smoke import SmokeFailure
+from rollback_state import DeploymentState, ActivationFailure, authorize
+
+HERE = Path(__file__).resolve().parent
+SERVICES = {'api': 'sosyospark-api.service', 'worker': 'sosyospark-worker.service', 'web': 'sosyospark-web.service'}
+
+
+@contextmanager
+def deployment_lock(base, read_only=False):
+    flags = os.O_RDONLY if read_only else os.O_CREAT | os.O_RDWR
+    fd = os.open(base / '.release-switch.lock', flags | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'r' if read_only else 'w') as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
+
+def run(args, cwd=None, timeout=120, output=None, input_file=None):
+    # Suppress child output, which may contain credentials on errors.
+    p = subprocess.run(args, cwd=cwd, stdout=output or subprocess.PIPE,
+                       stderr=subprocess.PIPE, stdin=input_file, timeout=timeout)
+    if p.returncode:
+        raise RuntimeError('Command failed (output suppressed): ' + Path(args[0]).name)
+    return p.stdout.decode() if p.stdout else ''
+
+
+def http(url, expected=(200,)):
+    code = run(['curl', '--silent', '--show-error', '--max-time', '5', '--max-redirs', '4',
+                '-L', '-o', '/dev/null', '-w', '%{http_code}', url], timeout=25)
+    if int(code) not in expected:
+        raise ActivationFailure('Unexpected HTTP status')
+
+
+def worker_sample(app):
+    service = SERVICES['worker']
+    text = run(['systemctl', 'show', service, '-p', 'ActiveState', '-p', 'SubState',
+                '-p', 'MainPID', '-p', 'NRestarts', '-p', 'InvocationID', '-p', 'ControlGroup'], timeout=10)
+    state = dict(line.split('=', 1) for line in text.splitlines() if '=' in line)
+    if state.get('ActiveState') != 'active' or state.get('SubState') != 'running':
+        raise ActivationFailure('Worker is not running')
+    pid = int(state.get('MainPID', '0'))
+    invocation = state.get('InvocationID', '')
+    if pid <= 0 or not re.fullmatch('[a-f0-9]{32}', invocation):
+        raise RuntimeError('Worker has no valid process/invocation')
+    cgroup = state.get('ControlGroup', '')
+    if cgroup != '/system.slice/' + service:
+        raise RuntimeError('Unexpected worker cgroup')
+    processes = (Path('/sys/fs/cgroup') / cgroup.lstrip('/') / 'cgroup.procs').read_text().split()
+    runtime = []
+    for value in processes:
+        proc = Path('/proc') / value
+        try:
+            args = (proc / 'cmdline').read_bytes().split(b'\0')
+            if Path(os.readlink(proc / 'exe')).name == 'node' and args[1:2] == [b'dist/main.js']:
+                if (proc / 'cwd').resolve() != app.resolve() / 'apps/worker':
+                    raise ActivationFailure('Worker running from wrong release')
+                runtime.append(value)
+        except FileNotFoundError:
+            continue
+    if len(runtime) != 1:
+        raise ActivationFailure('Expected exactly one compiled worker process')
+    if str(pid) not in processes or not state.get('NRestarts', '').isdigit():
+        raise RuntimeError('Worker launcher/restart evidence missing')
+    return pid, state.get('NRestarts'), invocation, runtime[0]
+
+
+def worker_health(app):
+    # No queue probe: the existing health script can write Redis metadata.
+    initial = None
+    for attempt in range(12):
+        try:
+            initial = worker_sample(app)
+            break
+        except ActivationFailure:
+            if attempt == 11:
+                raise ActivationFailure('Worker startup failed after bounded retries')
+            time.sleep(2)
+    # A restart at any point in this observation window is a failed deployment.
+    for _ in range(5):
+        time.sleep(2)
+        if worker_sample(app) != initial:
+            raise ActivationFailure('Worker restarted during stability check')
+    logs = run(['journalctl', '--no-pager', '-u', SERVICES['worker'],
+                '_SYSTEMD_INVOCATION_ID=' + initial[2], '-n', '200', '-o', 'cat'], timeout=10)
+    ready = False
+    for line in logs.splitlines():
+        if 'Worker failed to start' in line:
+            raise ActivationFailure('Worker startup error (details suppressed)')
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(entry, dict):
+            if isinstance(entry.get('level'), (int, float)) and entry['level'] >= 50:
+                raise RuntimeError('Worker logged an error (details suppressed)')
+            ready = ready or entry.get('msg') == 'worker_ready'
+    if not ready:
+        raise RuntimeError('Worker readiness evidence missing from bounded journal')
+
+
+def health(kind, app=None):
+    if kind == 'worker':
+        worker_health(app or BASE / 'current')
+        return
+    port = 4000 if kind == 'api' else 3000
+    for attempt in range(12):
+        try:
+            run(['systemctl', 'is-active', '--quiet', SERVICES[kind]])
+            with socket.create_connection(('127.0.0.1', port), timeout=2):
+                pass
+            if kind == 'api':
+                http('http://127.0.0.1:4000/api/v1/health/live')
+                http('http://127.0.0.1:4000/api/v1/health/ready')
+                http('http://127.0.0.1:4000/api/v1/auth/session', (200, 401))
+            else:
+                http('http://127.0.0.1:3000/')
+            return
+        except ActivationFailure:
+            if attempt == 11:
+                raise ActivationFailure(kind + ' health failed after bounded retries')
+            time.sleep(2)
+
+
+def env_check():
+    import pwd
+    p = BASE / 'shared/production.env'
+    stat = p.stat()
+    if stat.st_mode & 0o777 != 0o600 or stat.st_uid != pwd.getpwnam('sosyospark').pw_uid:
+        raise ValueError('Unsafe shared environment owner/mode')
+    if p.resolve() != BASE / 'app/.env.local':
+        raise ValueError('Shared env must point to reviewed legacy environment')
+
+
+def backup():
+    root = BASE / 'backups'
+    if root.resolve() != root or not root.is_dir():
+        raise ValueError('Canonical existing backup directory required')
+    p = root / (time.strftime('production-%Y%m%dT%H%M%SZ-', time.gmtime()) + secrets.token_hex(6) + '.dump')
+    with p.open('xb') as stream:
+        os.chmod(p, 0o600)
+        run(['docker', 'exec', 'sosyospark-postgres', 'sh', '-ec',
+             'exec pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"'], timeout=900, output=stream)
+        stream.flush()
+        os.fsync(stream.fileno())
+    if p.stat().st_size == 0:
+        raise RuntimeError('Empty backup')
+    with p.open('rb') as stream:
+        run(['docker', 'exec', '-i', 'sosyospark-postgres', 'pg_restore', '--list'], input_file=stream, timeout=120)
+    return p
+
+
+def db(app, script):
+    return run(['runuser', '-u', 'sosyospark', '--', 'bash',
+                str(app / 'infrastructure/scripts/run-release-env.sh'),
+                '/usr/local/bin/pnpm', '--dir', 'packages/database', script], cwd=app, timeout=600)
+
+
+def journal_hashes(app):
+    directory = app / 'packages/database/drizzle'
+    entries = json.loads((directory / 'meta/_journal.json').read_text())['entries']
+    return {hashlib.sha256((directory / (entry['tag'] + '.sql')).read_bytes()).hexdigest() for entry in entries}
+
+
+def applied(text):
+    return set(re.findall(r'^- \d+ ([a-f0-9]{64})$', text, re.MULTILINE))
+
+
+class Production:
+    def __init__(self, baseline):
+        self.base = BASE
+        self.baseline = baseline
+
+    def preflight(self, check_resources=True):
+        if not self.baseline:
+            import snapshot
+            self.old_current = release(BASE, str((BASE / 'current').resolve()))
+            self.deployment_snapshot = snapshot.capture(BASE, self.old_current)
+            from candidate import runtime_environment
+            self.rollback_environment = runtime_environment(self.old_current, self.deployment_snapshot[3])
+        env_check()
+        if check_resources:
+            resource_check()
+        if shutil.disk_usage(BASE).free < 8 * 1024**3:
+            raise RuntimeError('At least 8 GiB free disk required')
+        root = BASE / 'releases'
+        if root.resolve() != root or not root.is_dir():
+            raise ValueError('Provision releases root first')
+        for kind, service in SERVICES.items():
+            wd = run(['systemctl', 'show', service, '-p', 'WorkingDirectory', '--value']).strip()
+            cmd = run(['systemctl', 'show', service, '-p', 'ExecStart', '--value'])
+            expected = BASE / ('app' if self.baseline else 'current')
+            wrapper = 'run-with-env.sh' if self.baseline else 'run-release-env.sh'
+            if (wd != str(expected) or str(expected / 'infrastructure/scripts' / wrapper) not in cmd
+                    or '@sosyospark/' + kind + ' start' not in cmd):
+                raise ValueError('Unexpected systemd configuration')
+            if self.baseline and (Path('/etc/systemd/system') / (service + '.d/20-release.conf')).exists():
+                raise ValueError('Bootstrap override already exists; manual review required')
+            health(kind, expected)
+        run(['systemctl', 'is-active', '--quiet', 'nginx'])
+        http('https://sosyospark.com/')
+        if self.baseline:
+            if os.path.lexists(BASE / 'current') or os.path.lexists(BASE / 'previous'):
+                raise ValueError('Bootstrap requires absent current/previous')
+            old = release(BASE, self.baseline)
+            if json.loads((old.parent / 'baseline.json').read_text()).get('runtime_verified') is not True:
+                raise ValueError('Verified baseline required')
+        else:
+            if not (BASE / 'current').is_symlink() or not (BASE / 'previous').is_symlink():
+                raise ValueError('Established current/previous required')
+            old = release(BASE, str((BASE / 'current').resolve()))
+        validate_candidate(old)
+        return old
+
+    def assert_snapshot(self):
+        if not hasattr(self, 'deployment_snapshot'):
+            return
+        import snapshot
+        try:
+            if snapshot.capture(self.base, self.old_current) != self.deployment_snapshot:
+                raise ValueError('State changed')
+        except Exception:
+            if hasattr(self, 'deployment_state'):
+                self.deployment_state.concurrent_change = True
+            raise ValueError('Concurrent/manual state change: HARD STOP') from None
+
+    def rollback_validate(self, old):
+        import snapshot
+        validate_candidate(old)
+        if not hasattr(self, 'deployment_snapshot') or old != self.old_current:
+            raise ValueError('rollback_candidate_invalid: runtime/env UNKNOWN')
+        if (snapshot.identity(old.parent / 'validated.json') != self.deployment_snapshot[1] or
+                snapshot.identity(self.base / 'shared/production.env') != self.deployment_snapshot[2]):
+            raise ValueError('rollback_candidate_invalid: seal/env changed')
+        from candidate import runtime_environment
+        if not hasattr(self, 'rollback_environment') or runtime_environment(old, {}) != self.rollback_environment:
+            raise ValueError('ROLLBACK_CANDIDATE_INVALID: runtime/env UNKNOWN')
+
+    def prepare(self):
+        output = run(['runuser', '-u', 'sosyospark', '--', 'bash', str(HERE.parent / 'scripts/prepare-release.sh'), '--execute'], timeout=600)
+        return release(BASE, output.strip().splitlines()[-1])
+
+    def build(self, app):
+        run(['bash', str(HERE.parent / 'scripts/build-release.sh'), str(app), '--execute'], timeout=3700)
+        validate(app)
+        # Root-own the release boundary and seal, without recursive ownership changes.
+        # Builder can no longer replace the seal by renaming its parent directory.
+        os.chown(app.parent, 0, -1)
+
+    def migrate(self, app):
+        wanted = journal_hashes(app)
+        before = applied(db(app, 'db:status'))
+        if not before or not before.issubset(wanted):
+            raise ValueError('Production journal does not match release history')
+        db(app, 'db:migrate')
+        if applied(db(app, 'db:status')) != wanted:
+            raise ValueError('Post-migration hash verification failed')
+
+    def activate(self, app, old):
+        self.assert_snapshot()
+        if self.baseline:
+            bootstrap(BASE, str(app), str(old), True)
+        else:
+            switch(BASE, str(app), execute=True)
+
+    def configure(self):
+        if not self.baseline:
+            return
+        # Pointer now exists and previous is durable. No missing-current unit window.
+        for kind, service in SERVICES.items():
+            directory = Path('/etc/systemd/system') / (service + '.d')
+            if directory.is_symlink():
+                raise ValueError('Unsafe override directory')
+            directory.mkdir(mode=0o755, exist_ok=True)
+            destination = directory / '20-release.conf'
+            data = (HERE / 'systemd' / (kind + '-release.conf')).read_bytes()
+            if destination.exists():
+                if destination.is_symlink() or destination.read_bytes() != data:
+                    raise ValueError('Conflicting override')
+                continue
+            temporary = directory / ('.20-release-' + secrets.token_hex(8))
+            with temporary.open('xb') as stream:
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, destination)
+        run(['systemctl', 'daemon-reload'])
+
+    def restart(self, kind):
+        run(['systemctl', 'restart', SERVICES[kind]], timeout=90)
+        health(kind)
+
+    def public(self):
+        run(['systemctl', 'is-active', '--quiet', 'nginx'])
+        http('https://sosyospark.com/')
+
+
+def workflow(ops, backup_fn=backup):
+    old = ops.preflight()
+    state = DeploymentState()
+    ops.deployment_state = state
+    if hasattr(ops, 'assert_snapshot'):
+        ops.assert_snapshot()
+    saved = backup_fn()
+    if hasattr(ops, 'assert_snapshot'):
+        ops.assert_snapshot()
+    app = ops.prepare()
+    if hasattr(ops, 'assert_snapshot'):
+        ops.assert_snapshot()
+    ops.build(app)
+    migration_started = False
+    try:
+        migration_started = True
+        if hasattr(ops, 'assert_snapshot'):
+            ops.assert_snapshot()
+        ops.migrate(app)
+        with (app.parent / 'production-gate.json').open('x') as stream:
+            json.dump({'release': str(app), 'backup': str(saved), 'backup_verified': True,
+                       'migration_verified': True, 'old_code_schema_compatible': True}, stream)
+        if hasattr(ops, 'assert_snapshot'):
+            ops.assert_snapshot()
+        try:
+            ops.activate(app, old)
+        finally:
+            state.cutover = ((ops.base / 'current').is_symlink() and
+                             (ops.base / 'current').resolve() == app)
+        ops.configure()
+        ops.restart('api')
+        ops.restart('worker')
+        ops.restart('web')
+        ops.public()
+        state.activation_complete = True
+        if hasattr(ops, 'admin_smoke'):
+            try:
+                ops.admin_smoke()
+            except SmokeFailure as failure:
+                # Only the smoke boundary may publish explicit application evidence.
+                if failure.classification == 'APPLICATION_REGRESSION':
+                    state.reason = 'APPLICATION_REGRESSION'
+                raise
+        with (app.parent / 'successful.json').open('x') as stream:
+            json.dump({'time': time.time(), 'previous': str(old), 'backup': str(saved)}, stream)
+        print('Deployment successful:', app)
+    except BaseException as failure:
+        if state.cutover and not state.activation_complete and isinstance(failure, ActivationFailure):
+            state.reason = 'RELEASE_ACTIVATION_FAILURE'
+        if hasattr(ops, 'event'):
+            try:
+                ops.event('deployment', 'FAIL')
+            except Exception:
+                pass  # Telemetry cannot decide recovery or hide the original failure.
+        if migration_started:
+            print('WARNING: DB migrations may remain applied; NEVER automatically rolled back.', file=sys.stderr)
+        if state.decision() is not None:
+            try:
+                try:
+                    if (ops.base / 'current').resolve() != app:
+                        state.concurrent_change = True
+                        raise ValueError('CONCURRENT_STATE_CHANGE: HARD STOP')
+                    if hasattr(ops, 'rollback_validate'):
+                        ops.rollback_validate(old)
+                    else:
+                        validate_candidate(old)
+                    if (ops.base / 'current').resolve() != app:
+                        state.concurrent_change = True
+                        raise ValueError('CONCURRENT_STATE_CHANGE: HARD STOP')
+                except BaseException:
+                    if hasattr(ops, 'event'):
+                        ops.event('ROLLBACK_CANDIDATE_INVALID', 'CRITICAL')
+                    raise
+                authorize(state)
+                switch(ops.base, str(old), rollback=True, execute=True)
+                ops.configure()
+                failures = []
+                for kind in SERVICES:
+                    try:
+                        ops.restart(kind)
+                    except BaseException as error:
+                        failures.append(error)
+                if failures:
+                    raise RuntimeError('Rollback component validation failed') from failures[0]
+                ops.public()
+                print('APPLICATION ROLLBACK PASS; DB MIGRATIONS REMAIN APPLIED', file=sys.stderr)
+                if hasattr(ops, 'event'):
+                    ops.event('rollback', 'PASS')
+            except BaseException:
+                if hasattr(ops, 'event'):
+                    ops.event('rollback', 'CRITICAL')
+                print('CRITICAL: APPLICATION ROLLBACK FAILED; operator intervention required', file=sys.stderr)
+                raise
+        raise
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--execute', action='store_true')
+    parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--bootstrap-baseline')
+    parser.add_argument('--approve-schema-compatible', action='store_true')
+    parser.add_argument('--confirm-source-frozen', action='store_true')
+    parser.add_argument('--approve-first-systemd-install', action='store_true')
+    args = parser.parse_args()
+    if not args.execute or args.dry_run:
+        print('DRY-RUN: lock -> preflight/resources/baseline -> backup -> snapshot -> offline dependencies/serial API/Worker/Web builds -> seal -> migration status/apply/verify -> atomic switch -> API health -> Worker stability/readiness -> Web health -> public smoke -> success; failure: synchronized API/Worker/Web rollback, never DB rollback')
+        return
+    if os.geteuid() != 0 or not args.approve_schema_compatible or not args.confirm_source_frozen:
+        raise ValueError('Root, schema compatibility and source-freeze approvals required')
+    if args.bootstrap_baseline and not args.approve_first_systemd_install:
+        raise ValueError('First cutover requires explicit future systemd-install approval')
+    os.umask(0o027)
+    def interrupted(*_):
+        raise InterruptedError('Deployment interrupted')
+    signal.signal(signal.SIGTERM, interrupted)
+    with deployment_lock(BASE):
+        workflow(Production(args.bootstrap_baseline))
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception as error:
+        print(type(error).__name__ + ': ' + str(error), file=sys.stderr)
+        sys.exit(1)

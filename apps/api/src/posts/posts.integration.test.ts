@@ -1,0 +1,987 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { loadApiEnv } from '@sosyospark/config';
+import { seedTurkiyeLocations } from '@sosyospark/database';
+import request from 'supertest';
+import { createApiApp, type CreatedApi } from '../create-app.js';
+import { ObjectStorageService } from './object-storage.service.js';
+import { grantEventPosting } from './test-event-posting.js';
+
+const ORIGIN = 'http://127.0.0.1:3000';
+const authIpSeed = Math.floor(Math.random() * 100) + 1;
+let authIpCounter = 0;
+
+type Agent = ReturnType<typeof request.agent>;
+
+interface SignedInUser {
+  agent: Agent;
+  userId: string;
+  eventPublicId?: string;
+}
+
+interface PostResponse {
+  publicId: string;
+  body: string | null;
+  media: { id: string; url: string }[];
+  likeCount: number;
+  commentCount: number;
+  likedByViewer: boolean;
+}
+
+interface CommentResponse {
+  publicId: string;
+  body: string;
+  viewerCanEdit: boolean;
+  viewerCanDelete: boolean;
+}
+
+function unique() {
+  const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  return {
+    email: `post_${id}@example.com`,
+    username: `p_${id.slice(0, 12)}`,
+  };
+}
+
+function registerBody(firstName = 'Ada') {
+  const ids = unique();
+  return {
+    email: ids.email,
+    password: 'ValidPass12',
+    username: ids.username,
+    firstName,
+    lastName: 'Lovelace',
+    birthDate: '1990-01-15',
+    hideLastName: false,
+    termsAccepted: true,
+    privacyAccepted: true,
+  };
+}
+
+function nextAuthIp() {
+  authIpCounter += 1;
+  return `203.0.${authIpSeed}.${authIpCounter}`;
+}
+
+function pngImage(): Buffer {
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk('IHDR', Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0])),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+function jpegImage(): Buffer {
+  return Buffer.concat([
+    Buffer.from([0xff, 0xd8]),
+    Buffer.from([0xff, 0xe1, 0x00, 0x08]),
+    Buffer.from('Exif'),
+    Buffer.from([0x00, 0x00]),
+    Buffer.from([0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x01, 0x00, 0x01, 0x03]),
+    Buffer.from([0x01, 0x11, 0x00, 0x02, 0x11, 0x00, 0x03, 0x11, 0x00]),
+    Buffer.from([0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00]),
+    Buffer.from([0x00, 0xff, 0xd9]),
+  ]);
+}
+
+function webpImage(): Buffer {
+  const vp8x = Buffer.concat([
+    Buffer.from('VP8X', 'ascii'),
+    Buffer.from([10, 0, 0, 0]),
+    Buffer.from([0, 0, 0, 0]),
+    Buffer.from([0, 0, 0]),
+    Buffer.from([0, 0, 0]),
+  ]);
+  const header = Buffer.alloc(12);
+  header.write('RIFF', 0, 'ascii');
+  header.writeUInt32LE(vp8x.length + 4, 4);
+  header.write('WEBP', 8, 'ascii');
+  return Buffer.concat([header, vp8x]);
+}
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length, 0);
+  return Buffer.concat([length, Buffer.from(type, 'ascii'), data, Buffer.alloc(4)]);
+}
+
+describe('API posts integration technical acceptance', () => {
+  let created: CreatedApi;
+  let antalyaProvinceId: string;
+  let muratpasaDistrictId: string;
+  let kepezDistrictId: string;
+  let izmirProvinceId: string;
+  let konakDistrictId: string;
+
+  beforeAll(async () => {
+    const env = loadApiEnv({
+      ...process.env,
+      SESSION_COOKIE_SECURE: 'false',
+      PASSWORD_ARGON2_MEMORY_KIB: '4096',
+      PASSWORD_ARGON2_TIME_COST: '1',
+      AUTH_RATE_LIMIT_REGISTER_IP_MAX: '500',
+      AUTH_RATE_LIMIT_LOGIN_IP_MAX: '500',
+      AUTH_RATE_LIMIT_LOGIN_ACCOUNT_MAX: '500',
+    });
+    created = await createApiApp(env);
+    await created.app.init();
+    await seedTurkiyeLocations(created.db);
+
+    const rows = await created.db.sql`
+      select
+        p.id as province_id,
+        p.slug as province_slug,
+        d.id as district_id,
+        d.slug as district_slug
+      from provinces p
+      join districts d on d.province_id = p.id
+      where (p.slug = 'antalya' and d.slug in ('muratpasa', 'kepez'))
+         or (p.slug = 'izmir' and d.slug = 'konak')
+    `;
+
+    for (const row of rows) {
+      if (row.province_slug === 'antalya') {
+        antalyaProvinceId = row.province_id as string;
+        if (row.district_slug === 'muratpasa') {
+          muratpasaDistrictId = row.district_id as string;
+        }
+        if (row.district_slug === 'kepez') {
+          kepezDistrictId = row.district_id as string;
+        }
+      }
+      if (row.province_slug === 'izmir') {
+        izmirProvinceId = row.province_id as string;
+        konakDistrictId = row.district_id as string;
+      }
+    }
+  });
+
+  afterAll(async () => {
+    await created.app.close();
+    await created.db.close();
+  });
+
+  async function signedInAt(
+    provinceId: string,
+    districtId: string,
+    firstName = 'Ada',
+    grantPosting = true,
+  ): Promise<SignedInUser> {
+    const agent = request.agent(created.app.getHttpServer());
+    const register = await agent
+      .post('/api/v1/auth/register')
+      .set('Origin', ORIGIN)
+      .set('X-Forwarded-For', nextAuthIp())
+      .send(registerBody(firstName));
+    expect(register.status).toBe(201);
+    const location = await agent
+      .post('/api/v1/profile/location')
+      .set('Origin', ORIGIN)
+      .send({ provinceId, districtId });
+    expect(location.status).toBe(201);
+    const user: SignedInUser = { agent, userId: register.body.user.id as string };
+    if (grantPosting) {
+      const granted = await grantEventPosting(created.db, {
+        userId: user.userId,
+        provinceId,
+        districtId,
+      });
+      user.eventPublicId = granted.eventPublicId;
+    }
+    return user;
+  }
+
+  async function signedInWithoutLocation(firstName = 'NoScope'): Promise<SignedInUser> {
+    const agent = request.agent(created.app.getHttpServer());
+    const register = await agent
+      .post('/api/v1/auth/register')
+      .set('Origin', ORIGIN)
+      .set('X-Forwarded-For', nextAuthIp())
+      .send(registerBody(firstName));
+    expect(register.status).toBe(201);
+    return { agent, userId: register.body.user.id as string };
+  }
+
+  async function createTextPost(
+    user: SignedInUser,
+    body: string,
+    scope: 'province' | 'district' = 'district',
+    eventPublicId = user.eventPublicId,
+  ): Promise<PostResponse> {
+    const response = await user.agent.post('/api/v1/posts').set('Origin', ORIGIN).send({
+      body,
+      scope,
+      visibility: 'same_city',
+      eventPublicId,
+      showInFeed: true,
+    });
+    expect(response.status).toBe(201);
+    return response.body.post as PostResponse;
+  }
+
+  async function createManyFeedPosts(
+    user: SignedInUser,
+    bodies: string[],
+  ): Promise<PostResponse[]> {
+    const createdPosts: PostResponse[] = [];
+    let eventPublicId = user.eventPublicId;
+    let usedOnEvent = 0;
+    for (const body of bodies) {
+      if (!eventPublicId || usedOnEvent >= 2) {
+        const extra = await grantEventPosting(created.db, {
+          userId: user.userId,
+          provinceId: antalyaProvinceId,
+          districtId: muratpasaDistrictId,
+        });
+        eventPublicId = extra.eventPublicId;
+        usedOnEvent = 0;
+      }
+      createdPosts.push(await createTextPost(user, body, 'district', eventPublicId));
+      usedOnEvent += 1;
+    }
+    return createdPosts;
+  }
+
+  function eventPostBody(
+    user: SignedInUser,
+    extra: Record<string, unknown> = {},
+  ): Record<string, unknown> {
+    return {
+      scope: 'district',
+      visibility: 'same_city',
+      eventPublicId: user.eventPublicId,
+      showInFeed: true,
+      ...extra,
+    };
+  }
+
+  async function uploadImage(
+    agent: Agent,
+    mimeType: 'image/jpeg' | 'image/png' | 'image/webp' = 'image/png',
+    body: Buffer = pngImage(),
+  ): Promise<string> {
+    const response = await agent
+      .post('/api/v1/posts/media')
+      .set('Origin', ORIGIN)
+      .set('Content-Type', mimeType)
+      .send(body);
+    expect(response.status).toBe(201);
+    expect(response.headers['cache-control']).toContain('no-store');
+    return response.body.mediaToken as string;
+  }
+
+  it('1. creates a text-only post', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const post = await createTextPost(user, 'text only');
+    expect(post.body).toBe('text only');
+    expect(post.media).toHaveLength(0);
+  });
+
+  it('1a. denies feed post creation without a verified event check-in', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId, 'NoCheckin', false);
+    const response = await user.agent.post('/api/v1/posts').set('Origin', ORIGIN).send({
+      body: 'blocked',
+      scope: 'district',
+      visibility: 'same_city',
+      eventPublicId: '00000000-0000-4000-8000-000000000099',
+    });
+    expect(response.status).toBe(404);
+    expect(response.body.code).toBe('POSTING_EVENT_NOT_FOUND');
+  });
+
+  it('1b. denies feed post creation for participation without check-in', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId, 'OnlyJoined', false);
+    const registered = await grantEventPosting(created.db, {
+      userId: user.userId,
+      provinceId: antalyaProvinceId,
+      districtId: muratpasaDistrictId,
+      attendance: 'registered',
+    });
+    const response = await user.agent.post('/api/v1/posts').set('Origin', ORIGIN).send({
+      body: 'still blocked',
+      scope: 'district',
+      visibility: 'same_city',
+      eventPublicId: registered.eventPublicId,
+    });
+    expect(response.status).toBe(403);
+    expect(response.body.code).toBe('POSTING_EVENT_ATTENDANCE_REQUIRED');
+  });
+
+  it('1c. allows feed post creation for a checked-in user', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId, 'CheckedIn');
+    const response = await user.agent
+      .post('/api/v1/posts')
+      .set('Origin', ORIGIN)
+      .send(eventPostBody(user, { body: 'allowed', visibility: 'friends' }));
+    expect(response.status).toBe(201);
+    expect(response.body.post.body).toBe('allowed');
+    expect(response.body.post.visibility).toBe('friends');
+  });
+
+  it('1e. allows feed post creation after self-present attendance', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId, 'SelfPresent', false);
+    const granted = await grantEventPosting(created.db, {
+      userId: user.userId,
+      provinceId: antalyaProvinceId,
+      districtId: muratpasaDistrictId,
+      attendance: 'self_present',
+    });
+    user.eventPublicId = granted.eventPublicId;
+    const eligibility = await user.agent.get('/api/v1/posts/eligibility');
+    expect(eligibility.status).toBe(200);
+    expect(eligibility.body.canPost).toBe(true);
+    const response = await user.agent
+      .post('/api/v1/posts')
+      .set('Origin', ORIGIN)
+      .send(eventPostBody(user, { body: 'present allowed' }));
+    expect(response.status).toBe(201);
+  });
+
+  it('1f. eligibility stays locked for registered-only participation', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId, 'EligJoin', false);
+    await grantEventPosting(created.db, {
+      userId: user.userId,
+      provinceId: antalyaProvinceId,
+      districtId: muratpasaDistrictId,
+      attendance: 'registered',
+    });
+    const eligibility = await user.agent.get('/api/v1/posts/eligibility');
+    expect(eligibility.status).toBe(200);
+    expect(eligibility.body.canPost).toBe(false);
+    expect(eligibility.body.reason).toBe('event_attendance_required');
+  });
+
+  it('1d. rejects public visibility on new feed posts', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId, 'NoPublic');
+    const response = await user.agent
+      .post('/api/v1/posts')
+      .set('Origin', ORIGIN)
+      .send(eventPostBody(user, { body: 'public bypass', visibility: 'public' }));
+    expect(response.status).toBe(400);
+    expect(response.body.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('2. creates an image-only post', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const mediaToken = await uploadImage(user.agent);
+    const response = await user.agent
+      .post('/api/v1/posts')
+      .set('Origin', ORIGIN)
+      .send(eventPostBody(user, { body: null, mediaTokens: [mediaToken] }));
+    expect(response.status).toBe(201);
+    expect(response.body.post.body).toBeNull();
+    expect(response.body.post.media).toHaveLength(1);
+  });
+
+  it('3. rejects creating a post when body and media are both empty', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const response = await user.agent
+      .post('/api/v1/posts')
+      .set('Origin', ORIGIN)
+      .send(eventPostBody(user, { body: '   ', mediaTokens: [] }));
+    expect(response.status).toBe(400);
+    expect(response.body.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('4. accepts four images on a post', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const tokens = await Promise.all([0, 1, 2, 3].map(() => uploadImage(user.agent)));
+    const response = await user.agent
+      .post('/api/v1/posts')
+      .set('Origin', ORIGIN)
+      .send(eventPostBody(user, { mediaTokens: tokens }));
+    expect(response.status).toBe(201);
+    expect(response.body.post.media).toHaveLength(4);
+  });
+
+  it('5. rejects the fifth image on a post', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const tokens = await Promise.all([0, 1, 2, 3, 4].map(() => uploadImage(user.agent)));
+    const response = await user.agent
+      .post('/api/v1/posts')
+      .set('Origin', ORIGIN)
+      .send(eventPostBody(user, { mediaTokens: tokens }));
+    expect(response.status).toBe(400);
+    expect(response.body.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('6. accepts JPEG, PNG and WebP images', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const tokens = await Promise.all([
+      uploadImage(user.agent, 'image/jpeg', jpegImage()),
+      uploadImage(user.agent, 'image/png', pngImage()),
+      uploadImage(user.agent, 'image/webp', webpImage()),
+    ]);
+    expect(tokens).toHaveLength(3);
+  });
+
+  it('7. rejects invalid MIME types', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const response = await user.agent
+      .post('/api/v1/posts/media')
+      .set('Origin', ORIGIN)
+      .set('Content-Type', 'image/gif')
+      .send(pngImage());
+    expect(response.status).toBe(400);
+  });
+
+  it('8. rejects MIME and file signature mismatch', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const response = await user.agent
+      .post('/api/v1/posts/media')
+      .set('Origin', ORIGIN)
+      .set('Content-Type', 'image/jpeg')
+      .send(pngImage());
+    expect(response.status).toBe(400);
+    expect(response.body.code).toBe('MEDIA_MIME_MISMATCH');
+  });
+
+  it('9. rejects client supplied provinceId or districtId on create', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const provinceResponse = await user.agent
+      .post('/api/v1/posts')
+      .set('Origin', ORIGIN)
+      .send(eventPostBody(user, { body: 'bad province', provinceId: izmirProvinceId }));
+    const districtResponse = await user.agent
+      .post('/api/v1/posts')
+      .set('Origin', ORIGIN)
+      .send(eventPostBody(user, { body: 'bad district', districtId: konakDistrictId }));
+    expect(provinceResponse.status).toBe(400);
+    expect(districtResponse.status).toBe(400);
+    expect(provinceResponse.body.code).toBe('VALIDATION_FAILED');
+    expect(districtResponse.body.code).toBe('VALIDATION_FAILED');
+  });
+
+  it('10. rejects feed and create for an authenticated user without ViewerScope', async () => {
+    const user = await signedInWithoutLocation();
+    const feed = await user.agent.get('/api/v1/feed');
+    const create = await user.agent.post('/api/v1/posts').set('Origin', ORIGIN).send({
+      body: 'no scope',
+      scope: 'district',
+      visibility: 'same_city',
+      eventPublicId: '00000000-0000-4000-8000-000000000099',
+    });
+    expect(feed.status).toBe(409);
+    expect(create.status).toBe(409);
+    expect(feed.body.code).toBe('LOCATION_REQUIRED');
+    expect(create.body.code).toBe('LOCATION_REQUIRED');
+  });
+
+  it('11. shows province scope posts in another district of the same province', async () => {
+    const muratpasa = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const kepez = await signedInAt(antalyaProvinceId, kepezDistrictId);
+    await createTextPost(muratpasa, 'province visibility', 'province');
+    const feed = await kepez.agent.get('/api/v1/feed?limit=20');
+    expect(feed.status).toBe(200);
+    expect(feed.body.posts.map((post: PostResponse) => post.body)).toContain('province visibility');
+  });
+
+  it('12. shows district scope posts in another district of the same province', async () => {
+    const muratpasa = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const kepez = await signedInAt(antalyaProvinceId, kepezDistrictId);
+    await createTextPost(muratpasa, 'district visibility', 'district');
+    const feed = await kepez.agent.get('/api/v1/feed?limit=20');
+    expect(feed.status).toBe(200);
+    expect(feed.body.posts.map((post: PostResponse) => post.body)).toContain('district visibility');
+  });
+
+  it('13. hides posts from another province', async () => {
+    const antalya = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const izmir = await signedInAt(izmirProvinceId, konakDistrictId);
+    await createTextPost(antalya, 'other province hidden', 'province');
+    const feed = await izmir.agent.get('/api/v1/feed?limit=20');
+    expect(feed.status).toBe(200);
+    expect(feed.body.posts.map((post: PostResponse) => post.body)).not.toContain(
+      'other province hidden',
+    );
+  });
+
+  it('14. ignores URL query geo parameters and keeps ViewerScope as the access scope', async () => {
+    const antalya = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const izmir = await signedInAt(izmirProvinceId, konakDistrictId);
+    await createTextPost(izmir, 'query scope attack', 'province');
+    const feed = await antalya.agent.get(
+      `/api/v1/feed?provinceId=${izmirProvinceId}&districtId=${konakDistrictId}&limit=20`,
+    );
+    expect(feed.status).toBe(200);
+    expect(feed.body.posts.map((post: PostResponse) => post.body)).not.toContain(
+      'query scope attack',
+    );
+  });
+
+  it('15. returns stable cursor pagination ordering for equal timestamps', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const posts = await createManyFeedPosts(
+      user,
+      [0, 1, 2, 3, 4].map((index) => `stable ${index}`),
+    );
+    const stablePublishedAt = '2040-01-15T10:00:00.000Z';
+    const olderPublishedAt = '2000-01-15T10:00:00.000Z';
+    await created.db.sql`
+      update posts
+      set published_at = ${olderPublishedAt}::timestamptz
+      where status = 'published'
+        and province_id = ${antalyaProvinceId}
+        and public_id <> all(${posts.map((post) => post.publicId)}::uuid[])
+    `;
+    await created.db.sql`
+      update posts
+      set published_at = ${stablePublishedAt}::timestamptz
+      where public_id = any(${posts.map((post) => post.publicId)}::uuid[])
+    `;
+
+    const expected = [...posts]
+      .map((post) => post.publicId)
+      .sort()
+      .reverse();
+    const first = await user.agent.get('/api/v1/feed?limit=2');
+    const second = await user.agent.get(`/api/v1/feed?limit=2&cursor=${first.body.nextCursor}`);
+    const third = await user.agent.get(`/api/v1/feed?limit=2&cursor=${second.body.nextCursor}`);
+    const received = [...first.body.posts, ...second.body.posts, ...third.body.posts]
+      .filter((post: PostResponse) => expected.includes(post.publicId))
+      .map((post: PostResponse) => post.publicId);
+    expect(received).toEqual(expected);
+  });
+
+  it('16. does not duplicate or lose records across cursor pages', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const createdPosts = await createManyFeedPosts(
+      user,
+      [0, 1, 2, 3, 4, 5].map((index) => `page ${index}`),
+    );
+    const pagePublishedAt = '2040-02-15T10:00:00.000Z';
+    const olderPublishedAt = '2000-02-15T10:00:00.000Z';
+    await created.db.sql`
+      update posts
+      set published_at = ${olderPublishedAt}::timestamptz
+      where status = 'published'
+        and province_id = ${antalyaProvinceId}
+        and public_id <> all(${createdPosts.map((post) => post.publicId)}::uuid[])
+    `;
+    await created.db.sql`
+      update posts
+      set published_at = ${pagePublishedAt}::timestamptz
+      where public_id = any(${createdPosts.map((post) => post.publicId)}::uuid[])
+    `;
+    const collected: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const response = await user.agent.get(
+        `/api/v1/feed?limit=2${cursor ? `&cursor=${cursor}` : ''}`,
+      );
+      expect(response.status).toBe(200);
+      collected.push(
+        ...response.body.posts
+          .filter((post: PostResponse) =>
+            createdPosts.some((createdPost) => createdPost.publicId === post.publicId),
+          )
+          .map((post: PostResponse) => post.publicId),
+      );
+      cursor = response.body.nextCursor;
+    } while (cursor && collected.length < createdPosts.length);
+
+    expect(new Set(collected).size).toBe(createdPosts.length);
+    expect(collected.sort()).toEqual(createdPosts.map((post) => post.publicId).sort());
+  });
+
+  it('17. lets a user delete their own post', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const post = await createTextPost(user, 'own delete');
+    const response = await user.agent
+      .delete(`/api/v1/posts/${post.publicId}`)
+      .set('Origin', ORIGIN);
+    expect(response.status).toBe(200);
+    expect(response.body.ok).toBe(true);
+  });
+
+  it('18. does not let another user delete someone else’s post', async () => {
+    const owner = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const other = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const post = await createTextPost(owner, 'not yours');
+    const response = await other.agent
+      .delete(`/api/v1/posts/${post.publicId}`)
+      .set('Origin', ORIGIN);
+    expect(response.status).toBe(200);
+
+    const detail = await owner.agent.get(`/api/v1/posts/${post.publicId}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body.post.body).toBe('not yours');
+  });
+
+  it('19. removes a deleted post from feed and detail endpoints', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const post = await createTextPost(user, 'gone soon');
+    await user.agent.delete(`/api/v1/posts/${post.publicId}`).set('Origin', ORIGIN);
+    const feed = await user.agent.get('/api/v1/feed?limit=20');
+    const detail = await user.agent.get(`/api/v1/posts/${post.publicId}`);
+    expect(feed.body.posts.map((item: PostResponse) => item.publicId)).not.toContain(post.publicId);
+    expect(detail.status).toBe(404);
+  });
+
+  it('20. hides hidden and deleted posts from normal users', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const hidden = await createTextPost(user, 'hidden row');
+    const deleted = await createTextPost(user, 'deleted row');
+    await created.db.sql`
+      update posts
+      set status = 'hidden'
+      where public_id = ${hidden.publicId}
+    `;
+    await created.db.sql`
+      update posts
+      set status = 'deleted', deleted_at = now()
+      where public_id = ${deleted.publicId}
+    `;
+    const feed = await user.agent.get('/api/v1/feed?limit=20');
+    const bodies = feed.body.posts.map((post: PostResponse) => post.body);
+    expect(bodies).not.toContain('hidden row');
+    expect(bodies).not.toContain('deleted row');
+    expect((await user.agent.get(`/api/v1/posts/${hidden.publicId}`)).status).toBe(404);
+    expect((await user.agent.get(`/api/v1/posts/${deleted.publicId}`)).status).toBe(404);
+  });
+
+  it('21. enforces media ownership on post create', async () => {
+    const owner = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const other = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const token = await uploadImage(owner.agent);
+    const response = await other.agent
+      .post('/api/v1/posts')
+      .set('Origin', ORIGIN)
+      .send(eventPostBody(other, { mediaTokens: [token] }));
+    expect(response.status).toBe(400);
+    expect(response.body.code).toBe('MEDIA_NOT_FOUND');
+  });
+
+  it('22. does not create a partial post when storage upload fails', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const storage = created.app.get(ObjectStorageService);
+    const putSpy = vi.spyOn(storage, 'putObject').mockRejectedValueOnce(new Error('storage down'));
+    const before = await countPostsForUser(user.userId);
+    const response = await user.agent
+      .post('/api/v1/posts/media')
+      .set('Origin', ORIGIN)
+      .set('Content-Type', 'image/png')
+      .send(pngImage());
+    const after = await countPostsForUser(user.userId);
+    expect(response.status).toBe(500);
+    expect(after).toBe(before);
+    putSpy.mockRestore();
+  });
+
+  it('23. abandons pending uploads after a failed create transaction path', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const storage = created.app.get(ObjectStorageService);
+    const deleteSpy = vi.spyOn(storage, 'deleteObject');
+    const token = await uploadImage(user.agent);
+    const response = await user.agent
+      .post('/api/v1/posts')
+      .set('Origin', ORIGIN)
+      .send(eventPostBody(user, { mediaTokens: [token, token] }));
+    const uploadRows = await created.db.sql`
+      select status
+      from post_media_uploads
+      where id = ${token}
+    `;
+    expect(response.status).toBe(400);
+    expect(response.body.code).toBe('MEDIA_NOT_FOUND');
+    expect(uploadRows[0]?.status).toBe('abandoned');
+    expect(deleteSpy).toHaveBeenCalledTimes(1);
+    deleteSpy.mockRestore();
+  });
+
+  it('24. preserves geo scope on the media endpoint', async () => {
+    const antalya = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const izmir = await signedInAt(izmirProvinceId, konakDistrictId);
+    const token = await uploadImage(antalya.agent);
+    const create = await antalya.agent
+      .post('/api/v1/posts')
+      .set('Origin', ORIGIN)
+      .send(eventPostBody(antalya, { mediaTokens: [token] }));
+    const post = create.body.post as PostResponse;
+    const ownerMedia = await antalya.agent.get(post.media[0]?.url ?? '');
+    const outsiderMedia = await izmir.agent.get(post.media[0]?.url ?? '');
+    expect(ownerMedia.status).toBe(200);
+    expect(ownerMedia.headers['cache-control']).toContain('no-store');
+    expect(outsiderMedia.status).toBe(404);
+  });
+
+  it('25. sets Cache-Control no-store on authenticated post endpoints', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const post = await createTextPost(user, 'cache headers');
+    const feed = await user.agent.get('/api/v1/feed?limit=10');
+    const detail = await user.agent.get(`/api/v1/posts/${post.publicId}`);
+    const del = await user.agent.delete(`/api/v1/posts/${post.publicId}`).set('Origin', ORIGIN);
+    expect(feed.headers['cache-control']).toContain('no-store');
+    expect(detail.headers['cache-control']).toContain('no-store');
+    expect(del.headers['cache-control']).toContain('no-store');
+  });
+
+  it('26. validates feed limit bounds and rejects invalid cursors', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const low = await user.agent.get('/api/v1/feed?limit=0');
+    const high = await user.agent.get('/api/v1/feed?limit=31');
+    const invalidCursor = await user.agent.get('/api/v1/feed?cursor=not-a-valid-cursor');
+    expect(low.status).toBe(400);
+    expect(high.status).toBe(400);
+    expect(invalidCursor.status).toBe(400);
+    expect(invalidCursor.body.code).toBe('FEED_CURSOR_INVALID');
+  });
+
+  it('27. likes and unlikes posts idempotently while keeping counters consistent', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const post = await createTextPost(user, 'like me');
+    const firstLike = await user.agent
+      .post(`/api/v1/posts/${post.publicId}/like`)
+      .set('Origin', ORIGIN);
+    const secondLike = await user.agent
+      .post(`/api/v1/posts/${post.publicId}/like`)
+      .set('Origin', ORIGIN);
+    const firstUnlike = await user.agent
+      .delete(`/api/v1/posts/${post.publicId}/like`)
+      .set('Origin', ORIGIN);
+    const secondUnlike = await user.agent
+      .delete(`/api/v1/posts/${post.publicId}/like`)
+      .set('Origin', ORIGIN);
+
+    expect(firstLike.status).toBe(200);
+    expect(firstLike.body.post.likeCount).toBe(1);
+    expect(firstLike.body.post.likedByViewer).toBe(true);
+    expect(secondLike.body.post.likeCount).toBe(1);
+    expect(firstUnlike.body.post.likeCount).toBe(0);
+    expect(firstUnlike.body.post.likedByViewer).toBe(false);
+    expect(secondUnlike.body.post.likeCount).toBe(0);
+    expect(await countLikes(post.publicId)).toBe(0);
+  });
+
+  it('28. enforces the same-user like unique constraint', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const post = await createTextPost(user, 'unique like');
+    await user.agent.post(`/api/v1/posts/${post.publicId}/like`).set('Origin', ORIGIN);
+    await user.agent.post(`/api/v1/posts/${post.publicId}/like`).set('Origin', ORIGIN);
+    const rows = await created.db.sql`
+      select count(*)::int as count
+      from post_likes pl
+      join posts p on p.id = pl.post_id
+      where p.public_id = ${post.publicId}
+    `;
+    expect(rows[0]?.count).toBe(1);
+  });
+
+  it('29. rejects interactions for posts outside ViewerScope or hidden/deleted posts', async () => {
+    const antalya = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const izmir = await signedInAt(izmirProvinceId, konakDistrictId);
+    const otherProvince = await createTextPost(izmir, 'izmir interaction', 'province');
+    const hidden = await createTextPost(antalya, 'hidden interaction');
+    const deleted = await createTextPost(antalya, 'deleted interaction');
+    await created.db.sql`update posts set status = 'hidden' where public_id = ${hidden.publicId}`;
+    await created.db.sql`
+      update posts set status = 'deleted', deleted_at = now() where public_id = ${deleted.publicId}
+    `;
+
+    const likeOther = await antalya.agent
+      .post(`/api/v1/posts/${otherProvince.publicId}/like`)
+      .set('Origin', ORIGIN);
+    const commentOther = await antalya.agent
+      .post(`/api/v1/posts/${otherProvince.publicId}/comments`)
+      .set('Origin', ORIGIN)
+      .send({ body: 'nope' });
+    const likeHidden = await antalya.agent
+      .post(`/api/v1/posts/${hidden.publicId}/like`)
+      .set('Origin', ORIGIN);
+    const commentDeleted = await antalya.agent
+      .post(`/api/v1/posts/${deleted.publicId}/comments`)
+      .set('Origin', ORIGIN)
+      .send({ body: 'nope' });
+
+    expect(likeOther.status).toBe(404);
+    expect(commentOther.status).toBe(404);
+    expect(likeHidden.status).toBe(404);
+    expect(commentDeleted.status).toBe(404);
+  });
+
+  it('30. creates, validates, edits and soft-deletes own comments', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const post = await createTextPost(user, 'comment target');
+    const empty = await user.agent
+      .post(`/api/v1/posts/${post.publicId}/comments`)
+      .set('Origin', ORIGIN)
+      .send({ body: '   ' });
+    const tooLong = await user.agent
+      .post(`/api/v1/posts/${post.publicId}/comments`)
+      .set('Origin', ORIGIN)
+      .send({ body: 'x'.repeat(1001) });
+    const createdComment = await user.agent
+      .post(`/api/v1/posts/${post.publicId}/comments`)
+      .set('Origin', ORIGIN)
+      .send({ body: '  first comment  ' });
+    const comment = createdComment.body.comment as CommentResponse;
+    const edited = await user.agent
+      .patch(`/api/v1/posts/${post.publicId}/comments/${comment.publicId}`)
+      .set('Origin', ORIGIN)
+      .send({ body: 'edited comment' });
+    const deleted = await user.agent
+      .delete(`/api/v1/posts/${post.publicId}/comments/${comment.publicId}`)
+      .set('Origin', ORIGIN);
+    const list = await user.agent.get(`/api/v1/posts/${post.publicId}/comments`);
+
+    expect(empty.status).toBe(400);
+    expect(tooLong.status).toBe(400);
+    expect(createdComment.status).toBe(201);
+    expect(createdComment.body.comment.body).toBe('first comment');
+    expect(createdComment.body.post.commentCount).toBe(1);
+    expect(edited.status).toBe(200);
+    expect(edited.body.comment.body).toBe('edited comment');
+    expect(deleted.status).toBe(200);
+    expect(deleted.body.post.commentCount).toBe(0);
+    expect(list.body.comments.map((item: CommentResponse) => item.publicId)).not.toContain(
+      comment.publicId,
+    );
+    expect(await countPublishedComments(post.publicId)).toBe(0);
+  });
+
+  it('31. hides comment ownership failures behind the safe not-found response', async () => {
+    const owner = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const other = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const post = await createTextPost(owner, 'ownership target');
+    const createdComment = await owner.agent
+      .post(`/api/v1/posts/${post.publicId}/comments`)
+      .set('Origin', ORIGIN)
+      .send({ body: 'owner comment' });
+    const comment = createdComment.body.comment as CommentResponse;
+    const edit = await other.agent
+      .patch(`/api/v1/posts/${post.publicId}/comments/${comment.publicId}`)
+      .set('Origin', ORIGIN)
+      .send({ body: 'stolen' });
+    const del = await other.agent
+      .delete(`/api/v1/posts/${post.publicId}/comments/${comment.publicId}`)
+      .set('Origin', ORIGIN);
+
+    expect(edit.status).toBe(404);
+    expect(del.status).toBe(200);
+    expect(del.body.post.commentCount).toBe(1);
+    expect(
+      (await owner.agent.get(`/api/v1/posts/${post.publicId}/comments`)).body.comments,
+    ).toHaveLength(1);
+  });
+
+  it('32. paginates comments without duplicates and preserves feed/detail counters', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const post = await createTextPost(user, 'comment pages');
+    await created.db.sql`
+      update posts
+      set published_at = ${new Date(Date.now() + 1100 * 365 * 24 * 60 * 60 * 1000).toISOString()}::timestamptz
+      where public_id = ${post.publicId}
+    `;
+    const comments = await Promise.all(
+      [0, 1, 2, 3, 4].map((index) =>
+        user.agent
+          .post(`/api/v1/posts/${post.publicId}/comments`)
+          .set('Origin', ORIGIN)
+          .send({ body: `comment ${index}` }),
+      ),
+    );
+    const stableCreatedAt = new Date(Date.now() + 102 * 365 * 24 * 60 * 60 * 1000);
+    await created.db.sql`
+      update post_comments
+      set created_at = ${stableCreatedAt.toISOString()}::timestamptz
+      where public_id = any(${comments.map((item) => item.body.comment.publicId)}::uuid[])
+    `;
+    const first = await user.agent.get(`/api/v1/posts/${post.publicId}/comments?limit=2`);
+    const second = await user.agent.get(
+      `/api/v1/posts/${post.publicId}/comments?limit=2&cursor=${first.body.nextCursor}`,
+    );
+    const third = await user.agent.get(
+      `/api/v1/posts/${post.publicId}/comments?limit=2&cursor=${second.body.nextCursor}`,
+    );
+    const collected = [...first.body.comments, ...second.body.comments, ...third.body.comments].map(
+      (comment: CommentResponse) => comment.publicId,
+    );
+    const feed = await user.agent.get('/api/v1/feed?limit=20');
+    const detail = await user.agent.get(`/api/v1/posts/${post.publicId}`);
+
+    expect(new Set(collected).size).toBe(5);
+    expect(first.headers['cache-control']).toContain('no-store');
+    expect(
+      feed.body.posts.find((item: PostResponse) => item.publicId === post.publicId).commentCount,
+    ).toBe(5);
+    expect(detail.body.post.commentCount).toBe(5);
+    expect(detail.body.post.likeCount).toBe(0);
+    expect(detail.body.post.likedByViewer).toBe(false);
+  });
+
+  it('33. makes duplicate comment submit with a client mutation id idempotent', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const post = await createTextPost(user, 'duplicate comment');
+    const clientMutationId = '00000000-0000-4000-8000-000000000123';
+    const first = await user.agent
+      .post(`/api/v1/posts/${post.publicId}/comments`)
+      .set('Origin', ORIGIN)
+      .send({ body: 'once', clientMutationId });
+    const second = await user.agent
+      .post(`/api/v1/posts/${post.publicId}/comments`)
+      .set('Origin', ORIGIN)
+      .send({ body: 'once', clientMutationId });
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    expect(second.body.comment.publicId).toBe(first.body.comment.publicId);
+    expect(second.body.post.commentCount).toBe(1);
+    expect(await countPublishedComments(post.publicId)).toBe(1);
+  });
+
+  it('34. excludes hidden comments and rejects invalid comment cursors', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const post = await createTextPost(user, 'hidden comment');
+    const visible = await user.agent
+      .post(`/api/v1/posts/${post.publicId}/comments`)
+      .set('Origin', ORIGIN)
+      .send({ body: 'visible comment' });
+    const hidden = await user.agent
+      .post(`/api/v1/posts/${post.publicId}/comments`)
+      .set('Origin', ORIGIN)
+      .send({ body: 'hidden comment' });
+    await created.db.sql`
+      update post_comments
+      set status = 'hidden'
+      where public_id = ${hidden.body.comment.publicId}
+    `;
+    const list = await user.agent.get(`/api/v1/posts/${post.publicId}/comments`);
+    const invalidCursor = await user.agent.get(
+      `/api/v1/posts/${post.publicId}/comments?cursor=bad-cursor`,
+    );
+
+    expect(list.body.comments.map((item: CommentResponse) => item.publicId)).toEqual([
+      visible.body.comment.publicId,
+    ]);
+    expect(invalidCursor.status).toBe(400);
+    expect(invalidCursor.body.code).toBe('COMMENTS_CURSOR_INVALID');
+  });
+
+  async function countPostsForUser(userId: string): Promise<number> {
+    const rows = await created.db.sql`
+      select count(*)::int as count
+      from posts
+      where author_user_id = ${userId}
+    `;
+    return rows[0]?.count as number;
+  }
+
+  async function countLikes(publicId: string): Promise<number> {
+    const rows = await created.db.sql`
+      select count(*)::int as count
+      from post_likes pl
+      join posts p on p.id = pl.post_id
+      where p.public_id = ${publicId}
+    `;
+    return rows[0]?.count as number;
+  }
+
+  async function countPublishedComments(publicId: string): Promise<number> {
+    const rows = await created.db.sql`
+      select count(*)::int as count
+      from post_comments pc
+      join posts p on p.id = pc.post_id
+      where p.public_id = ${publicId}
+        and pc.status = 'published'
+    `;
+    return rows[0]?.count as number;
+  }
+});

@@ -1,0 +1,20 @@
+node_modules
+dist
+.next
+coverage
+pnpm-lock.yaml
+turbo
+reference-ui
+*.tsbuildinfo
+.git
+# Phase 01 locked architecture docs — preserve original formatting
+docs/00_SOSYOSPARK_URUN_SARTNAMESI_v1.0.md
+docs/01_THEME_SCREEN_MAP.md
+docs/02_SYSTEM_ARCHITECTURE.md
+docs/03_DOMAIN_SECURITY_FINANCE.md
+docs/04_IMPLEMENTATION_ROADMAP.md
+docs/05_ARCHITECTURE_DECISIONS.md
+
+# Generated tooling output
+packages/database/drizzle/
+**/.vite/

@@ -1,0 +1,44 @@
+{
+  "name": "sosyospark",
+  "private": true,
+  "version": "0.1.0",
+  "description": "SosyoSpark — modular TypeScript monorepo",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=9.15.0"
+  },
+  "scripts": {
+    "dev": "bash infrastructure/scripts/run-with-env.sh turbo run dev --parallel",
+    "dev:web": "bash infrastructure/scripts/run-with-env.sh turbo run dev --filter=@sosyospark/web",
+    "dev:api": "bash infrastructure/scripts/run-with-env.sh turbo run dev --filter=@sosyospark/api",
+    "dev:worker": "bash infrastructure/scripts/run-with-env.sh turbo run dev --filter=@sosyospark/worker",
+    "build": "NODE_ENV=production turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test:unit": "turbo run test:unit",
+    "test:integration": "bash infrastructure/scripts/run-with-env.sh turbo run test:integration",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test:unit && NODE_ENV=production pnpm build",
+    "deps:up": "bash infrastructure/scripts/deps-up.sh",
+    "deps:down": "bash infrastructure/scripts/deps-down.sh",
+    "deps:status": "bash infrastructure/scripts/deps-status.sh",
+    "deps:logs": "bash infrastructure/scripts/deps-logs.sh",
+    "health:api": "bash infrastructure/scripts/health-api.sh",
+    "health:worker": "bash infrastructure/scripts/run-with-env.sh bash infrastructure/scripts/health-worker.sh",
+    "db:generate": "bash infrastructure/scripts/run-with-env.sh pnpm --filter @sosyospark/database db:generate",
+    "db:migrate": "bash infrastructure/scripts/run-with-env.sh pnpm --filter @sosyospark/database db:migrate",
+    "db:seed:locations": "bash infrastructure/scripts/run-with-env.sh pnpm --filter @sosyospark/database db:seed:locations",
+    "demo:seed": "bash infrastructure/scripts/run-with-env.sh pnpm --filter @sosyospark/api demo:seed",
+    "demo:clean": "bash infrastructure/scripts/run-with-env.sh pnpm --filter @sosyospark/api demo:clean",
+    "db:status": "bash infrastructure/scripts/run-with-env.sh pnpm --filter @sosyospark/database db:status",
+    "smoke:auth": "bash infrastructure/scripts/run-with-env.sh pnpm --filter @sosyospark/web smoke:auth",
+    "clean": "turbo run clean && rm -rf node_modules"
+  },
+  "devDependencies": {
+    "prettier": "^3.5.3",
+    "turbo": "^2.5.4",
+    "typescript": "^5.8.3"
+  }
+}

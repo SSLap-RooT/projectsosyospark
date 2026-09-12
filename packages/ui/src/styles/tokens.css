@@ -1,0 +1,245 @@
+:root {
+  /*
+   * Semantic color system. Light and dark themes swap these values.
+   * Brand green is not part of the UI chrome — green is success-only.
+   */
+
+  /* Brand ramp — light theme, anchored on SosyoSpark blue */
+  --ss-color-brand-50: #eef6ff;
+  --ss-color-brand-100: #d9eaff;
+  --ss-color-brand-200: #b9d9ff;
+  --ss-color-brand-300: #88bdff;
+  --ss-color-brand-400: #5099f2;
+  --ss-color-brand-500: #1f76dc;
+  --ss-color-brand-600: #0860c8;
+  --ss-color-brand-700: #064fa7;
+  --ss-color-brand-800: #093f82;
+
+  /* Semantic surfaces */
+  --ss-color-background: #f3f5f8;
+  --ss-color-surface: #ffffff;
+  --ss-color-surface-muted: #eef1f5;
+  --ss-color-surface-elevated: #ffffff;
+  --ss-color-primary: var(--ss-color-brand-600);
+  --ss-color-primary-hover: var(--ss-color-brand-700);
+  --ss-color-primary-soft: var(--ss-color-brand-50);
+  --ss-color-primary-fg: #ffffff;
+  --ss-color-focus: var(--ss-color-primary);
+  --ss-color-success: #15803d;
+  --ss-color-warning: #b45309;
+  --ss-color-danger: #dc2626;
+
+  /* Legacy aliases used across product CSS */
+  --ss-color-bg-canvas: var(--ss-color-background);
+  --ss-color-bg-surface: var(--ss-color-surface);
+  --ss-color-bg-elevated: var(--ss-color-surface-elevated);
+  --ss-color-bg-muted: var(--ss-color-surface-muted);
+  --ss-color-bg-sunken: #e6eaef;
+  --ss-color-bg-overlay: rgba(15, 22, 35, 0.48);
+  --ss-color-bg-inverse: #152033;
+  --ss-color-bg-hover: var(--ss-color-surface-muted);
+  --ss-color-bg-active: var(--ss-color-bg-sunken);
+
+  /* Text */
+  --ss-color-text-primary: #122033;
+  --ss-color-text-secondary: #5a6b7c;
+  --ss-color-text-muted: #7d8b99;
+  --ss-color-text-inverse: #ffffff;
+  --ss-color-text-link: var(--ss-color-primary);
+  --ss-color-text-danger: #b42318;
+  --ss-color-text-success: #16794c;
+  --ss-color-text-warning: #8a5b10;
+
+  /* Borders — keep chrome quiet so surfaces, not boxes, do the work */
+  --ss-color-border: #d7dee6;
+  --ss-color-border-subtle: #e8edf2;
+  --ss-color-border-default: var(--ss-color-border);
+  --ss-color-border-strong: #9aadb9;
+  --ss-color-border-focus: var(--ss-color-focus);
+
+  /* Form controls */
+  --ss-color-control-bg: #eef1f5;
+  --ss-color-control-border: transparent;
+
+  /* Status */
+  --ss-color-success-bg: #e8f7ef;
+  --ss-color-warning-bg: #fff6e5;
+  --ss-color-danger-bg: #fef3f2;
+  --ss-color-info: var(--ss-color-primary);
+  --ss-color-info-bg: var(--ss-color-primary-soft);
+
+  /* Focus */
+  --ss-color-focus-ring: var(--ss-color-focus);
+
+  /* Radius */
+  --ss-radius-xs: 0.25rem;
+  --ss-radius-sm: 0.375rem;
+  --ss-radius-md: 0.625rem;
+  --ss-radius-lg: 0.875rem;
+  --ss-radius-xl: 1.25rem;
+  --ss-radius-full: 9999px;
+
+  /* Shadows */
+  --ss-shadow-xs: 0 1px 2px rgba(18, 32, 51, 0.06);
+  --ss-shadow-sm: 0 1px 3px rgba(18, 32, 51, 0.08), 0 1px 2px rgba(18, 32, 51, 0.04);
+  --ss-shadow-md: 0 4px 12px rgba(18, 32, 51, 0.1);
+  --ss-shadow-lg: 0 12px 32px rgba(18, 32, 51, 0.14);
+  --ss-shadow-sheet: 0 -8px 28px rgba(18, 32, 51, 0.16);
+
+  /* Spacing scale */
+  --ss-space-0: 0;
+  --ss-space-1: 0.25rem;
+  --ss-space-2: 0.5rem;
+  --ss-space-3: 0.75rem;
+  --ss-space-4: 1rem;
+  --ss-space-5: 1.25rem;
+  --ss-space-6: 1.5rem;
+  --ss-space-8: 2rem;
+  --ss-space-10: 2.5rem;
+  --ss-space-12: 3rem;
+  --ss-space-16: 4rem;
+
+  /* Typography */
+  --ss-font-sans:
+    var(--ss-font-jakarta, 'Plus Jakarta Sans'), 'Segoe UI', 'Helvetica Neue', sans-serif;
+  --ss-font-size-xs: 0.75rem;
+  --ss-font-size-sm: 0.875rem;
+  --ss-font-size-md: 1rem;
+  --ss-font-size-lg: 1.125rem;
+  --ss-font-size-xl: 1.25rem;
+  --ss-font-size-2xl: 1.5rem;
+  --ss-font-size-3xl: 1.875rem;
+  --ss-line-height-tight: 1.25;
+  --ss-line-height-snug: 1.375;
+  --ss-line-height-normal: 1.5;
+  --ss-font-weight-regular: 400;
+  --ss-font-weight-medium: 500;
+  --ss-font-weight-semibold: 600;
+  --ss-font-weight-bold: 700;
+
+  /* Z-index */
+  --ss-z-base: 0;
+  --ss-z-sticky: 100;
+  --ss-z-dropdown: 200;
+  --ss-z-popover: 200;
+  --ss-z-overlay: 300;
+  --ss-z-modal: 400;
+  --ss-z-toast: 500;
+  --ss-z-max: 999;
+
+  /* Motion */
+  --ss-duration-fast: 120ms;
+  --ss-duration-normal: 200ms;
+  --ss-duration-slow: 320ms;
+  --ss-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ss-easing-emphasized: cubic-bezier(0.2, 0, 0, 1.2);
+
+  /* Layout */
+  --ss-container-sm: 40rem;
+  --ss-container-md: 48rem;
+  --ss-container-lg: 72rem;
+  --ss-container-xl: 90rem;
+  --ss-shell-sidebar-width: 15.5rem;
+  --ss-shell-sidebar-collapsed: 4.5rem;
+  --ss-shell-aside-width: 20rem;
+  --ss-shell-topbar-height: 3.5rem;
+  --ss-shell-bottom-nav-height: 3.75rem;
+  --ss-touch-min: 2.75rem;
+
+  /* Safe area */
+  --ss-safe-top: env(safe-area-inset-top, 0px);
+  --ss-safe-right: env(safe-area-inset-right, 0px);
+  --ss-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --ss-safe-left: env(safe-area-inset-left, 0px);
+
+  --ss-hover-filter: brightness(0.96);
+  --ss-theme-chrome: #f3f5f8;
+  --ss-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' viewBox='0 0 12 8'%3E%3Cpath stroke='%235a6b7c' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m1.5 1.75 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E");
+}
+
+/* Supporting light-theme accent. Keep it out of semantic status roles. */
+:root:not([data-theme='dark']) {
+  --ss-color-accent: #f4702e;
+  --ss-color-accent-soft: #fff2eb;
+  --ss-color-accent-strong: #9a3412;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --ss-color-brand-50: #1c2d48;
+  --ss-color-brand-100: #223654;
+  --ss-color-brand-200: #2c4568;
+  --ss-color-brand-300: #3d5d86;
+  --ss-color-brand-400: #5b84b8;
+  --ss-color-brand-500: #6ea0d8;
+  --ss-color-brand-600: #4d8fe0;
+  --ss-color-brand-700: #6aa3e8;
+  --ss-color-brand-800: #93bceb;
+
+  --ss-color-background: #121826;
+  --ss-color-surface: #1b2434;
+  --ss-color-surface-muted: #243044;
+  --ss-color-surface-elevated: #2a364c;
+  --ss-color-primary: #4d8fe0;
+  --ss-color-primary-hover: #6aa3e8;
+  --ss-color-primary-soft: #1c2d48;
+  --ss-color-primary-fg: #ffffff;
+  --ss-color-focus: #6aa3e8;
+  --ss-color-success: #3d9a6a;
+  --ss-color-warning: #d4a054;
+  --ss-color-danger: #e07070;
+
+  --ss-color-bg-canvas: var(--ss-color-background);
+  --ss-color-bg-surface: var(--ss-color-surface);
+  --ss-color-bg-elevated: var(--ss-color-surface-elevated);
+  --ss-color-bg-muted: var(--ss-color-surface-muted);
+  --ss-color-bg-sunken: #0f1520;
+  --ss-color-bg-overlay: rgba(6, 10, 18, 0.72);
+  --ss-color-bg-inverse: #e8eef6;
+  --ss-color-bg-hover: #243044;
+  --ss-color-bg-active: #2c3b52;
+
+  --ss-color-text-primary: #e8eef6;
+  --ss-color-text-secondary: #a7b4c4;
+  --ss-color-text-muted: #8492a4;
+  --ss-color-text-inverse: #122033;
+  --ss-color-text-link: #7eb0ea;
+  --ss-color-text-danger: #f09090;
+  --ss-color-text-success: #6fbf91;
+  --ss-color-text-warning: #e0b56a;
+
+  --ss-color-border: #3a4d66;
+  --ss-color-border-subtle: #2d3c52;
+  --ss-color-border-default: var(--ss-color-border);
+  --ss-color-border-strong: #5a6e88;
+  --ss-color-border-focus: var(--ss-color-focus);
+  --ss-color-focus-ring: var(--ss-color-focus);
+
+  --ss-color-control-bg: #243044;
+  --ss-color-control-border: transparent;
+
+  --ss-color-success-bg: #163024;
+  --ss-color-warning-bg: #2a2112;
+  --ss-color-danger-bg: #2c1614;
+  --ss-color-info: var(--ss-color-primary);
+  --ss-color-info-bg: var(--ss-color-primary-soft);
+
+  --ss-hover-filter: brightness(1.08);
+  --ss-theme-chrome: #121826;
+  --ss-select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' viewBox='0 0 12 8'%3E%3Cpath stroke='%23a7b4c4' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m1.5 1.75 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E");
+
+  --ss-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --ss-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.32), 0 1px 2px rgba(0, 0, 0, 0.2);
+  --ss-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.36);
+  --ss-shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.42);
+  --ss-shadow-sheet: 0 -8px 28px rgba(0, 0, 0, 0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ss-duration-fast: 0ms;
+    --ss-duration-normal: 0ms;
+    --ss-duration-slow: 0ms;
+  }
+}

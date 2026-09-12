@@ -1,0 +1,597 @@
+#!/usr/bin/env python3
+"""First-release detached adapter. No execution by default; no raw child logs."""
+import argparse
+from contextlib import redirect_stdout, redirect_stderr
+import hashlib
+import json
+import os
+from pathlib import Path
+import secrets
+import signal
+import stat
+import subprocess
+import sys
+import time
+import tempfile
+
+sys.dont_write_bytecode = True
+import baseline
+import deploy
+import smoke
+import snapshot
+from candidate import validate_candidate, runtime_environment
+from release import BASE, atomic_link, validate
+
+HERE = Path(__file__).resolve().parent
+APP = BASE / 'app'
+APPROVAL = BASE / 'first-deploy-approval.json'
+SMOKE = BASE / 'admin-users-smoke.py'
+SMOKE_INPUT = BASE / 'admin-users-smoke-input.json'
+SQL_0055_SHA256 = 'bc79d5e78e1efeafb5f772d64bbe827a528f8d2e49271b323afd7f571be39316'
+LOGS = BASE / 'deploy-logs'
+SYSTEMD = Path('/etc/systemd/system')
+
+
+def secure_file(path):
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o077:
+        raise ValueError('Private root-owned regular file required')
+
+
+class Events:
+    """Allowlisted metadata only: no exception text, command output or env values."""
+    def __init__(self, stream):
+        self.stream = stream
+        self.release_id = 'unassigned'
+
+    def __call__(self, phase, status, **values):
+        allowed = {'available_mib', 'minimum_mib', 'load1', 'cpus', 'backup_bytes'}
+        if not phase.replace('_', '').isalnum() or status not in {'START', 'PASS', 'FAIL', 'CRITICAL'}:
+            raise ValueError('Invalid event')
+        safe = {'endpoint': smoke.ENDPOINTS, 'classification': smoke.CLASSIFICATIONS}
+        if any(not ((k in allowed and type(v) in (int, float)) or
+                    (k == 'http_status' and type(v) is int and 0 <= v <= 599) or
+                    (k in safe and isinstance(v, str) and v in safe[k]))
+               for k, v in values.items()):
+            raise ValueError('Unsafe log metadata')
+        if not deploy.re.fullmatch(r'[A-Za-z0-9_-]{1,96}', self.release_id):
+            raise ValueError('Unsafe release identifier')
+        record = dict(time=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+                      phase=phase, status=status, release_id=self.release_id, **values)
+        line = json.dumps(record, sort_keys=True)
+        self.stream.write(line + '\n')
+        self.stream.flush()
+
+
+def resource_gate(event):
+    mem = dict((line.split(':')[0], int(line.split()[1]))
+               for line in Path('/proc/meminfo').read_text().splitlines())
+    event('resources', 'START', available_mib=mem['MemAvailable'] // 1024,
+          minimum_mib=2816, load1=os.getloadavg()[0], cpus=os.cpu_count())
+    try:
+        deploy.resource_check()
+    except Exception:
+        event('resources', 'FAIL')
+        raise
+    event('resources', 'PASS')
+
+
+def fingerprint():
+    # Excludes secrets and caches using the existing baseline policy. Also binds
+    # source, old dist, shared packages, dependencies and deployment code.
+    data = baseline.fingerprint(APP)
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+
+def artifact_hashes():
+    paths = [APP / 'packages/database/drizzle/0055_admin_user_membership_grants.sql',
+             APP / 'packages/database/drizzle/meta/_journal.json', SMOKE]
+    paths += sorted(HERE.glob('*.py')) + sorted(HERE.glob('*.sh')) + sorted(HERE.glob('*.mjs'))
+    paths += [HERE / 'auth-runtime-review.json']
+    paths += sorted((HERE / 'systemd').rglob('*.conf'))
+    paths += sorted((HERE.parent / 'scripts').glob('*.sh'))
+    return {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
+
+
+def approval_check():
+    secure_file(APPROVAL)
+    secure_file(SMOKE)
+    data = json.loads(APPROVAL.read_text())
+    if data.get('schema_version') != 2 or data.get('scope') != 'first-deploy-0055':
+        raise ValueError('Unsupported approval schema')
+    expected = {'old_api': True, 'new_api': True, 'worker': True, 'drain_required': False}
+    if any(data.get('compatibility', {}).get(k) is not v for k, v in expected.items()):
+        raise ValueError('Compatibility decision missing')
+    if data.get('smoke_policy') != 'read-only-required-designated-message-optional':
+        raise ValueError('Unsafe smoke policy')
+    hashes = artifact_hashes()
+    sql = str(APP / 'packages/database/drizzle/0055_admin_user_membership_grants.sql')
+    if hashes[sql] != SQL_0055_SHA256 or data.get('artifact_sha256') != hashes:
+        raise ValueError('Reviewed tooling or migration changed')
+    if not time.time() < data.get('expires_unix', 0) <= time.time() + 86400:
+        raise ValueError('Approval expired or exceeds 24-hour window')
+    if data.get('runtime_source_sha256') != fingerprint():
+        raise ValueError('Reviewed runtime/source changed')
+    if data.get('smoke_sha256') != hashlib.sha256(SMOKE.read_bytes()).hexdigest():
+        raise ValueError('Smoke review changed')
+    return data
+
+
+def legacy_db(script):
+    return deploy.run(['./infrastructure/scripts/run-with-env.sh',
+                       'pnpm', '--dir', 'packages/database', script], cwd=APP, timeout=600)
+
+
+def migration_before(app):
+    directory = app / 'packages/database/drizzle'
+    journal = (directory / 'meta/_journal.json').read_bytes()
+    entries = json.loads(journal)['entries']
+    if ([e['tag'] for e in entries[-2:]] !=
+            ['0054_welcome_system_notifications', '0055_admin_user_membership_grants']):
+        raise ValueError('Expected release ending at migration 0055')
+    wanted = deploy.journal_hashes(app)
+    if (hashlib.sha256(journal).hexdigest() !=
+            '9da9eb5fbb37eb4240446f338cbcac0e21f14bf2118bd15223e203287686b28b' or
+            hashlib.sha256('\n'.join(sorted(wanted)).encode()).hexdigest() !=
+            'b7b7631e33d80541a151c0e2eefa79a351bd2e3ead8fc1e9e7169769ca25d264' or
+            deploy.journal_hashes(APP) != wanted):
+        raise ValueError('Reviewed migration journal or SQL hashes changed')
+    # Read-only production review: these SQL effects exist; only ledger rows
+    # are absent. Never manufacture metadata or allow any other history gap.
+    historical_gaps = {
+        '2a4d65ec9a168b644664a95d1b787f5968fe9b91d8b5df82ed6db805c3a13477',  # 0008
+        '33f33b7d7fb41c5ca2198f3dbad99636c3a5afc845c4cbccc4073300773673b3',  # 0047
+    }
+    before = deploy.applied(legacy_db('db:status'))
+    expected = wanted - {SQL_0055_SHA256}
+    if ('e34aa022fa06461d3b2c201d73d7c36f511e1f3e3784b4752864442513f58330' not in before or
+            SQL_0055_SHA256 in before or before - expected or
+            (expected - before) - historical_gaps):
+        raise ValueError('Require 0054 applied, only reviewed historical gaps and 0055 pending')
+    # The post-apply validator must expect only the new 0055 ledger row.
+    return before | {SQL_0055_SHA256}
+
+
+def migration_current(app):
+    sql = app / 'packages/database/drizzle/0055_admin_user_membership_grants.sql'
+    if hashlib.sha256(sql.read_bytes()).hexdigest() != SQL_0055_SHA256:
+        raise ValueError('0055 hash changed: HARD STOP')
+    wanted = deploy.journal_hashes(app)
+    gaps = {'2a4d65ec9a168b644664a95d1b787f5968fe9b91d8b5df82ed6db805c3a13477',
+            '33f33b7d7fb41c5ca2198f3dbad99636c3a5afc845c4cbccc4073300773673b3'}
+    before = deploy.applied(deploy.db((BASE / 'current').resolve(), 'db:status'))
+    if SQL_0055_SHA256 not in before or before - wanted or (wanted - before) - gaps:
+        raise ValueError('Immutable migration history mismatch')
+    return before
+
+
+def runtime_sample(kind, app):
+    service = deploy.SERVICES[kind]
+    text = deploy.run(['systemctl', 'show', service, '-p', 'MainPID', '-p', 'NRestarts',
+                       '-p', 'InvocationID', '-p', 'ControlGroup', '-p', 'ActiveState', '-p', 'SubState'], timeout=10)
+    state = dict(line.split('=', 1) for line in text.splitlines() if '=' in line)
+    if state.get('ActiveState') != 'active' or state.get('SubState') != 'running':
+        raise ValueError('Inactive runtime')
+    if state.get('ControlGroup') != '/system.slice/' + service:
+        raise ValueError('Wrong cgroup')
+    if not deploy.re.fullmatch('[a-f0-9]{32}', state.get('InvocationID', '')):
+        raise ValueError('Missing invocation')
+    pids = (Path('/sys/fs/cgroup/system.slice') / service / 'cgroup.procs').read_text().split()
+    if state.get('MainPID') not in pids or not state.get('NRestarts', '').isdigit():
+        raise ValueError('Missing launcher')
+    runtime = []
+    for pid in pids:
+        proc = Path('/proc') / pid
+        try:
+            cmd = (proc / 'cmdline').read_bytes()
+            match = b'dist/main.js' in cmd if kind == 'api' else b'next-server' in cmd
+            if match and Path(os.readlink(proc / 'exe')).name == 'node':
+                if (proc / 'cwd').resolve() != app.resolve() / ('apps/' + kind):
+                    raise ValueError('Wrong runtime release')
+                runtime.append(pid)
+        except FileNotFoundError:
+            continue
+    if len(runtime) != 1:
+        raise ValueError('Expected one component runtime')
+    port = '4000' if kind == 'api' else '3000'
+    listener = deploy.run(['ss', '-H', '-ltnp', 'sport = :' + port], timeout=10)
+    if not listener.strip() or any('pid=' + runtime[0] + ',' not in line for line in listener.splitlines()):
+        raise ValueError('Port not owned by selected runtime')
+    return state['MainPID'], state['NRestarts'], state['InvocationID'], runtime[0]
+
+
+def strict_health(kind, app):
+    deploy.health(kind, app)
+    if kind == 'worker':
+        return
+    first = runtime_sample(kind, app)
+    for _ in range(5):
+        time.sleep(2)
+        if runtime_sample(kind, app) != first:
+            raise deploy.ActivationFailure('Runtime restarted during observation')
+
+
+def validate_overrides():
+    # Verify merged units without writing /etc or contacting the running services.
+    with tempfile.TemporaryDirectory(prefix='sosyospark-unit-review-') as tmp:
+        paths = []
+        for kind, service in deploy.SERVICES.items():
+            data = (HERE / 'systemd' / (kind + '-release.conf')).read_text()
+            expected = ('[Service]\nWorkingDirectory=/opt/sosyospark/current\nExecStart=\n'
+                        'ExecStart=/usr/bin/bash /opt/sosyospark/current/infrastructure/scripts/'
+                        'run-release-env.sh /usr/local/bin/pnpm --filter @sosyospark/' + kind + ' start\n')
+            if data not in (expected, expected.removesuffix('\n')):
+                raise ValueError('Unreviewed release override')
+            unit = Path(tmp) / service
+            unit.write_text(deploy.run(['systemctl', 'cat', service]) + '\n' + data)
+            paths.append(str(unit))
+        deploy.run(['systemd-analyze', 'verify', *paths], timeout=30)
+
+
+def release_prerequisites():
+    """Read-only checks for later backup/stage/build; never execute those steps."""
+    for name in ('releases', 'backups', 'shared', '.local/share/pnpm/store'):
+        path = BASE / name
+        if path.resolve() != path or not path.is_dir():
+            raise ValueError('Canonical prerequisite directory required')
+    for command in ('rsync', 'node', 'pnpm', 'systemd-run', 'runuser', 'docker', 'bash'):
+        if not deploy.shutil.which(command):
+            raise ValueError('Missing deployment executable')
+    deploy.run(['runuser', '-u', 'sosyospark', '--', 'python3', '-B', '-c',
+                'import os; from pathlib import Path; '
+                'assert all(os.access(p, os.W_OK | os.X_OK) for p in '
+                '["/opt/sosyospark/releases", "/opt/sosyospark/.local/share/pnpm/store"]); '
+                'assert os.access("/opt/sosyospark/shared/production.env", os.R_OK)'])
+    if deploy.run(['runuser', '-u', 'sosyospark', '--', '/usr/local/bin/pnpm', '--version'], cwd=APP).strip() != '9.15.9':
+        raise ValueError('Pinned pnpm required')
+    for name in ('pnpm-lock.yaml', 'pnpm-workspace.yaml'):
+        if not (APP / name).is_file():
+            raise ValueError('Missing workspace prerequisite')
+    config = (APP / 'apps/web/next.config.ts').read_text()
+    if config.count('const nextConfig: NextConfig = {') != 1 or 'experimental:' in config:
+        raise ValueError('Next single-worker injection prerequisite changed')
+    for service in deploy.SERVICES.values():
+        path = Path('/etc/systemd/system') / (service + '.d')
+        if path.is_symlink():
+            raise ValueError('Unsafe override directory')
+    deploy.run(['runuser', '-u', 'sosyospark', '--', 'bash',
+                str(HERE.parent / 'scripts/prepare-release.sh'), '--dry-run'])
+    deploy.run(['docker', 'exec', 'sosyospark-postgres', 'sh', '-ec',
+                'command -v pg_dump >/dev/null; command -v pg_restore >/dev/null'])
+
+
+class FirstProduction(deploy.Production):
+    def __init__(self, event):
+        super().__init__(None)
+        self.event = event
+        self.approval = None
+
+    def phase(self, name, fn, *args):
+        self.event(name, 'START')
+        try:
+            value = fn(*args)
+        except BaseException:
+            try:
+                self.event(name, 'FAIL')
+            except Exception:
+                pass
+            raise
+        self.event(name, 'PASS')
+        return value
+
+    def preflight(self, preflight_only=False):
+        if (BASE / 'current').is_symlink():
+            return self.immutable_preflight(preflight_only)
+        resource_failed = False
+        try:
+            resource_gate(self.event)
+        except Exception:
+            if not preflight_only:
+                raise
+            resource_failed = True
+        for kind in deploy.SERVICES:
+            self.phase('preflight_' + kind, strict_health, kind, APP)
+        self.phase('nginx', deploy.run, ['systemctl', 'is-active', '--quiet', 'nginx'])
+        for name in ('postgres', 'redis', 'minio'):
+            state = deploy.run(['docker', 'inspect', '--format',
+                              '{{.State.Running}} {{if .State.Health}}{{.State.Health.Status}}{{end}}',
+                              'sosyospark-' + name])
+            if state.strip() != 'true healthy':
+                self.event(name, 'FAIL')
+                raise ValueError('Dependency must have healthy container probe')
+            self.event(name, 'PASS')
+        for name in ('current', 'previous', 'baseline'):
+            if os.path.lexists(BASE / name):
+                raise ValueError('First release requires absent pointers')
+        if deploy.shutil.disk_usage(BASE).free < 8 * 1024**3:
+            raise ValueError('Insufficient disk')
+        for kind, service in deploy.SERVICES.items():
+            override = SYSTEMD / (service + '.d/20-release.conf')
+            if os.path.lexists(override):
+                raise ValueError('Release override already installed')
+            wd = deploy.run(['systemctl', 'show', service, '-p', 'WorkingDirectory', '--value']).strip()
+            if wd != str(APP):
+                raise ValueError('Expected legacy working directory')
+        self.approval = self.phase('compatibility_coherence_approval', approval_check)
+        self.phase('smoke_input', smoke_environment)
+        self.phase('smoke_credentials', smoke.production_check, smoke_environment(), self.event)
+        self.phase('systemd_template_validation', validate_overrides)
+        self.phase('migration_pending', migration_before, APP)
+        self.phase('release_prerequisites', release_prerequisites)
+        self.baseline = str(self.phase('baseline_reuse', baseline.select, True, not preflight_only))
+        self.phase('shared_env_validation', deploy.env_check)
+        old = self.phase('baseline_validation', super().preflight, not preflight_only)
+        if preflight_only:
+            self.event('non_mutating_preflight', 'PASS')
+            if resource_failed:
+                raise ValueError('Resource gate failed; non-mutating gates passed')
+        return old
+
+    def immutable_preflight(self, preflight_only=False):
+        from release import release
+        old = release(BASE, str((BASE / 'current').resolve()))
+        self.old_current = old
+        self.event.release_id = old.parent.name
+        failures = []
+
+        def gate(name, fn, *args):
+            try:
+                return self.phase(name, fn, *args)
+            except Exception:
+                failures.append(name)
+                if not preflight_only:
+                    raise
+
+        self.deployment_snapshot = gate('seal_inventory_identity_snapshot', snapshot.capture, BASE, old)
+        gate('resource_gate', resource_gate, self.event)
+        for kind in deploy.SERVICES:
+            gate('preflight_' + kind, strict_health, kind, old)
+        gate('rollback_current_immutable', validate_candidate, old)
+        gate('rollback_live_environment', self.capture_rollback_evidence, old)
+        gate('shared_env_validation', deploy.env_check)
+        gate('systemd_template_validation', validate_overrides)
+        gate('public_https', super().public)
+        gate('release_prerequisites', release_prerequisites)
+        self.approval = gate('compatibility_coherence_approval', approval_check)
+        gate('migration_0055_applied', migration_current, old)
+        values = gate('smoke_input', smoke_environment)
+        if values is not None:
+            gate('smoke_credentials', smoke.production_check, values, self.event)
+        if (BASE / 'current').resolve() != old:
+            failures.append('current_changed')
+        gate('deployment_snapshot_unchanged', self.assert_snapshot)
+        non_resource_failures = [name for name in failures if name != 'resource_gate']
+        self.event('non_mutating_preflight', 'FAIL' if non_resource_failures else 'PASS')
+        if 'resource_gate' in failures:
+            self.event('RESOURCE_NOT_READY', 'FAIL')
+        if failures:
+            raise ValueError('Non-mutating preflight failed')
+        return old
+
+    def assert_snapshot(self):
+        if not hasattr(self, 'deployment_snapshot'):
+            return
+        try:
+            if snapshot.capture(BASE, self.old_current) != self.deployment_snapshot:
+                raise ValueError('Concurrent/manual state change')
+        except Exception:
+            if hasattr(self, 'deployment_state'):
+                self.deployment_state.concurrent_change = True
+            self.event('CONCURRENT_STATE_CHANGE', 'CRITICAL')
+            raise ValueError('CONCURRENT_STATE_CHANGE: HARD STOP') from None
+
+    def capture_rollback_evidence(self, old):
+        samples = {kind: deploy.worker_sample(old) if kind == 'worker' else
+                   runtime_sample(kind, old) for kind in deploy.SERVICES}
+        environment = runtime_environment(old, samples)
+        seal = hashlib.sha256((old.parent / 'validated.json').read_bytes()).digest()
+        self.rollback_evidence = (old, seal, environment, samples)
+
+    def rollback_validate(self, old):
+        validate_candidate(old)
+        if hasattr(self, 'deployment_snapshot'):
+            if (snapshot.identity(old.parent / 'validated.json') != self.deployment_snapshot[1] or
+                    snapshot.identity(BASE / 'shared/production.env') != self.deployment_snapshot[2]):
+                raise ValueError('rollback_candidate_invalid: seal/env identity changed')
+        if not hasattr(self, 'rollback_evidence'):
+            raise ValueError('rollback_candidate_invalid: runtime/env UNKNOWN')
+        target, seal, environment, _ = self.rollback_evidence
+        if target != old or hashlib.sha256((old.parent / 'validated.json').read_bytes()).digest() != seal:
+            raise ValueError('rollback_candidate_invalid: OLD_CURRENT seal changed')
+        deploy.env_check()
+        if runtime_environment(old, {}) != environment:
+            raise ValueError('rollback_candidate_invalid: shared environment changed')
+
+    def prepare(self):
+        app = self.phase('stage', super().prepare)
+        self.event.release_id = app.parent.name
+        self.event('release_selected', 'PASS')
+        return app
+
+    def build(self, app):
+        resource_gate(self.event)
+        self.phase('offline_install_serial_shared_api_worker_web_build_seal', super().build, app)
+
+    def migrate(self, app):
+        self.assert_snapshot()
+        self.phase('source_freeze_recheck', approval_check)
+        if hasattr(self, 'old_current'):
+            self.phase('migration_0055_applied', migration_current, app)
+            return
+        wanted = self.phase('migration_0054_applied_0055_pending', migration_before, app)
+        try:
+            self.phase('migration_0055_apply', legacy_db, 'db:migrate')
+            if deploy.applied(legacy_db('db:status')) != wanted:
+                raise ValueError('Migration verification failed')
+            self.event('migration_0055_verified', 'PASS')
+        except BaseException:
+            self.event('migration_no_database_rollback', 'CRITICAL')
+            raise
+
+    def activate(self, app, old):
+        self.phase('new_seal', validate, app)
+        self.phase('old_seal', validate_candidate, old)
+        self.phase('env_before_switch', deploy.env_check)
+        self.phase('systemd_template_revalidation', validate_overrides)
+        if hasattr(self, 'old_current'):
+            if old != self.old_current or (BASE / 'current').resolve() != old:
+                raise ValueError('OLD_CURRENT changed before cutover')
+            self.rollback_validate(old)
+            for kind in deploy.SERVICES:
+                strict_health(kind, old)
+            samples = {kind: deploy.worker_sample(old) if kind == 'worker' else
+                       runtime_sample(kind, old) for kind in deploy.SERVICES}
+            if samples != self.rollback_evidence[3]:
+                raise ValueError('OLD_CURRENT service identity changed before cutover')
+            self.assert_snapshot()
+            self.phase('atomic_switch', deploy.switch, BASE, str(app), False, True)
+            return
+        # Bootstrap current to the baseline first; no service references current
+        # until validated overrides are installed. Then switch to the new release.
+        gate = json.loads((app.parent / 'production-gate.json').read_text())
+        if not all(gate.get(k) is True for k in ('backup_verified', 'migration_verified', 'old_code_schema_compatible')):
+            raise ValueError('Missing production gate')
+        for name in ('baseline', 'previous', 'current'):
+            atomic_link(BASE, name, old)
+        self.event('bootstrap_baseline_pointers', 'PASS')
+        try:
+            self.phase('overrides_daemon_reload', super().configure)
+        except BaseException:
+            # No separate catch-all recovery path: the central state machine owns it.
+            self.event('baseline_configuration', 'CRITICAL')
+            raise
+        self.phase('atomic_switch', deploy.switch, BASE, str(app), False, True)
+
+    def configure(self):
+        self.phase('overrides_daemon_reload', super().configure)
+
+    def restart(self, kind):
+        self.phase('restart_' + kind, deploy.run, ['systemctl', 'restart', deploy.SERVICES[kind]], None, 90)
+        self.phase('validate_' + kind, strict_health, kind, BASE / 'current')
+
+    def public(self):
+        self.phase('public_https', super().public)
+
+    def admin_smoke(self):
+        self.phase('authenticated_admin_users_smoke', smoke.check,
+                   smoke_environment(), self.event)
+
+
+def execute(event):
+    def interrupted(*_):
+        raise InterruptedError('Interrupted')
+    signal.signal(signal.SIGTERM, interrupted)
+    with deploy.deployment_lock(BASE):
+        event('lock', 'PASS')
+        ops = FirstProduction(event)
+        def backup():
+            path = ops.phase('postgres_backup_verified', deploy.backup)
+            event('backup_size', 'PASS', backup_bytes=path.stat().st_size)
+            # Exact backup path is retained in production-gate/successful metadata.
+            return path
+        deploy.workflow(ops, backup)
+        event('deployment', 'PASS')
+
+
+def smoke_environment():
+    # A system-manager service does not inherit the SSH environment. Read only
+    # this private operator-supplied input, never the production/payment env.
+    secure_file(SMOKE_INPUT)
+    data = json.loads(SMOKE_INPUT.read_text())
+    allowed = {'ADMIN_SMOKE_SESSION_TOKEN', 'DESIGNATED_TARGET_USER_ID',
+               'TARGET_SMOKE_SESSION_TOKEN', 'DESIGNATED_TARGET_DISPOSABLE',
+               'DESIGNATED_TARGET_NO_PAYMENT_HISTORY'}
+    if not isinstance(data, dict) or set(data) - allowed:
+        raise ValueError('Invalid smoke input')
+    if not all(isinstance(v, str) and v and '\n' not in v and '\r' not in v for v in data.values()):
+        raise ValueError('Invalid smoke input values')
+    if not data.get('ADMIN_SMOKE_SESSION_TOKEN'):
+        raise ValueError('Admin session required')
+    return {'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', **data}
+
+
+def run_smoke(event):
+    result = subprocess.run(['/usr/bin/python3', '-B', str(SMOKE)], cwd=APP,
+                            env=smoke_environment(), stdin=subprocess.DEVNULL,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
+    expected = {0: 'PASS', 10: 'PARTIAL'}
+    try:
+        report = json.loads(result.stdout)
+        if report.get('result') != expected.get(result.returncode) or result.returncode not in expected:
+            raise ValueError('Smoke failed')
+        if report.get('read_only') != 'PASS':
+            raise ValueError('Required smoke failed')
+    except (ValueError, TypeError, AttributeError):
+        raise RuntimeError('Smoke failed; details suppressed') from None
+    event('admin_smoke_safe_skip' if result.returncode == 10 else 'admin_smoke_complete', 'PASS')
+
+
+def service_command(unit, log):
+    return ['/usr/bin/systemd-run', '--quiet', '--collect', '--unit=' + unit,
+            '--property=Type=exec', '--property=User=root', '--property=UMask=0077',
+            '--property=WorkingDirectory=' + str(APP), '--property=Restart=no',
+            '--property=KillMode=control-group', '--property=TimeoutStopSec=600',
+            '--property=StandardInput=null', '--property=StandardOutput=null',
+            '--property=StandardError=null', '--property=Nice=15',
+            '--property=IOSchedulingClass=idle',
+            '/usr/bin/python3', '-B', str(HERE / 'detached.py'), '--service', str(log)]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('--start', action='store_true')
+    group.add_argument('--dry-run', action='store_true')
+    group.add_argument('--preflight-only', action='store_true')
+    group.add_argument('--service', type=Path, help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if not args.start and args.service is None and not args.preflight_only:
+        print('DRY-RUN: system transient service -> lock -> resources/dependencies -> reviewed compatibility/coherence -> baseline -> env -> backup -> stage/offline serial limited build/seal -> exact 0055 migration -> baseline bootstrap/overrides/reload -> switch -> API/Worker/Web -> HTTPS/Admin smoke -> success. No execution.')
+        return
+    if os.geteuid() != 0:
+        raise ValueError('Root required')
+    os.umask(0o077)
+    if args.preflight_only:
+        event = Events(sys.stdout)
+        with deploy.deployment_lock(BASE, read_only=True):
+            event('lock', 'PASS')
+            FirstProduction(event).preflight(preflight_only=True)
+        return
+    if args.start:
+        # Missing review artifacts block even launch; never invent approvals.
+        approval_check()
+        smoke_environment()
+        if LOGS.resolve() != LOGS:
+            raise ValueError('Unsafe log directory')
+        LOGS.mkdir(mode=0o700, exist_ok=True)
+        info = LOGS.stat()
+        if info.st_uid != 0 or info.st_mode & 0o077:
+            raise ValueError('Log directory must be private/root-owned')
+        unit = 'sosyospark-deploy-' + time.strftime('%Y%m%dT%H%M%SZ', time.gmtime()) + '-' + secrets.token_hex(4)
+        log = LOGS / (unit + '.jsonl')
+        with log.open('x'):
+            pass
+        subprocess.run(service_command(unit, log), check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+        print('Detached unit:', unit + '.service')
+        print('Follow: sudo tail -F -- ' + str(log))
+        return
+    log = args.service
+    if log.parent != LOGS or not deploy.re.fullmatch(r'sosyospark-deploy-[A-Za-z0-9_-]+\.jsonl', log.name):
+        raise ValueError('Unsafe log path')
+    secure_file(log)
+    with os.fdopen(os.open(log, os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW), 'w') as stream:
+        event = Events(stream)
+        with open(os.devnull, 'w') as sink, redirect_stdout(sink), redirect_stderr(sink):
+            try:
+                execute(event)
+            except BaseException:
+                event('deployment', 'FAIL')
+                raise SystemExit(1)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception:
+        print('Deployment launcher refused or failed; check private approval artifacts and dedicated phase log. Details suppressed.', file=sys.stderr)
+        sys.exit(1)

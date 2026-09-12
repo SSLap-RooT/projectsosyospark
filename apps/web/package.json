@@ -1,0 +1,41 @@
+{
+  "name": "@sosyospark/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx ./scripts/dev.ts",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1 --port 3000",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test:unit": "vitest run",
+    "smoke:responsive": "node ./scripts/responsive-smoke.mjs",
+    "smoke:auth": "node ./scripts/auth-smoke.mjs",
+    "clean": "rm -rf .next"
+  },
+  "dependencies": {
+    "@sosyospark/config": "workspace:*",
+    "@sosyospark/contracts": "workspace:*",
+    "@sosyospark/ui": "workspace:*",
+    "next": "^15.3.4",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@sosyospark/eslint-config": "workspace:*",
+    "@sosyospark/typescript-config": "workspace:*",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.3.0",
+    "@testing-library/user-event": "^14.6.1",
+    "@types/node": "^22.15.32",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "eslint": "^9.28.0",
+    "jsdom": "^26.1.0",
+    "playwright": "^1.53.1",
+    "tsx": "^4.20.3",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.3"
+  }
+}

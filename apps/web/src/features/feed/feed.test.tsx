@@ -1,0 +1,399 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EligibleEvent, Post, PostComment, SessionUser } from '@sosyospark/contracts';
+import { getMessages } from '../locale';
+import { FeedExperience } from './feed';
+import {
+  createPostComment,
+  createPost,
+  deletePostComment,
+  fetchFeed,
+  fetchBusinessTagOptions,
+  fetchFriendTagOptions,
+  fetchNotificationPreview,
+  fetchPostEligibility,
+  fetchPostComments,
+  fetchStories,
+  fetchUnreadCount,
+  likePost,
+  unlikePost,
+  updatePostComment,
+} from './feed-api';
+
+vi.mock('./feed-api', () => ({
+  createPost: vi.fn(),
+  createPostComment: vi.fn(),
+  deletePost: vi.fn(),
+  deletePostComment: vi.fn(),
+  fetchFeed: vi.fn(),
+  fetchBusinessTagOptions: vi.fn(),
+  fetchFriendTagOptions: vi.fn(),
+  fetchNotificationPreview: vi.fn(),
+  fetchPostEligibility: vi.fn(),
+  fetchPostComments: vi.fn(),
+  fetchStories: vi.fn(),
+  fetchUnreadCount: vi.fn(),
+  likePost: vi.fn(),
+  unlikePost: vi.fn(),
+  updatePostComment: vi.fn(),
+  uploadPostMedia: vi.fn(),
+  uploadStoryMedia: vi.fn(),
+  createStory: vi.fn(),
+  deleteStory: vi.fn(),
+  fetchStory: vi.fn(),
+  votePoll: vi.fn(),
+}));
+
+vi.mock('../ads/ads-placement-api', () => ({
+  fetchRailAds: vi.fn().mockResolvedValue([]),
+  recordAdImpression: vi.fn().mockResolvedValue(false),
+  recordAdClick: vi.fn(),
+}));
+
+const messages = getMessages('en');
+
+const user: SessionUser = {
+  id: '00000000-0000-4000-8000-000000000001',
+  email: 'ada@example.com',
+  status: 'active',
+  emailVerified: true,
+  hasLocation: true,
+  location: null,
+  profile: {
+    userId: '00000000-0000-4000-8000-000000000001',
+    email: 'ada@example.com',
+    username: 'ada',
+    firstName: 'Ada',
+    lastName: 'Lovelace',
+    displayName: 'Ada Lovelace',
+    hideLastName: false,
+    bio: null,
+    avatarKey: null,
+    avatarUrl: null,
+    memberSince: '2026-01-01T00:00:00.000Z',
+    themePreference: 'light',
+  },
+  premium: {
+    isPremium: false,
+    premiumExpiresAt: null,
+    groupCreationLimit: 3,
+    postMediaLimit: 4,
+    standardGroupCreationLimit: 3,
+    premiumGroupCreationLimit: 10,
+    standardPostMediaLimit: 4,
+    premiumPostMediaLimit: 4,
+    showcaseEnabled: false,
+  },
+  accountKind: 'member',
+  managedOrganization: null,
+  platformRole: 'standard_user',
+  interestSurveyCompleted: false,
+  interestSurveyRequired: false,
+};
+
+function post(overrides: Partial<Post> = {}): Post {
+  return {
+    publicId: '10000000-0000-4000-8000-000000000001',
+    author: {
+      userId: user.id,
+      username: 'ada',
+      displayName: 'Ada Lovelace',
+      avatarKey: null,
+      avatarUrl: null,
+    },
+    scope: 'district',
+    visibility: 'public',
+    status: 'published',
+    kind: 'standard',
+    provinceId: '20000000-0000-4000-8000-000000000001',
+    districtId: '30000000-0000-4000-8000-000000000001',
+    provinceSlug: 'antalya',
+    districtSlug: 'muratpasa',
+    body: 'Hello neighbors',
+    publishedAt: '2026-01-01T00:00:00.000Z',
+    editedAt: null,
+    media: [],
+    likeCount: 0,
+    commentCount: 0,
+    likedByViewer: false,
+    viewerCanDelete: true,
+    originalPost: null,
+    poll: null,
+    mentions: [],
+    friendTags: [],
+    businessTags: [],
+    event: null,
+    organization: null,
+    showInFeed: true,
+    ...overrides,
+  };
+}
+
+function comment(overrides: Partial<PostComment> = {}): PostComment {
+  return {
+    publicId: '40000000-0000-4000-8000-000000000001',
+    author: {
+      userId: user.id,
+      username: 'ada',
+      displayName: 'Ada Lovelace',
+      avatarKey: null,
+      avatarUrl: null,
+    },
+    body: 'First comment',
+    status: 'published',
+    editedAt: null,
+    createdAt: '2026-01-01T00:01:00.000Z',
+    updatedAt: '2026-01-01T00:01:00.000Z',
+    viewerCanEdit: true,
+    viewerCanDelete: true,
+    ...overrides,
+  };
+}
+
+describe('FeedExperience interactions', () => {
+  beforeEach(() => {
+    vi.mocked(fetchFeed).mockReset();
+    vi.mocked(fetchBusinessTagOptions).mockReset();
+    vi.mocked(fetchFriendTagOptions).mockReset();
+    vi.mocked(fetchStories).mockReset();
+    vi.mocked(fetchNotificationPreview).mockReset();
+    vi.mocked(fetchPostEligibility).mockReset();
+    vi.mocked(createPost).mockReset();
+    vi.mocked(fetchUnreadCount).mockReset();
+    vi.mocked(fetchPostComments).mockReset();
+    vi.mocked(likePost).mockReset();
+    vi.mocked(unlikePost).mockReset();
+    vi.mocked(createPostComment).mockReset();
+    vi.mocked(updatePostComment).mockReset();
+    vi.mocked(deletePostComment).mockReset();
+    vi.mocked(fetchStories).mockResolvedValue({
+      stories: [],
+      rings: [],
+      quota: { activeCount: 0, maxActive: 5 },
+    });
+    vi.mocked(fetchNotificationPreview).mockResolvedValue([]);
+    vi.mocked(fetchPostEligibility).mockResolvedValue({
+      canPost: false,
+      reason: 'event_attendance_required',
+      postingWindowDays: 3,
+      maxPostsPerEvent: 3,
+      maxFeedPostsPerEvent: 2,
+      events: [],
+    });
+    vi.mocked(fetchUnreadCount).mockResolvedValue(0);
+    vi.mocked(fetchFriendTagOptions).mockResolvedValue([]);
+    vi.mocked(fetchBusinessTagOptions).mockResolvedValue([]);
+  });
+
+  it('creates an event post from the inline feed composer and refreshes authoritative data', async () => {
+    const eligibleEvent: EligibleEvent = {
+      publicId: '50000000-0000-4000-8000-000000000001',
+      slug: 'summer-meetup',
+      title: 'Summer Meetup',
+      endsAt: '2026-08-18T20:00:00.000Z',
+      postingClosesAt: '2026-08-21T20:00:00.000Z',
+      usedPosts: 0,
+      remainingPosts: 3,
+      usedFeedPosts: 0,
+      remainingFeedPosts: 2,
+      maxPosts: 3,
+      maxFeedPosts: 2,
+    };
+    const createdPost = post({
+      body: 'A real event update',
+      event: {
+        publicId: eligibleEvent.publicId,
+        slug: eligibleEvent.slug,
+        title: eligibleEvent.title,
+      },
+      showInFeed: true,
+    });
+    vi.mocked(fetchPostEligibility).mockResolvedValue({
+      canPost: true,
+      reason: null,
+      postingWindowDays: 3,
+      maxPostsPerEvent: 3,
+      maxFeedPostsPerEvent: 2,
+      events: [eligibleEvent],
+    });
+    vi.mocked(fetchFeed)
+      .mockResolvedValueOnce({ posts: [], nextCursor: null })
+      .mockResolvedValueOnce({ posts: [createdPost], nextCursor: null });
+    vi.mocked(createPost).mockResolvedValue(createdPost);
+    const actor = userEvent.setup();
+    render(<FeedExperience messages={messages} locale="en" user={user} />);
+
+    await actor.click(await screen.findByRole('button', { name: /Summer Meetup/ }));
+    await actor.type(
+      screen.getByLabelText(messages.feed.composePlaceholder),
+      'A real event update',
+    );
+    await actor.click(screen.getByRole('checkbox', { name: messages.feed.composeShowInFeed }));
+    await actor.click(screen.getByRole('button', { name: messages.feed.submit }));
+
+    await waitFor(() =>
+      expect(createPost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          body: 'A real event update',
+          eventPublicId: eligibleEvent.publicId,
+          showInFeed: true,
+        }),
+      ),
+    );
+    expect(await screen.findByText('A real event update')).toBeInTheDocument();
+    expect(fetchPostEligibility).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the event attendance empty state when no event is eligible', async () => {
+    vi.mocked(fetchFeed).mockResolvedValue({ posts: [], nextCursor: null });
+    render(<FeedExperience messages={messages} locale="en" user={user} />);
+
+    expect(await screen.findByText(messages.feed.lockedTitle)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: messages.feed.lockedCta })).toBeInTheDocument();
+  });
+
+  it('submits selected friend and business tags as structured identifiers', async () => {
+    const eligibleEvent: EligibleEvent = {
+      publicId: '50000000-0000-4000-8000-000000000011',
+      slug: 'tag-event',
+      title: 'Tag Event',
+      endsAt: '2026-08-18T20:00:00.000Z',
+      postingClosesAt: '2026-08-21T20:00:00.000Z',
+      usedPosts: 0,
+      remainingPosts: 3,
+      usedFeedPosts: 0,
+      remainingFeedPosts: 2,
+      maxPosts: 3,
+      maxFeedPosts: 2,
+    };
+    const friend = {
+      userId: '60000000-0000-4000-8000-000000000001',
+      username: 'grace',
+      displayName: 'Grace Hopper',
+      avatarKey: null,
+      avatarUrl: null,
+    };
+    const business = {
+      publicId: '70000000-0000-4000-8000-000000000001',
+      slug: 'local-coffee',
+      name: 'Local Coffee',
+      logoUrl: null,
+      verified: true,
+    };
+    vi.mocked(fetchPostEligibility).mockResolvedValue({
+      canPost: true,
+      reason: null,
+      postingWindowDays: 3,
+      maxPostsPerEvent: 3,
+      maxFeedPostsPerEvent: 2,
+      events: [eligibleEvent],
+    });
+    vi.mocked(fetchFriendTagOptions).mockResolvedValue([friend]);
+    vi.mocked(fetchBusinessTagOptions).mockResolvedValue([business]);
+    vi.mocked(fetchFeed).mockResolvedValue({ posts: [], nextCursor: null });
+    vi.mocked(createPost).mockResolvedValue(
+      post({ friendTags: [friend], businessTags: [business], body: 'Together' }),
+    );
+    const actor = userEvent.setup();
+    render(<FeedExperience messages={messages} locale="en" user={user} />);
+
+    await actor.click(await screen.findByRole('button', { name: /Tag Event/ }));
+    await actor.type(screen.getByLabelText(messages.feed.composePlaceholder), 'Together');
+    await actor.click(screen.getByRole('button', { name: messages.feed.tagFriend }));
+    await actor.click(await screen.findByRole('button', { name: /Grace Hopper/ }));
+    await actor.click(screen.getByRole('button', { name: messages.feed.tagBusiness }));
+    await actor.click(await screen.findByRole('button', { name: /Local Coffee/ }));
+    await actor.click(screen.getByRole('button', { name: messages.feed.submit }));
+
+    await waitFor(() =>
+      expect(createPost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          friendTagUserIds: [friend.userId],
+          businessTagPublicIds: [business.publicId],
+        }),
+      ),
+    );
+  });
+
+  it('optimistically likes and rolls back on failure', async () => {
+    vi.mocked(fetchFeed).mockResolvedValue({ posts: [post()], nextCursor: null });
+    vi.mocked(likePost).mockRejectedValue(new Error('network'));
+    const actor = userEvent.setup();
+    render(<FeedExperience messages={messages} locale="en" user={user} />);
+
+    expect(await screen.findByText('Hello neighbors')).toBeInTheDocument();
+    await actor.click(screen.getByRole('button', { name: messages.feed.like }));
+    await waitFor(() => expect(screen.getByText(messages.feed.likeError)).toBeInTheDocument());
+    const likeButton = screen.getByRole('button', { name: messages.feed.like });
+    expect(likeButton).toHaveAttribute('aria-pressed', 'false');
+    expect(likeButton).toHaveTextContent('0');
+  });
+
+  it('creates a comment once while submit is busy', async () => {
+    const basePost = post();
+    const created = comment();
+    vi.mocked(fetchFeed).mockResolvedValue({ posts: [basePost], nextCursor: null });
+    vi.mocked(fetchPostComments).mockResolvedValue({ comments: [], nextCursor: null });
+    vi.mocked(createPostComment).mockResolvedValue({
+      comment: created,
+      post: { ...basePost, commentCount: 1 },
+    });
+    const actor = userEvent.setup();
+    render(<FeedExperience messages={messages} locale="en" user={user} />);
+
+    await actor.click(await screen.findByRole('button', { name: messages.feed.commentsLabel }));
+    await actor.type(screen.getByLabelText(messages.feed.commentPlaceholder), 'First comment');
+    const submit = screen.getByRole('button', { name: messages.feed.commentSubmit });
+    await actor.click(submit);
+    await actor.click(submit);
+
+    expect(createPostComment).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('First comment')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: messages.feed.commentsLabel })).toHaveTextContent(
+      '1',
+    );
+  });
+
+  it('edits and deletes an owned comment', async () => {
+    const basePost = post({ commentCount: 1 });
+    const existing = comment();
+    vi.mocked(fetchFeed).mockResolvedValue({ posts: [basePost], nextCursor: null });
+    vi.mocked(fetchPostComments).mockResolvedValue({ comments: [existing], nextCursor: null });
+    vi.mocked(updatePostComment).mockResolvedValue(comment({ body: 'Edited comment' }));
+    vi.mocked(deletePostComment).mockResolvedValue({ ...basePost, commentCount: 0 });
+    const actor = userEvent.setup();
+    render(<FeedExperience messages={messages} locale="en" user={user} />);
+
+    await actor.click(await screen.findByRole('button', { name: messages.feed.commentsLabel }));
+    await actor.click(await screen.findByRole('button', { name: messages.feed.editComment }));
+    const editField = screen.getByDisplayValue('First comment');
+    await actor.clear(editField);
+    await actor.type(editField, 'Edited comment');
+    await actor.click(screen.getByText(messages.feed.saveComment));
+    expect(await screen.findByText('Edited comment')).toBeInTheDocument();
+
+    await actor.click(screen.getByRole('button', { name: messages.feed.deleteComment }));
+    expect(deletePostComment).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Edited comment')).not.toBeInTheDocument();
+  });
+
+  it('renders business posts with business identity and badge', async () => {
+    const bizPost = post({
+      body: 'Special coffee discount today',
+      organization: {
+        publicId: 'org-pub-1',
+        slug: 'amasya-kahvecisi',
+        name: 'Amasya Kahvecisi',
+        logoUrl: '/api/v1/organizations/amasya-kahvecisi/media/logo',
+        verified: true,
+      },
+    });
+    vi.mocked(fetchFeed).mockResolvedValue({ posts: [bizPost], nextCursor: null });
+    render(<FeedExperience messages={messages} locale="en" user={user} />);
+
+    expect(await screen.findByText('Amasya Kahvecisi')).toBeInTheDocument();
+    expect(screen.getByText('Special coffee discount today')).toBeInTheDocument();
+    expect(screen.getByText(messages.feed.businessBadge)).toBeInTheDocument();
+  });
+});

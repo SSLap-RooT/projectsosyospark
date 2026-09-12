@@ -1,0 +1,48 @@
+export interface ProfileRow {
+  userId: string;
+  username: string;
+  firstName: string;
+  lastName: string;
+  hideLastName: boolean;
+  bio: string | null;
+  avatarKey: string | null;
+  createdAt: Date;
+  themePreference?: 'light' | 'dark' | 'system' | null;
+}
+
+export interface PrivateProfileDto {
+  userId: string;
+  username: string;
+  firstName: string;
+  lastName: string | null;
+  displayName: string;
+  hideLastName: boolean;
+  bio: string | null;
+  avatarKey: string | null;
+  avatarUrl: string | null;
+  memberSince: string;
+  email: string;
+  themePreference: 'light' | 'dark';
+}
+
+export function toPrivateProfileDto(profile: ProfileRow, email: string): PrivateProfileDto {
+  const lastName = profile.hideLastName ? null : profile.lastName;
+  const displayName = profile.hideLastName
+    ? profile.firstName
+    : `${profile.firstName} ${profile.lastName}`.trim();
+
+  return {
+    userId: profile.userId,
+    username: profile.username,
+    firstName: profile.firstName,
+    lastName,
+    displayName,
+    hideLastName: profile.hideLastName,
+    bio: profile.bio,
+    avatarKey: null,
+    avatarUrl: profile.avatarKey ? `/api/v1/profile/avatar/${profile.userId}` : null,
+    memberSince: profile.createdAt.toISOString(),
+    email,
+    themePreference: profile.themePreference === 'dark' ? 'dark' : 'light',
+  };
+}

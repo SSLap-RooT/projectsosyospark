@@ -1,0 +1,315 @@
+import type { ReactElement } from 'react';
+import type { SessionUser } from '@sosyospark/contracts';
+import {
+  IconBuilding,
+  IconCalendar,
+  IconChart,
+  IconFlag,
+  IconGavel,
+  IconGroups,
+  IconHome,
+  IconInbox,
+  IconList,
+  IconMapPin,
+  IconMegaphone,
+  IconScale,
+  IconShield,
+  IconSparkle,
+  IconTag,
+  IconUsers,
+  IconWallet,
+} from '../../components/icons';
+import type { AuthRouteKey } from '../auth/routes';
+import type { Locale } from '../locale';
+
+export type AdminNavKey =
+  | 'dashboard'
+  | 'users'
+  | 'locationChanges'
+  | 'organizations'
+  | 'businesses'
+  | 'institutions'
+  | 'communityGroup'
+  | 'communityProvince'
+  | 'communityDistrict'
+  | 'groups'
+  | 'groupCategories'
+  | 'events'
+  | 'eventCategories'
+  | 'hosting'
+  | 'auctions'
+  | 'ads'
+  | 'campaigns'
+  | 'premium'
+  | 'finance'
+  | 'financeEft'
+  | 'financeProviders'
+  | 'badges'
+  | 'survey'
+  | 'systemMessages'
+  | 'reports'
+  | 'sanctions'
+  | 'appeals'
+  | 'audit'
+  | 'chatRules';
+
+export interface AdminNavItem {
+  key: AdminNavKey;
+  route: AuthRouteKey;
+  icon: ReactElement;
+  /** Finance and global config stay super-admin only. */
+  superAdminOnly?: boolean;
+}
+
+export interface AdminLabels {
+  console: string;
+  tag: string;
+  backToApp: string;
+  sections: {
+    overview: string;
+    applications: string;
+    groups: string;
+    events: string;
+    commerce: string;
+    finance: string;
+    content: string;
+    moderation: string;
+  };
+  nav: Record<AdminNavKey, string>;
+}
+
+export const ADMIN_NAV_GROUPS: {
+  caption: keyof AdminLabels['sections'];
+  items: AdminNavItem[];
+}[] = [
+  {
+    caption: 'overview',
+    items: [
+      { key: 'dashboard', route: 'adminDashboard', icon: <IconHome /> },
+      { key: 'users', route: 'adminUsers', icon: <IconUsers /> },
+      { key: 'locationChanges', route: 'adminLocationChanges', icon: <IconMapPin /> },
+    ],
+  },
+  {
+    caption: 'applications',
+    items: [
+      { key: 'businesses', route: 'adminBusinesses', icon: <IconBuilding /> },
+      { key: 'institutions', route: 'adminInstitutions', icon: <IconBuilding /> },
+      { key: 'communityGroup', route: 'adminCommunityGroup', icon: <IconGroups /> },
+      { key: 'communityProvince', route: 'adminCommunityProvince', icon: <IconUsers /> },
+      { key: 'communityDistrict', route: 'adminCommunityDistrict', icon: <IconUsers /> },
+    ],
+  },
+  {
+    caption: 'groups',
+    items: [
+      { key: 'groups', route: 'adminGroups', icon: <IconGroups /> },
+      { key: 'groupCategories', route: 'adminGroupCategories', icon: <IconList /> },
+    ],
+  },
+  {
+    caption: 'events',
+    items: [
+      { key: 'events', route: 'adminEvents', icon: <IconCalendar /> },
+      { key: 'eventCategories', route: 'adminEventCategories', icon: <IconList /> },
+      { key: 'hosting', route: 'adminHosting', icon: <IconGavel />, superAdminOnly: true },
+    ],
+  },
+  {
+    caption: 'commerce',
+    items: [
+      { key: 'campaigns', route: 'adminCampaigns', icon: <IconTag /> },
+      { key: 'ads', route: 'adminAds', icon: <IconMegaphone /> },
+      { key: 'auctions', route: 'adminAuctions', icon: <IconGavel /> },
+      { key: 'premium', route: 'adminPremium', icon: <IconSparkle /> },
+    ],
+  },
+  {
+    caption: 'finance',
+    items: [
+      { key: 'finance', route: 'adminFinance', icon: <IconWallet />, superAdminOnly: true },
+      { key: 'financeEft', route: 'adminFinanceEft', icon: <IconWallet />, superAdminOnly: true },
+      {
+        key: 'financeProviders',
+        route: 'adminFinanceProviders',
+        icon: <IconWallet />,
+        superAdminOnly: true,
+      },
+    ],
+  },
+  {
+    caption: 'content',
+    items: [
+      { key: 'badges', route: 'adminBadges', icon: <IconSparkle /> },
+      { key: 'survey', route: 'adminSurvey', icon: <IconList /> },
+      { key: 'systemMessages', route: 'adminSystemMessages', icon: <IconInbox /> },
+    ],
+  },
+  {
+    caption: 'moderation',
+    items: [
+      { key: 'reports', route: 'adminReports', icon: <IconFlag /> },
+      { key: 'sanctions', route: 'adminSanctions', icon: <IconScale /> },
+      { key: 'appeals', route: 'adminAppeals', icon: <IconList /> },
+      { key: 'chatRules', route: 'adminChatRules', icon: <IconShield /> },
+      { key: 'audit', route: 'adminAudit', icon: <IconChart /> },
+    ],
+  },
+];
+
+const LABELS: Record<Locale, AdminLabels> = {
+  tr: {
+    console: 'SosyoSpark Yönetim',
+    tag: 'Yönetim',
+    backToApp: 'Uygulamaya dön',
+    sections: {
+      overview: 'Genel',
+      applications: 'Başvurular',
+      groups: 'Gruplar',
+      events: 'Etkinlikler',
+      commerce: 'Ticaret',
+      finance: 'Finans',
+      content: 'İçerik',
+      moderation: 'Moderasyon',
+    },
+    nav: {
+      dashboard: 'Panel',
+      users: 'Kullanıcılar',
+      locationChanges: 'Konum Değişikliği Talepleri',
+      organizations: 'İşletmeler',
+      businesses: 'İşletmeler',
+      institutions: 'Kurumlar',
+      communityGroup: 'Grup Yöneticileri',
+      communityProvince: 'İl Yöneticileri',
+      communityDistrict: 'İlçe Yöneticileri',
+      groups: 'Gruplar',
+      groupCategories: 'Grup kategorileri',
+      events: 'Onay bekleyenler',
+      eventCategories: 'Etkinlik kategorileri',
+      hosting: 'Ev sahipliği',
+      auctions: 'İhaleler',
+      ads: 'Reklamlar',
+      campaigns: 'Kampanyalar',
+      premium: 'Premium',
+      finance: 'İşlemler',
+      financeEft: 'EFT',
+      financeProviders: 'Provider ayarları',
+      badges: 'Rozetler',
+      survey: 'Sosyal Profil Soruları',
+      systemMessages: 'Sistem mesajları',
+      reports: 'Şikâyetler',
+      sanctions: 'Yaptırımlar',
+      appeals: 'İtirazlar',
+      chatRules: 'Sohbet Kuralları',
+      audit: 'Audit',
+    },
+  },
+  en: {
+    console: 'SosyoSpark Admin',
+    tag: 'Admin',
+    backToApp: 'Back to app',
+    sections: {
+      overview: 'Overview',
+      applications: 'Applications',
+      groups: 'Groups',
+      events: 'Events',
+      commerce: 'Commerce',
+      finance: 'Finance',
+      content: 'Content',
+      moderation: 'Moderation',
+    },
+    nav: {
+      dashboard: 'Dashboard',
+      users: 'Users',
+      locationChanges: 'Location Change Requests',
+      organizations: 'Organizations',
+      businesses: 'Businesses',
+      institutions: 'Institutions',
+      communityGroup: 'Group managers',
+      communityProvince: 'Province managers',
+      communityDistrict: 'District managers',
+      groups: 'Groups',
+      groupCategories: 'Group categories',
+      events: 'Pending approval',
+      eventCategories: 'Event categories',
+      hosting: 'Event hosting',
+      auctions: 'Auctions',
+      ads: 'Ads',
+      campaigns: 'Campaigns',
+      premium: 'Premium',
+      finance: 'Transactions',
+      financeEft: 'Transfers',
+      financeProviders: 'Providers',
+      badges: 'Badges',
+      survey: 'Social Profile Questions',
+      systemMessages: 'System messages',
+      reports: 'Reports',
+      sanctions: 'Sanctions',
+      appeals: 'Appeals',
+      chatRules: 'Chat rules',
+      audit: 'Audit',
+    },
+  },
+  de: {
+    console: 'SosyoSpark Verwaltung',
+    tag: 'Admin',
+    backToApp: 'Zurück zur App',
+    sections: {
+      overview: 'Übersicht',
+      applications: 'Bewerbungen',
+      groups: 'Gruppen',
+      events: 'Veranstaltungen',
+      commerce: 'Handel',
+      finance: 'Finanzen',
+      content: 'Inhalte',
+      moderation: 'Moderation',
+    },
+    nav: {
+      dashboard: 'Dashboard',
+      users: 'Benutzer',
+      locationChanges: 'Standortänderungsanträge',
+      organizations: 'Organisationen',
+      businesses: 'Unternehmen',
+      institutions: 'Institutionen',
+      communityGroup: 'Gruppenverwalter',
+      communityProvince: 'Provinzverwalter',
+      communityDistrict: 'Bezirksverwalter',
+      groups: 'Gruppen',
+      groupCategories: 'Gruppenkategorien',
+      events: 'Offene Freigaben',
+      eventCategories: 'Veranstaltungskategorien',
+      hosting: 'Gastgeberverwaltung',
+      auctions: 'Ausschreibungen',
+      ads: 'Anzeigen',
+      campaigns: 'Kampagnen',
+      premium: 'Premium',
+      finance: 'Buchungen',
+      financeEft: 'Überweisungen',
+      financeProviders: 'Anbieter',
+      badges: 'Abzeichen',
+      survey: 'Sozialprofil-Fragen',
+      systemMessages: 'Systemnachrichten',
+      reports: 'Meldungen',
+      sanctions: 'Sanktionen',
+      appeals: 'Einsprüche',
+      chatRules: 'Chat-Regeln',
+      audit: 'Audit',
+    },
+  },
+};
+
+export function adminLabels(locale: Locale): AdminLabels {
+  return LABELS[locale];
+}
+
+export function visibleAdminNavGroups(user: Pick<SessionUser, 'platformRole'>) {
+  const isSuper = user.platformRole === 'super_admin';
+  return ADMIN_NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !item.superAdminOnly || isSuper),
+  })).filter((group) => group.items.length > 0);
+}
+
+export function isPlatformAdmin(user: Pick<SessionUser, 'platformRole'>) {
+  return user.platformRole !== 'standard_user';
+}

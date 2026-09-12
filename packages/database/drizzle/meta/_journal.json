@@ -1,0 +1,398 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1784976637943,
+      "tag": "0000_nice_ultimo",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1785661030953,
+      "tag": "0001_natural_mathemanic",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1785663653972,
+      "tag": "0002_rare_victor_mancha",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1785666723815,
+      "tag": "0003_abnormal_hannibal_king",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1785720000000,
+      "tag": "0004_phase_08_social_privacy",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1785801600000,
+      "tag": "0005_phase_09_groups",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1785888000000,
+      "tag": "0006_phase_10_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1785974400000,
+      "tag": "0007_phase_11_organizations",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1786060800000,
+      "tag": "0008_phase_12_auctions",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1786320000000,
+      "tag": "0009_phase_13_finance",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1786406400000,
+      "tag": "0010_phase_14_premium_ads",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1786410000000,
+      "tag": "0011_phase_15_admin_moderation",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1786496400000,
+      "tag": "0012_phase_16_notifications_realtime_social",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1786582800000,
+      "tag": "0013_product_ux_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1786669200000,
+      "tag": "0014_campaigns_messages_theme",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1786755600000,
+      "tag": "0015_account_kind",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1786842000000,
+      "tag": "0016_social_expansion_phase_a",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1786928400000,
+      "tag": "0017_social_expansion_phase_b",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1787014800000,
+      "tag": "0018_social_expansion_phase_c",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1787101200000,
+      "tag": "0019_social_expansion_phase_d",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1787187600000,
+      "tag": "0020_social_expansion_phase_e",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1787274000000,
+      "tag": "0021_community_governance",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1787360400000,
+      "tag": "0022_interest_survey_recommendations",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1787446800000,
+      "tag": "0023_natural_attendance",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1787533200000,
+      "tag": "0024_chat_safety",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1787619600000,
+      "tag": "0025_group_management",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1787706000000,
+      "tag": "0026_social_ux_business_profile",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1787792400000,
+      "tag": "0027_event_post_quotas",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1787878800000,
+      "tag": "0028_business_facilities",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1787965200000,
+      "tag": "0029_ad_banner_variants",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1788051600000,
+      "tag": "0030_auction_organization_brief",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1788138000000,
+      "tag": "0031_personal_showcase",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1788224400000,
+      "tag": "0032_showcase_moderation_scopes",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1788310800000,
+      "tag": "0033_event_cover_image",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1788397200000,
+      "tag": "0034_event_hosting_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1788483600000,
+      "tag": "0035_event_hosting_lifecycle",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1788570000000,
+      "tag": "0036_event_hosting_material_change_enum_fix",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1788656400000,
+      "tag": "0037_event_hosting_eligibility_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1788742800000,
+      "tag": "0038_free_hosting_offers",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1788829200000,
+      "tag": "0039_scope_free_offer_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1788915600000,
+      "tag": "0041_sealed_hosting_bids",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1789002000000,
+      "tag": "0042_auction_obligation_amount_bigint",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1789088400000,
+      "tag": "0043_official_host_financial_lifecycle",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1789174800000,
+      "tag": "0044_official_host_participant_experience",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1789261200000,
+      "tag": "0045_event_post_entity_tags",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1789347600000,
+      "tag": "0046_password_reset_tokens",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1789390800000,
+      "tag": "0047_email_verification_password_change_codes",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1789434000000,
+      "tag": "0048_user_location_change_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1789520400000,
+      "tag": "0049_event_category_name_uniqueness",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1789606800000,
+      "tag": "0050_instant_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1789693200000,
+      "tag": "0051_event_chat_conversations",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1789779600000,
+      "tag": "0052_event_chat_message_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1789866000000,
+      "tag": "0053_iyzico_checkout_provider",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1789952400000,
+      "tag": "0054_welcome_system_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1789981200000,
+      "tag": "0055_admin_user_membership_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1790067600000,
+      "tag": "0056_social_passport",
+      "breakpoints": true
+    }
+  ]
+}

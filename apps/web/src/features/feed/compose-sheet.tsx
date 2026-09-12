@@ -1,0 +1,330 @@
+'use client';
+
+import type { EligibleEvent, Post, SessionUser } from '@sosyospark/contracts';
+import Link from 'next/link';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import { IconClose } from '../../components/icons';
+import { EmptyBlock, InlineAlert } from '../../components/ui';
+import { authPath } from '../auth/routes';
+import type { Locale, Messages } from '../locale';
+import { createPost, fetchPostEligibility, uploadPostMedia } from './feed-api';
+import { PostComposer } from './post-composer';
+
+interface ComposeOptions {
+  eventPublicId?: string;
+  repostOfPublicId?: string;
+  onCreated?: (post: Post) => void;
+}
+
+interface ComposeContextValue {
+  openCompose: (options?: ComposeOptions) => void;
+  closeCompose: () => void;
+}
+
+const ComposeContext = createContext<ComposeContextValue | null>(null);
+
+export function useCompose() {
+  return useContext(ComposeContext);
+}
+
+export function ComposeProvider({
+  messages,
+  locale,
+  user,
+  children,
+}: {
+  messages: Messages;
+  locale: Locale;
+  user?: SessionUser | null;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const [options, setOptions] = useState<ComposeOptions>({});
+
+  const openCompose = useCallback((next?: ComposeOptions) => {
+    setOptions(next ?? {});
+    setOpen(true);
+  }, []);
+
+  const closeCompose = useCallback(() => {
+    setOpen(false);
+    setOptions({});
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const syncHash = () => {
+      if (window.location.hash === '#composer') {
+        openCompose();
+      }
+    };
+    syncHash();
+    window.addEventListener('hashchange', syncHash);
+    return () => window.removeEventListener('hashchange', syncHash);
+  }, [openCompose]);
+
+  const value = useMemo(() => ({ openCompose, closeCompose }), [closeCompose, openCompose]);
+
+  return (
+    <ComposeContext.Provider value={value}>
+      {children}
+      {open && user ? (
+        <ComposeSheet
+          messages={messages}
+          locale={locale}
+          user={user}
+          onClose={closeCompose}
+          {...(options.eventPublicId ? { initialEventPublicId: options.eventPublicId } : {})}
+          {...(options.repostOfPublicId ? { repostOfPublicId: options.repostOfPublicId } : {})}
+          {...(options.onCreated ? { onCreated: options.onCreated } : {})}
+        />
+      ) : null}
+    </ComposeContext.Provider>
+  );
+}
+
+function quotaLabel(template: string, remaining: number, max: number) {
+  return template.replace('{remaining}', String(remaining)).replace('{max}', String(max));
+}
+
+function eventDate(locale: Locale, endsAt: string) {
+  const localeName = locale === 'tr' ? 'tr-TR' : locale === 'de' ? 'de-DE' : 'en-US';
+  return new Intl.DateTimeFormat(localeName, { day: 'numeric', month: 'short' }).format(
+    new Date(endsAt),
+  );
+}
+
+function ComposeSheet({
+  messages,
+  locale,
+  user,
+  initialEventPublicId,
+  repostOfPublicId,
+  onCreated,
+  onClose,
+}: {
+  messages: Messages;
+  locale: Locale;
+  user: SessionUser;
+  initialEventPublicId?: string;
+  repostOfPublicId?: string;
+  onCreated?: (post: Post) => void;
+  onClose: () => void;
+}) {
+  const [events, setEvents] = useState<EligibleEvent[] | null>(null);
+  const [selected, setSelected] = useState<EligibleEvent | null>(null);
+  const [showInFeed, setShowInFeed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  async function loadEvents() {
+    setLoading(true);
+    setError(null);
+    try {
+      const eligibility = await fetchPostEligibility();
+      setEvents(eligibility.events);
+      const preselected = eligibility.events.find(
+        (event) => event.publicId === initialEventPublicId,
+      );
+      setSelected(preselected ?? null);
+      setShowInFeed(false);
+    } catch {
+      setEvents([]);
+      setError(messages.feed.loadError);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadEvents();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialEventPublicId]);
+
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, []);
+
+  const feedAvailable = (selected?.remainingFeedPosts ?? 0) > 0;
+
+  return (
+    <div className="compose-sheet" role="dialog" aria-modal="true" aria-labelledby="compose-title">
+      <button
+        type="button"
+        className="compose-sheet__backdrop"
+        aria-label={messages.closeLabel}
+        onClick={onClose}
+      />
+      <div className="compose-sheet__panel">
+        <header className="compose-sheet__head">
+          {selected ? (
+            <button
+              type="button"
+              className="ss-button ss-button--ghost ss-button--sm"
+              onClick={() => setSelected(null)}
+            >
+              {messages.feed.composeBack}
+            </button>
+          ) : (
+            <h2 id="compose-title">{messages.feed.composeTitle}</h2>
+          )}
+          <button
+            type="button"
+            className="compose-sheet__close"
+            aria-label={messages.closeLabel}
+            onClick={onClose}
+          >
+            <IconClose size={20} />
+          </button>
+        </header>
+
+        {loading ? <p className="compose-sheet__hint">{messages.feed.checkingBody}</p> : null}
+        {error ? <InlineAlert>{error}</InlineAlert> : null}
+
+        {!loading && events && events.length === 0 ? (
+          <EmptyBlock
+            title={messages.feed.composeEmptyTitle}
+            description={messages.feed.composeEmptyBody}
+            actions={
+              <Link
+                className="ss-button ss-button--secondary ss-button--sm"
+                href={authPath(locale, 'events')}
+                onClick={onClose}
+              >
+                {messages.feed.lockedCta}
+              </Link>
+            }
+          />
+        ) : null}
+
+        {!loading && events && events.length > 0 && !selected ? (
+          <div className="compose-sheet__events">
+            <p className="compose-sheet__hint">{messages.feed.composeSelectEvent}</p>
+            <ul>
+              {events.map((event) => (
+                <li key={event.publicId}>
+                  <button
+                    type="button"
+                    className="compose-event"
+                    onClick={() => setSelected(event)}
+                  >
+                    <span className="compose-event__thumb">
+                      <img
+                        src={`/api/v1/events/${encodeURIComponent(event.slug)}/cover`}
+                        alt=""
+                        onError={(image) => image.currentTarget.remove()}
+                      />
+                    </span>
+                    <span className="compose-event__copy">
+                      <strong>{event.title}</strong>
+                      <span>
+                        {eventDate(locale, event.endsAt)} ·{' '}
+                        {quotaLabel(
+                          messages.feed.composeRemainingPosts,
+                          event.remainingPosts,
+                          event.maxPosts,
+                        )}
+                      </span>
+                      <span>
+                        {quotaLabel(
+                          messages.feed.composeRemainingFeed,
+                          event.remainingFeedPosts,
+                          event.maxFeedPosts,
+                        )}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="compose-sheet__hint">{messages.feed.composeWindowHint}</p>
+          </div>
+        ) : null}
+
+        {selected ? (
+          <div className="compose-sheet__composer">
+            <div className="compose-sheet__event-meta">
+              <h2 id="compose-title">{selected.title}</h2>
+              <p>
+                {quotaLabel(
+                  messages.feed.composeRemainingPosts,
+                  selected.remainingPosts,
+                  selected.maxPosts,
+                )}
+              </p>
+              <p>
+                {quotaLabel(
+                  messages.feed.composeRemainingFeed,
+                  selected.remainingFeedPosts,
+                  selected.maxFeedPosts,
+                )}
+              </p>
+            </div>
+            <PostComposer
+              messages={messages}
+              viewer={{ displayName: user.profile.displayName, avatarUrl: user.profile.avatarUrl }}
+              mediaLimit={user.premium.postMediaLimit}
+              showAudience={false}
+              allowPoll={false}
+              allowEntityTags
+              showToolLabels
+              placeholder={messages.feed.composePlaceholder}
+              extra={
+                <label className={`compose-sheet__feed${feedAvailable ? '' : ' is-disabled'}`}>
+                  <span>
+                    {feedAvailable
+                      ? messages.feed.composeShowInFeed
+                      : messages.feed.composeFeedQuotaUsed}
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={feedAvailable && showInFeed}
+                    disabled={!feedAvailable}
+                    onChange={(event) => setShowInFeed(event.target.checked)}
+                  />
+                </label>
+              }
+              uploadMedia={(file) => uploadPostMedia(file, selected.publicId)}
+              onSubmit={async (input) => {
+                const post = await createPost({
+                  scope: input.scope,
+                  visibility: input.visibility,
+                  body: input.body,
+                  mediaTokens: input.mediaTokens,
+                  friendTagUserIds: input.friendTagUserIds,
+                  businessTagPublicIds: input.businessTagPublicIds,
+                  eventPublicId: selected.publicId,
+                  showInFeed: feedAvailable && showInFeed,
+                  ...(repostOfPublicId ? { repostOfPublicId } : {}),
+                  ...(input.poll ? { poll: input.poll } : {}),
+                });
+                onCreated?.(post);
+                onClose();
+                if (typeof window !== 'undefined' && window.location.hash === '#composer') {
+                  window.history.replaceState(
+                    null,
+                    '',
+                    window.location.pathname + window.location.search,
+                  );
+                }
+              }}
+            />
+          </div>
+        ) : null}
+        <span className="ss-sr-only">{locale}</span>
+      </div>
+    </div>
+  );
+}

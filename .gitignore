@@ -1,0 +1,67 @@
+# Licensed reference theme (symlink or directory at repo root)
+/reference-ui
+
+# Local env and secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies and build
+node_modules/
+dist/
+.next/
+coverage/
+*.tsbuildinfo
+.turbo/
+
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/
+*.log
+
+# Test / tooling artifacts
+.vitest/
+playwright-report/
+test-results/
+.smoke/
+
+# Temporary and recovery files
+*.tmp
+*.bak
+*.old
+*.orig
+*.rej
+
+# Production credentials and disaster recovery data (never source)
+production.env
+admin-users-smoke-input.json
+first-deploy-approval.json
+*.pem
+*.key
+*.dump
+/backups/
+__pycache__/
+*.pyc
+
+# Local dependency cache, sensitive data and runtime-only artifacts
+.pnpm-store/
+secrets/
+credentials/
+backups/
+logs/
+tmp/
+temp/
+minio-data/
+minio-uploads/
+production.env.*
+*.sqlite
+*.sqlite3
+*.db
+*.sock
+*.socket
+*.pid
+*.dump.*
+postgresql.sql
+globals.sql
+golden-recovery*/

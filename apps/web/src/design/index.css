@@ -1,0 +1,19 @@
+/*
+ * SosyoSpark design system entry point.
+ *
+ * Load order matters: brand tokens override the @sosyospark/ui primitives, then
+ * element defaults, then layout, then components, then product surfaces.
+ */
+@import './tokens.css';
+@import './base.css';
+@import './layout.css';
+@import './components.css';
+@import './forms.css';
+@import './survey.css';
+@import './social.css';
+@import './community.css';
+@import './discover.css';
+@import './operator.css';
+@import './admin.css';
+@import './showcase.css';
+@import './event-hosting.css';

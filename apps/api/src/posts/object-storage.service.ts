@@ -1,0 +1,129 @@
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { Inject, Injectable, StreamableFile } from '@nestjs/common';
+import type { ApiEnv } from '@sosyospark/config';
+import { randomUUID } from 'node:crypto';
+import type { Readable } from 'node:stream';
+import { API_ENV } from '../tokens.js';
+
+@Injectable()
+export class ObjectStorageService {
+  private readonly client: S3Client;
+
+  constructor(@Inject(API_ENV) private readonly env: ApiEnv) {
+    this.client = new S3Client({
+      endpoint: `${env.MINIO_USE_SSL ? 'https' : 'http'}://${env.MINIO_ENDPOINT}:${env.MINIO_PORT}`,
+      region: env.MINIO_REGION,
+      forcePathStyle: true,
+      credentials: {
+        accessKeyId: env.MINIO_ACCESS_KEY,
+        secretAccessKey: env.MINIO_SECRET_KEY,
+      },
+    });
+  }
+
+  createPostImageKey(userId: string, extension: 'jpg' | 'png' | 'webp'): string {
+    return `posts/${userId}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
+  }
+
+  createAvatarImageKey(userId: string, extension: 'jpg' | 'png' | 'webp'): string {
+    return `avatars/${userId}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
+  }
+
+  createAdImageKey(
+    campaignPublicId: string,
+    extension: 'jpg' | 'png' | 'webp',
+    variant?: 'desktop' | 'mobile',
+  ): string {
+    const name = variant ? `${randomUUID()}-${variant}` : randomUUID();
+    return `ads/${campaignPublicId}/${new Date().toISOString().slice(0, 10)}/${name}.${extension}`;
+  }
+
+  createPromoCampaignImageKey(campaignPublicId: string, extension: 'jpg' | 'png' | 'webp'): string {
+    return `promo-campaigns/${campaignPublicId}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
+  }
+
+  createOrganizationImageKey(
+    organizationPublicId: string,
+    kind: 'logo' | 'cover',
+    extension: 'jpg' | 'png' | 'webp',
+  ): string {
+    return `organization-images/${organizationPublicId}/${kind}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
+  }
+
+  createGroupImageKey(
+    groupPublicId: string,
+    kind: 'avatar' | 'cover',
+    extension: 'jpg' | 'png' | 'webp',
+  ): string {
+    return `group-images/${groupPublicId}/${kind}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
+  }
+
+  createStoryImageKey(userId: string, extension: 'jpg' | 'png' | 'webp'): string {
+    return `stories/${userId}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
+  }
+
+  createBadgeImageKey(slug: string, extension: 'jpg' | 'png' | 'webp'): string {
+    return `badges/${slug}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
+  }
+
+  createOrganizationGalleryKey(
+    organizationPublicId: string,
+    extension: 'jpg' | 'png' | 'webp',
+  ): string {
+    return `organization-gallery/${organizationPublicId}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
+  }
+
+  createOrganizationMenuItemKey(
+    organizationPublicId: string,
+    extension: 'jpg' | 'png' | 'webp',
+  ): string {
+    return `organization-menu/${organizationPublicId}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
+  }
+
+  createOrganizationDocumentKey(organizationPublicId: string, extension: 'pdf' | 'jpg' | 'png') {
+    return `organization-documents/${organizationPublicId}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
+  }
+
+  createShowcaseImageKey(userId: string, extension: 'jpg' | 'png' | 'webp'): string {
+    return `showcase/${userId}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
+  }
+
+  createEventCoverImageKey(eventPublicId: string, extension: 'jpg' | 'png' | 'webp'): string {
+    return `events/${eventPublicId}/cover/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
+  }
+
+  async putObject(params: { key: string; body: Buffer; mimeType: string }): Promise<void> {
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.env.MINIO_BUCKET,
+        Key: params.key,
+        Body: params.body,
+        ContentType: params.mimeType,
+        CacheControl: 'no-store',
+      }),
+    );
+  }
+
+  async deleteObject(key: string): Promise<void> {
+    await this.client.send(new DeleteObjectCommand({ Bucket: this.env.MINIO_BUCKET, Key: key }));
+  }
+
+  async getObject(key: string): Promise<{ file: StreamableFile; contentType: string }> {
+    const result = await this.client.send(
+      new GetObjectCommand({ Bucket: this.env.MINIO_BUCKET, Key: key }),
+    );
+    const body = result.Body as Readable | undefined;
+    if (!body) {
+      throw new Error('MEDIA_OBJECT_EMPTY');
+    }
+    return {
+      file: new StreamableFile(body),
+      contentType: result.ContentType ?? 'application/octet-stream',
+    };
+  }
+}

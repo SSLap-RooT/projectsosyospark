@@ -1,0 +1,193 @@
+import { z } from 'zod';
+
+export const surveyQuestionKindSchema = z.enum(['single_select', 'multi_select']);
+
+export const interestCategorySchema = z.object({
+  publicId: z.string().uuid(),
+  slug: z.string(),
+  name: z.string(),
+  description: z.string().nullable(),
+  active: z.boolean(),
+  position: z.number().int(),
+});
+
+export const interestSchema = z.object({
+  publicId: z.string().uuid(),
+  slug: z.string(),
+  name: z.string(),
+  categoryPublicId: z.string().uuid(),
+  active: z.boolean(),
+  position: z.number().int(),
+});
+
+export const surveyOptionSchema = z.object({
+  publicId: z.string().uuid(),
+  label: z.string(),
+  position: z.number().int(),
+});
+
+export const surveyQuestionSchema = z.object({
+  publicId: z.string().uuid(),
+  slug: z.string(),
+  version: z.number().int(),
+  prompt: z.string(),
+  helpText: z.string().nullable(),
+  kind: surveyQuestionKindSchema,
+  required: z.boolean(),
+  position: z.number().int(),
+  options: z.array(surveyOptionSchema),
+});
+
+export const surveyQuestionsResponseSchema = z.object({
+  questions: z.array(surveyQuestionSchema),
+  completed: z.boolean(),
+});
+
+export const submitSurveyAnswersRequestSchema = z
+  .object({
+    answers: z
+      .array(
+        z.object({
+          questionPublicId: z.string().uuid(),
+          optionPublicIds: z.array(z.string().uuid()).min(1).max(12),
+        }),
+      )
+      .max(20),
+  })
+  .strict();
+
+export const userInterestScoreSchema = z.object({
+  slug: z.string(),
+  name: z.string(),
+  score: z.number().min(-1).max(1),
+});
+
+export const surveySubmitResponseSchema = z.object({
+  completed: z.literal(true),
+  scores: z.array(userInterestScoreSchema),
+});
+
+export const interestScoresResponseSchema = z.object({
+  scores: z.array(userInterestScoreSchema),
+});
+
+export const adminInterestCategoryRequestSchema = z
+  .object({
+    slug: z
+      .string()
+      .trim()
+      .min(2)
+      .max(80)
+      .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+    name: z.string().trim().min(2).max(120),
+    description: z.string().trim().max(500).nullable().optional(),
+    active: z.boolean().optional(),
+    position: z.number().int().min(0).max(10000).optional(),
+  })
+  .strict();
+
+export const adminInterestRequestSchema = z
+  .object({
+    categoryPublicId: z.string().uuid(),
+    slug: z
+      .string()
+      .trim()
+      .min(2)
+      .max(80)
+      .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+    name: z.string().trim().min(2).max(120),
+    active: z.boolean().optional(),
+    position: z.number().int().min(0).max(10000).optional(),
+  })
+  .strict();
+
+export const adminSurveyQuestionRequestSchema = z
+  .object({
+    slug: z
+      .string()
+      .trim()
+      .min(2)
+      .max(80)
+      .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+    prompt: z.string().trim().min(8).max(240),
+    helpText: z.string().trim().max(500).nullable().optional(),
+    kind: surveyQuestionKindSchema.optional(),
+    required: z.boolean().optional(),
+    active: z.boolean().optional(),
+    position: z.number().int().min(0).max(10000).optional(),
+  })
+  .strict();
+
+export const adminSurveyQuestionPatchRequestSchema = adminSurveyQuestionRequestSchema
+  .omit({ slug: true })
+  .partial()
+  .strict();
+
+export const adminSurveyOptionRequestSchema = z
+  .object({
+    questionPublicId: z.string().uuid(),
+    label: z.string().trim().min(2).max(120),
+    active: z.boolean().optional(),
+    position: z.number().int().min(0).max(10000).optional(),
+  })
+  .strict();
+
+export const adminSurveyOptionPatchRequestSchema = adminSurveyOptionRequestSchema
+  .omit({ questionPublicId: true })
+  .partial()
+  .strict();
+
+export const adminSurveyOptionWeightSchema = z.object({
+  interestPublicId: z.string().uuid(),
+  weight: z.number().int().min(1).max(5),
+});
+
+export const adminSurveyOptionWeightsRequestSchema = z
+  .object({
+    weights: z.array(adminSurveyOptionWeightSchema).max(20),
+  })
+  .strict();
+
+export const adminInterestCategoriesResponseSchema = z.object({
+  categories: z.array(interestCategorySchema),
+});
+export const adminInterestsResponseSchema = z.object({
+  interests: z.array(interestSchema),
+});
+export const adminSurveyQuestionsResponseSchema = z.object({
+  questions: z.array(
+    surveyQuestionSchema.extend({
+      active: z.boolean(),
+    }),
+  ),
+});
+export const adminSurveyOptionSchema = surveyOptionSchema.extend({
+  questionPublicId: z.string().uuid(),
+  active: z.boolean(),
+  weights: z.array(
+    z.object({
+      interestPublicId: z.string().uuid(),
+      interestName: z.string(),
+      weight: z.number().int().min(1).max(5),
+    }),
+  ),
+});
+export const adminSurveyOptionsResponseSchema = z.object({
+  options: z.array(adminSurveyOptionSchema),
+});
+
+export type SurveyQuestionKind = z.infer<typeof surveyQuestionKindSchema>;
+export type SurveyQuestion = z.infer<typeof surveyQuestionSchema>;
+export type SubmitSurveyAnswersRequest = z.infer<typeof submitSurveyAnswersRequestSchema>;
+export type UserInterestScore = z.infer<typeof userInterestScoreSchema>;
+export type InterestCategory = z.infer<typeof interestCategorySchema>;
+export type Interest = z.infer<typeof interestSchema>;
+export type AdminInterestCategoryRequest = z.infer<typeof adminInterestCategoryRequestSchema>;
+export type AdminInterestRequest = z.infer<typeof adminInterestRequestSchema>;
+export type AdminSurveyQuestionRequest = z.infer<typeof adminSurveyQuestionRequestSchema>;
+export type AdminSurveyQuestionPatchRequest = z.infer<
+  typeof adminSurveyQuestionPatchRequestSchema
+>;
+export type AdminSurveyOptionRequest = z.infer<typeof adminSurveyOptionRequestSchema>;
+export type AdminSurveyOptionPatchRequest = z.infer<typeof adminSurveyOptionPatchRequestSchema>;
+export type AdminSurveyOptionWeightsRequest = z.infer<typeof adminSurveyOptionWeightsRequestSchema>;

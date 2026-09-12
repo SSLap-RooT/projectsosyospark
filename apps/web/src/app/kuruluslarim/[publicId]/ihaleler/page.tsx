@@ -1,0 +1,17 @@
+import { AuthenticatedAppShell } from '../../../../features/shell/authenticated-app-shell';
+import { getMessages } from '../../../../features/locale';
+import { AuctionsListPage } from '../../../../features/auctions/auctions-pages';
+
+export default async function Page({ params }: { params: Promise<{ publicId: string }> }) {
+  const { publicId } = await params;
+  return (
+    <AuthenticatedAppShell
+      locale="tr"
+      messages={getMessages('tr')}
+      returnPath={`/kuruluslarim/${publicId}/ihaleler`}
+      active="myOrganizations"
+    >
+      <AuctionsListPage locale="tr" />
+    </AuthenticatedAppShell>
+  );
+}
