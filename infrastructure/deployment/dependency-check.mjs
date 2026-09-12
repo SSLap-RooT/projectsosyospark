@@ -33,7 +33,10 @@ async function walk(file) {
   file = inside(file);
   if (visited.has(file)) return;
   visited.add(file);
-  if (/\.(json|node|cjs)$/.test(file)) { load(file); return; }
+  if (/\.(json|node|cjs)$/.test(file)) {
+    load(file);
+    return;
+  }
   const mod = load(file);
   for (const specifier of mod.dependencySpecifiers) {
     if (isBuiltin(specifier)) continue;
@@ -47,16 +50,26 @@ async function walk(file) {
   }
 }
 try {
-  for (const entry of ['apps/api/dist/main.js', 'apps/worker/dist/main.js',
-    'packages/config/dist/index.js', 'packages/database/dist/index.js']) {
+  for (const entry of [
+    'apps/api/dist/main.js',
+    'apps/worker/dist/main.js',
+    'packages/config/dist/index.js',
+    'packages/database/dist/index.js',
+  ]) {
     await walk(path.join(root, entry));
   }
   // Drizzle's dual ESM/CJS exports must both include the historically lost cache.
   for (const item of fs.readdirSync(path.join(root, 'node_modules/.pnpm'))) {
     if (!item.startsWith('drizzle-orm@')) continue;
     for (const ext of ['js', 'cjs']) {
-      inside(path.join(root, 'node_modules/.pnpm', item,
-        'node_modules/drizzle-orm/cache/core/index.' + ext));
+      inside(
+        path.join(
+          root,
+          'node_modules/.pnpm',
+          item,
+          'node_modules/drizzle-orm/cache/core/index.' + ext,
+        ),
+      );
     }
   }
   console.log('DEPENDENCY_CLOSURE_PASS');

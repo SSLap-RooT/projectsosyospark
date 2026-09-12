@@ -941,7 +941,7 @@ export class EventsService {
     ) {
       throw eventError('EVENT_INVALID_TRANSITION', HttpStatus.CONFLICT, 'Invalid event transition');
     }
-    if (toStatus === 'cancelled') {
+    if (toStatus === 'cancelled' && event.organizerType !== 'user') {
       await this.eventHosting.cancelAssignmentsForEvent(
         scope,
         event.publicId,

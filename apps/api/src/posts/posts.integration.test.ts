@@ -1,3 +1,4 @@
+import { registerMember } from '../auth/test-register-member.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
@@ -167,12 +168,8 @@ describe('API posts integration technical acceptance', () => {
     grantPosting = true,
   ): Promise<SignedInUser> {
     const agent = request.agent(created.app.getHttpServer());
-    const register = await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(registerBody(firstName));
-    expect(register.status).toBe(201);
+    const register = await registerMember(created, agent, registerBody(firstName), nextAuthIp());
+    expect(register.status).toBe(200);
     const location = await agent
       .post('/api/v1/profile/location')
       .set('Origin', ORIGIN)
@@ -192,12 +189,8 @@ describe('API posts integration technical acceptance', () => {
 
   async function signedInWithoutLocation(firstName = 'NoScope'): Promise<SignedInUser> {
     const agent = request.agent(created.app.getHttpServer());
-    const register = await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(registerBody(firstName));
-    expect(register.status).toBe(201);
+    const register = await registerMember(created, agent, registerBody(firstName), nextAuthIp());
+    expect(register.status).toBe(200);
     return { agent, userId: register.body.user.id as string };
   }
 
@@ -514,7 +507,7 @@ describe('API posts integration technical acceptance', () => {
       user,
       [0, 1, 2, 3, 4].map((index) => `stable ${index}`),
     );
-    const stablePublishedAt = '2040-01-15T10:00:00.000Z';
+    const stablePublishedAt = new Date(Date.now() - 1000).toISOString();
     const olderPublishedAt = '2000-01-15T10:00:00.000Z';
     await created.db.sql`
       update posts
@@ -548,7 +541,7 @@ describe('API posts integration technical acceptance', () => {
       user,
       [0, 1, 2, 3, 4, 5].map((index) => `page ${index}`),
     );
-    const pagePublishedAt = '2040-02-15T10:00:00.000Z';
+    const pagePublishedAt = new Date(Date.now() - 1000).toISOString();
     const olderPublishedAt = '2000-02-15T10:00:00.000Z';
     await created.db.sql`
       update posts
@@ -868,7 +861,7 @@ describe('API posts integration technical acceptance', () => {
     const post = await createTextPost(user, 'comment pages');
     await created.db.sql`
       update posts
-      set published_at = ${new Date(Date.now() + 1100 * 365 * 24 * 60 * 60 * 1000).toISOString()}::timestamptz
+      set published_at = ${new Date().toISOString()}::timestamptz
       where public_id = ${post.publicId}
     `;
     const comments = await Promise.all(

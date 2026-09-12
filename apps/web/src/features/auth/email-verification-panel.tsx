@@ -78,10 +78,14 @@ export function EmailVerificationPanel({
         </p>
       )}
       {resendMessage ? (
-        <p className="auth-form__success" role="status">{resendMessage}</p>
+        <p className="auth-form__success" role="status">
+          {resendMessage}
+        </p>
       ) : null}
       {resendError ? (
-        <p className="auth-form__error" role="alert">{resendError}</p>
+        <p className="auth-form__error" role="alert">
+          {resendError}
+        </p>
       ) : null}
       <Input
         name="email"

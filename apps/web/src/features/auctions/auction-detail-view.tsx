@@ -51,6 +51,8 @@ export function AuctionDetailPage({ locale, publicId }: { locale: Locale; public
   const links = usePanelLinks(locale);
   const [auction, setAuction] = useState<BusinessAuction | null>(null);
   const [amount, setAmount] = useState('');
+  const [participantBenefit, setParticipantBenefit] = useState('');
+  const [facilityCommitments, setFacilityCommitments] = useState('');
   const [missing, setMissing] = useState(false);
   const [forbidden, setForbidden] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,6 +89,11 @@ export function AuctionDetailPage({ locale, publicId }: { locale: Locale; public
       const input = {
         organizationProfilePublicId: profile,
         amountKurus,
+        participantBenefit: participantBenefit.trim(),
+        facilityCommitments: facilityCommitments
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean),
         idempotencyKey: crypto.randomUUID(),
       };
       if (auction.myBid) await updateAuctionBid(publicId, input);
@@ -417,6 +424,23 @@ export function AuctionDetailPage({ locale, publicId }: { locale: Locale; public
                     required
                     suppressHydrationWarning
                     onChange={(event) => setAmount(event.target.value)}
+                  />
+                </label>
+                <label className="ss-label">
+                  {t.participantBenefit}
+                  <textarea
+                    value={participantBenefit}
+                    required
+                    maxLength={4000}
+                    onChange={(event) => setParticipantBenefit(event.target.value)}
+                  />
+                </label>
+                <label className="ss-label">
+                  {t.facilityCommitments}
+                  <textarea
+                    value={facilityCommitments}
+                    required
+                    onChange={(event) => setFacilityCommitments(event.target.value)}
                   />
                 </label>
                 <div className="ss-form__actions auction-bid-actions">

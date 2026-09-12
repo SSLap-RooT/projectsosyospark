@@ -581,7 +581,11 @@ export class MessagingService {
         now: new Date(),
       })
     ) {
-      throw dmError('EVENT_DM_NOT_ALLOWED', HttpStatus.FORBIDDEN, 'Event conversation is read-only');
+      throw dmError(
+        'EVENT_DM_NOT_ALLOWED',
+        HttpStatus.FORBIDDEN,
+        'Event conversation is read-only',
+      );
     }
     await this.assertEventCommunicationAllowed(senderId, recipientId);
   }

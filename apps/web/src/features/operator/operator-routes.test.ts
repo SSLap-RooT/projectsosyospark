@@ -30,6 +30,7 @@ describe('operator routes', () => {
       'campaigns',
       'ads',
       'auctions',
+      'hosting',
       'wallet',
       'staff',
       'messages',

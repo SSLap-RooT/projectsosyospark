@@ -100,11 +100,7 @@ export function canJoinEvent(event: EventPolicyResource, now: Date): boolean {
     event.eventType === 'instant'
       ? asDate(event.startsAt) <= now && asDate(event.endsAt) > now
       : asDate(event.startsAt) > now;
-  return (
-    event.status === 'published' &&
-    timeIsOpen &&
-    asDate(event.registrationDeadline) >= now
-  );
+  return event.status === 'published' && timeIsOpen && asDate(event.registrationDeadline) >= now;
 }
 
 export type EventJoinCta =

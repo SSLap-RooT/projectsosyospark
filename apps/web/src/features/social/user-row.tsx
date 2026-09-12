@@ -13,10 +13,7 @@ export interface PersonLike {
   location?: { provinceName: string; districtName: string } | null;
 }
 
-const compatibilityLabels: Record<
-  Locale,
-  Record<SocialCompatibility['level'], string>
-> = {
+const compatibilityLabels: Record<Locale, Record<SocialCompatibility['level'], string>> = {
   tr: {
     very_compatible: 'Çok Uyumlu',
     compatible: 'Uyumlu',

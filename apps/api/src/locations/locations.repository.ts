@@ -100,11 +100,7 @@ export class LocationsRepository {
       .orderBy(asc(districts.name));
   }
 
-  async findActiveUserLocation(
-    userId: string,
-    tx: Tx | Database = this.database.db,
-    lock = false,
-  ) {
+  async findActiveUserLocation(userId: string, tx: Tx | Database = this.database.db, lock = false) {
     const query = tx
       .select({
         userId: userLocations.userId,
@@ -158,15 +154,15 @@ export class LocationsRepository {
     tx: Tx | Database = this.database.db,
     lock = false,
   ): Promise<LocationChangeRequestRow | null> {
-    const query = this.locationChangeRequestQuery(tx).where(
-      and(
-        eq(userLocationChangeRequests.userId, userId),
-        eq(userLocationChangeRequests.status, 'pending'),
-      ),
-    ).limit(1);
-    const rows = lock
-      ? await query.for('update', { of: userLocationChangeRequests })
-      : await query;
+    const query = this.locationChangeRequestQuery(tx)
+      .where(
+        and(
+          eq(userLocationChangeRequests.userId, userId),
+          eq(userLocationChangeRequests.status, 'pending'),
+        ),
+      )
+      .limit(1);
+    const rows = lock ? await query.for('update', { of: userLocationChangeRequests }) : await query;
     return rows[0] ?? null;
   }
 
@@ -178,9 +174,7 @@ export class LocationsRepository {
     const query = this.locationChangeRequestQuery(tx)
       .where(eq(userLocationChangeRequests.id, requestId))
       .limit(1);
-    const rows = lock
-      ? await query.for('update', { of: userLocationChangeRequests })
-      : await query;
+    const rows = lock ? await query.for('update', { of: userLocationChangeRequests }) : await query;
     return rows[0] ?? null;
   }
 

@@ -55,10 +55,7 @@ export function matchSocialProfiles(
     overlap.push({ name: item.name, strength });
   }
   const similarity = dotProduct / (viewerMagnitude * candidateMagnitude);
-  if (
-    similarity < SOCIAL_COMPATIBILITY_THRESHOLDS.minimumSimilarity ||
-    overlap.length === 0
-  ) {
+  if (similarity < SOCIAL_COMPATIBILITY_THRESHOLDS.minimumSimilarity || overlap.length === 0) {
     return { similarity, compatibility: null };
   }
 

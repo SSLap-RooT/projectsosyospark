@@ -43,6 +43,7 @@ env:
   POSTGRES_HOST: 127.0.0.1
   POSTGRES_PORT: 5432
   POSTGRES_DB: sosyospark
+  CI_DISPOSABLE_SERVICES: 'true'
   POSTGRES_USER: sosyospark
   POSTGRES_PASSWORD: ci-postgres-password-not-for-prod
   REDIS_HOST: 127.0.0.1
@@ -137,6 +138,16 @@ jobs:
       - name: Validate Docker Compose config
         run: |
           cp .env.example .env.local
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const contents = readFileSync('.env.local', 'utf8').replace(
+            /^([A-Z][A-Z0-9_]*)=.*$/gm,
+            (line, key) => process.env[key] === undefined
+              ? line
+              : `${key}='${process.env[key].replaceAll("'", "'\\''")}'`,
+          );
+          writeFileSync('.env.local', contents, { mode: 0o600 });
+          NODE
           docker compose --env-file .env.local -f infrastructure/docker/docker-compose.yml config --quiet
 
       - name: Start Redis with password
@@ -154,13 +165,13 @@ jobs:
             -p 127.0.0.1:9000:9000 \
             -e MINIO_ROOT_USER=cisosyospark \
             -e MINIO_ROOT_PASSWORD=ci-minio-secret-not-for-prod \
-            minio/minio:RELEASE.2025-04-22T22-12-26Z server /data
-          docker run --rm --network sosyospark_ci \
+            quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z server /data
+          docker run --rm --network sosyospark_ci --entrypoint /bin/sh \
             -e MINIO_ACCESS_KEY=cisosyospark \
             -e MINIO_SECRET_KEY=ci-minio-secret-not-for-prod \
             -e MINIO_BUCKET=sosyospark \
-            minio/mc:RELEASE.2025-04-16T18-13-26Z \
-            /bin/sh -c 'i=0; until mc alias set local http://sosyospark-ci-minio:9000 "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY"; do i=$((i+1)); [ $i -ge 30 ] && exit 1; sleep 2; done; mc mb --ignore-existing local/"$MINIO_BUCKET"; mc anonymous set none local/"$MINIO_BUCKET"'
+            quay.io/minio/mc:RELEASE.2025-04-16T18-13-26Z \
+            -ec 'i=0; until mc alias set local http://sosyospark-ci-minio:9000 "$MINIO_ACCESS_KEY" "$MINIO_SECRET_KEY"; do i=$((i+1)); [ $i -ge 30 ] && exit 1; sleep 2; done; mc mb --ignore-existing local/"$MINIO_BUCKET"; mc anonymous set none local/"$MINIO_BUCKET"'
 
       - name: Apply database migrations
         run: pnpm db:migrate

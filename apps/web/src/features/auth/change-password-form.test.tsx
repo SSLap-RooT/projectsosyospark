@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getMessages, type Locale } from '../locale';
-import { changePassword } from './api';
+import { changePassword, requestPasswordChangeCode } from './api';
 import { ChangePasswordForm } from './change-password-form';
 
 vi.mock('next/navigation', () => ({
@@ -11,6 +11,7 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('./api', () => ({
   changePassword: vi.fn(),
+  requestPasswordChangeCode: vi.fn(),
   logout: vi.fn(),
   AuthApiError: class AuthApiError extends Error {
     code: string;
@@ -26,25 +27,57 @@ vi.mock('./api', () => ({
 }));
 
 const changePasswordMock = vi.mocked(changePassword);
+const requestPasswordChangeCodeMock = vi.mocked(requestPasswordChangeCode);
+
+const passwordChangeLabels = {
+  tr: {
+    sendCode: 'E-postama Onay Kodu Gönder',
+    code: 'Onay Kodu',
+    confirmation: 'Yeni Şifre Tekrar',
+    submit: 'Şifremi Değiştir',
+  },
+  en: {
+    sendCode: 'Send a code to my email',
+    code: 'Verification code',
+    confirmation: 'Confirm new password',
+    submit: 'Change my password',
+  },
+  de: {
+    sendCode: 'Code an meine E-Mail senden',
+    code: 'Bestätigungscode',
+    confirmation: 'Neues Passwort wiederholen',
+    submit: 'Passwort ändern',
+  },
+};
 
 async function fillChangePasswordForm(locale: Locale, newPassword: string) {
   const messages = getMessages(locale);
   const user = userEvent.setup();
+  const labels = passwordChangeLabels[locale];
+
+  expect(
+    screen.queryByLabelText(`${messages.security.currentPasswordLabel} *`),
+  ).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: labels.sendCode }));
+  expect(requestPasswordChangeCodeMock).toHaveBeenCalledTimes(1);
+  const codeInput = await screen.findByRole('textbox', { name: labels.code });
+  expect(screen.getByRole('button', { name: labels.submit })).toBeDisabled();
+  await user.type(codeInput, '123456');
 
   await user.type(
-    screen.getByLabelText(new RegExp(messages.security.currentPasswordLabel, 'i')),
+    screen.getByLabelText(`${messages.security.currentPasswordLabel} *`),
     'CurrentPass12',
   );
-  await user.type(
-    screen.getByLabelText(new RegExp(messages.security.newPasswordLabel, 'i')),
-    newPassword,
-  );
-  await user.click(screen.getByRole('button', { name: messages.security.submit }));
+  await user.type(screen.getByLabelText(`${messages.security.newPasswordLabel} *`), newPassword);
+  await user.type(screen.getByLabelText(`${labels.confirmation} *`), newPassword);
+  await user.click(screen.getByRole('button', { name: labels.submit }));
 }
 
 describe('ChangePasswordForm', () => {
   beforeEach(() => {
     changePasswordMock.mockReset();
+    requestPasswordChangeCodeMock.mockReset();
+    requestPasswordChangeCodeMock.mockResolvedValue({ ok: true, maskedEmail: 'u***@example.com' });
   });
 
   it.each([
@@ -74,8 +107,10 @@ describe('ChangePasswordForm', () => {
 
     await waitFor(() => expect(changePasswordMock).toHaveBeenCalledTimes(1));
     expect(changePasswordMock).toHaveBeenCalledWith({
+      code: '123456',
       currentPassword: 'CurrentPass12',
       newPassword: 'NewValidPass99',
+      newPasswordConfirmation: 'NewValidPass99',
     });
   });
 });

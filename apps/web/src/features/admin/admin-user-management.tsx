@@ -750,12 +750,26 @@ export function AdminUserManagement({
               t.badgeRemoved,
             );
           if (confirmation.type === 'remove-post')
-            void run(async () => {
-              await removeAdminUserPost(userId, confirmation.postPublicId, reason ?? '');
-              setPosts((current) => current?.map((post) => post.publicId === confirmation.postPublicId
-                ? { ...post, status: 'deleted', deletedAt: new Date().toISOString(), mediaThumbnailUrl: null }
-                : post) ?? null);
-            }, t.postDeleted, false);
+            void run(
+              async () => {
+                await removeAdminUserPost(userId, confirmation.postPublicId, reason ?? '');
+                setPosts(
+                  (current) =>
+                    current?.map((post) =>
+                      post.publicId === confirmation.postPublicId
+                        ? {
+                            ...post,
+                            status: 'deleted',
+                            deletedAt: new Date().toISOString(),
+                            mediaThumbnailUrl: null,
+                          }
+                        : post,
+                    ) ?? null,
+                );
+              },
+              t.postDeleted,
+              false,
+            );
         }}
       >
         {confirmation?.type === 'ban' ? (

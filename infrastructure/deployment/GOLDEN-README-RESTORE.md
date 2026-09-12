@@ -82,6 +82,7 @@ digest pinlidir; içindeki credential dosyası 0600 tutulur.
 ## Zorunlu operatör kapanışı — otomatik COMPLETE değildir
 
 Script local HTTPS health'i --resolve ile yeni hostta kontrol eder. Sonrasında:
+
 1. Harici istemciden DNS/TLS/public health kontrol edin.
 2. Gerçek kullanıcı login/session/logout ve admin authorization smoke yapın;
    credential'ları argv/loga koymayın. Normal kullanıcı admin erişimi reddedilmeli.
