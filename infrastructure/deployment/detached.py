@@ -17,6 +17,7 @@ import tempfile
 sys.dont_write_bytecode = True
 import baseline
 import deploy
+import migration
 import smoke
 import snapshot
 from candidate import validate_candidate, runtime_environment
@@ -152,17 +153,15 @@ def migration_before(app):
     return before | {SQL_0055_SHA256}
 
 
-def migration_current(app):
+def migration_current(app, old=None, runtime=None):
     sql = app / 'packages/database/drizzle/0055_admin_user_membership_grants.sql'
     if hashlib.sha256(sql.read_bytes()).hexdigest() != SQL_0055_SHA256:
         raise ValueError('0055 hash changed: HARD STOP')
-    wanted = deploy.journal_hashes(app)
-    gaps = {'2a4d65ec9a168b644664a95d1b787f5968fe9b91d8b5df82ed6db805c3a13477',
-            '33f33b7d7fb41c5ca2198f3dbad99636c3a5afc845c4cbccc4073300773673b3'}
-    before = deploy.applied(deploy.db((BASE / 'current').resolve(), 'db:status'))
-    if SQL_0055_SHA256 not in before or before - wanted or (wanted - before) - gaps:
+    old = old or (BASE / 'current').resolve()
+    result = migration.plan(app, old, runtime or old)
+    if SQL_0055_SHA256 not in {row['hash'] for row in result[1]}:
         raise ValueError('Immutable migration history mismatch')
-    return before
+    return result
 
 
 def runtime_sample(kind, app):
@@ -353,7 +352,7 @@ class FirstProduction(deploy.Production):
         gate('public_https', super().public)
         gate('release_prerequisites', release_prerequisites)
         self.approval = gate('compatibility_coherence_approval', approval_check)
-        gate('migration_0055_applied', migration_current, old)
+        gate('migration_forward_pending', migration_current, APP, old, old)
         values = gate('smoke_input', smoke_environment)
         if values is not None:
             gate('smoke_credentials', smoke.production_check, values, self.event)
@@ -416,7 +415,18 @@ class FirstProduction(deploy.Production):
         self.assert_snapshot()
         self.phase('source_freeze_recheck', approval_check)
         if hasattr(self, 'old_current'):
-            self.phase('migration_0055_applied', migration_current, app)
+            self.phase('migration_release_seal', validate, app)
+            before = self.phase('migration_forward_plan', migration_current,
+                                app, self.old_current, app)
+            if migration.chain(APP) != before[0]:
+                raise ValueError('Staged migration source differs from approved source')
+            try:
+                if before[2]:
+                    self.phase('migration_forward_apply', deploy.db, app, 'db:migrate')
+                self.phase('migration_forward_verify', migration.verify, app, self.old_current, before)
+            except BaseException:
+                self.event('migration_no_database_rollback', 'CRITICAL')
+                raise
             return
         wanted = self.phase('migration_0054_applied_0055_pending', migration_before, app)
         try:
