@@ -242,7 +242,12 @@ export class AdminUsersService {
   ) {
     await this.authorizeTarget(scope, targetUserId);
     await this.database.db.transaction(async (tx) => {
-      const removed = await this.postRepository.softDeletePost(tx, targetUserId, postPublicId, new Date());
+      const removed = await this.postRepository.softDeletePost(
+        tx,
+        targetUserId,
+        postPublicId,
+        new Date(),
+      );
       if (!removed) throw adminUserError('ADMIN_USER_POST_NOT_FOUND', HttpStatus.NOT_FOUND);
       await tx.execute(sql`
         insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)

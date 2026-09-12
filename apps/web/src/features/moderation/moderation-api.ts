@@ -78,10 +78,10 @@ export async function createEventConversationPeerReport(
 ) {
   const body = createEventDmReportSchema.parse(input);
   return moderationReportResponseSchema.parse(
-    await json(
-      `/api/v1/reports/event-conversations/${conversationPublicId}/peer`,
-      { method: 'POST', body: JSON.stringify(body) },
-    ),
+    await json(`/api/v1/reports/event-conversations/${conversationPublicId}/peer`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   ).report;
 }
 

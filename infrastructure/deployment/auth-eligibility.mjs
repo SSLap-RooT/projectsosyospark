@@ -1,9 +1,18 @@
 // A read-only adapter to the reviewed runtime rules. No HTTP resolver or touch.
 export function eligible(row, now, isSessionExpired) {
-  return Boolean(row && !isSessionExpired({ now, expiresAt: row.expiresAt,
-    absoluteExpiresAt: row.absoluteExpiresAt, revokedAt: row.revokedAt }) &&
-    row.status === 'active' && (row.accountKind !== 'member' || row.emailVerifiedAt) &&
-    row.profilePresent && row.superAdmin);
+  return Boolean(
+    row &&
+    !isSessionExpired({
+      now,
+      expiresAt: row.expiresAt,
+      absoluteExpiresAt: row.absoluteExpiresAt,
+      revokedAt: row.revokedAt,
+    }) &&
+    row.status === 'active' &&
+    (row.accountKind !== 'member' || row.emailVerifiedAt) &&
+    row.profilePresent &&
+    row.superAdmin,
+  );
 }
 
 export async function verify(tx, hash, isSessionExpired, now = new Date()) {

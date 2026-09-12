@@ -249,12 +249,7 @@ export function LocationSettings({ locale, messages, initialLocation }: Location
             type="submit"
             loading={saving}
             disabled={
-              loading ||
-              requestLoading ||
-              formDisabled ||
-              !provinceId ||
-              !districtId ||
-              saving
+              loading || requestLoading || formDisabled || !provinceId || !districtId || saving
             }
           >
             {saving ? m.saving : m.submit}

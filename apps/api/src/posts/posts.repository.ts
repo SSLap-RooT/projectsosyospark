@@ -1377,7 +1377,13 @@ export class PostsRepository {
     const removed = await tx
       .update(posts)
       .set({ status: 'deleted', deletedAt: now, updatedAt: now })
-      .where(and(eq(posts.publicId, publicId), eq(posts.authorUserId, userId), ne(posts.status, 'deleted')))
+      .where(
+        and(
+          eq(posts.publicId, publicId),
+          eq(posts.authorUserId, userId),
+          ne(posts.status, 'deleted'),
+        ),
+      )
       .returning({ id: posts.id });
     return removed.length > 0;
   }

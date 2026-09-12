@@ -167,7 +167,13 @@ describe('City-Wide Home Feed Integration Tests', () => {
     displayName: string,
     provinceId: string,
     districtId: string,
-  ): Promise<{ orgId: string; orgPublicId: string; profileId: string; profilePublicId: string; slug: string }> {
+  ): Promise<{
+    orgId: string;
+    orgPublicId: string;
+    profileId: string;
+    profilePublicId: string;
+    slug: string;
+  }> {
     orgCounter += 1;
     const slug = `biz-${orgCounter}-${Date.now().toString(36)}`;
     const [org] = await created.db.sql<{ id: string; public_id: string }[]>`

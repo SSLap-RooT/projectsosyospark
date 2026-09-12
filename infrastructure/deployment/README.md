@@ -91,7 +91,12 @@ Activation additionally requires operator-created production-gate.json adjacent 
 app, after actual backup/migration/schema-compatibility checks:
 
 ```json
-{"release":"/opt/sosyospark/releases/RELEASE_ID/app","backup_verified":true,"migration_verified":true,"old_code_schema_compatible":true}
+{
+  "release": "/opt/sosyospark/releases/RELEASE_ID/app",
+  "backup_verified": true,
+  "migration_verified": true,
+  "old_code_schema_compatible": true
+}
 ```
 
 This is an operator attestation, not an automatic DB verifier. Do not create it in
@@ -168,6 +173,7 @@ bash /opt/sosyospark/app/infrastructure/scripts/deploy-release.sh --dry-run
 
 Test fixtures live exclusively under /tmp. No production build, migration,
 current/previous creation, backup, restart or installed override is needed.
+
 ## Updated resource decision and validation boundaries
 
 2816 MiB available guard KEPT: 2048 MiB cap + 768 MiB headroom. Total RAM increased,

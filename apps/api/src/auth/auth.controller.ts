@@ -248,7 +248,6 @@ export class AuthController {
     setNoStore(res);
     return { ok: true as const };
   }
-
 }
 
 @Controller('profile')

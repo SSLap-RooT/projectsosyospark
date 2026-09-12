@@ -77,7 +77,8 @@ const copy = {
     eventTitle: 'Veranstaltungs-Chat',
     eventEmpty:
       'Noch keine Nachrichten. Frage den Organisator nach dem Treffpunkt oder Veranstaltungsdetails.',
-    eventUnavailable: 'Du kannst in diesem Veranstaltungs-Chat keine neuen Nachrichten mehr senden.',
+    eventUnavailable:
+      'Du kannst in diesem Veranstaltungs-Chat keine neuen Nachrichten mehr senden.',
     actions: 'Chat-Aktionen',
     messageActions: 'Nachrichtenaktionen',
     reportUser: 'Benutzer melden',
@@ -133,9 +134,10 @@ function DmThread({
   const scroller = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const sendingRef = useRef(false);
-  const [reportTarget, setReportTarget] = useState<
-    { kind: 'peer' | 'message'; publicId: string } | null
-  >(null);
+  const [reportTarget, setReportTarget] = useState<{
+    kind: 'peer' | 'message';
+    publicId: string;
+  } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -224,7 +226,9 @@ function DmThread({
             : chatSafetyMessage(locale, caught.code, caught.retryAfterSeconds),
         );
         if (embeddedForEvent && caught.code === 'EVENT_DM_NOT_ALLOWED') {
-          void fetchConversation(publicId).then(setConversation).catch(() => undefined);
+          void fetchConversation(publicId)
+            .then(setConversation)
+            .catch(() => undefined);
         }
       } else {
         setError(t.error);
@@ -253,8 +257,7 @@ function DmThread({
   }
 
   const reason =
-    readOnlyMessage ??
-    (conversation.cannotSendReason ? t[conversation.cannotSendReason] : null);
+    readOnlyMessage ?? (conversation.cannotSendReason ? t[conversation.cannotSendReason] : null);
   const canReportFromEventChat = embeddedForEvent && conversation.context?.type === 'event';
 
   return (
@@ -281,10 +284,7 @@ function DmThread({
             <details className="event-chat-actions">
               <summary aria-label={t.actions}>…</summary>
               <div className="event-chat-actions__menu">
-                <button
-                  type="button"
-                  onClick={() => setReportTarget({ kind: 'peer', publicId })}
-                >
+                <button type="button" onClick={() => setReportTarget({ kind: 'peer', publicId })}>
                   {t.reportUser}
                 </button>
               </div>

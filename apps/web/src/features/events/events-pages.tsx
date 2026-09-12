@@ -1047,8 +1047,7 @@ const eventChatCopy = {
     noPreview: 'Noch keine Nachrichten',
     ended:
       'Diese Veranstaltung ist beendet. Du kannst den Verlauf lesen, aber keine neuen Nachrichten senden.',
-    left:
-      'Du kannst keine neuen Nachrichten senden, weil du nicht mehr an dieser Veranstaltung teilnimmst.',
+    left: 'Du kannst keine neuen Nachrichten senden, weil du nicht mehr an dieser Veranstaltung teilnimmst.',
     participantLeft:
       'Es können keine neuen Nachrichten gesendet werden, weil dieser Teilnehmer nicht mehr teilnimmt.',
     blocked: 'Dieser Chat kann wegen einer Blockierung nicht geöffnet werden.',
@@ -1993,30 +1992,30 @@ export function CreateEventPage({ locale }: { locale: Locale }) {
                 <legend>{t.when}</legend>
                 {eventType === 'scheduled' ? (
                   <div className="ss-form__grid">
-                  <label className="ss-label">
-                    {t.startDate}
-                    <input name="startDate" type="date" required suppressHydrationWarning />
-                  </label>
-                  <label className="ss-label">
-                    {t.startTime}
-                    <input name="startTime" type="time" required suppressHydrationWarning />
-                  </label>
-                  <label className="ss-label">
-                    {t.endDate}
-                    <input name="endDate" type="date" required suppressHydrationWarning />
-                  </label>
-                  <label className="ss-label">
-                    {t.endTime}
-                    <input name="endTime" type="time" required suppressHydrationWarning />
-                  </label>
-                  <label className="ss-label">
-                    {t.deadline}
-                    <input name="deadlineDate" type="date" required suppressHydrationWarning />
-                  </label>
-                  <label className="ss-label">
-                    {t.deadlineTime}
-                    <input name="deadlineTime" type="time" required suppressHydrationWarning />
-                  </label>
+                    <label className="ss-label">
+                      {t.startDate}
+                      <input name="startDate" type="date" required suppressHydrationWarning />
+                    </label>
+                    <label className="ss-label">
+                      {t.startTime}
+                      <input name="startTime" type="time" required suppressHydrationWarning />
+                    </label>
+                    <label className="ss-label">
+                      {t.endDate}
+                      <input name="endDate" type="date" required suppressHydrationWarning />
+                    </label>
+                    <label className="ss-label">
+                      {t.endTime}
+                      <input name="endTime" type="time" required suppressHydrationWarning />
+                    </label>
+                    <label className="ss-label">
+                      {t.deadline}
+                      <input name="deadlineDate" type="date" required suppressHydrationWarning />
+                    </label>
+                    <label className="ss-label">
+                      {t.deadlineTime}
+                      <input name="deadlineTime" type="time" required suppressHydrationWarning />
+                    </label>
                   </div>
                 ) : (
                   <label className="ss-label">
@@ -2025,9 +2024,7 @@ export function CreateEventPage({ locale }: { locale: Locale }) {
                       name="durationMinutes"
                       value={durationMinutes}
                       onChange={(event) =>
-                        setDurationMinutes(
-                          Number(event.target.value) as 30 | 60 | 120 | 180 | 240,
-                        )
+                        setDurationMinutes(Number(event.target.value) as 30 | 60 | 120 | 180 | 240)
                       }
                       suppressHydrationWarning
                     >
@@ -2236,7 +2233,8 @@ export function EventDetailPage({ locale, slug }: { locale: Locale; slug: string
           : t.attendanceHelpSelf;
   const instantEnded =
     event.eventType === 'instant' && new Date(event.endsAt).getTime() <= Date.now();
-  const instantActive = event.eventType === 'instant' && event.status === 'published' && !instantEnded;
+  const instantActive =
+    event.eventType === 'instant' && event.status === 'published' && !instantEnded;
   const instantMinutesLeft = Math.max(
     1,
     Math.ceil((new Date(event.endsAt).getTime() - Date.now()) / 60_000),

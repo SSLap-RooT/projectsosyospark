@@ -56,7 +56,8 @@ describe('admin user management integration', () => {
       values ('monthly', 9900, 30), ('yearly', 99900, 365)
       on conflict (code) do nothing
     `;
-    await created.db.sql`insert into premium_entitlement_settings (id) values (true) on conflict (id) do nothing`;
+    await created.db
+      .sql`insert into premium_entitlement_settings (id) values (true) on conflict (id) do nothing`;
     const [location] = await created.db.sql<{ province_id: string; district_id: string }[]>`
       select p.id as province_id, d.id as district_id
       from provinces p join districts d on d.province_id = p.id
@@ -74,27 +75,37 @@ describe('admin user management integration', () => {
 
   async function createUser(prefix: string): Promise<User> {
     counter += 1;
-    const name = `${prefix}${RUN_ID}${counter}`.replace(/[^a-z0-9]/gi, '').toLowerCase().slice(0, 24);
+    const name = `${prefix}${RUN_ID}${counter}`
+      .replace(/[^a-z0-9]/gi, '')
+      .toLowerCase()
+      .slice(0, 24);
     const agent = request.agent(created.app.getHttpServer());
-    const response = await agent.post('/api/v1/auth/register').set('Origin', ORIGIN).send({
-      email: `${name}@example.com`,
-      password: 'ValidPass12',
-      username: name,
-      firstName: 'Admin',
-      lastName: 'Target',
-      birthDate: '1990-01-15',
-      hideLastName: false,
-      termsAccepted: true,
-      privacyAccepted: true,
-    });
+    const response = await agent
+      .post('/api/v1/auth/register')
+      .set('Origin', ORIGIN)
+      .send({
+        email: `${name}@example.com`,
+        password: 'ValidPass12',
+        username: name,
+        firstName: 'Admin',
+        lastName: 'Target',
+        birthDate: '1990-01-15',
+        hideLastName: false,
+        termsAccepted: true,
+        privacyAccepted: true,
+      });
     expect(response.status).toBe(201);
     const [verified] = await created.db.sql<{ id: string }[]>`
       update users set email_verified_at = now() where normalized_email = ${`${name}@example.com`}
       returning id
     `;
-    const login = await agent.post('/api/v1/auth/login').set('Origin', ORIGIN).send({
-      email: `${name}@example.com`, password: 'ValidPass12',
-    });
+    const login = await agent
+      .post('/api/v1/auth/login')
+      .set('Origin', ORIGIN)
+      .send({
+        email: `${name}@example.com`,
+        password: 'ValidPass12',
+      });
     expect(login.status).toBe(200);
     const location = await agent
       .post('/api/v1/profile/location')
@@ -148,13 +159,16 @@ describe('admin user management integration', () => {
     `;
     const input = { planPublicId: plan!.public_id, reason: 'Historical grant preservation' };
     for (const missingActor of [undefined, null, '', ' ']) {
-      await expect(premium.grantByAdmin(missingActor as unknown as string, target!.id, input))
-        .rejects.toMatchObject({ status: 403 });
+      await expect(
+        premium.grantByAdmin(missingActor as unknown as string, target!.id, input),
+      ).rejects.toMatchObject({ status: 403 });
     }
-    await expect(premium.grantByAdmin(unauthorized!.id, target!.id, input))
-      .rejects.toMatchObject({ status: 403 });
-    expect(await created.db.sql`select id from user_premium_subscriptions where user_id = ${target!.id}`)
-      .toHaveLength(0);
+    await expect(premium.grantByAdmin(unauthorized!.id, target!.id, input)).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(
+      await created.db.sql`select id from user_premium_subscriptions where user_id = ${target!.id}`,
+    ).toHaveLength(0);
     const financialCounts = () => created.db.sql`
       select
         (select count(*)::int from ledger_transactions) as ledger,
@@ -162,16 +176,24 @@ describe('admin user management integration', () => {
     `;
     const before = await financialCounts();
     await premium.grantByAdmin(actor!.id, target!.id, input);
-    const [subscription] = await created.db.sql<{
-      id: string; public_id: string; granted_by_user_id: string | null;
-      purchase_ledger_transaction_id: string | null; grant_source: string; status: string;
-    }[]>`
+    const [subscription] = await created.db.sql<
+      {
+        id: string;
+        public_id: string;
+        granted_by_user_id: string | null;
+        purchase_ledger_transaction_id: string | null;
+        grant_source: string;
+        status: string;
+      }[]
+    >`
       select id, public_id, granted_by_user_id, purchase_ledger_transaction_id, grant_source, status
       from user_premium_subscriptions where user_id = ${target!.id}
     `;
     expect(subscription).toMatchObject({
-      granted_by_user_id: actor!.id, purchase_ledger_transaction_id: null,
-      grant_source: 'admin', status: 'active',
+      granted_by_user_id: actor!.id,
+      purchase_ledger_transaction_id: null,
+      grant_source: 'admin',
+      status: 'active',
     });
     const [audit] = await created.db.sql<{ id: string; actor_user_id: string }[]>`
       select id, actor_user_id from admin_audit_events
@@ -179,20 +201,33 @@ describe('admin user management integration', () => {
     `;
     expect(audit?.actor_user_id).toBe(actor!.id);
     expect(await financialCounts()).toEqual(before);
-    expect(await created.db.sql`delete from users where id = ${actor!.id} returning id`).toHaveLength(1);
-    expect(await created.db.sql`
+    expect(
+      await created.db.sql`delete from users where id = ${actor!.id} returning id`,
+    ).toHaveLength(1);
+    expect(
+      await created.db.sql`
       select public_id, granted_by_user_id, grant_source, status
       from user_premium_subscriptions where id = ${subscription!.id}
-    `).toEqual([{
-      public_id: subscription!.public_id, granted_by_user_id: null, grant_source: 'admin', status: 'active',
-    }]);
-    expect(await created.db.sql`
+    `,
+    ).toEqual([
+      {
+        public_id: subscription!.public_id,
+        granted_by_user_id: null,
+        grant_source: 'admin',
+        status: 'active',
+      },
+    ]);
+    expect(
+      await created.db.sql`
       select event_type, actor_user_id from premium_subscription_history
       where subscription_id = ${subscription!.id}
-    `).toEqual([{ event_type: 'admin_granted', actor_user_id: null }]);
-    expect(await created.db.sql`
+    `,
+    ).toEqual([{ event_type: 'admin_granted', actor_user_id: null }]);
+    expect(
+      await created.db.sql`
       select actor_user_id, action, target_public_id from admin_audit_events where id = ${audit!.id}
-    `).toEqual([{ actor_user_id: null, action: 'premium.grant', target_public_id: target!.id }]);
+    `,
+    ).toEqual([{ actor_user_id: null, action: 'premium.grant', target_public_id: target!.id }]);
     expect((await premium.status(target!.id)).isPremium).toBe(true);
     expect(await financialCounts()).toEqual(before);
   });
@@ -203,9 +238,21 @@ describe('admin user management integration', () => {
     const other = await createUser('other');
     const ordinary = await createUser('ordinary');
     await role(admin.userId, 'super_admin');
-    expect((await request(created.app.getHttpServer()).get(`/api/v1/admin/users/${target.userId}/management`)).status).toBe(401);
-    expect((await admin.agent.post(`/api/v1/admin/users/${target.userId}/system-messages`)
-      .set('Origin', 'https://invalid.example').send({ subject: 'denied', body: 'denied' })).status).toBe(403);
+    expect(
+      (
+        await request(created.app.getHttpServer()).get(
+          `/api/v1/admin/users/${target.userId}/management`,
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await admin.agent
+          .post(`/api/v1/admin/users/${target.userId}/system-messages`)
+          .set('Origin', 'https://invalid.example')
+          .send({ subject: 'denied', body: 'denied' })
+      ).status,
+    ).toBe(403);
     expect((await admin.agent.get('/api/v1/admin/users/not-a-uuid/management')).status).toBe(400);
 
     expect(
@@ -218,9 +265,11 @@ describe('admin user management integration', () => {
 
     const realtime = created.app.get(RealtimeService);
     const eventPromise = firstValueFrom(
-      realtime
-        .streamFor(target.userId, provinceId)
-        .pipe(filter((event) => event.type === 'notification.created'), take(1), timeout(3000)),
+      realtime.streamFor(target.userId, provinceId).pipe(
+        filter((event) => event.type === 'notification.created'),
+        take(1),
+        timeout(3000),
+      ),
     );
     const sent = await admin.agent
       .post(`/api/v1/admin/users/${target.userId}/system-messages`)
@@ -241,8 +290,16 @@ describe('admin user management integration', () => {
     const [customMessage] = await created.db.sql<{ public_id: string }[]>`
       select public_id from system_messages where recipient_user_id = ${target.userId} and template_key = 'custom'
     `;
-    expect((await other.agent.get(`/api/v1/system-messages/${customMessage!.public_id}`)).status).toBe(404);
-    expect((await other.agent.post(`/api/v1/system-messages/${customMessage!.public_id}/read`).set('Origin', ORIGIN)).status).toBe(404);
+    expect(
+      (await other.agent.get(`/api/v1/system-messages/${customMessage!.public_id}`)).status,
+    ).toBe(404);
+    expect(
+      (
+        await other.agent
+          .post(`/api/v1/system-messages/${customMessage!.public_id}/read`)
+          .set('Origin', ORIGIN)
+      ).status,
+    ).toBe(404);
     expect((await target.agent.get('/api/v1/notifications/unread-count')).body.unreadCount).toBe(2);
     const readEventPromise = firstValueFrom(
       realtime.streamFor(target.userId, provinceId).pipe(
@@ -251,12 +308,23 @@ describe('admin user management integration', () => {
         timeout(3000),
       ),
     );
-    expect((await target.agent.post(`/api/v1/system-messages/${customMessage!.public_id}/read`).set('Origin', ORIGIN)).status).toBe(201);
+    expect(
+      (
+        await target.agent
+          .post(`/api/v1/system-messages/${customMessage!.public_id}/read`)
+          .set('Origin', ORIGIN)
+      ).status,
+    ).toBe(201);
     expect((await readEventPromise).data).toMatchObject({ channel: 'notification' });
     expect((await target.agent.get('/api/v1/notifications/unread-count')).body.unreadCount).toBe(1);
     expect((await other.agent.get('/api/v1/notifications/unread-count')).body.unreadCount).toBe(1);
     const notificationState = async () => created.db.sql<
-      { public_id: string; template_key: string; read_at: string | null; message_read_at: string | null }[]
+      {
+        public_id: string;
+        template_key: string;
+        read_at: string | null;
+        message_read_at: string | null;
+      }[]
     >`
       select n.public_id, sm.template_key, n.read_at::text, sm.read_at::text as message_read_at
       from notifications n join system_messages sm on sm.public_id = n.entity_public_id
@@ -265,27 +333,56 @@ describe('admin user management integration', () => {
     `;
     const readState = await notificationState();
     expect(readState).toHaveLength(2);
-    expect(readState[0]).toMatchObject({ template_key: 'custom', read_at: expect.any(String), message_read_at: expect.any(String) });
-    expect(readState[1]).toMatchObject({ template_key: 'welcome', read_at: null, message_read_at: null });
-    expect((await target.agent.post(`/api/v1/system-messages/${customMessage!.public_id}/read`).set('Origin', ORIGIN)).status).toBe(201);
+    expect(readState[0]).toMatchObject({
+      template_key: 'custom',
+      read_at: expect.any(String),
+      message_read_at: expect.any(String),
+    });
+    expect(readState[1]).toMatchObject({
+      template_key: 'welcome',
+      read_at: null,
+      message_read_at: null,
+    });
+    expect(
+      (
+        await target.agent
+          .post(`/api/v1/system-messages/${customMessage!.public_id}/read`)
+          .set('Origin', ORIGIN)
+      ).status,
+    ).toBe(201);
     expect(await notificationState()).toEqual(readState);
     expect((await target.agent.get('/api/v1/notifications/unread-count')).body.unreadCount).toBe(1);
 
     const unauthorizedBan = await ordinary.agent
       .post('/api/v1/admin/moderation/sanctions')
       .set('Origin', ORIGIN)
-      .send({ targetUserPublicId: target.userId, sanctionType: 'suspension', reasonCode: 'other', adminNote: 'not allowed' });
+      .send({
+        targetUserPublicId: target.userId,
+        sanctionType: 'suspension',
+        reasonCode: 'other',
+        adminNote: 'not allowed',
+      });
     expect(unauthorizedBan.status).toBe(403);
     const selfBan = await admin.agent
       .post('/api/v1/admin/moderation/sanctions')
       .set('Origin', ORIGIN)
-      .send({ targetUserPublicId: admin.userId, sanctionType: 'suspension', reasonCode: 'other', adminNote: 'self' });
+      .send({
+        targetUserPublicId: admin.userId,
+        sanctionType: 'suspension',
+        reasonCode: 'other',
+        adminNote: 'self',
+      });
     expect(selfBan.status).toBe(403);
 
     const ban = await admin.agent
       .post('/api/v1/admin/moderation/sanctions')
       .set('Origin', ORIGIN)
-      .send({ targetUserPublicId: target.userId, sanctionType: 'suspension', reasonCode: 'other', adminNote: 'integration ban' });
+      .send({
+        targetUserPublicId: target.userId,
+        sanctionType: 'suspension',
+        reasonCode: 'other',
+        adminNote: 'integration ban',
+      });
     expect(ban.status).toBe(201);
     expect((await target.agent.get('/api/v1/auth/session')).status).toBe(401);
     const unban = await admin.agent
@@ -294,7 +391,10 @@ describe('admin user management integration', () => {
       .send({ reason: 'integration revoke' });
     expect(unban.status).toBe(201);
     expect(unban.body.sanction.status).toBe('revoked');
-    expect((await admin.agent.get(`/api/v1/admin/users/${target.userId}/management`)).body.user.accountStatus).toBe('active');
+    expect(
+      (await admin.agent.get(`/api/v1/admin/users/${target.userId}/management`)).body.user
+        .accountStatus,
+    ).toBe('active');
 
     const timedBan = await admin.agent
       .post('/api/v1/admin/moderation/sanctions')
@@ -324,10 +424,24 @@ describe('admin user management integration', () => {
     const protectedBan = await districtAdmin.agent
       .post('/api/v1/admin/moderation/sanctions')
       .set('Origin', ORIGIN)
-      .send({ targetUserPublicId: protectedAdmin.userId, sanctionType: 'suspension', reasonCode: 'other', adminNote: 'protected' });
+      .send({
+        targetUserPublicId: protectedAdmin.userId,
+        sanctionType: 'suspension',
+        reasonCode: 'other',
+        adminNote: 'protected',
+      });
     expect(protectedBan.status).toBe(403);
-    expect((await admin.agent.post('/api/v1/admin/moderation/sanctions').set('Origin', ORIGIN)
-      .send({ targetUserPublicId: other.userId, sanctionType: 'suspension', reasonCode: 'other', adminNote: 'expired', expiresAt: '2020-01-01T00:00:00.000Z' })).status).toBe(400);
+    expect(
+      (
+        await admin.agent.post('/api/v1/admin/moderation/sanctions').set('Origin', ORIGIN).send({
+          targetUserPublicId: other.userId,
+          sanctionType: 'suspension',
+          reasonCode: 'other',
+          adminNote: 'expired',
+          expiresAt: '2020-01-01T00:00:00.000Z',
+        })
+      ).status,
+    ).toBe(400);
 
     const [plan] = await created.db.sql<{ public_id: string }[]>`
       select public_id from premium_plans where active = true order by duration_days asc limit 1
@@ -344,10 +458,26 @@ describe('admin user management integration', () => {
       from user_premium_subscriptions where user_id = ${other.userId} and status = 'active'
     `;
     expect(subscription).toMatchObject({ source: 'admin', purchase_id: null, status: 'active' });
-    expect((await created.db.sql`select id from platform_role_assignments where user_id = ${other.userId}`).length).toBe(0);
-    expect((await created.db.sql`select id from ledger_transactions where created_by_user_id = ${admin.userId}`).length).toBe(0);
-    expect((await districtAdmin.agent.post(`/api/v1/admin/users/${other.userId}/premium`).set('Origin', ORIGIN)
-      .send({ planPublicId: plan!.public_id, reason: 'forbidden grant' })).status).toBe(403);
+    expect(
+      (
+        await created.db
+          .sql`select id from platform_role_assignments where user_id = ${other.userId}`
+      ).length,
+    ).toBe(0);
+    expect(
+      (
+        await created.db
+          .sql`select id from ledger_transactions where created_by_user_id = ${admin.userId}`
+      ).length,
+    ).toBe(0);
+    expect(
+      (
+        await districtAdmin.agent
+          .post(`/api/v1/admin/users/${other.userId}/premium`)
+          .set('Origin', ORIGIN)
+          .send({ planPublicId: plan!.public_id, reason: 'forbidden grant' })
+      ).status,
+    ).toBe(403);
     expect((await other.agent.get('/api/v1/premium/status')).body.status.isPremium).toBe(true);
     const premiumRevoke = await admin.agent
       .delete(`/api/v1/admin/users/${other.userId}/premium`)
@@ -379,22 +509,40 @@ describe('admin user management integration', () => {
       ).status,
     ).toBe(409);
     expect(
-      (await admin.agent.delete(`/api/v1/admin/users/${other.userId}/badges/${badge!.id}`).set('Origin', ORIGIN)).status,
+      (
+        await admin.agent
+          .delete(`/api/v1/admin/users/${other.userId}/badges/${badge!.id}`)
+          .set('Origin', ORIGIN)
+      ).status,
     ).toBe(200);
     await created.db.sql`
       insert into user_badges (user_id, badge_id, source, reason_json)
       values (${other.userId}, ${badge!.id}, 'manual_admin', '{}'::jsonb)
     `;
     await created.db.sql`update badge_definitions set active = false where id = ${badge!.id}`;
-    const inactiveBadgeDetail = await admin.agent.get(`/api/v1/admin/users/${other.userId}/management`);
-    expect(inactiveBadgeDetail.body.user.badges).toEqual(expect.arrayContaining([
-      expect.objectContaining({ slug: badge!.slug }),
-    ]));
-    expect((await ordinary.agent.delete(`/api/v1/admin/users/${other.userId}/badges/${badge!.id}`)
-      .set('Origin', ORIGIN)).status).toBe(403);
-    expect((await admin.agent.delete(`/api/v1/admin/users/${other.userId}/badges/${badge!.id}`)
-      .set('Origin', ORIGIN)).status).toBe(200);
-    expect((await created.db.sql`select id from badge_definitions where id = ${badge!.id}`).length).toBe(1);
+    const inactiveBadgeDetail = await admin.agent.get(
+      `/api/v1/admin/users/${other.userId}/management`,
+    );
+    expect(inactiveBadgeDetail.body.user.badges).toEqual(
+      expect.arrayContaining([expect.objectContaining({ slug: badge!.slug })]),
+    );
+    expect(
+      (
+        await ordinary.agent
+          .delete(`/api/v1/admin/users/${other.userId}/badges/${badge!.id}`)
+          .set('Origin', ORIGIN)
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await admin.agent
+          .delete(`/api/v1/admin/users/${other.userId}/badges/${badge!.id}`)
+          .set('Origin', ORIGIN)
+      ).status,
+    ).toBe(200);
+    expect(
+      (await created.db.sql`select id from badge_definitions where id = ${badge!.id}`).length,
+    ).toBe(1);
 
     const firstPost = await createPost(other, 'first managed post');
     await new Promise((resolve) => setTimeout(resolve, 5));
@@ -409,8 +557,13 @@ describe('admin user management integration', () => {
     );
     expect(pageTwo.body.posts[0].publicId).toBe(firstPost);
     expect(pageTwo.body.nextCursor).toBeNull();
-    const invalidCursor = Buffer.from(JSON.stringify({ createdAt: new Date().toISOString(), publicId: '-'.repeat(36) })).toString('base64url');
-    expect((await admin.agent.get(`/api/v1/admin/users/${other.userId}/posts?cursor=${invalidCursor}`)).status).toBe(400);
+    const invalidCursor = Buffer.from(
+      JSON.stringify({ createdAt: new Date().toISOString(), publicId: '-'.repeat(36) }),
+    ).toString('base64url');
+    expect(
+      (await admin.agent.get(`/api/v1/admin/users/${other.userId}/posts?cursor=${invalidCursor}`))
+        .status,
+    ).toBe(400);
     const wrongOwnerDelete = await admin.agent
       .delete(`/api/v1/admin/users/${target.userId}/posts/${firstPost}`)
       .set('Origin', ORIGIN)
@@ -445,8 +598,13 @@ describe('admin user management integration', () => {
     `;
     expect(actions.map((row) => row.action)).toEqual(
       expect.arrayContaining([
-        'system_message.send', 'sanction.issue', 'premium.grant', 'premium.revoke',
-        'badge.assign', 'badge.remove', 'post.remove',
+        'system_message.send',
+        'sanction.issue',
+        'premium.grant',
+        'premium.revoke',
+        'badge.assign',
+        'badge.remove',
+        'post.remove',
       ]),
     );
   });

@@ -185,9 +185,7 @@ export type Interest = z.infer<typeof interestSchema>;
 export type AdminInterestCategoryRequest = z.infer<typeof adminInterestCategoryRequestSchema>;
 export type AdminInterestRequest = z.infer<typeof adminInterestRequestSchema>;
 export type AdminSurveyQuestionRequest = z.infer<typeof adminSurveyQuestionRequestSchema>;
-export type AdminSurveyQuestionPatchRequest = z.infer<
-  typeof adminSurveyQuestionPatchRequestSchema
->;
+export type AdminSurveyQuestionPatchRequest = z.infer<typeof adminSurveyQuestionPatchRequestSchema>;
 export type AdminSurveyOptionRequest = z.infer<typeof adminSurveyOptionRequestSchema>;
 export type AdminSurveyOptionPatchRequest = z.infer<typeof adminSurveyOptionPatchRequestSchema>;
 export type AdminSurveyOptionWeightsRequest = z.infer<typeof adminSurveyOptionWeightsRequestSchema>;
