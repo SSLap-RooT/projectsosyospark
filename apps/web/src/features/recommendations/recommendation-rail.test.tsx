@@ -1,9 +1,10 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RecommendationItem } from '@sosyospark/contracts';
 import { RecommendationRail } from './recommendation-rail';
 import { fetchRecommendations, hideRecommendation } from '../survey/survey-api';
+import { clearRequestCache } from '../auth/client-request-cache';
 
 vi.mock('../survey/survey-api', () => ({
   fetchRecommendations: vi.fn(),
@@ -32,7 +33,8 @@ const mockGroup: RecommendationItem = {
 
 describe('RecommendationRail component', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
+    clearRequestCache();
   });
 
   it('renders "Göz At" and "Yoksay" buttons and does not render "İlgilenmiyorum"', async () => {
@@ -61,7 +63,7 @@ describe('RecommendationRail component', () => {
 
   it('hides item optimistically and sends feedback to backend when "Yoksay" is clicked', async () => {
     const user = userEvent.setup();
-    vi.mocked(fetchRecommendations).mockResolvedValueOnce([mockEvent]);
+    vi.mocked(fetchRecommendations).mockResolvedValueOnce([mockEvent, mockGroup]);
     vi.mocked(hideRecommendation).mockResolvedValueOnce(undefined);
 
     render(<RecommendationRail locale="tr" surface="rail" />);
@@ -70,7 +72,9 @@ describe('RecommendationRail component', () => {
       expect(screen.getByText('Yazılım ve Teknoloji Zirvesi')).toBeInTheDocument();
     });
 
-    const dismissButton = screen.getByRole('button', { name: 'Yoksay' });
+    const eventCard = screen.getByText(mockEvent.title).closest('li');
+    expect(eventCard).not.toBeNull();
+    const dismissButton = within(eventCard!).getByRole('button', { name: 'Yoksay' });
     await user.click(dismissButton);
 
     // Backend call verification
@@ -81,11 +85,12 @@ describe('RecommendationRail component', () => {
     await waitFor(() => {
       expect(screen.queryByText('Yazılım ve Teknoloji Zirvesi')).toBeNull();
     });
+    expect(screen.getByText(mockGroup.title)).toBeInTheDocument();
   });
 
   it('rolls back item and shows error alert if backend hide call fails', async () => {
     const user = userEvent.setup();
-    vi.mocked(fetchRecommendations).mockResolvedValueOnce([mockEvent]);
+    vi.mocked(fetchRecommendations).mockResolvedValueOnce([mockEvent, mockGroup]);
     vi.mocked(hideRecommendation).mockRejectedValueOnce(new Error('Network error'));
 
     render(<RecommendationRail locale="tr" surface="rail" />);
@@ -94,15 +99,20 @@ describe('RecommendationRail component', () => {
       expect(screen.getByText('Yazılım ve Teknoloji Zirvesi')).toBeInTheDocument();
     });
 
-    const dismissButton = screen.getByRole('button', { name: 'Yoksay' });
+    const eventCard = screen.getByText(mockEvent.title).closest('li');
+    expect(eventCard).not.toBeNull();
+    const dismissButton = within(eventCard!).getByRole('button', { name: 'Yoksay' });
     await user.click(dismissButton);
 
     // Rollback item and display error
+    expect(hideRecommendation).toHaveBeenCalledTimes(1);
+    expect(hideRecommendation).toHaveBeenCalledWith(mockEvent);
     await waitFor(() => {
       expect(screen.getByText('Yazılım ve Teknoloji Zirvesi')).toBeInTheDocument();
       expect(
         screen.getByText('Öneri gizlenirken bir sorun oluştu. Lütfen tekrar deneyin.'),
       ).toBeInTheDocument();
     });
+    expect(screen.getByText(mockGroup.title)).toBeInTheDocument();
   });
 });
