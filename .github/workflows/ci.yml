@@ -154,7 +154,7 @@ jobs:
             -p 127.0.0.1:9000:9000 \
             -e MINIO_ROOT_USER=cisosyospark \
             -e MINIO_ROOT_PASSWORD=ci-minio-secret-not-for-prod \
-            minio/minio:RELEASE.2025-04-22T22-12-26Z server /data
+            quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z server /data
           docker run --rm --network sosyospark_ci \
             -e MINIO_ACCESS_KEY=cisosyospark \
             -e MINIO_SECRET_KEY=ci-minio-secret-not-for-prod \
