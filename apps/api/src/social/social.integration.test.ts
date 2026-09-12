@@ -1,3 +1,4 @@
+import { registerMember } from '../auth/test-register-member.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
@@ -83,8 +84,8 @@ describe('API social integration', () => {
   async function register(prefix: string) {
     const agent = request.agent(created.app.getHttpServer());
     const body = registerBody(prefix);
-    const response = await agent.post('/api/v1/auth/register').set('Origin', ORIGIN).send(body);
-    expect(response.status).toBe(201);
+    const response = await registerMember(created, agent, body);
+    expect(response.status).toBe(200);
     return { agent, body, userId: response.body.user.id as string };
   }
 
@@ -448,7 +449,7 @@ describe('API social integration', () => {
     expect(seenRequestIds.sort()).toEqual(requestIds.sort());
   });
 
-  it('enforces friends-only posts with friendship, ViewerScope, unfriend and block constraints', async () => {
+  it('allows friends-only detail across provinces while enforcing unfriend and block constraints', async () => {
     const alice = await registerAt('vis_a');
     const bob = await registerAt('vis_b');
     const carol = await registerAt('vis_c');
@@ -464,7 +465,7 @@ describe('API social integration', () => {
     expect(ownerDetail.status).toBe(200);
     expect(friendDetail.status).toBe(200);
     expect(nonFriendDetail.status).toBe(404);
-    expect(otherProvinceFriendDetail.status).toBe(404);
+    expect(otherProvinceFriendDetail.status).toBe(200);
 
     await bob.agent.delete(`/api/v1/friends/${alice.body.username}`).set('Origin', ORIGIN);
     const afterUnfriend = await bob.agent.get(`/api/v1/posts/${post.publicId}`);

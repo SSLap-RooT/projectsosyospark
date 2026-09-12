@@ -1,3 +1,4 @@
+import { registerMember } from './auth/test-register-member.js';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
@@ -22,16 +23,24 @@ describe('admin user management integration', () => {
   let counter = 0;
 
   beforeAll(async () => {
+    const isolatedCiServices =
+      process.env.CI === 'true' &&
+      process.env.CI_DISPOSABLE_SERVICES === 'true' &&
+      process.env.POSTGRES_DB === 'sosyospark' &&
+      process.env.REDIS_HOST === '127.0.0.1' &&
+      process.env.REDIS_URL === undefined;
+    const isolatedLocalServices =
+      process.env.POSTGRES_PORT === '15432' &&
+      process.env.POSTGRES_DB?.startsWith('aum_validation_') &&
+      process.env.REDIS_URL === 'redis://127.0.0.1:16379';
     if (
       process.env.NODE_ENV !== 'test' ||
       process.env.DATABASE_URL !== undefined ||
       process.env.POSTGRES_HOST !== '127.0.0.1' ||
-      process.env.POSTGRES_PORT !== '15432' ||
-      !process.env.POSTGRES_DB?.startsWith('aum_validation_') ||
-      process.env.REDIS_URL !== 'redis://127.0.0.1:16379'
+      (!isolatedCiServices && !isolatedLocalServices)
     ) {
       throw new Error(
-        'Admin management integration requires NODE_ENV=test, an isolated aum_validation_ database on 127.0.0.1:15432, no DATABASE_URL, and validation Redis on port 16379',
+        'Admin management integration requires NODE_ENV=test, no DATABASE_URL, loopback PostgreSQL, and explicitly disposable CI services or the isolated local validation services',
       );
     }
     created = await createApiApp(
@@ -80,21 +89,18 @@ describe('admin user management integration', () => {
       .toLowerCase()
       .slice(0, 24);
     const agent = request.agent(created.app.getHttpServer());
-    const response = await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .send({
-        email: `${name}@example.com`,
-        password: 'ValidPass12',
-        username: name,
-        firstName: 'Admin',
-        lastName: 'Target',
-        birthDate: '1990-01-15',
-        hideLastName: false,
-        termsAccepted: true,
-        privacyAccepted: true,
-      });
-    expect(response.status).toBe(201);
+    const response = await registerMember(created, agent, {
+      email: `${name}@example.com`,
+      password: 'ValidPass12',
+      username: name,
+      firstName: 'Admin',
+      lastName: 'Target',
+      birthDate: '1990-01-15',
+      hideLastName: false,
+      termsAccepted: true,
+      privacyAccepted: true,
+    });
+    expect(response.status).toBe(200);
     const [verified] = await created.db.sql<{ id: string }[]>`
       update users set email_verified_at = now() where normalized_email = ${`${name}@example.com`}
       returning id

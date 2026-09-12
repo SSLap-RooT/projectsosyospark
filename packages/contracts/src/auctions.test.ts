@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  auctionBidRequestSchema,
   auctionRequiredFacilitiesSchema,
   createAuctionRequestSchema,
   updateAuctionRequestSchema,
@@ -9,6 +10,31 @@ const opensAt = '2026-08-16T08:00:00.000Z';
 const closesAt = '2026-08-20T18:00:00.000Z';
 
 describe('auction organization contracts', () => {
+  it('requires explicit participant benefits and facility commitments for sealed bids', () => {
+    const input = {
+      organizationProfilePublicId: '11111111-1111-4111-8111-111111111111',
+      amountKurus: '10000',
+    };
+    expect(auctionBidRequestSchema.safeParse(input).success).toBe(false);
+    const terms = {
+      participantBenefit: ' Complimentary beverage ',
+      facilityCommitments: [' Reserved seating '],
+    };
+    expect(auctionBidRequestSchema.parse({ ...input, ...terms })).toMatchObject({
+      participantBenefit: 'Complimentary beverage',
+      facilityCommitments: ['Reserved seating'],
+    });
+    expect(
+      auctionBidRequestSchema.safeParse({ ...input, ...terms, participantBenefit: ' ' }).success,
+    ).toBe(false);
+    expect(
+      auctionBidRequestSchema.safeParse({ ...input, ...terms, facilityCommitments: [] }).success,
+    ).toBe(false);
+    expect(
+      auctionBidRequestSchema.safeParse({ ...input, ...terms, facilityCommitments: [' '] }).success,
+    ).toBe(false);
+  });
+
   it('accepts structured required facilities without making every field mandatory', () => {
     expect(auctionRequiredFacilitiesSchema.parse({})).toEqual({});
     expect(

@@ -1,3 +1,4 @@
+import { registerMember } from '../auth/test-register-member.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
@@ -72,11 +73,10 @@ describe('event-based social posting', () => {
   async function signedIn(prefix = 'mem') {
     const agent = request.agent(created.app.getHttpServer());
     const ids = unique();
-    const register = await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send({
+    const register = await registerMember(
+      created,
+      agent,
+      {
         email: ids.email,
         password: 'ValidPass12',
         username: `${prefix}_${ids.username}`.slice(0, 24),
@@ -86,8 +86,10 @@ describe('event-based social posting', () => {
         hideLastName: false,
         termsAccepted: true,
         privacyAccepted: true,
-      });
-    expect(register.status).toBe(201);
+      },
+      nextAuthIp(),
+    );
+    expect(register.status).toBe(200);
     const location = await agent
       .post('/api/v1/profile/location')
       .set('Origin', ORIGIN)

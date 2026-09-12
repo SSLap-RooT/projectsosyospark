@@ -1,3 +1,4 @@
+import { registerMember } from '../auth/test-register-member.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
@@ -111,7 +112,7 @@ describe('City-Wide Home Feed Integration Tests', () => {
   ): Promise<TestUser> {
     const creds = unique('member');
     const agent = request.agent(created.app.getHttpServer());
-    const register = await agent.post('/api/v1/auth/register').set('Origin', ORIGIN).send({
+    const register = await registerMember(created, agent, {
       email: creds.email,
       password: 'ValidPass12',
       username: creds.username,
@@ -122,7 +123,7 @@ describe('City-Wide Home Feed Integration Tests', () => {
       termsAccepted: true,
       privacyAccepted: true,
     });
-    expect(register.status).toBe(201);
+    expect(register.status).toBe(200);
     const userId = register.body.user.id;
 
     const loc = await agent
@@ -448,13 +449,14 @@ describe('City-Wide Home Feed Integration Tests', () => {
     const post2 = await createBusinessPost(bizOwner, biz, `Chrono Business 10:03 ${stamp}`);
     const post3 = await createMemberPost(member, `Chrono Member 10:05 ${stamp}`);
 
-    // Update published_at explicitly to simulate exact chronology
+    // Use past timestamps: future posts are intentionally excluded from the feed.
+    const chronologyNow = Date.now();
     await created.db
-      .sql`update posts set published_at = '2030-01-01T10:00:00.000Z' where public_id = ${post1.publicId}`;
+      .sql`update posts set published_at = ${new Date(chronologyNow - 3000).toISOString()}::timestamptz where public_id = ${post1.publicId}`;
     await created.db
-      .sql`update posts set published_at = '2030-01-01T10:03:00.000Z' where public_id = ${post2.publicId}`;
+      .sql`update posts set published_at = ${new Date(chronologyNow - 2000).toISOString()}::timestamptz where public_id = ${post2.publicId}`;
     await created.db
-      .sql`update posts set published_at = '2030-01-01T10:05:00.000Z' where public_id = ${post3.publicId}`;
+      .sql`update posts set published_at = ${new Date(chronologyNow - 1000).toISOString()}::timestamptz where public_id = ${post3.publicId}`;
 
     const feed = await member.agent.get('/api/v1/feed?limit=20');
     const relevantBodies = feed.body.posts
@@ -487,15 +489,16 @@ describe('City-Wide Home Feed Integration Tests', () => {
     const p3 = await createMemberPost(member, `Pagination 3 ${stamp}`);
     const p4 = await createMemberPost(otherMember, `Pagination 4 ${stamp}`);
 
-    // Set future timestamps in strictly ascending order: p4 newest, p1 oldest
+    // Keep fixtures newer than prior posts, but never in the future.
+    const paginationNow = Date.now();
     await created.db
-      .sql`update posts set published_at = '2040-01-01T10:01:00.000Z' where public_id = ${p1.publicId}`;
+      .sql`update posts set published_at = ${new Date(paginationNow - 4).toISOString()}::timestamptz where public_id = ${p1.publicId}`;
     await created.db
-      .sql`update posts set published_at = '2040-01-01T10:02:00.000Z' where public_id = ${p2.publicId}`;
+      .sql`update posts set published_at = ${new Date(paginationNow - 3).toISOString()}::timestamptz where public_id = ${p2.publicId}`;
     await created.db
-      .sql`update posts set published_at = '2040-01-01T10:03:00.000Z' where public_id = ${p3.publicId}`;
+      .sql`update posts set published_at = ${new Date(paginationNow - 2).toISOString()}::timestamptz where public_id = ${p3.publicId}`;
     await created.db
-      .sql`update posts set published_at = '2040-01-01T10:04:00.000Z' where public_id = ${p4.publicId}`;
+      .sql`update posts set published_at = ${new Date(paginationNow - 1).toISOString()}::timestamptz where public_id = ${p4.publicId}`;
 
     // Page 1
     const page1 = await member.agent.get('/api/v1/feed?limit=2');

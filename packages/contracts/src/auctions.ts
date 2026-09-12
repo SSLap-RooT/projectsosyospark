@@ -247,6 +247,8 @@ export const auctionBidRequestSchema = z
   .object({
     organizationProfilePublicId: z.string().uuid(),
     amountKurus: z.union([z.string().regex(/^[1-9][0-9]*$/), z.number().int().positive()]),
+    participantBenefit: z.string().trim().min(1).max(4000),
+    facilityCommitments: z.array(z.string().trim().min(1).max(500)).min(1).max(30),
     idempotencyKey: z.string().trim().min(8).max(160).optional(),
   })
   .strict();

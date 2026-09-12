@@ -1,3 +1,4 @@
+import { registerMember } from '../auth/test-register-member.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
@@ -108,12 +109,8 @@ describe('API locations integration', () => {
   it('selects initial location, records history, and returns real hasLocation', async () => {
     const agent = request.agent(created.app.getHttpServer());
     const body = registerBody();
-    const register = await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(body);
-    expect(register.status).toBe(201);
+    const register = await registerMember(created, agent, body, nextAuthIp());
+    expect(register.status).toBe(200);
     expect(register.body.user.hasLocation).toBe(false);
 
     const save = await agent
@@ -141,11 +138,7 @@ describe('API locations integration', () => {
   it('rejects a district that belongs to another province', async () => {
     const agent = request.agent(created.app.getHttpServer());
     const body = registerBody();
-    await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(body);
+    await registerMember(created, agent, body, nextAuthIp());
 
     const response = await agent
       .post('/api/v1/profile/location')
@@ -156,14 +149,10 @@ describe('API locations integration', () => {
     expect(response.body.code).toBe('LOCATION_RELATION_INVALID');
   });
 
-  it('rejects changing before 30 days and includes machine-readable wait details', async () => {
+  it('queues a location change for review without changing the active location', async () => {
     const agent = request.agent(created.app.getHttpServer());
     const body = registerBody();
-    await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(body);
+    await registerMember(created, agent, body, nextAuthIp());
     const first = await agent
       .post('/api/v1/profile/location')
       .set('Origin', ORIGIN)
@@ -175,20 +164,17 @@ describe('API locations integration', () => {
       .set('Origin', ORIGIN)
       .send({ provinceId: antalyaProvinceId, districtId: kepezDistrictId });
 
-    expect(second.status).toBe(429);
-    expect(second.body.code).toBe('LOCATION_CHANGE_WAIT_REQUIRED');
-    expect(second.body.details.remainingWaitSeconds).toBeGreaterThan(0);
-    expect(second.body.details.nextLocationChangeAt).toEqual(expect.any(String));
+    expect(second.status).toBe(200);
+    expect(second.body.request.status).toBe('pending');
+    expect(second.body.request.requested.districtId).toBe(kepezDistrictId);
+    const current = await agent.get('/api/v1/profile/location');
+    expect(current.body.location.districtSlug).toBe('muratpasa');
   });
 
-  it('allows changing after 30 days without creating a second active location', async () => {
+  it('still requires review after 30 days without creating a second active location', async () => {
     const agent = request.agent(created.app.getHttpServer());
     const body = registerBody();
-    const register = await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(body);
+    const register = await registerMember(created, agent, body, nextAuthIp());
     await agent
       .post('/api/v1/profile/location')
       .set('Origin', ORIGIN)
@@ -206,8 +192,11 @@ describe('API locations integration', () => {
       .send({ provinceId: izmirProvinceId, districtId: konakDistrictId });
 
     expect(changed.status).toBe(200);
-    expect(changed.body.location.provinceSlug).toBe('izmir');
-    expect(changed.body.location.districtSlug).toBe('konak');
+    expect(changed.body.request.status).toBe('pending');
+    expect(changed.body.request.requested.provinceId).toBe(izmirProvinceId);
+    expect(changed.body.request.requested.districtId).toBe(konakDistrictId);
+    const current = await agent.get('/api/v1/profile/location');
+    expect(current.body.location.districtSlug).toBe('muratpasa');
 
     const counts = await created.db.sql`
       select
@@ -215,6 +204,6 @@ describe('API locations integration', () => {
         (select count(*)::int from user_location_history where user_id = ${register.body.user.id}) as history_count
     `;
     expect(counts[0]?.active_count).toBe(1);
-    expect(counts[0]?.history_count).toBe(2);
+    expect(counts[0]?.history_count).toBe(1);
   });
 });

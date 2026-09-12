@@ -1,3 +1,4 @@
+import { registerMember } from '../auth/test-register-member.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
@@ -137,8 +138,8 @@ describe('API organizations integration technical acceptance', () => {
   ): Promise<SignedInUser> {
     const agent = request.agent(created.app.getHttpServer());
     const body = registerBody(prefix);
-    const register = await agent.post('/api/v1/auth/register').set('Origin', ORIGIN).send(body);
-    expect(register.status).toBe(201);
+    const register = await registerMember(created, agent, body);
+    expect(register.status).toBe(200);
     const location = await agent
       .post('/api/v1/profile/location')
       .set('Origin', ORIGIN)
@@ -155,8 +156,8 @@ describe('API organizations integration technical acceptance', () => {
   async function signedInWithoutLocation(prefix: string): Promise<SignedInUser> {
     const agent = request.agent(created.app.getHttpServer());
     const body = registerBody(prefix);
-    const register = await agent.post('/api/v1/auth/register').set('Origin', ORIGIN).send(body);
-    expect(register.status).toBe(201);
+    const register = await registerMember(created, agent, body);
+    expect(register.status).toBe(200);
     return {
       agent,
       userId: register.body.user.id as string,
@@ -775,7 +776,15 @@ describe('API organizations integration technical acceptance', () => {
       districtId: muratpasaDistrictId,
     });
     expect(forgedGeo.status).toBe(200);
-    expect(forgedGeo.body.organizations).toHaveLength(0);
+    // Other suites or previous runs may have created organizations in the viewer's scope.
+    for (const organization of forgedGeo.body.organizations) {
+      expect(organization.province.id).toBe(izmirProvinceId);
+      if (organization.type === 'business') {
+        expect(organization.district.id).toBe(konakDistrictId);
+      }
+      expect(organization.slug).not.toBe(orgA.profiles[0]!.slug);
+      expect(organization.slug).not.toBe(orgB.profiles[0]!.slug);
+    }
     const noLocationList = await noLocation.agent.get('/api/v1/organizations');
     expect(noLocationList.status).toBe(409);
     expect(noLocationList.body.code).toBe('LOCATION_REQUIRED');

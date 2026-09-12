@@ -1,3 +1,4 @@
+import { registerMember } from '../auth/test-register-member.js';
 import { createHmac, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
@@ -113,8 +114,8 @@ describe('API finance integration technical acceptance', () => {
   async function signedInAt(prefix: string): Promise<SignedInUser> {
     const agent = request.agent(created.app.getHttpServer());
     const body = nextUser(prefix);
-    const register = await agent.post('/api/v1/auth/register').set('Origin', ORIGIN).send(body);
-    expect(register.status).toBe(201);
+    const register = await registerMember(created, agent, body);
+    expect(register.status).toBe(200);
     const location = await agent
       .post('/api/v1/profile/location')
       .set('Origin', ORIGIN)
@@ -272,7 +273,7 @@ describe('API finance integration technical acceptance', () => {
     await created.db.sql`update organizations set status = 'active' where public_id = ${publicId}`;
     await created.db.sql`
       update organization_profiles
-      set status = 'active', max_capacity = 100
+      set status = 'active', verified = true, max_capacity = 100
       where public_id = ${profilePublicId}
     `;
     await created.db.sql`
@@ -341,6 +342,8 @@ describe('API finance integration technical acceptance', () => {
       .send({
         organizationProfilePublicId: org.profilePublicId,
         amountKurus,
+        participantBenefit: 'Complimentary beverage for each participant.',
+        facilityCommitments: ['Reserved seating and Wi-Fi'],
         idempotencyKey: randomUUID(),
       });
     expect(bid.status).toBe(201);
@@ -352,7 +355,7 @@ describe('API finance integration technical acceptance', () => {
       .post(`/api/v1/admin/auctions/${auctionPublicId}/select-winner`)
       .set('Origin', ORIGIN)
       .send({ bidPublicId: bid.body.bid.publicId, reason: 'finance acceptance' });
-    expect(selected.status).toBe(201);
+    expect(selected.status, JSON.stringify(selected.body)).toBe(201);
     const obligation = (
       await created.db.sql<{ id: string }[]>`
         select id from auction_payment_obligations
