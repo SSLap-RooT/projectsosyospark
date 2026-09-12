@@ -1,4 +1,5 @@
 import { registerMember } from '../auth/test-register-member.js';
+import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
@@ -50,7 +51,9 @@ describe('API social integration', () => {
       AUTH_RATE_LIMIT_CHANGE_PASSWORD_MAX: '50',
     });
     created = await createApiApp(env);
-    await created.app.init();
+    // Own the listener for the whole suite: otherwise Supertest closes it after the
+    // first request while parallel registration fixtures are still logging in.
+    await created.app.listen(0, '127.0.0.1');
     await seedTurkiyeLocations(created.db);
 
     const rows = await created.db.sql`
@@ -398,6 +401,9 @@ describe('API social integration', () => {
   });
 
   it('friend and request cursor pagination does not duplicate or lose rows', async () => {
+    const server = created.app.getHttpServer() as Server;
+    const address = server.address();
+    expect(server.listening).toBe(true);
     const alice = await register('page_a');
     const friends = await Promise.all([0, 1, 2, 3, 4].map((index) => register(`page_f_${index}`)));
     for (const friend of friends) {
@@ -447,6 +453,8 @@ describe('API social integration', () => {
     ].map((request: { publicId: string }) => request.publicId);
     expect(new Set(seenRequestIds).size).toBe(requestIds.length);
     expect(seenRequestIds.sort()).toEqual(requestIds.sort());
+    expect(server.listening).toBe(true);
+    expect(server.address()).toEqual(address);
   });
 
   it('allows friends-only detail across provinces while enforcing unfriend and block constraints', async () => {
