@@ -4,7 +4,22 @@ import type { PassportResponse } from '@sosyospark/contracts';
 import { PassportPage } from './passport-page';
 import { fetchPassport, updatePassportVisibility } from './passport-api';
 
-vi.mock('./passport-api', () => ({ fetchPassport: vi.fn(), updatePassportVisibility: vi.fn() }));
+vi.mock('./passport-api', () => ({
+  fetchPassport: vi.fn(),
+  updatePassportVisibility: vi.fn(),
+  updatePassportShare: vi.fn(),
+}));
+vi.mock('./passport-book', () => ({
+  PassportBook: ({ badges }: { badges: { title: string }[] }) => (
+    <div>
+      {badges.length ? (
+        badges.map((badge) => <p key={badge.title}>{badge.title}</p>)
+      ) : (
+        <p>Henüz kazanılmış rozet yok.</p>
+      )}
+    </div>
+  ),
+}));
 const data: PassportResponse = {
   profile: {
     userId: '00000000-0000-4000-8000-000000000001',
@@ -13,6 +28,10 @@ const data: PassportResponse = {
     avatarUrl: null,
     memberSince: '2026-01-01T12:00:00.000Z',
   },
+  badges: [
+    { slug: 'real', title: 'GERÇEK ROZET', earnedAt: '2026-09-01T12:00:00.000Z', iconUrl: null },
+  ],
+  attendance: [],
   visibility: 'private',
   isOwner: true,
   stats: { earnedStampCount: 1 },
@@ -50,29 +69,31 @@ describe('Sosyal Pasaport arayüzü', () => {
     vi.mocked(fetchPassport).mockResolvedValue({
       ...data,
       stats: { earnedStampCount: 0 },
+      badges: [],
       stamps: data.stamps.map((stamp) => ({ ...stamp, earnedAt: null })),
     });
     render(<PassportPage />);
-    expect(await screen.findByText('Henüz kazanılmış damga yok.')).toBeInTheDocument();
-    expect(screen.getByText('SOSYAL 5')).toBeInTheDocument();
+    expect(await screen.findByText('Henüz kazanılmış rozet yok.')).toBeInTheDocument();
+    expect(screen.queryByText('SOSYAL 5')).not.toBeInTheDocument();
   });
   it('başkasının boş pasaportunda koleksiyon ilerlemesi göstermez', async () => {
     vi.mocked(fetchPassport).mockResolvedValue({
       ...data,
       isOwner: false,
       stats: { earnedStampCount: 0 },
+      badges: [],
       stamps: [],
     });
     render(<PassportPage username="ada" />);
-    expect(await screen.findByText('Henüz kazanılmış damga yok.')).toBeInTheDocument();
+    expect(await screen.findByText('Henüz kazanılmış rozet yok.')).toBeInTheDocument();
     expect(screen.queryByText('SOSYAL 5')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Pasaport görünürlüğü')).not.toBeInTheDocument();
   });
   it('resmi belge uyarısı, profil ve kilitli koleksiyonu gösterir', async () => {
     render(<PassportPage />);
     expect(screen.getByText(/Resmi belge değildir/)).toBeInTheDocument();
-    expect(await screen.findByText('İLK ADIM')).toBeInTheDocument();
-    expect(screen.getByText('Henüz kazanılmadı')).toBeInTheDocument();
+    expect(await screen.findByText('GERÇEK ROZET')).toBeInTheDocument();
+    expect(screen.queryByText('Henüz kazanılmadı')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Pasaport görünürlüğü')).toHaveValue('private');
   });
   it('görünürlüğü backend onayı sonrası günceller', async () => {
@@ -91,7 +112,7 @@ describe('Sosyal Pasaport arayüzü', () => {
       stamps: [data.stamps[0]!],
     });
     render(<PassportPage username="ada" />);
-    await screen.findByText('İLK ADIM');
+    await screen.findByText('GERÇEK ROZET');
     expect(screen.queryByLabelText('Pasaport görünürlüğü')).not.toBeInTheDocument();
     expect(screen.queryByText('SOSYAL 5')).not.toBeInTheDocument();
   });

@@ -650,13 +650,26 @@ export const userProfiles = pgTable(
     passportVisibility: friendListVisibilityEnum('passport_visibility')
       .notNull()
       .default('private'),
+    passportShareEnabled: boolean('passport_share_enabled').notNull().default(false),
+    passportShareId: uuid('passport_share_id'),
+    passportShareCreatedAt: timestamp('passport_share_created_at', { withTimezone: true }),
     themePreference: themePreferenceEnum('theme_preference').notNull().default('system'),
     interestSurveyCompletedAt: timestamp('interest_survey_completed_at', { withTimezone: true }),
     interestSurveyRequired: boolean('interest_survey_required').notNull().default(false),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [uniqueIndex('user_profiles_normalized_username_uidx').on(table.normalizedUsername)],
+  (table) => [
+    uniqueIndex('user_profiles_normalized_username_uidx').on(table.normalizedUsername),
+    uniqueIndex('user_profiles_passport_share_id_uidx').on(table.passportShareId),
+    check(
+      'user_profiles_passport_share_state_chk',
+      sql`
+      (${table.passportShareEnabled} AND ${table.passportShareId} IS NOT NULL AND ${table.passportShareCreatedAt} IS NOT NULL)
+      OR (NOT ${table.passportShareEnabled} AND ${table.passportShareId} IS NULL AND ${table.passportShareCreatedAt} IS NULL)
+    `,
+    ),
+  ],
 );
 
 export const friendRequests = pgTable(
