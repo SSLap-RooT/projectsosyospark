@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import time
@@ -15,7 +16,22 @@ import detached
 import deploy
 from test_deploy import DeployTests
 
-spec = importlib.util.spec_from_file_location('admin_smoke', '/opt/sosyospark/admin-users-smoke.py')
+
+class RootFixtureTests(unittest.TestCase):
+    def setUp(self):
+        original = Path.lstat
+        def root_fixture(path, *args, **kwargs):
+            info = original(path, *args, **kwargs)
+            if path.is_relative_to(Path(tempfile.gettempdir())):
+                values = list(info)
+                values[4] = 0
+                return os.stat_result(values)
+            return info
+        owner = patch.object(Path, 'lstat', root_fixture)
+        owner.start()
+        self.addCleanup(owner.stop)
+
+spec = importlib.util.spec_from_file_location('admin_smoke', Path(__file__).with_name('legacy_smoke_fixture.py'))
 smoke = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(smoke)
 A = '11111111-1111-4111-8111-111111111111'
@@ -148,7 +164,7 @@ class SmokeTests(unittest.TestCase):
             self.assertNotIn('fixture-secret', output.getvalue())
 
 
-class ApprovalTests(unittest.TestCase):
+class ApprovalTests(RootFixtureTests):
     def test_reference_exclusion_does_not_allow_broken_dependencies(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / 'app'

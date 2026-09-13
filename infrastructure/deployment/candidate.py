@@ -29,8 +29,11 @@ def runtime_environment(app, samples):
     """Compare in memory, never log environment values or secret-derived hashes."""
     import json
     wrapper = app / 'infrastructure/scripts/run-release-env.sh'
-    result = subprocess.run(['/usr/bin/bash', str(wrapper), '/usr/bin/python3', '-B', '-c',
-        'import json,os; print(json.dumps(dict(os.environ)))'],
+    command = ['/usr/bin/bash', str(wrapper), '/usr/bin/python3', '-I', '-B', '-c',
+        'import json,os; print(json.dumps(dict(os.environ)))']
+    if os.geteuid() == 0:
+        command = ['/usr/sbin/runuser', '-u', 'sosyospark', '--'] + command
+    result = subprocess.run(command,
         env={'PATH': '/usr/local/bin:/usr/bin:/bin'}, stdout=subprocess.PIPE,
         stderr=subprocess.PIPE, timeout=15)
     if result.returncode:

@@ -73,7 +73,7 @@ class DetachedTests(unittest.TestCase):
             detached.legacy_db('db:migrate')
         self.assertEqual(run.call_args.args[0], ['./infrastructure/scripts/run-with-env.sh',
                          'pnpm', '--dir', 'packages/database', 'db:migrate'])
-        self.assertEqual(run.call_args.kwargs['cwd'], Path('/opt/sosyospark/app'))
+        self.assertEqual(run.call_args.kwargs['cwd'], detached.APP)
 
     def test_migration_failure_is_critical(self):
         log = io.StringIO()

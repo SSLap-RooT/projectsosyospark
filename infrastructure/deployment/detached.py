@@ -24,7 +24,7 @@ from candidate import validate_candidate, runtime_environment
 from release import BASE, atomic_link, validate
 
 HERE = Path(__file__).resolve().parent
-APP = BASE / 'app'
+APP = HERE.parents[1]
 APPROVAL = BASE / 'first-deploy-approval.json'
 SMOKE = BASE / 'admin-users-smoke.py'
 SMOKE_INPUT = BASE / 'admin-users-smoke-input.json'

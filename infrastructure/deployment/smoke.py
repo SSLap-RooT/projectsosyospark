@@ -35,7 +35,7 @@ def credential_verdict(values):
     if not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9_\-.~+/=]+', token):
         return 'CREDENTIAL_FAILURE'
     try:
-        result = subprocess.run(['/usr/bin/bash',
+        result = subprocess.run(['/usr/sbin/runuser', '-u', 'sosyospark', '--', '/usr/bin/bash',
             '/opt/sosyospark/current/infrastructure/scripts/run-release-env.sh',
             '/usr/local/bin/node', str(Path(__file__).with_name('credential-diagnostic.mjs'))],
             input=json.dumps({'ADMIN_SMOKE_SESSION_TOKEN': token}).encode(),

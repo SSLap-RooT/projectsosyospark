@@ -1,3 +1,9 @@
+# Privileged giriş noktası güvenlik güncellemesi
+
+Canonical deployment yolu [SECURE-CONTROL-PLANE.md](SECURE-CONTROL-PLANE.md)
+belgesindedir. Aşağıdaki tarihi mutable-repo sudo örnekleri privileged giriş
+olarak kullanılmamalıdır; yalnız kurulu `/usr/local/sbin/sosyospark-deploy` kullanılır.
+
 # Immutable deployment infrastructure — PREPARED, NOT ACTIVATED
 
 Detached first-release entrypoint and stricter approval/migration/health contract:

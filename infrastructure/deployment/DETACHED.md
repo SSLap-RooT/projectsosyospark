@@ -1,3 +1,9 @@
+# Güvenlik güncellemesi
+
+Bu belgedeki eski mutable-root launcher komutları emeklidir. Canonical kurulum,
+approval ve çalıştırma yolu için [SECURE-CONTROL-PLANE.md](SECURE-CONTROL-PLANE.md)
+izlenmelidir. Repo script'ini sudo ile çalıştırmayın.
+
 # Detached first production deployment — prepared, NOT launched
 
 ## Gerçek, mutation yapmayan ön kontrol
