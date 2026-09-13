@@ -53,10 +53,31 @@ def run(args, cwd=None, timeout=120, output=None, input_file=None):
     return p.stdout.decode() if p.stdout else ''
 
 
-def http(url, expected=(200,)):
-    code = run(['curl', '--silent', '--show-error', '--max-time', '5', '--max-redirs', '4',
-                '-L', '-o', '/dev/null', '-w', '%{http_code}', url], timeout=25)
+class HealthPending(ActivationFailure):
+    """Yalnızca başlangıç sırasında yeniden denenebilir health sonucu."""
+
+
+def http(url, expected=(200,), *, startup_timeout=None):
+    args = ['curl', '--silent', '--show-error', '--max-time',
+            str(startup_timeout) if startup_timeout is not None else '5', '--max-redirs', '4',
+            '-L', '-o', '/dev/null', '-w', '%{http_code}', url]
+    if startup_timeout is None:
+        code = run(args, timeout=25)
+    else:
+        # Çıktı/exception ayrıntıları loglanmaz; yalnızca bilinen transport hataları retry edilir.
+        try:
+            result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    timeout=startup_timeout)
+        except subprocess.TimeoutExpired:
+            raise HealthPending('API health request timed out') from None
+        if result.returncode in (7, 28, 52, 56):
+            raise HealthPending('API health transport pending')
+        if result.returncode:
+            raise RuntimeError('API health command failed (output suppressed)')
+        code = result.stdout.decode()
     if int(code) not in expected:
+        if startup_timeout is not None:
+            raise HealthPending('API health status pending')
         raise ActivationFailure('Unexpected HTTP status')
 
 
