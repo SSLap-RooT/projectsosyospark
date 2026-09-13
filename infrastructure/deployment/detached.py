@@ -31,6 +31,15 @@ SMOKE_INPUT = BASE / 'admin-users-smoke-input.json'
 SQL_0055_SHA256 = 'bc79d5e78e1efeafb5f772d64bbe827a528f8d2e49271b323afd7f571be39316'
 LOGS = BASE / 'deploy-logs'
 SYSTEMD = Path('/etc/systemd/system')
+API_STARTUP_TIMEOUT = 45
+API_STARTUP_INTERVAL = 1
+
+
+def startup_remaining(deadline, limit):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise deploy.ActivationFailure('API startup readiness deadline exceeded')
+    return min(limit, remaining)
 
 
 def secure_file(path):
@@ -164,13 +173,30 @@ def migration_current(app, old=None, runtime=None):
     return result
 
 
-def runtime_sample(kind, app):
+def runtime_sample(kind, app, *, startup=None):
+    # Startup sözlüğü yalnızca API beklemesinde kullanılır; diğer çağrıların contract'ı değişmez.
+    def pending(message):
+        if startup is not None:
+            raise deploy.HealthPending(message)
+        raise ValueError(message)
+
+    def remember(key, value):
+        if startup is not None:
+            if key in startup and startup[key] != value:
+                raise deploy.ActivationFailure('Runtime changed during startup')
+            startup[key] = value
+
+    def timeout():
+        return startup_remaining(startup['deadline'], 10) if startup is not None else 10
+
     service = deploy.SERVICES[kind]
     text = deploy.run(['systemctl', 'show', service, '-p', 'MainPID', '-p', 'NRestarts',
-                       '-p', 'InvocationID', '-p', 'ControlGroup', '-p', 'ActiveState', '-p', 'SubState'], timeout=10)
+                       '-p', 'InvocationID', '-p', 'ControlGroup', '-p', 'ActiveState', '-p', 'SubState'], timeout=timeout())
     state = dict(line.split('=', 1) for line in text.splitlines() if '=' in line)
     if state.get('ActiveState') != 'active' or state.get('SubState') != 'running':
-        raise ValueError('Inactive runtime')
+        if startup is not None and 'launcher' in startup:
+            raise deploy.ActivationFailure('Runtime stopped during startup')
+        pending('Inactive runtime')
     if state.get('ControlGroup') != '/system.slice/' + service:
         raise ValueError('Wrong cgroup')
     if not deploy.re.fullmatch('[a-f0-9]{32}', state.get('InvocationID', '')):
@@ -178,6 +204,7 @@ def runtime_sample(kind, app):
     pids = (Path('/sys/fs/cgroup/system.slice') / service / 'cgroup.procs').read_text().split()
     if state.get('MainPID') not in pids or not state.get('NRestarts', '').isdigit():
         raise ValueError('Missing launcher')
+    remember('launcher', (state['MainPID'], state['NRestarts'], state['InvocationID']))
     runtime = []
     for pid in pids:
         proc = Path('/proc') / pid
@@ -190,20 +217,53 @@ def runtime_sample(kind, app):
                 runtime.append(pid)
         except FileNotFoundError:
             continue
+    if not runtime:
+        if startup is not None and 'runtime' in startup:
+            raise deploy.ActivationFailure('Runtime disappeared during startup')
+        pending('Expected one component runtime')
     if len(runtime) != 1:
         raise ValueError('Expected one component runtime')
+    remember('runtime', runtime[0])
     port = '4000' if kind == 'api' else '3000'
-    listener = deploy.run(['ss', '-H', '-ltnp', 'sport = :' + port], timeout=10)
-    if not listener.strip() or any('pid=' + runtime[0] + ',' not in line for line in listener.splitlines()):
+    listener = deploy.run(['ss', '-H', '-ltnp', 'sport = :' + port], timeout=timeout())
+    if not listener.strip():
+        pending('Runtime listener pending')
+    if any('pid=' + runtime[0] + ',' not in line for line in listener.splitlines()):
         raise ValueError('Port not owned by selected runtime')
     return state['MainPID'], state['NRestarts'], state['InvocationID'], runtime[0]
 
 
+def api_readiness(app):
+    # Pointer hedefi bekleme boyunca sabittir; mevcut kimlik ve port sahipliği zorunludur.
+    app = app.resolve()
+    deadline = time.monotonic() + API_STARTUP_TIMEOUT
+    startup = {'deadline': deadline}
+    while True:
+        startup_remaining(deadline, API_STARTUP_INTERVAL)
+        try:
+            first = runtime_sample('api', app, startup=startup)
+            for endpoint, expected in (('health/live', (200,)), ('health/ready', (200,)),
+                                       ('auth/session', (200, 401))):
+                deploy.http('http://127.0.0.1:4000/api/v1/' + endpoint, expected,
+                            startup_timeout=startup_remaining(deadline, 5))
+            if runtime_sample('api', app, startup=startup) != first:
+                raise deploy.ActivationFailure('Runtime changed during startup')
+            startup_remaining(deadline, API_STARTUP_INTERVAL)
+            return first
+        except deploy.HealthPending:
+            time.sleep(startup_remaining(deadline, API_STARTUP_INTERVAL))
+
+
 def strict_health(kind, app):
-    deploy.health(kind, app)
+    if kind == 'api':
+        app = app.resolve()
+        first = api_readiness(app)
+    else:
+        deploy.health(kind, app)
     if kind == 'worker':
         return
-    first = runtime_sample(kind, app)
+    if kind != 'api':
+        first = runtime_sample(kind, app)
     for _ in range(5):
         time.sleep(2)
         if runtime_sample(kind, app) != first:
