@@ -1,7 +1,7 @@
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { publicPassportResponseSchema } from '@sosyospark/contracts';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
-import { PassportRepository } from './passport.repository.js';
+import { isMissingPassportShareColumn, PassportRepository } from './passport.repository.js';
 
 const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -13,9 +13,20 @@ export class PassportShareService {
   ) {}
 
   async setShare(userId: string, enabled: boolean) {
-    const result = await this.repository.setShare(userId, enabled);
-    if (!result) throw this.notFound();
-    return result;
+    try {
+      const result = await this.repository.setShare(userId, enabled);
+      if (!result) throw this.notFound();
+      return result;
+    } catch (error) {
+      if (!isMissingPassportShareColumn(error)) throw error;
+      throw new HttpException(
+        {
+          code: 'PASSPORT_SHARE_UNAVAILABLE',
+          message: 'Pasaport paylaşımı şu anda kullanılamıyor.',
+        },
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
+    }
   }
 
   private async profile(shareId: string) {

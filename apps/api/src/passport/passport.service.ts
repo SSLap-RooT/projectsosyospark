@@ -48,9 +48,10 @@ export class PassportService {
     )
       throw this.notFound();
     const rows = await this.repository.stamps(profile.userId, owner);
-    const [badges, attendance] = await Promise.all([
+    const [badges, attendance, share] = await Promise.all([
       this.repository.badges(profile.userId),
       owner ? this.repository.attendance(profile.userId) : Promise.resolve([]),
+      owner ? this.repository.shareState(profile.userId) : Promise.resolve(undefined),
     ]);
     return {
       profile: {
@@ -90,7 +91,7 @@ export class PassportService {
         province: entry.province,
         district: entry.district,
       })),
-      ...(owner ? { share: { enabled: profile.shareEnabled, shareId: profile.shareId } } : {}),
+      ...(owner ? { share } : {}),
     };
   }
 

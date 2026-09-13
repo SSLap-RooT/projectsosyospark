@@ -4,6 +4,22 @@ import type { PassportVisibility, PassportShareState } from '@sosyospark/contrac
 import { randomUUID } from 'node:crypto';
 import { DATABASE_CLIENT } from '../tokens.js';
 
+export function isMissingPassportShareColumn(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('code' in error) || error.code !== '42703')
+    return false;
+  const columns = ['passport_share_enabled', 'passport_share_id', 'passport_share_created_at'];
+  if ('column_name' in error && typeof error.column_name === 'string')
+    return columns.includes(error.column_name);
+  // PostgreSQL undefined_column hataları her zaman column_name alanını doldurmaz.
+  return (
+    'message' in error &&
+    typeof error.message === 'string' &&
+    /^column "(?:p\.)?passport_share_(?:enabled|id|created_at)"(?: of relation "user_profiles")? does not exist$/.test(
+      error.message,
+    )
+  );
+}
+
 export interface PassportCandidate {
   definitionId: string;
   code: string;
@@ -90,15 +106,12 @@ export class PassportRepository {
         birthDate: string | null;
         province: string | null;
         district: string | null;
-        shareEnabled: boolean;
-        shareId: string | null;
       }[]
     >`
       select p.user_id as "userId", p.username, p.first_name as "firstName",
         p.last_name as "lastName", p.hide_last_name as "hideLastName",
         p.avatar_key as "avatarKey", u.created_at as "memberSince", p.passport_visibility as visibility,
-        p.birth_date::text as "birthDate", pr.name as province, d.name as district,
-        p.passport_share_enabled as "shareEnabled", p.passport_share_id as "shareId"
+        p.birth_date::text as "birthDate", pr.name as province, d.name as district
       from user_profiles p join users u on u.id = p.user_id
       left join user_locations ul on ul.user_id = p.user_id and ul.is_active
       left join provinces pr on pr.id = ul.province_id
@@ -134,6 +147,20 @@ export class PassportRepository {
       update user_profiles set passport_visibility = ${visibility}, updated_at = now()
       where user_id = ${userId}
     `;
+  }
+
+  async shareState(userId: string): Promise<PassportShareState> {
+    try {
+      const [row] = await this.database.sql<PassportShareState[]>`
+        select passport_share_enabled as enabled, passport_share_id as "shareId"
+        from user_profiles where user_id = ${userId}
+      `;
+      return row ?? { enabled: false, shareId: null };
+    } catch (error) {
+      // Yalnız owner share-state okuması pre-0057 şemada güvenli şekilde kapanır.
+      if (!isMissingPassportShareColumn(error)) throw error;
+      return { enabled: false, shareId: null };
+    }
   }
 
   async setShare(userId: string, enabled: boolean): Promise<PassportShareState | undefined> {
