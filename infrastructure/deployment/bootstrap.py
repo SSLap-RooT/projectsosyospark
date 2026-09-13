@@ -1,6 +1,8 @@
 #!/usr/bin/python3 -I
 """Installed trust boundary. Candidate files are data, never imports or commands."""
 import argparse
+from contextlib import contextmanager
+import fcntl
 import hashlib
 import json
 import os
@@ -14,6 +16,7 @@ import time
 
 INSTALLED = Path('/usr/local/sbin/sosyospark-deploy')
 STATE = Path('/var/lib/sosyospark-deploy')
+DEPLOYMENT_LOCK = Path('/opt/sosyospark/.release-switch.lock')
 ENV = {'PATH': '/usr/local/bin:/usr/bin:/bin', 'LANG': 'C.UTF-8',
        'PYTHONNOUSERSITE': '1', 'PYTHONDONTWRITEBYTECODE': '1'}
 
@@ -120,7 +123,11 @@ def approval(state, candidate, commit, action):
     readable_stage(state)
     path = state / 'approval.json'
     protected(path, private=True)
-    data = json.loads(read_at(state, 'approval.json'))
+    return validate_approval(read_at(state, 'approval.json'), candidate, commit, action)
+
+
+def validate_approval(content, candidate, commit, action):
+    data = json.loads(content)
     canonical(candidate)
     root = Path(data['candidate_root'])
     canonical(root)
@@ -164,6 +171,142 @@ def verify_copy(app, data):
         blobs[name] = (entry['mode'], git_object('blob', content))
     if data['commit_object'].splitlines()[0] != 'tree ' + tree_identity(blobs):
         raise ValueError('Approved source tree identity mismatch')
+
+
+def file_identity(info):
+    # atime okuma sırasında değişebilir; güvenlik/CAS kimliğine dahil edilmez.
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink, info.st_uid,
+            info.st_gid, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def private_bytes(path):
+    protected(path, private=True)
+    info = path.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
+            (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)) != (0, 0, 0o600)):
+        raise ValueError('Root:root 0600 single-link regular approval required')
+    content = read_at(path.parent, path.name)
+    if file_identity(path.lstat()) != file_identity(info):
+        raise ValueError('Approval changed while reading')
+    return content, file_identity(info)
+
+
+@contextmanager
+def approval_lock():
+    # deploy.deployment_lock ile AYNI inode/flock protokolü; mutable import yok.
+    # Canonical base uygulama kullanıcısına aittir; lock dosyası root kontrollüdür.
+    canonical(DEPLOYMENT_LOCK)
+    fd = os.open(DEPLOYMENT_LOCK, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
+                info.st_uid != 0 or info.st_gid != 0 or info.st_mode & 0o022):
+            raise ValueError('Unsafe canonical deployment lock')
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if file_identity(DEPLOYMENT_LOCK.lstat()) != file_identity(info):
+            raise ValueError('Deployment lock changed')
+        yield file_identity(info)
+    finally:
+        os.close(fd)
+
+
+def sync_directory(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def prepared_approval(directory, content, expected_sha):
+    fd, name = tempfile.mkstemp(prefix='.approval-', dir=directory)
+    path = Path(name)
+    try:
+        with os.fdopen(fd, 'wb') as stream:
+            os.fchown(stream.fileno(), 0, 0)
+            os.fchmod(stream.fileno(), 0o600)
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if digest(private_bytes(path)[0]) != expected_sha:
+            raise ValueError('Prepared approval SHA256 mismatch')
+        return path
+    except BaseException:
+        path.unlink()
+        raise
+
+
+def archive_approval(state, content, expected_sha):
+    history = state / 'approval-history'
+    history.mkdir(mode=0o700, exist_ok=True)
+    protected(history, private=True)
+    info = history.lstat()
+    if (not stat.S_ISDIR(info.st_mode) or
+            (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)) != (0, 0, 0o700)):
+        raise ValueError('Root:root 0700 approval history required')
+    destination = history / (expected_sha + '.json')
+    if os.path.lexists(destination):
+        if private_bytes(destination)[0] != content:
+            raise ValueError('Approval history SHA256 mismatch')
+    else:
+        temporary = prepared_approval(history, content, expected_sha)
+        try:
+            # No overwrite; geçici hardlink yalnız yayınlama sırasında, sonra kaldırılır.
+            os.link(temporary, destination, follow_symlinks=False)
+        finally:
+            temporary.unlink()
+    if digest(private_bytes(destination)[0]) != expected_sha:
+        raise ValueError('Archived approval SHA256 mismatch')
+    sync_directory(history)
+    sync_directory(state)
+
+
+def install_approval(state, candidate, commit, reviewed, reviewed_sha, expected_current_sha=None):
+    if os.geteuid() != 0:
+        raise ValueError('Root approval control-plane required')
+    for value in (reviewed_sha, *([expected_current_sha] if expected_current_sha is not None else [])):
+        if not isinstance(value, str) or not re.fullmatch('[a-f0-9]{64}', value):
+            raise ValueError('Exact SHA256 required')
+    readable_stage(state)
+    with approval_lock() as lock_identity:
+        target = state / 'approval.json'
+        old = None
+        if expected_current_sha is None:
+            if os.path.lexists(target):
+                raise ValueError('Initial approval installation requires absent target')
+        else:
+            old, identity = private_bytes(target)
+            if digest(old) != expected_current_sha:
+                raise ValueError('Current approval CAS mismatch')
+        content, _ = private_bytes(reviewed)
+        if digest(content) != reviewed_sha:
+            raise ValueError('Independently reviewed approval SHA256 mismatch')
+        for action in ('--start', '--preflight-only'):
+            data = validate_approval(content, candidate, commit, action)
+        verify_copy(candidate, data)
+        temporary = prepared_approval(state, content, reviewed_sha)
+        try:
+            if old is not None:
+                archive_approval(state, old, expected_current_sha)
+            # Expiry, exact bytes ve CAS atomik yayınlamadan hemen önce yeniden kontrol edilir.
+            validate_approval(private_bytes(temporary)[0], candidate, commit, '--start')
+            if digest(private_bytes(temporary)[0]) != reviewed_sha:
+                raise ValueError('Prepared approval SHA256 mismatch')
+            if file_identity(DEPLOYMENT_LOCK.lstat()) != lock_identity:
+                raise ValueError('Deployment lock changed')
+            if old is not None:
+                current, current_identity = private_bytes(target)
+                if digest(current) != expected_current_sha or current_identity != identity:
+                    raise ValueError('Current approval CAS mismatch')
+                os.replace(temporary, target)
+            else:
+                # link is atomic no-clobber: initial install asla existing target ezmez.
+                os.link(temporary, target, follow_symlinks=False)
+                temporary.unlink()
+            sync_directory(state)
+        finally:
+            if os.path.lexists(temporary):
+                temporary.unlink()
 
 
 def stage(state, candidate, data):
@@ -220,6 +363,11 @@ def main():
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument('--preflight-only', action='store_true')
     group.add_argument('--start', action='store_true')
+    group.add_argument('--approval-install', action='store_true')
+    group.add_argument('--approval-renew', action='store_true')
+    parser.add_argument('--reviewed-approval', type=Path)
+    parser.add_argument('--reviewed-approval-sha256')
+    parser.add_argument('--expected-current-sha256')
     args = parser.parse_args()
     if os.geteuid() != 0 or Path(__file__).absolute() != INSTALLED:
         raise ValueError('Use installed root-controlled bootstrap only')
@@ -227,6 +375,17 @@ def main():
     if INSTALLED.is_relative_to(args.candidate):
         raise ValueError('Bootstrap must be outside candidate')
     os.umask(0o022)
+    if args.approval_install or args.approval_renew:
+        if (args.reviewed_approval is None or args.reviewed_approval_sha256 is None or
+                (args.approval_renew != (args.expected_current_sha256 is not None))):
+            raise ValueError('Explicit reviewed artifact/hash and renewal CAS required')
+        install_approval(STATE, args.candidate, args.commit, args.reviewed_approval,
+                         args.reviewed_approval_sha256, args.expected_current_sha256)
+        print('Approval işlemi başarılı; içerik gizlendi.')
+        return
+    if any(value is not None for value in (args.reviewed_approval,
+            args.reviewed_approval_sha256, args.expected_current_sha256)):
+        raise ValueError('Approval arguments require explicit approval action')
     action = '--start' if args.start else '--preflight-only'
     data = approval(STATE, args.candidate, args.commit, action)
     app = stage(STATE, args.candidate, data)
