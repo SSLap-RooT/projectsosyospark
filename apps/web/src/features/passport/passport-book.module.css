@@ -1,0 +1,425 @@
+.root {
+  --paper: #f0e6d8;
+  --ink: #514039;
+  --gold: #d2b37b;
+  width: 100%;
+  min-width: 0;
+  color: var(--ink);
+  font-family: Georgia, 'Times New Roman', serif;
+}
+/* Anonymous ShellFrame has no sidebar: do not auto-place its main in the sidebar track. */
+:global(.app-body):has(.root):not(:has(> :global(.app-nav))) > :global(.app-main) {
+  grid-column: 1 / -1;
+}
+.root * {
+  box-sizing: border-box;
+}
+.stage {
+  padding: 20px 12px 30px;
+  perspective: 1900px;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+.book {
+  position: relative;
+  width: min(100%, 780px);
+  min-height: 600px;
+  margin: 0 auto;
+  transform-style: preserve-3d;
+  transition: transform 850ms cubic-bezier(0.22, 0.65, 0.23, 1);
+}
+.book[data-state='closed'] {
+  width: min(100%, 390px);
+  transform: rotateZ(-3deg) rotateY(-7deg);
+}
+.binding {
+  position: absolute;
+  inset: -5px;
+  background: #481721 url('/passport/grain.svg');
+  border-radius: 8px 14px 14px 8px;
+  box-shadow:
+    2px 5px 0 #b99970,
+    4px 9px 0 #3d2320,
+    8px 18px 24px #38251b45;
+}
+.spread {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-height: 600px;
+}
+.book[data-state='closed'] .spread {
+  visibility: hidden;
+}
+.page {
+  position: relative;
+  min-width: 0;
+  min-height: 600px;
+  padding: 28px 24px 52px;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  background:
+    linear-gradient(110deg, #fff9ef99, #f0e6d855), url('/passport/security.svg'),
+    url('/passport/grain.svg'), var(--paper);
+  background-size:
+    auto,
+    190px 190px,
+    145px 145px,
+    auto;
+  border-radius: 3px 8px 10px 3px;
+  box-shadow: inset 12px 0 17px -15px #35251bdd;
+}
+.page:nth-child(odd) {
+  box-shadow: inset -15px 0 20px -20px #35251b;
+}
+.heading {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.heading svg {
+  width: 32px;
+  height: 42px;
+  flex: none;
+  color: #967448;
+}
+.heading h2 {
+  font-size: 20px;
+  letter-spacing: 1px;
+  margin: 0;
+}
+.heading h2 span {
+  display: block;
+  font-size: 13px;
+  letter-spacing: 4px;
+  margin-top: 4px;
+}
+.motto {
+  font-size: 10px;
+  letter-spacing: 1px;
+  margin: 26px 0;
+}
+.identity {
+  display: grid;
+  grid-template-columns: 85px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.portrait {
+  padding: 12px 3px;
+  background: #ded5c8;
+  border: 1px solid #b9a48b;
+  min-height: 120px;
+  display: grid;
+  place-items: center;
+}
+.identity dl {
+  margin: 0;
+}
+.identity dt {
+  font-size: 11px;
+  color: #78644e;
+  margin-bottom: 4px;
+}
+.identity dd {
+  font-size: 14px;
+  margin: 0 0 14px;
+}
+.handwritten {
+  font-style: italic;
+  font-size: 22px;
+  text-align: right;
+  margin: 36px 4px 0;
+  color: #927955;
+}
+.sectionTitle {
+  font-size: 19px;
+  margin: 0 0 8px;
+  letter-spacing: 1px;
+}
+.caption {
+  font-size: 12px;
+  margin: 0 0 22px;
+}
+.badges {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 9px;
+}
+.badge {
+  text-align: center;
+  min-width: 0;
+}
+.badgeSymbol {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 2px double #987b47;
+  border-radius: 50%;
+  color: #967448;
+  font-size: 24px;
+}
+.badge h3 {
+  font-size: 12px;
+  line-height: 1.25;
+  margin: 7px 0 4px;
+}
+.badge time {
+  font-size: 10px;
+}
+.stamps {
+  display: grid;
+  gap: 20px;
+  padding: 0 5px;
+}
+.stamp {
+  border: 3px double #436578;
+  color: #31566e;
+  padding: 12px;
+  text-align: center;
+  transform: rotate(-2deg);
+}
+.stamp:nth-child(2) {
+  border-color: #a25e56;
+  color: #904e48;
+  border-radius: 35%;
+  transform: rotate(2deg);
+}
+.stamp:nth-child(3) {
+  border-color: #567861;
+  color: #3f654d;
+  transform: rotate(-1deg);
+}
+.stampTop {
+  font-size: 8px;
+  letter-spacing: 1px;
+}
+.stamp h3 {
+  font-size: 16px;
+  line-height: 1.25;
+  margin: 7px 0;
+}
+.stamp time,
+.stamp strong,
+.stamp p {
+  display: block;
+  font-size: 12px;
+  margin: 5px 0;
+}
+.verified {
+  display: block;
+  font-size: 9px;
+  margin-top: 7px;
+}
+.pageFooter {
+  position: absolute;
+  bottom: 18px;
+  left: 24px;
+  right: 24px;
+  display: flex;
+  justify-content: space-between;
+  border-top: 1px solid #a8926f66;
+  padding-top: 10px;
+  font-size: 9px;
+  letter-spacing: 1px;
+}
+.cover {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 50%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--gold);
+  cursor: pointer;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  transition: transform 850ms cubic-bezier(0.22, 0.65, 0.23, 1);
+}
+.book[data-state='closed'] .cover {
+  left: 0;
+  width: 100%;
+}
+.book[data-state='opening'] .cover,
+.book[data-state='open'] .cover {
+  transform: rotateY(-180deg);
+}
+.book[data-state='open'] .cover {
+  visibility: hidden;
+}
+.coverFront,
+.coverBack {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  backface-visibility: hidden;
+  border-radius: 4px 12px 12px 4px;
+  background:
+    radial-gradient(ellipse at 30% 20%, #70293655, transparent 65%), url('/passport/grain.svg'),
+    #481721;
+  box-shadow:
+    inset 4px 0 8px #210d15,
+    inset 0 0 0 12px #481721,
+    inset 0 0 0 13px #bc986b66;
+  padding: 35px 20px;
+}
+.coverBack {
+  transform: rotateY(180deg);
+  background: var(--paper);
+  justify-content: center;
+}
+.coverFront svg {
+  width: 135px;
+  height: 145px;
+  margin: 40px 0 14px;
+  filter: drop-shadow(0 1px 1px #1e080d);
+}
+.coverBack svg {
+  width: 100px;
+  height: 100px;
+  opacity: 0.3;
+}
+.coverTop,
+.coverBottom {
+  font-size: 9px;
+  letter-spacing: 2px;
+}
+.coverFront strong {
+  font-size: 28px;
+  letter-spacing: 2px;
+}
+.coverTitle {
+  margin-top: 10px;
+  font-size: 20px;
+  letter-spacing: 4px;
+}
+.coverMotto {
+  font-size: 17px;
+  line-height: 1.5;
+  margin-top: 42px;
+  letter-spacing: 2px;
+}
+.coverBottom {
+  margin-top: auto;
+}
+.leaf {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  animation: turn 850ms cubic-bezier(0.32, 0.1, 0.2, 1) both;
+  pointer-events: none;
+}
+.backward {
+  left: 0;
+  transform-origin: right center;
+  animation-name: turnBack;
+}
+.leafFront,
+.leafBack {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  background: var(--paper);
+}
+.leafBack {
+  transform: rotateY(180deg);
+}
+.leaf .page {
+  min-height: 100%;
+}
+@keyframes turn {
+  from {
+    transform: rotateY(0);
+  }
+  to {
+    transform: rotateY(-180deg);
+  }
+}
+@keyframes turnBack {
+  from {
+    transform: rotateY(0);
+  }
+  to {
+    transform: rotateY(180deg);
+  }
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  font-family: inherit;
+}
+.controls button {
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid #a38c69;
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+.controls span {
+  font-size: 13px;
+}
+.controls button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.root button:focus-visible {
+  outline: 3px solid #976c38;
+  outline-offset: 3px;
+}
+.hint {
+  text-align: center;
+  font-size: 14px;
+  color: inherit;
+}
+.root[data-single='true'] .book {
+  width: min(100%, 390px);
+}
+.root[data-single='true'] .spread {
+  grid-template-columns: minmax(0, 1fr);
+}
+.root[data-single='true'] .cover,
+.root[data-single='true'] .leaf {
+  left: 0;
+  width: 100%;
+}
+@media (max-width: 359px) {
+  .page {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .identity {
+    grid-template-columns: 65px minmax(0, 1fr);
+    gap: 10px;
+  }
+  .heading h2 {
+    font-size: 17px;
+  }
+  .coverFront strong {
+    font-size: 24px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .book,
+  .cover {
+    transition: none;
+  }
+  .leaf {
+    animation: none;
+  }
+}

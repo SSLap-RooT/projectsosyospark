@@ -2,6 +2,8 @@ import { Body, Controller, Get, Header, Inject, Param, Patch, UseGuards } from '
 import {
   passportResponseSchema,
   updatePassportVisibilitySchema,
+  updatePassportShareSchema,
+  passportShareStateSchema,
   type SessionUser,
 } from '@sosyospark/contracts';
 import { z } from 'zod';
@@ -9,11 +11,27 @@ import { CurrentAuth, SessionGuard } from '../auth/session.guard.js';
 import { OriginGuard } from '../auth/origin.guard.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { PassportService } from './passport.service.js';
+import { PassportShareService } from './passport-share.service.js';
 
 @Controller('passport')
 @UseGuards(SessionGuard)
 export class PassportController {
-  constructor(@Inject(PassportService) private readonly passport: PassportService) {}
+  constructor(
+    @Inject(PassportService) private readonly passport: PassportService,
+    @Inject(PassportShareService) private readonly sharing: PassportShareService,
+  ) {}
+
+  @Patch('me/share')
+  @UseGuards(OriginGuard)
+  @Header('Cache-Control', 'no-store')
+  async share(
+    @CurrentAuth() auth: { user: SessionUser },
+    @Body(new ZodValidationPipe(updatePassportShareSchema)) body: unknown,
+  ) {
+    return passportShareStateSchema.parse(
+      await this.sharing.setShare(auth.user.id, updatePassportShareSchema.parse(body).enabled),
+    );
+  }
 
   @Get('me')
   @Header('Cache-Control', 'no-store')

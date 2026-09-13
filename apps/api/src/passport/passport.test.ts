@@ -152,6 +152,8 @@ describe('Repository işlem sınırı', () => {
 describe('Veri minimizasyonu', () => {
   it('konum, kaynak, soyadı ve gizli ilerlemeyi dışarı aktarmaz', async () => {
     const repository = {
+      badges: vi.fn().mockResolvedValue([]),
+      attendance: vi.fn().mockResolvedValue([]),
       profile: vi.fn().mockResolvedValue({
         userId: 'target',
         username: 'ada',
@@ -187,6 +189,8 @@ describe('Veri minimizasyonu', () => {
   });
   it('yetkisiz istekte damga sorgusunu çalıştırmaz', async () => {
     const repository = {
+      badges: vi.fn().mockResolvedValue([]),
+      attendance: vi.fn().mockResolvedValue([]),
       profile: vi.fn().mockResolvedValue({ userId: 'target', visibility: 'private' }),
       stamps: vi.fn(),
     };

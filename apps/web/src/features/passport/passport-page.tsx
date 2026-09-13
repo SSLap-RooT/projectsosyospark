@@ -2,15 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import type { PassportResponse, PassportVisibility } from '@sosyospark/contracts';
-import { IconCalendar, IconGroups, IconSparkle, IconLock } from '../../components/icons';
-import {
-  InlineAlert,
-  PageContainer,
-  PageHeader,
-  Panel,
-  PanelBody,
-  UserAvatar,
-} from '../../components/ui';
+import { InlineAlert, PageContainer, PageHeader } from '../../components/ui';
+import { PassportBook } from './passport-book';
+import { PassportShare } from './passport-share';
 import { fetchPassport, updatePassportVisibility } from './passport-api';
 import styles from './passport.module.css';
 
@@ -67,95 +61,34 @@ export function PassportPage({ username }: { username?: string }) {
       ) : null}
       {data ? (
         <>
-          <Panel>
-            <PanelBody>
-              <div className={styles.identity}>
-                <UserAvatar
-                  name={data.profile.displayName}
-                  src={data.profile.avatarUrl}
-                  size="xl"
-                />
-                <div>
-                  <h2>{data.profile.displayName}</h2>
-                  <p>@{data.profile.username}</p>
-                  <p>
-                    SosyoSpark’a katılım:{' '}
-                    <time dateTime={data.profile.memberSince}>
-                      {date(data.profile.memberSince)}
-                    </time>
-                  </p>
-                </div>
-              </div>
+          <PassportBook profile={data.profile} badges={data.badges} attendance={data.attendance} />
+          {data.isOwner ? (
+            <PassportShare initial={data.share ?? { enabled: false, shareId: null }} />
+          ) : null}
+          {data.isOwner ? (
+            <div className={styles.privacy}>
+              <label htmlFor="passport-visibility">Pasaport görünürlüğü</label>
+              <select
+                id="passport-visibility"
+                value={data.visibility}
+                disabled={saving}
+                onChange={(event) => void save(event.target.value as PassportVisibility)}
+              >
+                <option value="private">Yalnız ben</option>
+                <option value="friends">Arkadaşlarım</option>
+                <option value="public">Giriş yapmış herkes</option>
+              </select>
               <p>
-                <strong>{data.stats.earnedStampCount}</strong> damga kazanıldı
+                Bu ayar anonim paylaşımı açmaz. Rozetlerin ve kazanılmış damgaların görünür.
+                Etkinlik ve grup ayrıntıların paylaşılmaz. Yetkili süper yöneticiler inceleyebilir.
               </p>
-              {data.isOwner ? (
-                <div className={styles.privacy}>
-                  <label htmlFor="passport-visibility">Pasaport görünürlüğü</label>
-                  <select
-                    id="passport-visibility"
-                    value={data.visibility}
-                    disabled={saving}
-                    onChange={(event) => void save(event.target.value as PassportVisibility)}
-                  >
-                    <option value="private">Yalnız ben</option>
-                    <option value="friends">Arkadaşlarım</option>
-                    <option value="public">Giriş yapmış herkes</option>
-                  </select>
-                  <p>
-                    Paylaşırsan kazanılmış damgaların ve kazanım tarihleri görünür. Etkinlik ve grup
-                    ayrıntıların paylaşılmaz. Yetkili süper yöneticiler inceleyebilir.
-                  </p>
-                  <span role="status">
-                    {saving ? 'Kaydediliyor…' : saved ? 'Görünürlük kaydedildi.' : ''}
-                  </span>
-                </div>
-              ) : null}
-            </PanelBody>
-          </Panel>
-          <section aria-labelledby="passport-stamps">
-            <h2 id="passport-stamps">Damgalar</h2>
-            {data.stats.earnedStampCount === 0 ? <p>Henüz kazanılmış damga yok.</p> : null}
-            <div className={styles.collection}>
-              {data.stamps.map((stamp) => {
-                const Icon = !stamp.earnedAt
-                  ? IconLock
-                  : stamp.iconKey === 'groups'
-                    ? IconGroups
-                    : stamp.iconKey === 'calendar'
-                      ? IconCalendar
-                      : IconSparkle;
-                return (
-                  <article
-                    key={stamp.code}
-                    className={`${styles.stamp} ${!stamp.earnedAt ? styles.locked : ''}`}
-                  >
-                    <span
-                      className={`${styles.icon} ${stamp.category === 'community' ? styles.community : ''}`}
-                    >
-                      <Icon size={28} />
-                    </span>
-                    <h3>{stamp.title}</h3>
-                    <p>{stamp.description}</p>
-                    {stamp.earnedAt ? (
-                      <time dateTime={stamp.earnedAt}>{date(stamp.earnedAt)}</time>
-                    ) : (
-                      <p>Henüz kazanılmadı</p>
-                    )}
-                  </article>
-                );
-              })}
+              <span role="status">
+                {saving ? 'Kaydediliyor…' : saved ? 'Görünürlük kaydedildi.' : ''}
+              </span>
             </div>
-          </section>
+          ) : null}
         </>
       ) : null}
     </PageContainer>
   );
-}
-
-function date(value: string) {
-  return new Intl.DateTimeFormat('tr-TR', {
-    dateStyle: 'long',
-    timeZone: 'Europe/Istanbul',
-  }).format(new Date(value));
 }
