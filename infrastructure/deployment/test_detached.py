@@ -73,7 +73,7 @@ class DetachedTests(unittest.TestCase):
             detached.legacy_db('db:migrate')
         self.assertEqual(run.call_args.args[0], ['./infrastructure/scripts/run-with-env.sh',
                          'pnpm', '--dir', 'packages/database', 'db:migrate'])
-        self.assertEqual(run.call_args.kwargs['cwd'], Path('/opt/sosyospark/app'))
+        self.assertEqual(run.call_args.kwargs['cwd'], detached.APP)
 
     def test_migration_failure_is_critical(self):
         log = io.StringIO()
@@ -105,7 +105,19 @@ class DetachedTests(unittest.TestCase):
 
 class MigrationHistoryTests(unittest.TestCase):
     def setUp(self):
-        self.app = detached.APP
+        # The bootstrap policy is intentionally frozen at 0055, not today's tip.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.app = Path(tmp.name)
+        directory = self.app / 'packages/database/drizzle'
+        shutil.copytree(detached.APP / 'packages/database/drizzle', directory)
+        journal = directory / 'meta/_journal.json'
+        data = json.loads(journal.read_text())
+        data['entries'] = [entry for entry in data['entries'] if entry['idx'] <= 54]
+        journal.write_text(json.dumps(data, indent=2) + '\n')
+        source = patch.object(detached, 'APP', self.app)
+        source.start()
+        self.addCleanup(source.stop)
         self.wanted = deploy.journal_hashes(self.app)
         self.gaps = {
             '2a4d65ec9a168b644664a95d1b787f5968fe9b91d8b5df82ed6db805c3a13477',
