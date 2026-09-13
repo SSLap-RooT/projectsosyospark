@@ -38,7 +38,7 @@ def chain(app):
 
 def ledger(runtime):
     # Runtime supplies installed DB/config dependencies, never the migration chain.
-    text = deploy.run(['runuser', '-u', 'sosyospark', '--', 'bash',
+    text = deploy.run([deploy.EXECUTABLES['runuser'], '-u', 'sosyospark', '--', deploy.EXECUTABLES['bash'],
         str(runtime / 'infrastructure/scripts/run-release-env.sh'), '/usr/local/bin/node',
         str(Path(__file__).with_name('migration-ledger.mjs')), str(runtime)],
         cwd=runtime, timeout=30)
