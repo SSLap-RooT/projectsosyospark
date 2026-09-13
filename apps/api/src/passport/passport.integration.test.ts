@@ -256,8 +256,8 @@ describe.skipIf(!enabled)('İzole PostgreSQL Sosyal Pasaport', () => {
     const owner = await user();
     const other = await user();
     const sharing = new PassportShareService(repository, {} as ObjectStorageService);
-    expect(await repository.profile(owner.username)).toMatchObject({
-      shareEnabled: false,
+    expect((await service.get(owner, owner.username)).share).toEqual({
+      enabled: false,
       shareId: null,
     });
     await repository.setVisibility(owner.id, 'public');
