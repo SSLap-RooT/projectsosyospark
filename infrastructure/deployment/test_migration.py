@@ -28,6 +28,7 @@ class MigrationTests(unittest.TestCase):
         data['entries'] = data['entries'][:55]
         self.write_journal(self.old, data)
         (self.old / 'packages/database/drizzle/0056_social_passport.sql').unlink()
+        (self.old / 'packages/database/drizzle/0057_passport_anonymous_share.sql').unlink()
         self.rows = [{'id': i + 1, 'hash': digest, 'created_at': entry['when']}
                      for i, (entry, digest) in enumerate(migration.chain(self.old))
                      if digest not in migration.HISTORICAL_GAPS]
@@ -51,8 +52,9 @@ class MigrationTests(unittest.TestCase):
         return self.rows + [{'id': 100 + i, 'hash': digest, 'created_at': entry['when']}
                             for i, (entry, digest) in enumerate(self.plan()[2])]
 
-    def test_0055_to_0056_old_current_does_not_know_new_migration(self):
-        self.assertEqual([entry['tag'] for entry, _ in self.plan()[2]], ['0056_social_passport'])
+    def test_0055_to_0057_old_current_does_not_know_new_migrations(self):
+        self.assertEqual([entry['tag'] for entry, _ in self.plan()[2]],
+                         ['0056_social_passport', '0057_passport_anonymous_share'])
         self.assertEqual(len(migration.chain(self.old)), 55)
 
     def test_already_applied(self):
@@ -84,20 +86,20 @@ class MigrationTests(unittest.TestCase):
 
     def test_known_gaps_only(self):
         self.assertEqual(len(self.rows), 53)
-        self.assertEqual(len(self.plan()[2]), 1)
+        self.assertEqual(len(self.plan()[2]), 2)
         for i in range(len(self.rows)):
             with self.subTest(missing=i), self.assertRaises(ValueError):
                 self.plan(self.rows[:i] + self.rows[i + 1:])
 
     def test_multiple_future_suffix(self):
         data = self.journal(self.new)
-        entry = dict(data['entries'][-1], idx=56, tag='0057_future',
+        entry = dict(data['entries'][-1], idx=57, tag='0058_future',
                      when=data['entries'][-1]['when'] + 1)
         data['entries'].append(entry)
         self.write_journal(self.new, data)
-        (self.new / 'packages/database/drizzle/0057_future.sql').write_text('select 57;')
+        (self.new / 'packages/database/drizzle/0058_future.sql').write_text('select 58;')
         self.assertEqual([e['tag'] for e, _ in self.plan()[2]],
-                         ['0056_social_passport', '0057_future'])
+                         ['0056_social_passport', '0057_passport_anonymous_share', '0058_future'])
         with patch.object(migration, 'ledger', return_value=self.after()):
             before = (migration.chain(self.new), self.rows, migration.chain(self.new)[55:])
             migration.verify(self.new, self.old, before)

@@ -119,8 +119,100 @@ cat /tmp/sosyospark-approval-request.json > "$TMP/approval.json"
 printf '%s  %s\n' "$REVIEWED_APPROVAL_SHA256" "$TMP/approval.json" | sha256sum -c -
 test ! -e /var/lib/sosyospark-deploy/approval.json
 test ! -L /var/lib/sosyospark-deploy/approval.json
-install -o root -g root -m 0600 "$TMP/approval.json" /var/lib/sosyospark-deploy/approval.json
+chown root:root "$TMP/approval.json"
+chmod 0600 "$TMP/approval.json"
+/usr/local/sbin/sosyospark-deploy --approval-install \
+  --candidate /opt/sosyospark/workspace/projectsosyospark --commit "$MERGED_SHA" \
+  --reviewed-approval "$TMP/approval.json" \
+  --reviewed-approval-sha256 "$REVIEWED_APPROVAL_SHA256"
 ```
+
+Initial install hedefin **yokluğunu** kilit altında yeniden denetler; existing
+dosyayı asla ezmez. Canonical `/opt/sosyospark/.release-switch.lock` mevcut,
+root:root regular single-link ve group/other write kapalı olmalıdır. Eksik/güvensiz
+lock otomatik yaratılmaz veya onarılmaz; ayrı host kurulum review'i gerekir.
+
+## Approval Renewal / Rotation
+
+Bu prosedür mevcut `/var/lib/sosyospark-deploy/approval.json` önceki release'e
+aitken yeni independently-reviewed release approval'ını kurmak içindir.
+Initial install yerine açık `--approval-renew` kullanılır. Bu belge ve örnekler
+production üzerinde bu geliştirme görevi kapsamında **çalıştırılmamıştır**.
+Yeni eylemler için yukarıdaki bağımsız bootstrap DATA upgrade review'i gerekir;
+mutable repository Python dosyasını root çalıştırmak yasaktır.
+
+1. Mevcut approval'ın beklenen SHA256 değerini review başlangıcında root shell'de
+   kaydet; JSON içeriğini loglama. Önce owner/mode ve ancestor güvenliğini kontrol et:
+
+   ```sh
+   namei -l /var/lib/sosyospark-deploy/approval.json
+   stat -c '%U:%G %a %F %h' /var/lib/sosyospark-deploy/approval.json
+   EXPECTED_CURRENT_SHA256=$(sha256sum /var/lib/sosyospark-deploy/approval.json | cut -d ' ' -f 1)
+   ```
+
+   Beklenti root:root 0600, symlink olmayan tek-link regular file'dır. Bu hash'i
+   review kaydına bağla; CAS hatasını aşmak için körlemesine yeni hash alıp tekrarlama.
+
+2. Yukarıdaki unprivileged request üretimini yeni exact candidate/commit için yap.
+   Bağımsız reviewer request'in candidate/root, commit nesnesi/tree, tüm manifest
+   SHA256'ları, source/tooling fingerprint'leri, compatibility/smoke ve expiry'sini
+   inceler. Ayrı approval şeması veya self-approval yoktur. Son reviewed JSON'un
+   SHA256'sını bağımsız kanaldan `REVIEWED_APPROVAL_SHA256` olarak al. Yerel hash
+   hesaplamak review yerine geçmez. Request'ten yalnız reviewed karar/expiry
+   güncellemeleri yapılır; exact kaynak bağları değiştirilemez.
+3. Reviewed artifact'ı root-controlled ancestor'lar altındaki private bir regular
+   dosyaya DATA olarak al (`$TMP/approval.json`, root:root 0600). Symlink/hardlink,
+   special file veya writable ancestor kabul edilmez. Hash'i doğrula ve kurulu
+   canonical bootstrap'ı çağır:
+
+   ```sh
+   printf '%s  %s\n' "$REVIEWED_APPROVAL_SHA256" "$TMP/approval.json" | sha256sum -c -
+   /usr/local/sbin/sosyospark-deploy --approval-renew \
+     --candidate /opt/sosyospark/workspace/projectsosyospark --commit "$MERGED_SHA" \
+     --reviewed-approval "$TMP/approval.json" \
+     --reviewed-approval-sha256 "$REVIEWED_APPROVAL_SHA256" \
+     --expected-current-sha256 "$EXPECTED_CURRENT_SHA256"
+   printf '%s  %s\n' "$REVIEWED_APPROVAL_SHA256" /var/lib/sosyospark-deploy/approval.json | sha256sum -c -
+   stat -c '%U:%G %a %F %h' /var/lib/sosyospark-deploy/approval.json
+   ```
+
+**Fail-closed koşulları:** root/kurulu bootstrap koşulu, iki exact SHA256,
+mevcut dosyanın SHA256 ve inode/metadata CAS eşleşmesi, artifact hash'i, mevcut
+approval doğrulayıcısının schema/scope/actions/commit/candidate/root/fingerprint/
+compatibility/smoke/expiry kontrolleri, candidate bytes/tree doğrulaması zorunludur.
+Traversal, symlink, hardlink, special file, güvensiz owner/mode, bozuk history,
+eksik veya aktif canonical lock, I/O/fsync hataları işlemi başarısız kılar.
+Expiry yayınlamadan hemen önce tekrar doğrulanır. Önceki approval'ın expiry'sinin
+geçmiş veya eski candidate'a ait olması normaldir: arşiv güveni mevcut güvenli
+dosyanın **exact beklenen SHA256 bytes** eşleşmesidir; eski approval tekrar deploy
+yetkisi kazanmaz ve yeni release'in bağlarıyla doğrulanmaya çalışılmaz.
+
+**Arşiv ve atomiklik:** Önce eski bytes
+`/var/lib/sosyospark-deploy/approval-history/<EXPECTED_CURRENT_SHA256>.json`
+altında hash doğrulamalı ve fsync edilmiş olarak korunur. History root:root 0700,
+dosya root:root 0600 regular single-link'tir; mevcut aynı hash kaydı doğrulanır,
+asla körlemesine üzerine yazılmaz. Yeni approval state dizininde unique 0600
+temporary file'a yazılır; root ownership, flush/fsync ve tekrar SHA doğrulaması
+sonrasında `os.replace` ile aynı filesystem'de atomik yayınlanır, state directory
+fsync edilir. Eski approval önceden silinmez. Rename öncesi hata eski approval'ı
+korur; rename sonrası directory-fsync hatasında komut başarısız olabilir ama yeni
+dosya tamdır ve eski bytes arşivdedir. Kör retry yerine installed hash/state
+incelenir. Crash'te aktif hedef eski veya yeni tam dosyadır; partial JSON değildir.
+Başarısız denemeden kalan private temporary/history kayıtları trust anchor değildir;
+ayrı bakım review'i olmadan kaldırılmaz. History otomatik prune edilmez.
+
+**Deployment lock/race garantisi:** Renewal baştan sona existing
+`/opt/sosyospark/.release-switch.lock` inode'u üzerinde deployment ile aynı
+exclusive non-blocking `flock` tutar; ayrı lock namespace yoktur. Aktif deployment
+renewal'ı, renewal da deployment'ın lock almasını engeller. Review sonrasında başka
+renewal olursa beklenen SHA tutmaz. Final CAS inode/metadata değişimini de reddeder.
+Detached launcher henüz lock almadan kuyrukta bekliyorsa, staged adapter canonical
+lock içindeki mevcut approval kontrolünde superseded stage'i reddeder; yeni approval
+ile yeniden bootstrap/preflight gerekir. Lock dosyası hiçbir operatör tarafından
+silinmemeli/replace edilmemelidir: canonical base uygulama kullanıcısına ait mevcut
+host layout'udur, inode istikrarı deployment protokolünün ortak önkoşuludur; renewal
+lock inode değişimini yayınlama öncesinde de denetler. Root'un protokol dışı keyfi
+filesystem yazılarına karşı `flock` bir güvenlik izolasyonu değildir.
 
 Designated smoke oturumu ayrı güvenli operatör kanalından
 `/var/lib/sosyospark-deploy/admin-users-smoke-input.json` içine root:root 0600
