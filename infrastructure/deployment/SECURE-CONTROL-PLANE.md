@@ -152,6 +152,7 @@ mutable repository Python dosyasını root çalıştırmak yasaktır.
 
    Beklenti root:root 0600, symlink olmayan tek-link regular file'dır. Bu hash'i
    review kaydına bağla; CAS hatasını aşmak için körlemesine yeni hash alıp tekrarlama.
+
 2. Yukarıdaki unprivileged request üretimini yeni exact candidate/commit için yap.
    Bağımsız reviewer request'in candidate/root, commit nesnesi/tree, tüm manifest
    SHA256'ları, source/tooling fingerprint'leri, compatibility/smoke ve expiry'sini
