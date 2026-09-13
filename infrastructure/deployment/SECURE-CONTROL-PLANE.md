@@ -13,6 +13,16 @@ review'inde denetlenmelidir (`getfacl -p`). POSIX ACL effective write mask'i mod
 group-write bitinde görünür; bootstrap bu biti de reddeder.
 
 - Kurulu bootstrap yalnız Python standart kütüphanesini, `-I` isolated modunda kullanır.
+- Bootstrap `PATH=/usr/local/bin:/usr/bin:/bin` olarak dar tutulur; `/usr/sbin`
+  eklenmez. Deployment prerequisite eşlemesi `deploy.EXECUTABLES` içinde sabittir:
+  `runuser=/usr/sbin/runuser`, `node=/usr/local/bin/node`,
+  `pnpm=/usr/local/bin/pnpm`; `rsync`, `systemd-run`, `docker`, `bash` için `/usr/bin`.
+  Kontrol doğrudan bu yolların dosya ve executable olmasını ister; ambient `PATH`
+  araması veya alternatif binary fallback'i yoktur. Migration, prerequisite ve
+  ortak deployment/baseline kullanıcı değiştirme çağrıları absolute `runuser`
+  kullanır; alt shell `/usr/bin/bash`, Python `/usr/bin/python3` ile seçilir.
+  Bu, tüm host executable'ları için yeni bir bütünlük doğrulaması değildir;
+  canonical host kurulumunun güvenilirliği mevcut operasyonel önkoşuldur.
 - `/var/lib/sosyospark-deploy/approval.json` root:root 0600 trust anchor'dır.
   Parent root:root 0711: listeleme/yazma yok; unprivileged build/DB yardımcılarına
   yalnız bilinen staging yollarına traversal sağlar. `logs` 0700, `staging` 0755.

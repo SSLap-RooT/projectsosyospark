@@ -74,7 +74,7 @@ class BaselineReuseTests(ReleaseTests):
                     patch.object(baseline.subprocess, 'run') as run, \
                     patch.object(deploy, 'worker_sample', return_value=(1, '0', 'id', '2')):
                 def check(args, **kwargs):
-                    if args[0] == 'runuser':
+                    if args[0] == '/usr/sbin/runuser':
                         self.assertEqual(os.stat(os.path.dirname(args[-1])).st_mode & 0o777, 0o750)
                 run.side_effect = check
                 baseline.main(lock_held=True)

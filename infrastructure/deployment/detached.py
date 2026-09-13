@@ -233,15 +233,16 @@ def release_prerequisites():
         path = BASE / name
         if path.resolve() != path or not path.is_dir():
             raise ValueError('Canonical prerequisite directory required')
-    for command in ('rsync', 'node', 'pnpm', 'systemd-run', 'runuser', 'docker', 'bash'):
-        if not deploy.shutil.which(command):
+    # Sabit yollar kontrol edilir; ambient PATH veya alternatif binary kabul edilmez.
+    for executable in deploy.EXECUTABLES.values():
+        if not Path(executable).is_file() or not os.access(executable, os.X_OK):
             raise ValueError('Missing deployment executable')
-    deploy.run(['runuser', '-u', 'sosyospark', '--', 'python3', '-B', '-c',
+    deploy.run([deploy.EXECUTABLES['runuser'], '-u', 'sosyospark', '--', '/usr/bin/python3', '-B', '-c',
                 'import os; from pathlib import Path; '
                 'assert all(os.access(p, os.W_OK | os.X_OK) for p in '
                 '["/opt/sosyospark/releases", "/opt/sosyospark/.local/share/pnpm/store"]); '
                 'assert os.access("/opt/sosyospark/shared/production.env", os.R_OK)'])
-    if deploy.run(['runuser', '-u', 'sosyospark', '--', '/usr/local/bin/pnpm', '--version'], cwd=APP).strip() != '9.15.9':
+    if deploy.run([deploy.EXECUTABLES['runuser'], '-u', 'sosyospark', '--', deploy.EXECUTABLES['pnpm'], '--version'], cwd=APP).strip() != '9.15.9':
         raise ValueError('Pinned pnpm required')
     for name in ('pnpm-lock.yaml', 'pnpm-workspace.yaml'):
         if not (APP / name).is_file():
@@ -253,9 +254,9 @@ def release_prerequisites():
         path = Path('/etc/systemd/system') / (service + '.d')
         if path.is_symlink():
             raise ValueError('Unsafe override directory')
-    deploy.run(['runuser', '-u', 'sosyospark', '--', 'bash',
+    deploy.run([deploy.EXECUTABLES['runuser'], '-u', 'sosyospark', '--', deploy.EXECUTABLES['bash'],
                 str(HERE.parent / 'scripts/prepare-release.sh'), '--dry-run'])
-    deploy.run(['docker', 'exec', 'sosyospark-postgres', 'sh', '-ec',
+    deploy.run([deploy.EXECUTABLES['docker'], 'exec', 'sosyospark-postgres', 'sh', '-ec',
                 'command -v pg_dump >/dev/null; command -v pg_restore >/dev/null'])
 
 

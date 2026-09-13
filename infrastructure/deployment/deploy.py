@@ -24,6 +24,15 @@ from rollback_state import DeploymentState, ActivationFailure, authorize
 
 HERE = Path(__file__).resolve().parent
 SERVICES = {'api': 'sosyospark-api.service', 'worker': 'sosyospark-worker.service', 'web': 'sosyospark-web.service'}
+EXECUTABLES = {
+    'rsync': '/usr/bin/rsync',
+    'node': '/usr/local/bin/node',
+    'pnpm': '/usr/local/bin/pnpm',
+    'systemd-run': '/usr/bin/systemd-run',
+    'runuser': '/usr/sbin/runuser',
+    'docker': '/usr/bin/docker',
+    'bash': '/usr/bin/bash',
+}
 
 
 @contextmanager
@@ -170,7 +179,7 @@ def backup():
 
 
 def db(app, script):
-    return run(['runuser', '-u', 'sosyospark', '--', 'bash',
+    return run([EXECUTABLES['runuser'], '-u', 'sosyospark', '--', EXECUTABLES['bash'],
                 str(app / 'infrastructure/scripts/run-release-env.sh'),
                 '/usr/local/bin/pnpm', '--dir', 'packages/database', script], cwd=app, timeout=600)
 
@@ -256,7 +265,7 @@ class Production:
             raise ValueError('ROLLBACK_CANDIDATE_INVALID: runtime/env UNKNOWN')
 
     def prepare(self):
-        output = run(['runuser', '-u', 'sosyospark', '--', 'bash', str(HERE.parent / 'scripts/prepare-release.sh'), '--execute'], timeout=600)
+        output = run([EXECUTABLES['runuser'], '-u', 'sosyospark', '--', EXECUTABLES['bash'], str(HERE.parent / 'scripts/prepare-release.sh'), '--execute'], timeout=600)
         return release(BASE, output.strip().splitlines()[-1])
 
     def build(self, app):
