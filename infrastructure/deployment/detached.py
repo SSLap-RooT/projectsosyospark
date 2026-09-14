@@ -35,12 +35,24 @@ API_STARTUP_TIMEOUT = 45
 API_STARTUP_INTERVAL = 1
 WEB_STARTUP_TIMEOUT = 45
 WEB_STARTUP_INTERVAL = 1
+WEB_VALIDATION_REASONS = frozenset({
+    'service_not_running', 'main_pid_not_ready', 'process_not_ready',
+    'release_identity_mismatch', 'listener_not_ready', 'listener_identity_mismatch',
+    'http_not_ready', 'readiness_timeout', 'runtime_identity_mismatch', 'validation_error',
+})
+
+
+def web_validation_error(error, reason):
+    # Ham exception metni yerine yalnız sabit sınıflandırma loglanır.
+    error.validation_reason = reason
+    return error
 
 
 def startup_remaining(deadline, limit):
     remaining = deadline - time.monotonic()
     if remaining <= 0:
-        raise deploy.ActivationFailure('Startup readiness deadline exceeded')
+        raise web_validation_error(deploy.ActivationFailure('Startup readiness deadline exceeded'),
+                                   'readiness_timeout')
     return min(limit, remaining)
 
 
@@ -60,7 +72,9 @@ class Events:
         allowed = {'available_mib', 'minimum_mib', 'load1', 'cpus', 'backup_bytes'}
         if not phase.replace('_', '').isalnum() or status not in {'START', 'PASS', 'FAIL', 'CRITICAL'}:
             raise ValueError('Invalid event')
-        safe = {'endpoint': smoke.ENDPOINTS, 'classification': smoke.CLASSIFICATIONS}
+        safe = {'endpoint': smoke.ENDPOINTS, 'classification': smoke.CLASSIFICATIONS,
+                'validation_reason': WEB_VALIDATION_REASONS,
+                'last_validation_reason': WEB_VALIDATION_REASONS}
         if any(not ((k in allowed and type(v) in (int, float)) or
                     (k == 'http_status' and type(v) is int and 0 <= v <= 599) or
                     (k in safe and isinstance(v, str) and v in safe[k]))
@@ -177,15 +191,18 @@ def migration_current(app, old=None, runtime=None):
 
 def runtime_sample(kind, app, *, startup=None):
     # Startup kimlikleri API/Web beklemesi boyunca sabit tutulur.
-    def pending(message):
+    def pending(message, reason):
         if startup is not None:
-            raise deploy.HealthPending(message)
-        raise ValueError(message)
+            raise web_validation_error(deploy.HealthPending(message), reason)
+        raise web_validation_error(ValueError(message), reason)
+
+    def fail(error, reason='runtime_identity_mismatch'):
+        raise web_validation_error(error, reason)
 
     def remember(key, value):
         if startup is not None:
             if key in startup and startup[key] != value:
-                raise deploy.ActivationFailure('Runtime changed during startup')
+                fail(deploy.ActivationFailure('Runtime changed during startup'))
             startup[key] = value
 
     def timeout():
@@ -197,17 +214,27 @@ def runtime_sample(kind, app, *, startup=None):
     state = dict(line.split('=', 1) for line in text.splitlines() if '=' in line)
     if state.get('ActiveState') != 'active' or state.get('SubState') != 'running':
         if kind == 'web' and startup is not None and state.get('ActiveState') != 'activating':
-            raise deploy.ActivationFailure('Web runtime is not starting or running')
+            fail(deploy.ActivationFailure('Web runtime is not starting or running'), 'service_not_running')
         if startup is not None and 'launcher' in startup:
-            raise deploy.ActivationFailure('Runtime stopped during startup')
-        pending('Inactive runtime')
+            fail(deploy.ActivationFailure('Runtime stopped during startup'), 'service_not_running')
+        pending('Inactive runtime', 'service_not_running')
     if state.get('ControlGroup') != '/system.slice/' + service:
-        raise ValueError('Wrong cgroup')
+        fail(ValueError('Wrong cgroup'))
     if not deploy.re.fullmatch('[a-f0-9]{32}', state.get('InvocationID', '')):
-        raise ValueError('Missing invocation')
+        fail(ValueError('Missing invocation'))
+    if not state.get('NRestarts', '').isdigit():
+        fail(ValueError('Missing launcher'))
+    # Yalnız ilk, geçerli invocation örneğinde yayımlanmamış PID beklenir.
+    # Pozitif ama yanlış PID veya daha önce görülen launcher'ın kaybı retry edilmez.
+    if (kind == 'web' and startup is not None and 'launcher' not in startup
+            and state.get('MainPID') == '0'):
+        remember('invocation', (state['InvocationID'], state['NRestarts']))
+        pending('Web main PID pending', 'main_pid_not_ready')
+    if kind == 'web' and startup is not None:
+        remember('invocation', (state['InvocationID'], state['NRestarts']))
     pids = (Path('/sys/fs/cgroup/system.slice') / service / 'cgroup.procs').read_text().split()
-    if state.get('MainPID') not in pids or not state.get('NRestarts', '').isdigit():
-        raise ValueError('Missing launcher')
+    if state.get('MainPID') not in pids:
+        fail(ValueError('Missing launcher'))
     remember('launcher', (state['MainPID'], state['NRestarts'], state['InvocationID']))
     runtime = []
     for pid in pids:
@@ -217,26 +244,26 @@ def runtime_sample(kind, app, *, startup=None):
             match = b'dist/main.js' in cmd if kind == 'api' else b'next-server' in cmd
             if match and Path(os.readlink(proc / 'exe')).name == 'node':
                 if (proc / 'cwd').resolve() != app.resolve() / ('apps/' + kind):
-                    raise ValueError('Wrong runtime release')
+                    fail(ValueError('Wrong runtime release'), 'release_identity_mismatch')
                 runtime.append(pid)
         except FileNotFoundError:
             continue
     if not runtime:
         if startup is not None and 'runtime' in startup:
-            raise deploy.ActivationFailure('Runtime disappeared during startup')
-        pending('Expected one component runtime')
+            fail(deploy.ActivationFailure('Runtime disappeared during startup'))
+        pending('Expected one component runtime', 'process_not_ready')
     if len(runtime) != 1:
-        raise ValueError('Expected one component runtime')
+        fail(ValueError('Expected one component runtime'))
     remember('runtime', runtime[0])
     port = '4000' if kind == 'api' else '3000'
     listener = deploy.run(['ss', '-H', '-ltnp', 'sport = :' + port], timeout=timeout())
     if not listener.strip():
-        pending('Runtime listener pending')
+        pending('Runtime listener pending', 'listener_not_ready')
     if any('pid=' + runtime[0] + ',' not in line for line in listener.splitlines()):
-        raise ValueError('Port not owned by selected runtime')
+        fail(ValueError('Port not owned by selected runtime'), 'listener_identity_mismatch')
     if kind == 'web' and any(set(deploy.re.findall(r'pid=(\d+),', line)) != {runtime[0]}
                              for line in listener.splitlines()):
-        raise ValueError('Port shared with another runtime')
+        fail(ValueError('Port shared with another runtime'), 'listener_identity_mismatch')
     return state['MainPID'], state['NRestarts'], state['InvocationID'], runtime[0]
 
 
@@ -267,18 +294,34 @@ def web_readiness(app):
     app = app.resolve()
     deadline = time.monotonic() + WEB_STARTUP_TIMEOUT
     startup = {'deadline': deadline}
+    last_reason = None
+
+    def remaining(limit):
+        try:
+            return startup_remaining(deadline, limit)
+        except deploy.ActivationFailure as error:
+            if last_reason is not None:
+                error.last_validation_reason = last_reason
+            raise
+
     while True:
-        startup_remaining(deadline, WEB_STARTUP_INTERVAL)
+        remaining(WEB_STARTUP_INTERVAL)
         try:
             first = runtime_sample('web', app, startup=startup)
-            deploy.http('http://127.0.0.1:3000/',
-                        startup_timeout=startup_remaining(deadline, 5), retry_http_status=False)
+            request_timeout = remaining(5)
+            try:
+                deploy.http('http://127.0.0.1:3000/',
+                            startup_timeout=request_timeout, retry_http_status=False)
+            except (RuntimeError, ValueError) as error:
+                raise web_validation_error(error, 'http_not_ready')
             if runtime_sample('web', app, startup=startup) != first:
-                raise deploy.ActivationFailure('Runtime changed during startup')
-            startup_remaining(deadline, WEB_STARTUP_INTERVAL)
+                raise web_validation_error(deploy.ActivationFailure('Runtime changed during startup'),
+                                           'runtime_identity_mismatch')
+            remaining(WEB_STARTUP_INTERVAL)
             return first
-        except deploy.HealthPending:
-            time.sleep(startup_remaining(deadline, WEB_STARTUP_INTERVAL))
+        except deploy.HealthPending as error:
+            last_reason = getattr(error, 'validation_reason', 'validation_error')
+            time.sleep(remaining(WEB_STARTUP_INTERVAL))
 
 
 def strict_health(kind, app):
@@ -297,7 +340,8 @@ def strict_health(kind, app):
     for _ in range(5):
         time.sleep(2)
         if runtime_sample(kind, app) != first:
-            raise deploy.ActivationFailure('Runtime restarted during observation')
+            raise web_validation_error(deploy.ActivationFailure('Runtime restarted during observation'),
+                                       'runtime_identity_mismatch')
 
 
 def validate_overrides():
@@ -360,9 +404,17 @@ class FirstProduction(deploy.Production):
         self.event(name, 'START')
         try:
             value = fn(*args)
-        except BaseException:
+        except BaseException as error:
             try:
-                self.event(name, 'FAIL')
+                metadata = {}
+                if name == 'validate_web':
+                    reason = getattr(error, 'validation_reason', None)
+                    metadata['validation_reason'] = (reason if isinstance(reason, str)
+                        and reason in WEB_VALIDATION_REASONS else 'validation_error')
+                    last = getattr(error, 'last_validation_reason', None)
+                    if isinstance(last, str) and last in WEB_VALIDATION_REASONS:
+                        metadata['last_validation_reason'] = last
+                self.event(name, 'FAIL', **metadata)
             except Exception:
                 pass
             raise

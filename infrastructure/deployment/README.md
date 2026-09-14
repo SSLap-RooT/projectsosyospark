@@ -247,6 +247,23 @@ değişimi beklenmeden reddedilir. HTTP öncesi/sonrası kimlik kontrolü ve ard
 10 saniyelik kararlılık gözlemi korunur. API'nin mevcut HTTP retry davranışı değişmez.
 Bu süreler readiness bekleme sınırıdır; sonraki kararlılık gözlemi ayrı aşamadır.
 
+20260914T004802Z-bed184b60265 olay release'inin controller kaynağında Web,
+`strict_health -> deploy.health -> socket.create_connection` yolunu kullanıyordu.
+Listener oluşmadan alınan `ConnectionRefusedError`, yalnız `ActivationFailure`
+yakalayan dalın dışına çıktığı için aynı saniyede FAIL üretebiliyordu. Olay
+kaynağının mock'lu tekrarında T=0'da sıfır retry ile bu hata doğrulandı; eski
+exception kaydı olmadığından ilk production exception'ın metni doğrulanmış değildir.
+Bu socket yolu güncel main'de daha önce Web readiness ile değiştirilmiştir.
+
+Kalan ilk `MainPID=0` geçişi de regression testinde `Missing launcher` ile anında
+başarısız oluyordu. Artık yalnız active/running, geçerli cgroup/invocation/restart
+kanıtı ve daha önce gözlenmemiş launcher durumunda deadline içinde beklenir.
+Invocation/restart kimliği bekleme boyunca sabittir; pozitif fakat cgroup dışında
+PID veya gözlenmiş launcher'ın kaybı beklenmez. API/Worker retry politikası değişmez.
+`validate_web FAIL` JSON kaydı allowlist'li `validation_reason` içerir; deadline
+bekleme sonunda dolarsa `readiness_timeout` ve son bekleme sınıfı
+`last_validation_reason` olarak yazılır. Ham exception/komut çıktısı loglanmaz.
+
 Automatic rollback restores one pointer and restarts/validates API -> Worker -> Web.
 It attempts remaining component restarts even if one rollback health check fails;
 only all-component success permits ROLLBACK PASS. Failures require operator action,
