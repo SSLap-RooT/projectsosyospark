@@ -13,6 +13,226 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
+import base64
+
+REPOSITORY = 'SSLap-RooT/projectsosyospark'
+AUTHORIZATION_POLICY = 'canonical-main-exact-ci-operator-v1'
+
+
+class ReleaseBlocked(ValueError):
+    """Only fixed, secret-free operator diagnostics cross the launcher boundary."""
+
+
+def github(path, token):
+    request = urllib.request.Request('https://api.github.com/repos/' + REPOSITORY + path,
+        headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json',
+                 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'sosyospark-deploy'})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.load(response)
+    except Exception:
+        raise ReleaseBlocked('GITHUB_ACCESS_FAILED: repository/Actions read credential gerekli.') from None
+
+
+def resolve_target(token):
+    sha = github('/git/ref/heads/main', token).get('object', {}).get('sha', '')
+    if not re.fullmatch('[a-f0-9]{40}', sha):
+        raise ReleaseBlocked('TARGET_INVALID: exact main çözümlenemedi.')
+    return sha
+
+
+def verify_ci(sha, token):
+    runs = github('/actions/workflows/ci.yml/runs?event=push&head_sha=' + sha + '&per_page=100', token)
+    matches = [run for run in runs.get('workflow_runs', [])
+               if run.get('head_sha') == sha and run.get('head_branch') == 'main'
+               and run.get('event') == 'push' and run.get('path') == '.github/workflows/ci.yml'
+               and run.get('repository', {}).get('full_name') == REPOSITORY]
+    if not matches:
+        raise ReleaseBlocked('CI_MISSING: pinned exact main için CI push run yok.')
+    latest = max(matches, key=lambda item: item['id'])
+    if latest.get('status') != 'completed' or latest.get('conclusion') != 'success':
+        raise ReleaseBlocked('CI_NOT_GREEN: pinned exact commit CI tamamlanmış ve başarılı olmalı.')
+    jobs = github('/actions/runs/' + str(latest['id']) + '/jobs?per_page=100', token)
+    quality = [job for job in jobs.get('jobs', []) if job.get('name') == 'Quality gates']
+    if len(quality) != 1 or quality[0].get('conclusion') != 'success':
+        raise ReleaseBlocked('CI_REQUIRED_JOB_FAILED: Quality gates başarılı değil.')
+    return {'run_id': latest['id'], 'head_sha': sha, 'conclusion': 'success'}
+
+
+def fetch_candidate(sha, token, directory):
+    """Fetch Git data in a fresh unprivileged repository, never a development checkout.
+
+    Token travels only through a private inherited environment, not argv or disk.
+    Root parses Git objects as data after fetch; no checkout hooks or candidate code.
+    """
+    import pwd
+    account = pwd.getpwnam('sosyospark')
+    repo = directory / 'git'
+    repo.mkdir(mode=0o700)
+    os.chown(repo, account.pw_uid, account.pw_gid)
+    environment = dict(ENV, HOME='/nonexistent', GIT_CONFIG_NOSYSTEM='1',
+        GIT_CONFIG_GLOBAL='/dev/null', GIT_TERMINAL_PROMPT='0', GIT_CONFIG_COUNT='1',
+        GIT_CONFIG_KEY_0='http.https://github.com/.extraheader',
+        GIT_CONFIG_VALUE_0='Authorization: Basic ' +
+            base64.b64encode(('x-access-token:' + token).encode()).decode())
+    prefix = ['/usr/sbin/runuser', '-u', 'sosyospark', '--', '/usr/bin/git',
+              '-c', 'core.hooksPath=/dev/null', '-C', str(repo)]
+    for args in (['init', '--bare'], ['fetch', '--no-tags', '--depth=1',
+                 'https://github.com/' + REPOSITORY + '.git', sha]):
+        result = subprocess.run(prefix + args, env=environment, cwd='/',
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
+        if result.returncode:
+            raise ReleaseBlocked('SOURCE_FETCH_FAILED: pinned source alınamadı; çıktı gizlendi.')
+    def git(*args):
+        return subprocess.check_output(['/usr/bin/git', '-c', 'safe.directory=' + str(repo),
+            '-C', str(repo), *args], env=ENV, stderr=subprocess.DEVNULL, timeout=60)
+    if git('rev-parse', 'FETCH_HEAD').decode().strip() != sha:
+        raise ReleaseBlocked('SOURCE_IDENTITY_MISMATCH')
+    candidate = directory / 'candidate'
+    candidate.mkdir(mode=0o755)
+    files = {}
+    for record in git('ls-tree', '-rz', '--full-tree', sha).split(b'\0'):
+        if not record:
+            continue
+        header, raw_name = record.split(b'\t', 1)
+        mode, kind, oid = header.decode().split()
+        name = relative(raw_name.decode())
+        if kind != 'blob' or mode not in ('100644', '100755'):
+            raise ReleaseBlocked('SOURCE_SPECIAL_FILE_REJECTED')
+        content = git('cat-file', 'blob', oid)
+        target = candidate / name
+        target.parent.mkdir(parents=True, exist_ok=True, mode=0o755)
+        target.write_bytes(content)
+        target.chmod(0o755 if mode == '100755' else 0o644)
+        files[name] = {'mode': mode, 'sha256': digest(content)}
+    tooling = {k: v for k, v in files.items() if k.startswith(('infrastructure/deployment/', 'infrastructure/scripts/'))}
+    return candidate, dict(schema_version=1, scope='immutable-forward-deploy',
+        actions=['--preflight-only', '--start'], candidate=str(candidate),
+        candidate_root=str(directory), commit=sha,
+        commit_object=git('cat-file', 'commit', sha).decode(), files=files,
+        source_fingerprint=fingerprint(files), tooling_fingerprint=fingerprint(tooling),
+        expires_unix=int(time.time()) + 86400, authorization_policy=AUTHORIZATION_POLICY,
+        smoke_policy='read-only-required-designated-message-optional')
+
+
+def release_command():
+    protected(STATE)
+    credential = STATE / 'github-token'
+    try:
+        token = private_bytes(credential)[0].decode().strip()
+    except Exception:
+        raise ReleaseBlocked('GITHUB_CREDENTIAL_MISSING: root:root 0600 /var/lib/sosyospark-deploy/github-token gerekli.') from None
+    if not token or any(ch.isspace() for ch in token):
+        raise ReleaseBlocked('GITHUB_CREDENTIAL_INVALID')
+    sha = resolve_target(token)
+    ci = verify_ci(sha, token)
+    print('Hedef canonical main:', sha, '| exact CI: PASS', flush=True)
+    if not sys.stdin.isatty():
+        raise ReleaseBlocked('CONFIRMATION_REQUIRED: production onayı için interaktif terminal gerekli.')
+    if input('PRODUCTION deploy onayı: DEPLOY yazın: ').strip() != 'DEPLOY':
+        print('CANCELLED: production değiştirilmedi.')
+        return
+    release_resources()
+    # Serialize preparation and prevent queued approval replacement while a service runs.
+    with approval_lock():
+        active = subprocess.run(['/usr/bin/systemctl', 'list-units', '--no-legend',
+            '--state=activating,active,deactivating', 'sosyospark-deploy-*.service'],
+            env=ENV, capture_output=True, timeout=15, check=True)
+        if active.stdout.strip():
+            raise ReleaseBlocked('DEPLOYMENT_BUSY: mevcut attempt için status kullanın.')
+        pending = STATE / 'launch-pending.json'
+        if pending.exists():
+            raise ReleaseBlocked('LAUNCH_PENDING: önceki başlatma belirsiz; status ve operatör uzlaştırması gerekli.')
+        sources = STATE / 'sources'
+        sources.mkdir(mode=0o711, exist_ok=True)
+        protected(sources)
+        directory = Path(tempfile.mkdtemp(prefix='release-', dir=sources))
+        directory.chmod(0o711)
+        candidate, data = fetch_candidate(sha, token, directory)
+        data['ci'] = ci
+        data['operator_confirmed'] = True
+        validate_approval(json.dumps(data), candidate, sha, '--start')
+        verify_copy(candidate, data)
+        # The running engine must advertise this policy; never execute stale adapters.
+        if AUTHORIZATION_POLICY.encode() not in read_at(candidate, 'infrastructure/deployment/controlled.py'):
+            raise ReleaseBlocked('CONTROL_PLANE_UPDATE_REQUIRED: canonical main yeni policy adapter içermiyor.')
+        atomic_private(STATE / 'approval.json', json.dumps(data, sort_keys=True).encode())
+        app = stage(STATE, candidate, data)
+        atomic_private(pending, json.dumps({'commit': sha, 'time': int(time.time())}).encode())
+    launch(app, data, '--start')
+    pending.unlink()
+    sync_directory(STATE)
+
+
+def release_resources():
+    import shutil
+    mem = {line.split(':')[0]: int(line.split()[1])
+           for line in Path('/proc/meminfo').read_text().splitlines()}
+    if (mem['MemAvailable'] < 2816 * 1024 or os.getloadavg()[0] > os.cpu_count()
+            or shutil.disk_usage('/opt/sosyospark').free < 8 * 1024**3):
+        raise ReleaseBlocked('RESOURCE_BLOCKED: MemAvailable >=2816 MiB, load1 <=CPU, disk >=8 GiB gerekli; yükü azaltıp yeniden deneyin. Süreçler otomatik öldürülmez.')
+
+
+def atomic_private(target, content):
+    fd, name = tempfile.mkstemp(prefix='.state-', dir=target.parent)
+    try:
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(name, target)
+        sync_directory(target.parent)
+    finally:
+        Path(name).unlink(missing_ok=True)
+
+
+def status_command(identifier=None):
+    logs = STATE / 'logs'
+    protected(logs, private=True)
+    if identifier is not None and not re.fullmatch(r'sosyospark-deploy-[A-Za-z0-9_-]+', identifier):
+        raise ReleaseBlocked('INVALID_ATTEMPT_ID')
+    candidates = sorted(logs.glob('sosyospark-deploy-*.jsonl'))
+    log = logs / (identifier + '.jsonl') if identifier else (candidates[-1] if candidates else None)
+    if log is None:
+        print('NO_ATTEMPT')
+        return
+    protected(log, private=True)
+    result = log.with_suffix('.result.json')
+    data = json.loads(private_bytes(result)[0]) if result.exists() else {'status': 'UNKNOWN'}
+    unit = subprocess.run(['/usr/bin/systemctl', 'show', log.stem + '.service',
+        '-p', 'ActiveState', '--value'], env=ENV, capture_output=True, timeout=10)
+    active = unit.returncode == 0 and unit.stdout.strip() in (b'active', b'activating', b'deactivating')
+    if data.get('status') in ('RUNNING', 'STARTING') and not active:
+        # Read-only status cannot infer migration outcome or manufacture SUCCESS.
+        data = dict(data, status='UNKNOWN', failure_reason='controller_not_active_reconcile_required')
+    events = private_bytes(log)[0].splitlines()
+    try:
+        last = json.loads(events[-1]) if events else {}
+    except ValueError:
+        last = {'phase': 'UNKNOWN', 'status': 'UNKNOWN'}
+    runtime = {'current': 'UNKNOWN', 'services': {}}
+    try:
+        runtime['current'] = str(Path('/opt/sosyospark/current').resolve(strict=True))
+    except OSError:
+        pass
+    for kind in ('api', 'worker', 'web'):
+        releases = set()
+        try:
+            group = Path('/sys/fs/cgroup/system.slice/sosyospark-' + kind + '.service/cgroup.procs')
+            for pid in group.read_text().split():
+                if not pid.isdigit():
+                    raise ValueError('Invalid PID')
+                proc = Path('/proc') / pid
+                cwd = (proc / 'cwd').resolve(strict=True)
+                app = cwd.parent.parent
+                if cwd == app / 'apps' / kind and app.parent.parent == Path('/opt/sosyospark/releases'):
+                    releases.add(str(app))
+            runtime['services'][kind] = sorted(releases) or 'UNKNOWN'
+        except OSError:
+            runtime['services'][kind] = 'UNKNOWN'
+    print(json.dumps({'attempt': log.stem, 'controller_active': active,
+        'result': data, 'last_event': last, 'runtime_now': runtime}, sort_keys=True, ensure_ascii=False))
 
 INSTALLED = Path('/usr/local/sbin/sosyospark-deploy')
 STATE = Path('/var/lib/sosyospark-deploy')
@@ -139,7 +359,13 @@ def validate_approval(content, candidate, commit, action):
             not time.time() < data.get('expires_unix', 0) <= time.time() + 86400):
         raise ValueError('Approval identity, scope or expiry mismatch')
     expected = {'old_api': True, 'new_api': True, 'worker': True, 'drain_required': False}
-    if data.get('compatibility') != expected or data.get('smoke_policy') != 'read-only-required-designated-message-optional':
+    machine = data.get('authorization_policy') == AUTHORIZATION_POLICY
+    if machine and (data.get('operator_confirmed') is not True or
+            data.get('ci', {}).get('head_sha') != commit or
+            data.get('ci', {}).get('conclusion') != 'success'):
+        raise ValueError('Machine authorization evidence missing')
+    if ((not machine and data.get('compatibility') != expected) or
+            data.get('smoke_policy') != 'read-only-required-designated-message-optional'):
         raise ValueError('Compatibility/smoke review required')
     files = data['files']
     if not isinstance(files, dict) or not files:
@@ -357,6 +583,15 @@ def launch(app, data, action):
 
 
 def main():
+    if sys.argv[1:2] in (['release'], ['status']):
+        if os.geteuid() != 0 or Path(__file__).absolute() != INSTALLED:
+            raise ValueError('Use installed root-controlled bootstrap only')
+        protected(INSTALLED)
+        if sys.argv[1] == 'release' and len(sys.argv) == 2:
+            return release_command()
+        if sys.argv[1] == 'status' and len(sys.argv) in (2, 3):
+            return status_command(sys.argv[2] if len(sys.argv) == 3 else None)
+        raise ReleaseBlocked('Usage: sosyospark-deploy release | status [attempt-id]')
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--candidate', type=Path, required=True)
     parser.add_argument('--commit', required=True)
@@ -395,6 +630,9 @@ def main():
 if __name__ == '__main__':
     try:
         main()
+    except ReleaseBlocked as error:
+        print(str(error), file=sys.stderr)
+        sys.exit(1)
     except Exception:
         print('Deployment trust verification failed; no unsafe fallback.', file=sys.stderr)
         sys.exit(1)

@@ -85,10 +85,15 @@ WORKER_STARTUP_TIMEOUT = 45
 WORKER_STARTUP_INTERVAL = 1
 
 
+def validation_error(error, reason):
+    error.validation_reason = reason
+    return error
+
+
 def worker_remaining(deadline, limit):
     remaining = deadline - time.monotonic()
     if remaining <= 0:
-        raise ActivationFailure('Worker startup readiness deadline exceeded')
+        raise validation_error(ActivationFailure('Worker startup readiness deadline exceeded'), 'readiness_timeout')
     return min(limit, remaining)
 
 
@@ -96,7 +101,7 @@ def worker_sample(app, *, startup=None):
     def remember(key, value):
         if startup is not None:
             if key in startup and startup[key] != value:
-                raise ActivationFailure('Worker changed during startup')
+                raise validation_error(ActivationFailure('Worker changed during startup'), 'runtime_identity_mismatch')
             startup[key] = value
 
     service = SERVICES['worker']
@@ -104,21 +109,32 @@ def worker_sample(app, *, startup=None):
                 '-p', 'MainPID', '-p', 'NRestarts', '-p', 'InvocationID', '-p', 'ControlGroup'],
                timeout=worker_remaining(startup['deadline'], 10) if startup is not None else 10)
     state = dict(line.split('=', 1) for line in text.splitlines() if '=' in line)
+    activating = state.get('ActiveState') == 'activating'
     if state.get('ActiveState') != 'active' or state.get('SubState') != 'running':
-        if startup is not None and 'launcher' not in startup and state.get('ActiveState') == 'activating':
-            raise HealthPending('Worker launcher pending')
-        raise ActivationFailure('Worker is not running')
-    pid = int(state.get('MainPID', '0'))
+        if not (startup is not None and 'launcher' not in startup and activating):
+            raise validation_error(ActivationFailure('Worker is not running'), 'service_not_running')
+    raw_pid = state.get('MainPID', '')
     invocation = state.get('InvocationID', '')
-    if pid <= 0 or not re.fullmatch('[a-f0-9]{32}', invocation):
-        raise RuntimeError('Worker has no valid process/invocation')
     cgroup = state.get('ControlGroup', '')
-    if cgroup != '/system.slice/' + service:
-        raise RuntimeError('Unexpected worker cgroup')
+    if (not raw_pid.isdigit() or not re.fullmatch('[a-f0-9]{32}', invocation)
+            or not state.get('NRestarts', '').isdigit()
+            or cgroup != '/system.slice/' + service):
+        raise validation_error(ActivationFailure('Worker identity evidence invalid'),
+                               'runtime_identity_mismatch')
+    remember('invocation', (invocation, state['NRestarts']))
+    pid = int(raw_pid)
+    if pid == 0 and startup is not None and 'launcher' not in startup:
+        raise validation_error(HealthPending('Worker initial launcher pending'), 'main_pid_not_ready')
+    if pid <= 0:
+        raise validation_error(ActivationFailure('Observed worker launcher disappeared'),
+                               'runtime_identity_mismatch')
     processes = (Path('/sys/fs/cgroup') / cgroup.lstrip('/') / 'cgroup.procs').read_text().split()
-    if str(pid) not in processes or not state.get('NRestarts', '').isdigit():
-        raise RuntimeError('Worker launcher/restart evidence missing')
+    if str(pid) not in processes:
+        raise validation_error(ActivationFailure('Worker launcher outside cgroup'),
+                               'runtime_identity_mismatch')
     remember('launcher', (pid, state['NRestarts'], invocation))
+    if activating:
+        raise validation_error(HealthPending('Worker launcher pending'), 'service_not_running')
     runtime = []
     for value in processes:
         proc = Path('/proc') / value
@@ -126,14 +142,14 @@ def worker_sample(app, *, startup=None):
             args = (proc / 'cmdline').read_bytes().split(b'\0')
             if Path(os.readlink(proc / 'exe')).name == 'node' and args[1:2] == [b'dist/main.js']:
                 if (proc / 'cwd').resolve() != app.resolve() / 'apps/worker':
-                    raise ActivationFailure('Worker running from wrong release')
+                    raise validation_error(ActivationFailure('Worker running from wrong release'), 'release_identity_mismatch')
                 runtime.append(value)
         except FileNotFoundError:
             continue
     if not runtime and startup is not None and 'runtime' not in startup:
-        raise HealthPending('Worker compiled process pending')
+        raise validation_error(HealthPending('Worker compiled process pending'), 'process_not_ready')
     if len(runtime) != 1:
-        raise ActivationFailure('Expected exactly one compiled worker process')
+        raise validation_error(ActivationFailure('Expected exactly one compiled worker process'), 'runtime_identity_mismatch')
     remember('runtime', runtime[0])
     return pid, state.get('NRestarts'), invocation, runtime[0]
 
@@ -422,6 +438,8 @@ def workflow(ops, backup_fn=backup):
                 if failure.classification == 'APPLICATION_REGRESSION':
                     state.reason = 'APPLICATION_REGRESSION'
                 raise
+        if hasattr(ops, 'final_runtime'):
+            ops.final_runtime(app)
         with (app.parent / 'successful.json').open('x') as stream:
             json.dump({'time': time.time(), 'previous': str(old), 'backup': str(saved)}, stream)
         print('Deployment successful:', app)
@@ -454,6 +472,8 @@ def workflow(ops, backup_fn=backup):
                     raise
                 authorize(state)
                 switch(ops.base, str(old), rollback=True, execute=True)
+                if hasattr(ops, 'outcome'):
+                    ops.outcome['rollback'] = 'SWITCHED'
                 ops.configure()
                 failures = []
                 for kind in SERVICES:
@@ -464,10 +484,14 @@ def workflow(ops, backup_fn=backup):
                 if failures:
                     raise RuntimeError('Rollback component validation failed') from failures[0]
                 ops.public()
+                if hasattr(ops, 'outcome'):
+                    ops.outcome['rollback'] = 'SUCCEEDED'
                 print('APPLICATION ROLLBACK PASS; DB MIGRATIONS REMAIN APPLIED', file=sys.stderr)
                 if hasattr(ops, 'event'):
                     ops.event('rollback', 'PASS')
             except BaseException:
+                if hasattr(ops, 'outcome'):
+                    ops.outcome['rollback'] = 'FAILED_OR_REJECTED'
                 if hasattr(ops, 'event'):
                     ops.event('rollback', 'CRITICAL')
                 print('CRITICAL: APPLICATION ROLLBACK FAILED; operator intervention required', file=sys.stderr)

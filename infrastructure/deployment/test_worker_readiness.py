@@ -118,6 +118,36 @@ class WorkerReadinessTests(unittest.TestCase):
             deploy.worker_health(Path('/fixture/app'))
         self.assertEqual(self.now, 11)
 
+    def test_initial_zero_pid_then_valid_worker(self):
+        self.launcher = '0'
+        def sleep(seconds):
+            self.advance(seconds)
+            if self.now >= 3:
+                self.launcher = '10'
+        with patch.object(deploy.time, 'sleep', side_effect=sleep):
+            self.ops.restart('worker')
+        self.assertEqual(self.now, 13)
+
+    def test_observed_launcher_disappears_is_permanent(self):
+        self.ready_at = 10
+        def sleep(seconds):
+            self.advance(seconds)
+            self.launcher = '0'
+        with patch.object(deploy.time, 'sleep', side_effect=sleep):
+            with self.assertRaises(deploy.ActivationFailure) as caught:
+                self.ops.restart('worker')
+        self.assertEqual(self.now, 1)
+        self.assertEqual(caught.exception.validation_reason, 'runtime_identity_mismatch')
+
+    def test_initial_zero_pid_deadline_has_safe_reason(self):
+        self.launcher = '0'
+        with self.assertRaises(deploy.ActivationFailure) as caught:
+            self.ops.restart('worker')
+        self.assertEqual(self.now, deploy.WORKER_STARTUP_TIMEOUT)
+        self.assertEqual(caught.exception.validation_reason, 'readiness_timeout')
+        rows = [json.loads(line) for line in self.log.getvalue().splitlines()]
+        self.assertEqual(rows[-1]['validation_reason'], 'readiness_timeout')
+
     def test_worker_error_journal_fails_without_retry(self):
         for error in ('Worker failed to start', '{"level":50,"msg":"fixture-secret"}'):
             self.error = error
