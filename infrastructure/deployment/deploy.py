@@ -352,9 +352,12 @@ class Production:
         before = applied(db(app, 'db:status'))
         if not before or not before.issubset(wanted):
             raise ValueError('Production journal does not match release history')
+        self.migration_before_hashes = before
+        self.migration_applied = 'UNKNOWN'
         db(app, 'db:migrate')
         if applied(db(app, 'db:status')) != wanted:
             raise ValueError('Post-migration hash verification failed')
+        self.migration_applied = 'YES' if wanted - before else 'NO'
 
     def activate(self, app, old):
         self.assert_snapshot()
@@ -390,105 +393,150 @@ class Production:
         run(['systemctl', 'restart', SERVICES[kind]], timeout=90)
         health(kind)
 
+    def observe_runtime(self):
+        import attempt
+        return attempt.observe(self)
+
+    def final_verify(self, app):
+        import attempt
+        validate(app)
+        for kind in SERVICES:
+            health(kind, app)
+        self.verify_migration(app)
+        return attempt.verify_runtime(self, app)
+
+    def observe_migration(self, app):
+        if hasattr(self, 'migration_before_hashes'):
+            after = applied(db(app, 'db:status'))
+            if after and self.migration_before_hashes.issubset(after):
+                self.migration_applied = 'YES' if after - self.migration_before_hashes else 'NO'
+
+    def verify_migration(self, app):
+        if applied(db(app, 'db:status')) != journal_hashes(app):
+            raise ValueError('Final migration verification failed')
+
     def public(self):
         run(['systemctl', 'is-active', '--quiet', 'nginx'])
         http('https://sosyospark.com/')
 
 
-def workflow(ops, backup_fn=backup):
-    old = ops.preflight()
+def workflow(ops, backup_fn=backup, attempt=None):
+    import attempt as results
+    if attempt is None:
+        with results.interrupts(), results.Attempt(ops) as attempt:
+            return workflow(ops, backup_fn, attempt)
     state = DeploymentState()
     ops.deployment_state = state
-    if hasattr(ops, 'assert_snapshot'):
-        ops.assert_snapshot()
-    saved = backup_fn()
-    if hasattr(ops, 'assert_snapshot'):
-        ops.assert_snapshot()
-    app = ops.prepare()
-    if hasattr(ops, 'assert_snapshot'):
-        ops.assert_snapshot()
-    ops.build(app)
-    migration_started = False
-    try:
-        migration_started = True
+    old = app = None
+    def snapshot_check():
         if hasattr(ops, 'assert_snapshot'):
             ops.assert_snapshot()
-        ops.migrate(app)
+    try:
+        old = attempt.call('preflight', ops.preflight)
+        snapshot_check()
+        saved = attempt.call('backup', backup_fn)
+        attempt.phase = 'build'
+        snapshot_check()
+        app = ops.prepare()
+        attempt.app = app
+        if app == old or os.path.lexists(app.parent / 'successful.json'):
+            raise ValueError('Existing candidate must not be redeployed or repaired')
+        snapshot_check()
+        attempt.call('build', ops.build, app)
+        attempt.phase = 'migration'
+        snapshot_check()
+        attempt.data['migration_started'] = True
+        attempt.data['migration_applied'] = 'UNKNOWN'
+        attempt.call('migration', ops.migrate, app)
+        attempt.data['migration_verified'] = True
+        attempt.data['migration_applied'] = getattr(ops, 'migration_applied', 'YES')
         with (app.parent / 'production-gate.json').open('x') as stream:
             json.dump({'release': str(app), 'backup': str(saved), 'backup_verified': True,
                        'migration_verified': True, 'old_code_schema_compatible': True}, stream)
-        if hasattr(ops, 'assert_snapshot'):
-            ops.assert_snapshot()
+        attempt.phase = 'cutover'
+        snapshot_check()
+        attempt.data['cutover_started'] = True
         try:
-            ops.activate(app, old)
+            attempt.call('cutover', ops.activate, app, old)
         finally:
-            state.cutover = ((ops.base / 'current').is_symlink() and
-                             (ops.base / 'current').resolve() == app)
-        ops.configure()
-        ops.restart('api')
-        ops.restart('worker')
-        ops.restart('web')
-        ops.public()
+            state.cutover = (ops.base / 'current').resolve() == app
+        attempt.call('cutover', ops.configure)
+        for kind in SERVICES:
+            attempt.call('validate_' + kind, ops.restart, kind)
+        attempt.call('smoke', ops.public)
         state.activation_complete = True
         if hasattr(ops, 'admin_smoke'):
             try:
-                ops.admin_smoke()
+                attempt.call('smoke', ops.admin_smoke)
             except SmokeFailure as failure:
-                # Only the smoke boundary may publish explicit application evidence.
                 if failure.classification == 'APPLICATION_REGRESSION':
                     state.reason = 'APPLICATION_REGRESSION'
                 raise
-        with (app.parent / 'successful.json').open('x') as stream:
-            json.dump({'time': time.time(), 'previous': str(old), 'backup': str(saved)}, stream)
-        print('Deployment successful:', app)
+        attempt.call('final_runtime_verification', ops.final_verify, app)
+        # Commit success under a short signal mask. No post-marker health or smoke work.
+        blocked = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM, signal.SIGINT})
+        try:
+            attempt.success_runtime = results.verify_runtime(ops, app)
+            with results.directory(app.parent) as fd:
+                if os.path.lexists(app.parent / 'successful.json'):
+                    raise ValueError('Historical marker replacement forbidden')
+                results.atomic_json(fd, 'successful.json', {
+                    'time': time.time(), 'previous': str(old), 'backup': str(saved),
+                    'attempt_id': attempt.data['attempt_id']})
+            attempt.data['status'] = 'SUCCESS'
+            attempt.finish()
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, blocked)
     except BaseException as failure:
+        if attempt.done:
+            return  # Signal after durable completion cannot rewrite the outcome.
+        attempt.fail(failure)
+        interrupted = isinstance(failure, (InterruptedError, KeyboardInterrupt, SystemExit))
         if state.cutover and not state.activation_complete and isinstance(failure, ActivationFailure):
             state.reason = 'RELEASE_ACTIVATION_FAILURE'
-        if hasattr(ops, 'event'):
+        if not interrupted and state.decision() is not None:
+            attempt.data['rollback_target'] = results.identity(ops.base, old)
+            attempt.data['rollback_result'] = 'REJECTED'
             try:
-                ops.event('deployment', 'FAIL')
-            except Exception:
-                pass  # Telemetry cannot decide recovery or hide the original failure.
-        if migration_started:
-            print('WARNING: DB migrations may remain applied; NEVER automatically rolled back.', file=sys.stderr)
-        if state.decision() is not None:
-            try:
-                try:
-                    if (ops.base / 'current').resolve() != app:
-                        state.concurrent_change = True
-                        raise ValueError('CONCURRENT_STATE_CHANGE: HARD STOP')
-                    if hasattr(ops, 'rollback_validate'):
-                        ops.rollback_validate(old)
-                    else:
-                        validate_candidate(old)
-                    if (ops.base / 'current').resolve() != app:
-                        state.concurrent_change = True
-                        raise ValueError('CONCURRENT_STATE_CHANGE: HARD STOP')
-                except BaseException:
-                    if hasattr(ops, 'event'):
-                        ops.event('ROLLBACK_CANDIDATE_INVALID', 'CRITICAL')
-                    raise
+                if (ops.base / 'current').resolve() != app:
+                    state.concurrent_change = True
+                    raise ValueError('Concurrent state change')
+                if os.path.lexists(old.parent / 'baseline.json') or getattr(ops, 'baseline', None):
+                    raise ValueError('Legacy baseline rollback forbidden')
+                if hasattr(ops, 'rollback_validate'):
+                    ops.rollback_validate(old)
+                else:
+                    validate_candidate(old)
+                if (ops.base / 'current').resolve() != app:
+                    state.concurrent_change = True
+                    raise ValueError('Concurrent state change')
                 authorize(state)
+                attempt.data['rollback_attempted'] = True
+                attempt.data['rollback_result'] = 'FAILED'
                 switch(ops.base, str(old), rollback=True, execute=True)
                 ops.configure()
                 failures = []
                 for kind in SERVICES:
                     try:
                         ops.restart(kind)
-                    except BaseException as error:
+                    except Exception as error:
                         failures.append(error)
                 if failures:
-                    raise RuntimeError('Rollback component validation failed') from failures[0]
+                    raise RuntimeError('Rollback component validation failed')
                 ops.public()
-                print('APPLICATION ROLLBACK PASS; DB MIGRATIONS REMAIN APPLIED', file=sys.stderr)
-                if hasattr(ops, 'event'):
-                    ops.event('rollback', 'PASS')
-            except BaseException:
-                if hasattr(ops, 'event'):
-                    ops.event('rollback', 'CRITICAL')
-                print('CRITICAL: APPLICATION ROLLBACK FAILED; operator intervention required', file=sys.stderr)
+                results.verify_runtime(ops, old)
+                attempt.data['rollback_result'] = 'SUCCEEDED'
+                attempt.data['status'] = 'ROLLBACK_SUCCEEDED'
+            except (InterruptedError, KeyboardInterrupt, SystemExit) as error:
+                attempt.data['rollback_result'] = 'INTERRUPTED'
+                attempt.fail(error)
+                raise
+            except Exception:
+                if attempt.data['rollback_attempted']:
+                    attempt.data['status'] = 'ROLLBACK_FAILED'
                 raise
         raise
+
 
 
 def main():
@@ -503,21 +551,27 @@ def main():
     if not args.execute or args.dry_run:
         print('DRY-RUN: lock -> preflight/resources/baseline -> backup -> snapshot -> offline dependencies/serial API/Worker/Web builds -> seal -> migration status/apply/verify -> atomic switch -> API health -> Worker stability/readiness -> Web health -> public smoke -> success; failure: synchronized API/Worker/Web rollback, never DB rollback')
         return
-    if os.geteuid() != 0 or not args.approve_schema_compatible or not args.confirm_source_frozen:
-        raise ValueError('Root, schema compatibility and source-freeze approvals required')
-    if args.bootstrap_baseline and not args.approve_first_systemd_install:
-        raise ValueError('First cutover requires explicit future systemd-install approval')
+    import attempt
+    ops = Production(args.bootstrap_baseline)
     os.umask(0o027)
-    def interrupted(*_):
-        raise InterruptedError('Deployment interrupted')
-    signal.signal(signal.SIGTERM, interrupted)
-    with deployment_lock(BASE):
-        workflow(Production(args.bootstrap_baseline))
+    with attempt.interrupts(), attempt.Attempt(ops) as result:
+        if os.geteuid() != 0 or not args.approve_schema_compatible or not args.confirm_source_frozen:
+            raise ValueError('Required approvals missing')
+        if args.bootstrap_baseline and not args.approve_first_systemd_install:
+            raise ValueError('First cutover approval missing')
+        with deployment_lock(BASE):
+            try:
+                workflow(ops, attempt=result)
+            except BaseException as error:
+                result.fail(error)
+                raise
+            finally:
+                result.finish()
 
 
 if __name__ == '__main__':
     try:
         main()
     except Exception as error:
-        print(type(error).__name__ + ': ' + str(error), file=sys.stderr)
+        print('Deployment failed; consult private final-result.json. Details suppressed.', file=sys.stderr)
         sys.exit(1)

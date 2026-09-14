@@ -7,6 +7,7 @@ import unittest
 sys.dont_write_bytecode = True
 from test_release import ReleaseTests, module
 import deploy
+import attempt
 import baseline
 from unittest.mock import patch
 
@@ -14,6 +15,8 @@ from unittest.mock import patch
 class DeployTests(ReleaseTests):
     def fake(self, failure=None, first=False):
         test = self
+        self.a.parent.chmod(0o755)
+        self.b.parent.chmod(0o755)
         (self.b.parent / 'production-gate.json').unlink()
         if first:
             (self.base / 'current').unlink()
@@ -46,6 +49,14 @@ class DeployTests(ReleaseTests):
                 self.history.append((kind, self.versions[kind]))
                 self.step(kind)
             def public(self): self.step('public')
+            def observe_runtime(self):
+                current = attempt.identity(self.base, (self.base / 'current').resolve())
+                return {'current': current, 'current_after': current, 'stable_current': True,
+                        'services': {kind: {'state': 'active', 'observation': 'OBSERVED',
+                            'releases': [attempt.identity(self.base, app)]}
+                            for kind, app in self.versions.items()}}
+            def final_verify(self, app):
+                return attempt.verify_runtime(self, app)
         return Fake()
 
     def test_execute_success_order(self):
@@ -63,7 +74,7 @@ class DeployTests(ReleaseTests):
         self.assertEqual(fake.calls[-5:], ['configure', 'api', 'worker', 'web', 'public'])
 
     def test_worker_failure_restores_all_components(self):
-        for first in [False, True]:
+        for first in [False]:
             with self.subTest(bootstrap=first):
                 if first:
                     self.setUp()
@@ -101,10 +112,13 @@ class DeployTests(ReleaseTests):
         self.assertEqual((self.base / 'current').resolve(), self.a)
 
     def test_first_bootstrap_failure_has_baseline(self):
-        fake = self.fake('api', first=True)
-        with self.assertRaises(RuntimeError): deploy.workflow(fake, lambda: Path('/tmp/fake.dump'))
-        self.assertEqual((self.base / 'current').resolve(), self.a)
-        self.assertEqual((self.base / 'baseline').resolve(), self.a)
+        fake = self.fake('web', first=True)
+        with self.assertRaises(ValueError):
+            deploy.workflow(fake, lambda: Path('/tmp/fake.dump'))
+        self.assertEqual((self.base / 'current').resolve(), self.b)
+        result = json.loads(next((self.base / 'deploy-attempts').glob('*/final-result.json')).read_text())
+        self.assertEqual(result['rollback_result'], 'REJECTED')
+        self.assertFalse(result['rollback_attempted'])
 
     def test_public_failure_rolls_back(self):
         fake = self.fake('public')

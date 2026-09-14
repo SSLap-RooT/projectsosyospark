@@ -563,23 +563,48 @@ class FirstProduction(deploy.Production):
                                 app, self.old_current, app)
             if migration.chain(APP) != before[0]:
                 raise ValueError('Staged migration source differs from approved source')
+            self.migration_plan = before
+            self.migration_applied = 'NO'
             try:
                 if before[2]:
+                    self.migration_applied = 'UNKNOWN'
                     self.phase('migration_forward_apply', deploy.db, app, 'db:migrate')
                 self.phase('migration_forward_verify', migration.verify, app, self.old_current, before)
+                self.migration_applied = 'YES' if before[2] else 'NO'
             except BaseException:
                 self.event('migration_no_database_rollback', 'CRITICAL')
                 raise
             return
         wanted = self.phase('migration_0054_applied_0055_pending', migration_before, app)
+        self.legacy_migration_expected = wanted
         try:
+            self.migration_applied = 'UNKNOWN'
             self.phase('migration_0055_apply', legacy_db, 'db:migrate')
             if deploy.applied(legacy_db('db:status')) != wanted:
                 raise ValueError('Migration verification failed')
+            self.migration_applied = 'YES'
             self.event('migration_0055_verified', 'PASS')
         except BaseException:
             self.event('migration_no_database_rollback', 'CRITICAL')
             raise
+
+    def observe_migration(self, app):
+        if hasattr(self, 'migration_plan'):
+            before = self.migration_plan[1]
+            after = migration.ledger(app)
+            if after[:len(before)] == before:
+                self.migration_applied = 'YES' if len(after) > len(before) else 'NO'
+        elif hasattr(self, 'legacy_migration_expected'):
+            after = deploy.applied(legacy_db('db:status'))
+            before = self.legacy_migration_expected - {SQL_0055_SHA256}
+            if after and before.issubset(after):
+                self.migration_applied = 'YES' if after - before else 'NO'
+
+    def verify_migration(self, app):
+        if hasattr(self, 'migration_plan'):
+            migration.verify(app, self.old_current, self.migration_plan)
+        elif deploy.applied(legacy_db('db:status')) != deploy.journal_hashes(app) - migration.HISTORICAL_GAPS:
+            raise ValueError('Final migration verification failed')
 
     def activate(self, app, old):
         self.phase('new_seal', validate, app)
@@ -631,19 +656,23 @@ class FirstProduction(deploy.Production):
 
 
 def execute(event):
-    def interrupted(*_):
-        raise InterruptedError('Interrupted')
-    signal.signal(signal.SIGTERM, interrupted)
-    with deploy.deployment_lock(BASE):
-        event('lock', 'PASS')
-        ops = FirstProduction(event)
-        def backup():
-            path = ops.phase('postgres_backup_verified', deploy.backup)
-            event('backup_size', 'PASS', backup_bytes=path.stat().st_size)
-            # Exact backup path is retained in production-gate/successful metadata.
-            return path
-        deploy.workflow(ops, backup)
-        event('deployment', 'PASS')
+    import attempt
+    ops = FirstProduction(event)
+    with attempt.interrupts(), attempt.Attempt(ops) as result:
+        with deploy.deployment_lock(BASE):
+            try:
+                event('lock', 'PASS')
+                def backup():
+                    path = ops.phase('postgres_backup_verified', deploy.backup)
+                    event('backup_size', 'PASS', backup_bytes=path.stat().st_size)
+                    return path
+                deploy.workflow(ops, backup, attempt=result)
+            except BaseException as error:
+                result.fail(error)
+                raise
+            finally:
+                result.finish()
+
 
 
 def smoke_environment():
