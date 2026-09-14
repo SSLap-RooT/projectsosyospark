@@ -1,6 +1,136 @@
 # Günlük release birleştirmesi — 14 Eylül 2026
 
-Production kurulumu veya deploy yetkisi değildir. Kurulu launcher değiştirilmedi.
+Bu belge production deploy yetkisi değildir. Aşağıdaki ilk envanter tarihsel
+kayıttır; güncel politika ve kurulum kaydı önceliklidir.
+
+## Güncel karar ve kaynak doğrulaması — 14 Eylül 2026
+
+Tek yönetici, kontrol düzlemi güncellemelerinde ikinci kişi şartı yerine açık
+yönetici onayı ve kayıtlı teknik doğrulamayı onayladı:
+`single-operator-recorded-verification-v1`. Zorunlu kontroller ve kabul edilen risk
+`/opt/sosyospark/workspace/sosyospark-safe-release/infrastructure/deployment/SECURE-CONTROL-PLANE.md`
+içindeki tek yönetici bölümündedir. Bu, bağımsız insan incelemesi iddiası değildir.
+Her araç güncellemesi ayrı onay gerektirir; otomatik güncelleme yoktur.
+Günlük release politikası ve interaktif `DEPLOY` onayı değiştirilmedi.
+
+PR #13 merged; canonical main
+`e7a5d41e5fc52fef6c273f993379b81dbf9f77c8` ve exact main CI `34870784564`
+başarısı GitHub API üzerinden yeniden doğrulandı. Pinned HTTPS bootstrap SHA256:
+`13fd6aa0c04e00371514123fbc4fbed01676c6a76d62f88aecf0ea90df22f3c0`.
+PR CI `34869883332` başarısı PR'nin exact head SHA'sı ve Quality gates ile
+ayrıca doğrulandı.
+Eski erişim/merge/CI açıkları güncel durumu anlatmaz.
+
+Kurulum kanıtı ve yedek için ayrılan root-private dizin:
+`/root/sosyospark-control-plane-upgrade-r47cqpxn`.
+Kurulum tamamlandı: launcher root:root `0755`, yukarıdaki SHA256 ile eşleşiyor.
+Eski launcher aynı private dizindeki `old-launcher` dosyasında yedeklendi;
+eski state metadata `before.json`, geri alma prosedürü `REVIEW.md`, nihai
+doğrulama `result.json` içindedir. State parent `0700` → `0711`; bütün doğrudan
+alt öğelerin metadata/izinleri değişmeden korundu. Mevcut deployment lock altında
+aktif unit/pending kontrolü ve atomik launcher değişimi yapıldı.
+242 izole test geçti; `--help` ve salt-okunur `status` exit 0 verdi.
+Status eski attempt için son event `FAIL`, sonuç `UNKNOWN` gösterdi; bu yeni bir
+deploy sonucu veya production sağlık sertifikası değildir. Aşağıdaki salt-okunur
+inceleme geçmiş denemeyi güncel runtime gözleminden ayırır.
+`release` çalıştırılmadı; current/previous pointer'ları değişmedi.
+Kurulum incelemesi sırasında bu üç politika belgesi yereldi. Kullanıcı daha sonra
+bu belgelerin commit/push edilip ayrı PR açılmasını onayladı; merge veya production
+deploy yetkisi vermedi. Güncel yayın durumu Git/PR kaydından doğrulanmalıdır.
+Production deploy, authenticated smoke veya canlı uçtan uca release yapılması
+bu hazırlığın kapsamı dışındadır; aşağıdaki uyumluluk ve canlı doğrulama
+sınırlamaları devam eder.
+
+## Günlük kullanım: test et, onayla, yayınla
+
+1. Özellik branch/PR'ında ilgili testler tamamlanır. UI değişikliği production'dan
+   ayrılmış önizlemede yönetici tarafından görülüp kabul edilir; otomatik test
+   başarısı görsel kabulün yerine geçmez.
+2. PR main'e birleştirilir; yayınlanacak exact main SHA için CI/Quality gates
+   başarılı olmalıdır. Teknik sonuçlar yöneticiye kısa bir özetle sunulur.
+3. Yönetici aşağıdaki kurulu komutta hedef SHA'yı görür ve `DEPLOY` yazar.
+   Komut main ve exact CI'ı kendisi doğrular; source/manifest, approval ve staging
+   hazırlığını otomatik yapar. Elle SHA/approval dosyası hazırlamak gerekmez.
+4. Detached deployment yedek, build, migration, geçiş ve sağlık/smoke kapılarını
+   yürütür. Komutun başlatmış olması başarı değildir; sonuç ayrıca kontrol edilir.
+
+```sh
+sudo /usr/local/sbin/sosyospark-deploy release
+# Hedefi kontrol edip interaktif terminalde DEPLOY yazın.
+sudo /usr/local/sbin/sosyospark-deploy status
+```
+
+Launcher kurulumu/güncellemesi bu günlük listenin parçası değildir. Yalnız kurulu
+launcher'ın kendisi değişecekse ayrı araç güncelleme onayı ve incelemesi gerekir.
+CI kaynak doğrulaması production build'in yerini tutmaz. Şema/queue davranışı
+değişen özelliklerde uyumluluk incelemesi gerekir; yeşil CI semantik uyumluluğu
+tek başına kanıtlamaz. Oturumlu smoke girdisi geçerli olmalıdır. Belirsiz sonuç,
+başlatma kaydı, sağlık hatası veya kaynak yetersizliği güvenlik kapıları kaldırılarak
+geçilmez. Normal özelliklerde bu istisna incelemeleri ve kurulum tekrarlanmaz.
+
+### Görsel önizleme: mevcut sınır
+
+14 Eylül 2026 salt-okunur kontrolde `http://127.0.0.1:3107/` üzerinde, çalışma
+dizini `/opt/sosyospark/workspace/projectsosyospark/apps/web` olan ayrı Next.js
+sunucusu HTTP 200 verdi. Ancak build'in
+`/opt/sosyospark/workspace/projectsosyospark/apps/web/.next/routes-manifest.json`
+dosyasındaki API rewrite production API portuna (`127.0.0.1:4000`) gidiyor.
+Bu eski build yeni bir özelliğin güncel önizlemesi sayılmaz; ayrı web portu
+production veri/servis izolasyonu sağlamaz. Burada değiştirici işlemler denenmemelidir.
+İncelenen etkin Nginx sitelerinde ayrı bir önizleme alan adı bulunmadı.
+
+Güvenli görsel ve işlevsel kabul için tek seferlik, erişimi kısıtlı bir önizleme
+ortamı eksiktir: özellik sürümüne bağlı web/API, ayrı test veritabanı, Redis/queue,
+dosya depolama ve test hesapları; gerçek ödeme/e-posta gibi dış etkiler kapalı
+veya sandbox olmalıdır. Canlı credential ve production veri kaynakları kullanılmaz.
+Sonrasında her özellik için aynı ortam güncellenip yöneticiye önizleme bağlantısı
+sunulabilir; her seferinde altyapı kurulumu gerekmez. Bu belge PR'ı önizleme
+kurulumu yapmaz ve otomatik PR önizlemesi mevcutmuş gibi bir garanti vermez.
+
+## Eski deneme ve güncel durum — salt-okunur inceleme
+
+- Deneme: `sosyospark-deploy-20260914T004603Z-6c38d15f`.
+  `/var/lib/sosyospark-deploy/logs/sosyospark-deploy-20260914T004603Z-6c38d15f.jsonl`
+  kaydında atomic switch, API ve worker doğrulaması PASS; 01:12:24 UTC'de
+  `validate_web` ve deployment FAIL. Sonraki rollback veya başarı kaydı yoktur.
+- Ayrı `.result.json` yoktur; eski staged motorlarda `outcome.publish` bulunmaz.
+  Kurulu status bu durumda tasarımı gereği UNKNOWN gösterir. Bu, deployment'ın
+  hiç gerçekleşmediği anlamına gelmez: yeni release'e geçilmiştir. Geçmiş kayıt
+  silinmedi, sonuç dosyası uydurulmadı ve SUCCESS yazılmadı.
+- `/opt/sosyospark/current` hedefi
+  `/opt/sosyospark/releases/20260914T004802Z-bed184b60265/app`;
+  `/opt/sosyospark/previous` hedefi
+  `/opt/sosyospark/releases/20260913T123114Z-d08cab5df085/app`.
+  Current'ta `successful.json` yoktur. Controller aktif değil ve launch-pending
+  dosyası yoktur; systemd'nin boş unit sonucu deployment başarısına kanıt değildir.
+- API/web/worker active/running; gerçek Node süreçlerinin çalışma dizinleri current
+  release ile eşleşiyor. API live/ready ve yerel web HTTP 200. Deploy'un kullandığı
+  curl isteğiyle public HTTPS 200. Python varsayılan User-Agent isteği Cloudflare
+  403 verdi; bu tek başına uygulama kesintisi olarak yorumlanmadı.
+  Worker'ın mevcut invocation journal'ında `worker_ready` var; son 200 satırdaki
+  JSON kayıtlarda level >= 50 görülmedi. Bunlar anlık gözlemlerdir, tam ürün testi değildir.
+- Eski motor web startup için güncel bounded readiness beklemesini içermiyor;
+  journal'daki Next.js `Ready in 3s` kaydı başlangıç yarışı ihtimaliyle uyumlu.
+  Hatanın exception ayrıntısı event kaydında olmadığından kesin alt neden
+  kanıtlanmış değildir. Güncel main web readiness ve atomik sonuç kaydı içerir.
+- Launcher/yedek hash'leri ve root owner/mode kurulum kaydıyla yeniden eşleşti.
+  GitHub API: PR #13 merged, main `e7a5d41e5fc52fef6c273f993379b81dbf9f77c8`,
+  exact CI `34870784564` ve Quality gates success. 242 izole regresyon yeniden
+  geçti; log `/tmp/sosyospark-daily-flow-review-tests.log`.
+- İlk incelemede üç politika belgesi uncommitted idi ve açık PR yoktu. Sonraki
+  kullanıcı onayı bu üç belgenin ayrı commit/push/PR işlemini kapsar. Belgelerin
+  PR'a taşınması launcher'ı yeniden kurmayı gerektirmez.
+
+Sonuç: günlük kısa arayüz kurulu ve teknik hazırlık doğrulandı. Eski başarısız
+denemenin kayıt belirsizliği açıklandı; önceki başarı iddiasına dönüştürülmedi.
+Yeni günlük arayüzle ilk canlı uçtan uca release, authenticated smoke ve tam
+uyumluluk kabulü henüz doğrulanmadı. Sonraki açıkça onaylanan release bu kontrollerle
+izlenmelidir. Bu incelemede deploy/restart/migration veya pointer değişimi yapılmadı.
+
+## Tarihsel envanter — aşağıdaki bölümler güncel görev listesi değildir
+
+Aşağıdaki eski kurulum/PR/CI eksikleri yukarıdaki güncel kayıtla giderilmiştir;
+tarihsel bulgular korunmuştur. Günlük kullanım için yukarıdaki kısa akış geçerlidir.
 
 ## Kaynak envanteri
 

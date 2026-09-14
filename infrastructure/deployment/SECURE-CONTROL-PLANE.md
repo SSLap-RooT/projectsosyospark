@@ -6,7 +6,7 @@ production komutları **çalıştırılmaz**. Canonical tek privileged giriş:
 
 ## Güven modeli
 
-`bootstrap.py` bağımsız reviewed install artifact'ıdır; repo kopyasının root ile
+`bootstrap.py` aşağıdaki tek yönetici politikasıyla doğrulanan install artifact'ıdır; repo kopyasının root ile
 çalıştırılması desteklenmez. Root bootstrap/state için bütün ancestor'lar
 root-owned ve group/other write kapalı olmalıdır; ACL write yetkileri de kurulum
 review'inde denetlenmelidir (`getfacl -p`). POSIX ACL effective write mask'i mode
@@ -48,15 +48,51 @@ group-write bitinde görünür; bootstrap bu biti de reddeder.
   değiştirilmiş script'i sudo ile çalıştırmayı güvenli yapmaz: eski komut ve varsa
   sudoers yetkisi operasyonel olarak tamamen emekli edilmelidir.
 
-## Post-merge: bootstrap DATA kurulumu (çalıştırılmadı)
+## Tek yönetici kararı — 14 Eylül 2026
 
-Önce PR CI, merge ve main CI green olmalı. Bağımsız review kanalından exact merged
-SHA ve o SHA'daki bootstrap SHA256 alınmalı; mutable checkout'un bildirdiği hash
-tek başına review değildir. VS Code/Cline/Codex kapatılır, `free -m` kontrol edilir
-(deployment resource gate ayrıca en az 2816 MiB available ve load sınırı ister).
+Sistemin tek yöneticisinin açık onayıyla bootstrap kurulum/güncellemesi için
+bağımsız ikinci kişi şartı, `single-operator-recorded-verification-v1` politikasıyla
+değiştirildi. Bu karar yalnız kontrol düzlemi kurulum/güncelleme yetkilendirmesini
+değiştirir; her güncelleme için ayrıca açık yönetici onayı gerekir. Otomatik
+bootstrap güncellemesi yoktur. Bu belge kendi başına işlem yetkisi vermez.
+
+Zorunlu kontroller:
+
+1. PR ile canonical main'e alınmış exact commit; başarılı PR CI ve aynı main
+   SHA'sının başarılı CI/Quality gates sonucu kaydedilir.
+2. Artifact pinned canonical kaynaktan DATA olarak alınır; SHA256 doğrulanır.
+   Mutable checkout tek başına güven kaynağı değildir. Kurulu sürümle fark,
+   privileged execution, onay, credential ve dosya erişim sınırları incelenir;
+   teknik inceleme ve izole test sonuçları kaydedilir.
+3. Root-owned, private alanda eski launcher ve eski izinler yedeklenir.
+   Ancestor owner/mode, symlink/hardlink ve ACL kontrolleri yapılır. Mevcut
+   deployment lock alınır; aktif veya belirsiz deploy varsa güncelleme durur.
+4. Launcher aynı filesystem üzerinde atomik değiştirilir; owner/mode/hash tekrar
+   doğrulanır. State traversal gerekirse yalnız parent `0711` yapılır; token,
+   approval ve smoke input `0600`, private dizinler `0700` kalır. Recursive chmod yoktur.
+5. Kurulumdan sonra deploy başlatmayan arayüz ve salt-okunur status kontrolleri
+   yapılır. Yedek, kaynak SHA, hash, kontroller ve geri alma bilgisi saklanır.
+
+CI, hash karşılaştırması ve AI teknik incelemesi bağımsız insan incelemesi değildir.
+İkinci kişinin yakalayabileceği hata riski yönetici tarafından kabul edilmiştir.
+Günlük release için mevcut `canonical-main-exact-ci-operator-v1` korunur:
+main'deki deployment koduna da güven devredilir; semantic schema/queue uyumluluğu
+otomatik kanıtlanmış sayılmaz. Production için interaktif `DEPLOY` onayı gerekir.
+Araç güncelleme izni deploy, DB yazma, restart veya pointer switch izni değildir.
+
+Bu bölüm eski bağımsız bootstrap review şartının yerine geçer. Aşağıdaki manuel
+approval/install/renew örnekleri eski uyumluluk akışıdır; günlük `release`
+akışının ek zorunlu adımları değildir ve bu görevde çalıştırılmaz.
+
+## Post-merge: bootstrap DATA kurulumu (referans prosedür)
+
+Önce PR CI, merge ve main CI green olmalı. Yukarıdaki tek yönetici politikasıyla
+exact merged SHA ve o SHA'daki bootstrap SHA256 doğrulanmalı; mutable checkout'un
+bildirdiği hash tek başına review değildir. Production deployment resource gate
+ayrıca en az 2816 MiB available ve load sınırı ister; süreçler otomatik kapatılmaz.
 
 Normal kullanıcıyla exact merged commit temiz checkout hazırlanır. Operatör root
-shell'inde aşağıdaki değişkenlere **bağımsız doğrulanmış gerçek değerleri** atar:
+shell'inde aşağıdaki değişkenlere **kaynağı doğrulanmış gerçek değerleri** atar:
 `MERGED_SHA`, `REVIEWED_BOOTSTRAP_SHA256`, `REVIEWED_APPROVAL_SHA256`.
 Kaynak path: `/opt/sosyospark/workspace/projectsosyospark`.
 
@@ -82,7 +118,8 @@ sha256sum /usr/local/sbin/sosyospark-deploy
 
 `/usr/local/sbin/.sosyospark-deploy.new` önceden varsa veya symlink ise dur;
 kurulumdan önce `test ! -e ... && test ! -L ...` ile yokluğu doğrula. İlk kurulumda
-state de mevcut olmamalı; upgrade ayrı review gerektirir. Root state kurulumu:
+state de mevcut olmamalı; upgrade yukarıdaki ayrı onay ve kayıtlı teknik incelemeyi
+gerektirir. Bu ilk-kurulum örneği mevcut state üzerinde çalıştırılmaz. Root state kurulumu:
 
 ```sh
 test ! -e /var/lib/sosyospark-deploy && test ! -L /var/lib/sosyospark-deploy
