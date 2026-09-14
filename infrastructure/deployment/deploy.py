@@ -76,7 +76,7 @@ def http(url, expected=(200,), *, startup_timeout=None, retry_http_status=True):
             raise RuntimeError('Health command failed (output suppressed)')
         code = result.stdout.decode()
     if int(code) not in expected:
-        if startup_timeout is not None and retry_http_status:
+        if startup_timeout is not None and retry_http_status and int(code) == 503:
             raise HealthPending('Health status pending')
         raise ActivationFailure('Unexpected HTTP status')
 

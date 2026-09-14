@@ -244,7 +244,10 @@ Canonical controller'da `validate_web`, API readiness yaklaşımıyla uyumlu ola
 (7, 28, 52, 56) oluşursa beklenir. Beklenmeyen HTTP durumları (503 dahil), diğer
 protokol/config hataları, süreç ölümü, yanlış CWD/cgroup/port sahibi veya kimlik
 değişimi beklenmeden reddedilir. HTTP öncesi/sonrası kimlik kontrolü ve ardından
-10 saniyelik kararlılık gözlemi korunur. API'nin mevcut HTTP retry davranışı değişmez.
+10 saniyelik kararlılık gözlemi korunur. API yalnız 503 startup HTTP durumunu
+retry eder; diğer beklenmeyen HTTP durumları kalıcı hata olarak reddedilir.
+API ve Web terminal service state'lerini ve aynı listener'daki ek PID'leri
+beklemeden reddeder.
 Bu süreler readiness bekleme sınırıdır; sonraki kararlılık gözlemi ayrı aşamadır.
 
 Automatic rollback restores one pointer and restarts/validates API -> Worker -> Web.

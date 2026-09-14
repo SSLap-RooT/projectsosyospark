@@ -115,6 +115,26 @@ class ApiReadinessTests(unittest.TestCase):
             detached.api_readiness(Path('/fixture/app'))
         self.assertEqual(self.now, 3)
 
+    def test_ten_second_delayed_startup(self):
+        self.process_at = self.listen_at = self.ready_at = 10
+        self.ops.restart('api')
+        self.events('PASS')
+        self.assertEqual(self.now, 20)
+
+    def test_permanent_http_status_is_not_retried(self):
+        for status in (400, 403, 404, 429, 500):
+            with self.subTest(status=status):
+                self.http_status = status
+                with self.assertRaisesRegex(deploy.ActivationFailure, 'HTTP status'):
+                    detached.api_readiness(Path('/fixture/app'))
+                self.assertEqual(self.now, 0)
+
+    def test_shared_listener_is_rejected_for_api_too(self):
+        self.owner = '12,fd=1)),(("node",pid=99'
+        with self.assertRaisesRegex(ValueError, 'shared'):
+            detached.api_readiness(Path('/fixture/app'))
+        self.sleep.assert_not_called()
+
     def test_transient_transport_errors_retry_then_pass(self):
         for code in (7, 28, 52, 56):
             with self.subTest(code=code):
@@ -188,9 +208,9 @@ class ApiReadinessTests(unittest.TestCase):
             with self.subTest(state=state):
                 self.now = 0
                 self.state = state
-                with self.assertRaisesRegex(deploy.ActivationFailure, 'deadline'):
+                with self.assertRaisesRegex(deploy.ActivationFailure, 'not starting or running'):
                     detached.api_readiness(Path('/fixture/app'))
-                self.assertEqual(self.now, detached.API_STARTUP_TIMEOUT)
+                self.assertEqual(self.now, 0)
         self.assertFalse(self.http_calls)
 
     def test_wrong_release_or_port_owner_is_immediate_failure(self):

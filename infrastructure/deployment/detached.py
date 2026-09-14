@@ -196,8 +196,8 @@ def runtime_sample(kind, app, *, startup=None):
                        '-p', 'InvocationID', '-p', 'ControlGroup', '-p', 'ActiveState', '-p', 'SubState'], timeout=timeout())
     state = dict(line.split('=', 1) for line in text.splitlines() if '=' in line)
     if state.get('ActiveState') != 'active' or state.get('SubState') != 'running':
-        if kind == 'web' and startup is not None and state.get('ActiveState') != 'activating':
-            raise deploy.ActivationFailure('Web runtime is not starting or running')
+        if startup is not None and state.get('ActiveState') != 'activating':
+            raise deploy.ActivationFailure('Runtime is not starting or running')
         if startup is not None and 'launcher' in startup:
             raise deploy.ActivationFailure('Runtime stopped during startup')
         pending('Inactive runtime')
@@ -234,8 +234,8 @@ def runtime_sample(kind, app, *, startup=None):
         pending('Runtime listener pending')
     if any('pid=' + runtime[0] + ',' not in line for line in listener.splitlines()):
         raise ValueError('Port not owned by selected runtime')
-    if kind == 'web' and any(set(deploy.re.findall(r'pid=(\d+),', line)) != {runtime[0]}
-                             for line in listener.splitlines()):
+    if any(set(deploy.re.findall(r'pid=(\d+),', line)) != {runtime[0]}
+           for line in listener.splitlines()):
         raise ValueError('Port shared with another runtime')
     return state['MainPID'], state['NRestarts'], state['InvocationID'], runtime[0]
 
