@@ -73,7 +73,7 @@ class BootstrapTests(unittest.TestCase):
         tree = ast.parse(Path(b.__file__).read_text())
         allowed = {'argparse', 'hashlib', 'json', 'os', 'pathlib', 're', 'stat',
                    'subprocess', 'sys', 'tempfile', 'time', 'contextlib', 'fcntl',
-                   'urllib.request', 'pwd', 'shutil', 'base64'}
+                   'urllib.request', 'pwd', 'shutil', 'shlex'}
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 self.assertTrue({n.name for n in node.names} <= allowed)

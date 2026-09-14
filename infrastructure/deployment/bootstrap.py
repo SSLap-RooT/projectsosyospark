@@ -14,9 +14,11 @@ import sys
 import tempfile
 import time
 import urllib.request
-import base64
+import shlex
 
 REPOSITORY = 'SSLap-RooT/projectsosyospark'
+GIT_SSH_KEY = Path('/opt/sosyospark/.ssh/sosyospark-projectsosyospark-github')
+GIT_KNOWN_HOSTS = Path('/opt/sosyospark/.ssh/known_hosts')
 AUTHORIZATION_POLICY = 'canonical-main-exact-ci-operator-v1'
 
 
@@ -60,33 +62,52 @@ def verify_ci(sha, token):
     return {'run_id': latest['id'], 'head_sha': sha, 'conclusion': 'success'}
 
 
-def fetch_candidate(sha, token, directory):
+def source_git_environment():
+    """No ambient Git config, SSH agent, user SSH config or API credentials."""
+    ssh = ['/usr/bin/ssh', '-F', '/dev/null', '-i', str(GIT_SSH_KEY),
+        '-o', 'IdentitiesOnly=yes', '-o', 'IdentityAgent=none',
+        '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
+        '-o', 'UserKnownHostsFile=' + str(GIT_KNOWN_HOSTS),
+        '-o', 'GlobalKnownHostsFile=/dev/null', '-o', 'UpdateHostKeys=no',
+        '-o', 'PasswordAuthentication=no', '-o', 'KbdInteractiveAuthentication=no',
+        '-o', 'ConnectTimeout=15']
+    return dict(PATH='/usr/bin:/bin', LANG='C.UTF-8', HOME='/nonexistent',
+        GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_SYSTEM='/dev/null',
+        GIT_CONFIG_GLOBAL='/dev/null', GIT_TERMINAL_PROMPT='0',
+        GIT_ALLOW_PROTOCOL='ssh', GIT_SSH_COMMAND=shlex.join(ssh), GIT_SSH_VARIANT='ssh')
+
+
+def fetch_candidate(sha, directory):
     """Fetch Git data in a fresh unprivileged repository, never a development checkout.
 
-    Token travels only through a private inherited environment, not argv or disk.
+    Source read uses the existing explicit SSH identity, independently of CI API auth.
     Root parses Git objects as data after fetch; no checkout hooks or candidate code.
     """
     import pwd
+    if not re.fullmatch('[a-f0-9]{40}', sha):
+        raise ReleaseBlocked('SOURCE_TARGET_INVALID')
     account = pwd.getpwnam('sosyospark')
     repo = directory / 'git'
     repo.mkdir(mode=0o700)
     os.chown(repo, account.pw_uid, account.pw_gid)
-    environment = dict(ENV, HOME='/nonexistent', GIT_CONFIG_NOSYSTEM='1',
-        GIT_CONFIG_GLOBAL='/dev/null', GIT_TERMINAL_PROMPT='0', GIT_CONFIG_COUNT='1',
-        GIT_CONFIG_KEY_0='http.https://github.com/.extraheader',
-        GIT_CONFIG_VALUE_0='Authorization: Basic ' +
-            base64.b64encode(('x-access-token:' + token).encode()).decode())
-    prefix = ['/usr/sbin/runuser', '-u', 'sosyospark', '--', '/usr/bin/git',
-              '-c', 'core.hooksPath=/dev/null', '-C', str(repo)]
-    for args in (['init', '--bare'], ['fetch', '--no-tags', '--depth=1',
-                 'https://github.com/' + REPOSITORY + '.git', sha]):
-        result = subprocess.run(prefix + args, env=environment, cwd='/',
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
+    environment = source_git_environment()
+    # Clear the environment again after runuser/PAM, not just in the parent.
+    prefix = ['/usr/sbin/runuser', '-u', 'sosyospark', '--', '/usr/bin/env', '-i',
+              *[key + '=' + value for key, value in environment.items()], '/usr/bin/git',
+              '-c', 'core.hooksPath=/dev/null', '-c', 'credential.helper=', '-C', str(repo)]
+    for args in (['init', '--bare', '--template='], ['fetch', '--no-tags', '--depth=1',
+                 'git@github.com:' + REPOSITORY + '.git', sha]):
+        try:
+            result = subprocess.run(prefix + args, env=environment, cwd='/',
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=180)
+        except (OSError, subprocess.TimeoutExpired):
+            raise ReleaseBlocked('SOURCE_FETCH_FAILED: SSH source read başarısız; çıktı gizlendi.') from None
         if result.returncode:
             raise ReleaseBlocked('SOURCE_FETCH_FAILED: pinned source alınamadı; çıktı gizlendi.')
     def git(*args):
         return subprocess.check_output(['/usr/bin/git', '-c', 'safe.directory=' + str(repo),
-            '-C', str(repo), *args], env=ENV, stderr=subprocess.DEVNULL, timeout=60)
+            '-c', 'core.hooksPath=/dev/null', '-C', str(repo), *args],
+            env=environment, cwd='/', stderr=subprocess.DEVNULL, timeout=60)
     if git('rev-parse', 'FETCH_HEAD').decode().strip() != sha:
         raise ReleaseBlocked('SOURCE_IDENTITY_MISMATCH')
     candidate = directory / 'candidate'
@@ -149,7 +170,7 @@ def release_command():
         protected(sources)
         directory = Path(tempfile.mkdtemp(prefix='release-', dir=sources))
         directory.chmod(0o711)
-        candidate, data = fetch_candidate(sha, token, directory)
+        candidate, data = fetch_candidate(sha, directory)
         data['ci'] = ci
         data['operator_confirmed'] = True
         validate_approval(json.dumps(data), candidate, sha, '--start')

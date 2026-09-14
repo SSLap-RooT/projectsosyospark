@@ -4,8 +4,12 @@ Production kurulumu veya deploy yetkisi değildir. Kurulu launcher değiştirilm
 
 ## Kaynak envanteri
 
-Yerel origin/main `ddd2a48af2dfa2a219fa02e5caf8590d0f7f67c4`; fetch SSH publickey
-hatası verdi, anonim Actions API 404 döndü. Fresh main/green CI doğrulanmadı.
+İlk envanterde varsayılan SSH publickey hatası, anonim Actions API 404 verdi.
+Sonraki SSH incelemesinde canonical `SSLap-RooT/projectsosyospark` HEAD/main
+`ddd2a48af2dfa2a219fa02e5caf8590d0f7f67c4` olarak doğrudan doğrulandı;
+explicit mevcut anahtarla gerçek source fetch ve 1157 dosya doğrulaması geçti.
+Green CI hâlâ doğrulanmadı. Eski repository adı yalnız historical doküman/backup'ta;
+runtime remote canonical. Kurulu launcher remote/fetch tanımlamıyor ve değiştirilmedi.
 `6107ba2` branch bütünü taşınmadı; atomik sonuç/gözlem fikri mevcut outcome içinde
 korundu, ikinci attempt motoru yazılmadı. Worker `9ea35b5` exact diff karşılaştırıldı.
 
@@ -40,9 +44,21 @@ exact-SHA main push ci.yml run'ı ve Quality gates işi başarılı olmalıdır.
 unprivileged bare Git fetch pinned SHA'yı alır; candidate kodu doğrulamadan çalışmaz.
 Manifest otomatik üretilir; mevcut immutable stage/controlled/detached kullanılır.
 
-Gerekli credential: root:root 0600 `/var/lib/sosyospark-deploy/github-token`;
-repository Contents ve Actions read. Bu task token oluşturmadı/kurmadı. Token
-argv/loga yazılmaz, unprivileged Git child private environment'ında bulunur.
+Source credential: mevcut `/opt/sosyospark/.ssh/sosyospark-projectsosyospark-github`,
+owner sosyospark, mode 0600; fingerprint `SHA256:tiQ5imEjvxlgTLedVp5Lw1H/t+Kll/GAZc7sJRRm6tI`.
+Varsayılan SSH identity listesi bu özel dosya adını seçmediği için önceki erişim
+başarısızdı. Fetch sosyospark OS user ile canonical SSH URL'yi kullanır:
+explicit key, `-F /dev/null`, IdentitiesOnly, IdentityAgent=none, strict host checking;
+mevcut `/opt/sosyospark/.ssh/known_hosts` kullanılır, host kaydı değiştirilmez.
+Git system/global config, template/hooks ve ambient environment devre dışıdır;
+runuser sonrasında environment tekrar temizlenir. Development checkout kullanılmaz.
+
+API credential ayrı: root:root 0600 `/var/lib/sosyospark-deploy/github-token`;
+canonical repository için Contents read (main ref) ve Actions read (run/jobs),
+örneğin repository-scoped fine-grained PAT veya GitHub App installation token.
+Mevcut gh auth, token/helper veya deploy API credential bulunmadı; API erişimi
+BLOCKED_CREDENTIAL_REQUIRED. Yeni credential oluşturulmadı. API token Git child'a
+aktarılmaz. Write yetkisi UNKNOWN; push denenmedi ve release için gerekmez.
 Preparation lock ile korunur. Launch acknowledgment penceresinde launch-pending
 kaydı ikinci hazırlamayı engeller; ani ölümde unit/result incelenmeden silinmez.
 
@@ -72,7 +88,8 @@ Node heap1280 MiB, serial build. Development süreçleri otomatik öldürülmez.
 
 ## Gerçek açıklar
 
-1. Credential yok: fresh-main, canlı exact-CI/fetch ve push doğrulanamadı.
+1. Source SSH read/fetch geçti; exact-CI API credential eksik. Push yetkisi ayrı ve
+   UNKNOWN; release read erişiminin blocker'ı değildir.
 2. PR/CI/main merge ve ayrı launcher kurulumu yapılmadı. Kurulu komut eski arayüz.
 3. Authenticated smoke mevcut session girdisine bağlı; geçerliliği production
    request ile sınanmadı. Readiness/public ingress/auth smoke ayrıdır.
@@ -89,6 +106,9 @@ Node heap1280 MiB, serial build. Development süreçleri otomatik öldürülmez.
 İzole namespace/chroot runner host /opt, /run, /root, credential ve ağ erişimini
 kapatır. Migration SQL, scripts ve fixture kullanıcı yalnız sandbox'a kopyalanır.
 Log: `/tmp/sosyospark-release-regression.log`.
+SSH fix doğrulaması: 241 izole test geçti; log `/tmp/sosyospark-ssh-regression.log`.
+Gerçek canonical ls-remote ve source helper fetch yalnız disposable `/tmp` alanında
+çalıştırıldı; candidate kodu çalıştırılmadı, geçici source silindi, deploy yapılmadı.
 
 Gelecek normal akış (engeller giderildikten sonra):
 
