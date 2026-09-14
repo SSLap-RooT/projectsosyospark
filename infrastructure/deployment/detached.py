@@ -407,7 +407,7 @@ class FirstProduction(deploy.Production):
         except BaseException as error:
             try:
                 metadata = {}
-                if name == 'validate_web':
+                if name in ('validate_web', 'validate_worker'):
                     reason = getattr(error, 'validation_reason', None)
                     metadata['validation_reason'] = (reason if isinstance(reason, str)
                         and reason in WEB_VALIDATION_REASONS else 'validation_error')
