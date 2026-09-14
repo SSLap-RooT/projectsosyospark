@@ -157,9 +157,21 @@ class DeployTests(ReleaseTests):
 
 
 class WorkerHealthTests(unittest.TestCase):
+    def setUp(self):
+        self.now = 0
+        clock = patch.object(deploy.time, 'monotonic', side_effect=lambda: self.now)
+        sleep = patch.object(deploy.time, 'sleep', side_effect=self.advance)
+        clock.start()
+        sleep.start()
+        self.addCleanup(clock.stop)
+        self.addCleanup(sleep.stop)
+
+    def advance(self, seconds):
+        self.now += seconds
+
     def test_stable_worker_and_journal(self):
         sample = (10, '0', 'a' * 32, '12')
-        with patch.object(deploy, 'worker_sample', return_value=sample), patch.object(deploy.time, 'sleep'), \
+        with patch.object(deploy, 'worker_sample', return_value=sample), \
                 patch.object(deploy, 'run', return_value='{"level":30,"msg":"worker_ready"}') as run:
             deploy.worker_health(Path('/tmp/fake-release'))
         self.assertIn('_SYSTEMD_INVOCATION_ID=' + 'a' * 32, run.call_args.args[0])
@@ -167,24 +179,24 @@ class WorkerHealthTests(unittest.TestCase):
     def test_restart_and_missing_readiness_fail(self):
         sample = (10, '0', 'a' * 32, '12')
         with patch.object(deploy, 'worker_sample', side_effect=[sample, (11, '1', 'b' * 32, '13')]), \
-                patch.object(deploy.time, 'sleep'):
+                patch.object(deploy, 'run', return_value='{"level":30,"msg":"worker_ready"}'):
             with self.assertRaisesRegex(RuntimeError, 'restarted'):
                 deploy.worker_health(Path('/tmp/fake-release'))
         for logs in ['', '{"level":50,"msg":"redis_error"}', 'Worker failed to start']:
-            with patch.object(deploy, 'worker_sample', return_value=sample), patch.object(deploy.time, 'sleep'), \
+            with patch.object(deploy, 'worker_sample', return_value=sample), \
                     patch.object(deploy, 'run', return_value=logs):
                 with self.assertRaises(RuntimeError): deploy.worker_health(Path('/tmp/fake-release'))
 
     def test_startup_retries_bounded(self):
-        with patch.object(deploy, 'worker_sample', side_effect=deploy.ActivationFailure('inactive')) as sample, \
-                patch.object(deploy.time, 'sleep'):
+        with patch.object(deploy, 'worker_sample', side_effect=deploy.HealthPending('starting')) as sample:
             with self.assertRaises(RuntimeError): deploy.worker_health(Path('/tmp/fake-release'))
-        self.assertEqual(sample.call_count, 12)
+        self.assertEqual(sample.call_count, deploy.WORKER_STARTUP_TIMEOUT)
+        self.assertEqual(self.now, deploy.WORKER_STARTUP_TIMEOUT)
 
     def test_worker_wrong_release_rejected(self):
         state = 'ActiveState=active\nSubState=running\nMainPID=10\nNRestarts=0\nInvocationID=' + 'a' * 32 + '\nControlGroup=/system.slice/sosyospark-worker.service'
         with patch.object(deploy, 'run', return_value=state), \
-                patch.object(deploy.Path, 'read_text', return_value='12'), \
+                patch.object(deploy.Path, 'read_text', return_value='10 12'), \
                 patch.object(deploy.Path, 'read_bytes', return_value=b'node\0dist/main.js\0'), \
                 patch.object(deploy.os, 'readlink', return_value='/usr/bin/node'), \
                 patch.object(deploy.Path, 'resolve', side_effect=[Path('/tmp/old/apps/worker'), Path('/tmp/new')]):

@@ -227,13 +227,25 @@ window. Schema compatibility approval MUST also cover old/new job/data semantics
 pending jobs, and old worker operation during migration. Incompatible changes block
 this workflow and require a separately reviewed quiescence/drain design.
 
-Worker checks require active/running state, one compiled Node worker in the service
-cgroup, resolved cwd matching the selected release, stable MainPID/child PID,
-InvocationID and NRestarts for ten seconds, and worker_ready with no error-level
-entries in the last 200 invocation-scoped journal lines. Startup has at most 12
-attempts; systemctl/journal commands time out. Missing/rotated readiness evidence
-fails closed. This is process/startup validation, NOT proof of successful DB jobs;
-worker_ready currently confirms Redis startup, not all business dependencies.
+Worker kontrolü active/running durumu, servis cgroup'unda tek derlenmiş Node worker,
+seçilen release ile eşleşen gerçek CWD ve sabit MainPID/child PID, InvocationID,
+NRestarts gerektirir. Başlangıç ve invocation kapsamlı son 200 journal satırındaki
+`worker_ready` kanıtı 45 saniyelik monotonic deadline içinde 1 saniye aralıkla
+beklenir. Yalnız ilk activating/henüz oluşmamış süreç veya eksik readiness kanıtı
+retry edilir; ölüm, kimlik/release değişimi ve hata kayıtları derhal reddedilir.
+Komut timeout'ları kalan süreyle sınırlıdır. Readiness sonrasında 10 saniyelik
+kararlılık gözlemi, journal ve son süreç kimliği kontrolü zorunludur. Eksik/rotate
+olmuş kanıt PASS vermez. Bu kontrol başarılı DB işi kanıtı değildir; `worker_ready`
+Redis başlangıcını doğrular, tüm business bağımlılıklarını değil.
+
+Canonical controller'da `validate_web`, API readiness yaklaşımıyla uyumlu olarak
+45 saniyelik monotonic deadline ve 1 saniyelik retry kullanır. Next.js süreci veya
+3000 listener'ı henüz oluşmamışsa, curl bağlantı/timeout/boş yanıt/receive hataları
+(7, 28, 52, 56) oluşursa beklenir. Beklenmeyen HTTP durumları (503 dahil), diğer
+protokol/config hataları, süreç ölümü, yanlış CWD/cgroup/port sahibi veya kimlik
+değişimi beklenmeden reddedilir. HTTP öncesi/sonrası kimlik kontrolü ve ardından
+10 saniyelik kararlılık gözlemi korunur. API'nin mevcut HTTP retry davranışı değişmez.
+Bu süreler readiness bekleme sınırıdır; sonraki kararlılık gözlemi ayrı aşamadır.
 
 Automatic rollback restores one pointer and restarts/validates API -> Worker -> Web.
 It attempts remaining component restarts even if one rollback health check fails;
