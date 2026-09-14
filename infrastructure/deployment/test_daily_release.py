@@ -7,6 +7,7 @@ from pathlib import Path
 import shlex
 import subprocess
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -149,6 +150,94 @@ class DailyReleaseTests(unittest.TestCase):
         with patch.object(Path, 'read_text', return_value='MemAvailable: 1024 kB\n'):
             with self.assertRaisesRegex(b.ReleaseBlocked, '2816 MiB'):
                 b.release_resources()
+
+    def test_preparation_stages_verified_source_and_preserves_uncertain_launch(self):
+        for failure in (None, 'stale_policy', 'launch_timeout', 'busy', 'pending'):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as directory:
+                state = Path(directory)
+                (state / 'staging').mkdir()
+                pending = state / 'launch-pending.json'
+                if failure == 'pending':
+                    pending.write_text('{}')
+                fetched = []
+
+                def fetch(sha, root):
+                    fetched.append(sha)
+                    candidate = root / 'candidate'
+                    contents = {
+                        'infrastructure/deployment/controlled.py': (
+                            '# ' + (b.AUTHORIZATION_POLICY if failure != 'stale_policy' else 'old')
+                            + '\nraise RuntimeError("candidate must never execute")\n').encode(),
+                        'infrastructure/deployment/auth-runtime-review.json': b'{}\n',
+                    }
+                    files, blobs = {}, {}
+                    for name, content in contents.items():
+                        path = candidate / name
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_bytes(content)
+                        files[name] = {'mode': '100644', 'sha256': b.digest(content)}
+                        blobs[name] = ('100644', b.git_object('blob', content))
+                    raw = 'tree ' + b.tree_identity(blobs) + '\n\nfixture\n'
+                    commit = b.git_object('commit', raw.encode())
+                    # Fixture resolver and fetched commit must agree, as in live Git.
+                    if sha is not None:
+                        self.assertEqual(sha, commit)
+                    return candidate, dict(schema_version=1, scope='immutable-forward-deploy',
+                        actions=['--start', '--preflight-only'], candidate=str(candidate),
+                        candidate_root=str(root), commit=commit, commit_object=raw, files=files,
+                        source_fingerprint=b.fingerprint(files), tooling_fingerprint=b.fingerprint(files),
+                        expires_unix=int(time.time()) + 3600, authorization_policy=b.AUTHORIZATION_POLICY,
+                        smoke_policy='read-only-required-designated-message-optional')
+
+                # Derive the exact fixture commit without weakening validation/staging.
+                fixture_root = state / 'fixture'
+                fixture_root.mkdir()
+                _, fixture = fetch(None, fixture_root)
+                fetched.clear()
+                sha = fixture['commit']
+                ci = {'run_id': 12, 'head_sha': sha, 'conclusion': 'success'}
+
+                def launch(app, data, action):
+                    self.assertEqual(action, '--start')
+                    self.assertEqual(data['ci'], ci)
+                    self.assertTrue(data['operator_confirmed'])
+                    self.assertEqual(json.loads(pending.read_text())['commit'], sha)
+                    self.assertEqual(json.loads((state / 'approval.json').read_text()), data)
+                    self.assertEqual(json.loads((app.parent / 'approval.json').read_text()), data)
+                    self.assertEqual((state / 'approval.json').stat().st_mode & 0o777, 0o600)
+                    b.validate_approval(json.dumps(data), Path(data['candidate']), sha, action)
+                    b.verify_copy(app, data)
+                    if failure == 'launch_timeout':
+                        raise subprocess.TimeoutExpired('fixture-launch', 30)
+
+                response = subprocess.CompletedProcess([], 0,
+                    stdout=b'fixture.service' if failure == 'busy' else b'')
+                with patch.object(b, 'STATE', state), patch.object(b, 'protected'), \
+                        patch.object(b, 'private_bytes', return_value=(b'fixture-secret', None)), \
+                        patch.object(b, 'resolve_target', return_value=sha) as resolve, \
+                        patch.object(b, 'verify_ci', return_value=ci) as verify, \
+                        patch.object(b.sys.stdin, 'isatty', return_value=True), \
+                        patch('builtins.input', return_value='DEPLOY'), \
+                        patch.object(b, 'release_resources'), \
+                        patch.object(b, 'approval_lock', side_effect=contextlib.nullcontext), \
+                        patch.object(b.subprocess, 'run', return_value=response) as run, \
+                        patch.object(b, 'fetch_candidate', side_effect=fetch), \
+                        patch.object(b, 'launch', side_effect=launch) as start, \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    if failure:
+                        expected = subprocess.TimeoutExpired if failure == 'launch_timeout' else b.ReleaseBlocked
+                        with self.assertRaises(expected):
+                            b.release_command()
+                    else:
+                        b.release_command()
+                resolve.assert_called_once_with('fixture-secret')
+                verify.assert_called_once_with(sha, 'fixture-secret')
+                self.assertEqual(run.call_count, 1)
+                self.assertEqual(run.call_args.args[0][:2], ['/usr/bin/systemctl', 'list-units'])
+                self.assertEqual(fetched, [] if failure in ('busy', 'pending') else [sha])
+                self.assertEqual(start.call_count, int(failure in (None, 'launch_timeout')))
+                self.assertEqual(pending.exists(), failure in ('pending', 'launch_timeout'))
+                self.assertEqual((state / 'approval.json').exists(), failure in (None, 'launch_timeout'))
 
     def test_api_error_does_not_disclose_token(self):
         with patch.object(b.urllib.request, 'urlopen', side_effect=RuntimeError('fixture-secret')):

@@ -8,7 +8,9 @@ Production kurulumu veya deploy yetkisi değildir. Kurulu launcher değiştirilm
 Sonraki SSH incelemesinde canonical `SSLap-RooT/projectsosyospark` HEAD/main
 `ddd2a48af2dfa2a219fa02e5caf8590d0f7f67c4` olarak doğrudan doğrulandı;
 explicit mevcut anahtarla gerçek source fetch ve 1157 dosya doğrulaması geçti.
-Green CI hâlâ doğrulanmadı. Eski repository adı yalnız historical doküman/backup'ta;
+14 Eylül 2026'da kullanıcı tarafından sağlanan API credential ile aynı SHA için
+CI push/main run `34846681003` ve `Quality gates` başarıyla doğrulandı.
+Eski repository adı yalnız historical doküman/backup'ta;
 runtime remote canonical. Kurulu launcher remote/fetch tanımlamıyor ve değiştirilmedi.
 `6107ba2` branch bütünü taşınmadı; atomik sonuç/gözlem fikri mevcut outcome içinde
 korundu, ikinci attempt motoru yazılmadı. Worker `9ea35b5` exact diff karşılaştırıldı.
@@ -56,8 +58,9 @@ runuser sonrasında environment tekrar temizlenir. Development checkout kullanı
 API credential ayrı: root:root 0600 `/var/lib/sosyospark-deploy/github-token`;
 canonical repository için Contents read (main ref) ve Actions read (run/jobs),
 örneğin repository-scoped fine-grained PAT veya GitHub App installation token.
-Mevcut gh auth, token/helper veya deploy API credential bulunmadı; API erişimi
-BLOCKED_CREDENTIAL_REQUIRED. Yeni credential oluşturulmadı. API token Git child'a
+İlk credential engeli giderildi: kullanıcı token sağladı; root:root 0600 ve
+canonical main ref/Actions run/jobs erişimi doğrulandı. Token değeri gösterilmedi,
+yeni credential oluşturulmadı. API token Git child'a
 aktarılmaz. Write yetkisi UNKNOWN; push denenmedi ve release için gerekmez.
 Preparation lock ile korunur. Launch acknowledgment penceresinde launch-pending
 kaydı ikinci hazırlamayı engeller; ani ölümde unit/result incelenmeden silinmez.
@@ -77,7 +80,10 @@ Retry mevcut migration.plan ledger kontrolünü kullanır; blind re-apply yoktur
 
 Yerel canonical workflow: frozen install, format, lint, typecheck, unit, production
 validation build; disposable PostgreSQL16/Redis7/MinIO; migration apply ve API
-integration. Deployment Python testleri eklendi. GitHub run geçmişi doğrulanamadı.
+integration. Deployment Python testleri mevcut izole namespace/chroot runner'a
+bağlandı; bootstrap ve approval-renewal testleri de aynı CI adımında çalışır.
+Yukarıdaki GitHub başarısı yalnız `ddd2a48` exact main içindir; yerel günlük release
+branch'inin CI kanıtı değildir. Yeni workflow henüz GitHub'da çalıştırılmadı.
 CI artifact yayınlamıyor. Next standalone değil; API_INTERNAL_URL rewrite build'de
 üretiliyor. API/Worker tsc dist, ortak config/contracts/database/ui ve pnpm workspace
 layout gerekiyor. API @node-rs/argon2 native dependency içeriyor. Web production
@@ -88,8 +94,8 @@ Node heap1280 MiB, serial build. Development süreçleri otomatik öldürülmez.
 
 ## Gerçek açıklar
 
-1. Source SSH read/fetch geçti; exact-CI API credential eksik. Push yetkisi ayrı ve
-   UNKNOWN; release read erişiminin blocker'ı değildir.
+1. Source SSH read/fetch ve exact-main CI API erişimi PASS; credential engeli yok.
+   Push yetkisi ayrı ve UNKNOWN; push denenmedi.
 2. PR/CI/main merge ve ayrı launcher kurulumu yapılmadı. Kurulu komut eski arayüz.
 3. Authenticated smoke mevcut session girdisine bağlı; geçerliliği production
    request ile sınanmadı. Readiness/public ingress/auth smoke ayrıdır.
@@ -98,7 +104,10 @@ Node heap1280 MiB, serial build. Development süreçleri otomatik öldürülmez.
    Eski production-gate schema compatibility alanı ve rollout recovery ayrıca
    incelenmeli; bu garanti tamamlanmadı.
 5. Credential/fetch/stage/start bütününün canlı happy-path entegrasyonu yapılmadı.
-   Helper testleri uçtan uca certification değildir. Launch-pending crash recovery
+   Birleşik hazırlama testi gerçek manifest/commit doğrulama, approval yayınlama ve
+   staging'i disposable fixture içinde çalıştırır; GitHub/fetch/lock/systemd/launch
+   sınırları mock'tur. Başarı, stale policy, busy, pending ve launch timeout kapsanır.
+   Bu test canlı uçtan uca certification değildir. Launch-pending crash recovery
    otomatik değildir; belirsiz durumda fail-closed durur.
 
 ## Doğrulama
@@ -109,6 +118,13 @@ Log: `/tmp/sosyospark-release-regression.log`.
 SSH fix doğrulaması: 241 izole test geçti; log `/tmp/sosyospark-ssh-regression.log`.
 Gerçek canonical ls-remote ve source helper fetch yalnız disposable `/tmp` alanında
 çalıştırıldı; candidate kodu çalıştırılmadı, geçici source silindi, deploy yapılmadı.
+Token sonrası aynı SHA için disposable fetch ve 1157 dosyanın tree/hash doğrulaması
+yeniden geçti. Canonical main yeni policy adapter'ını taşımıyor; kurulu launcher
+günlük arayüzü taşımıyor. Yerel `2ba342d` için exact-main CI run bulunmadı.
+Erişim hazır olması deployment hazır veya tamamlandı anlamına gelmez.
+Token sonrası yerel doğrulama: 242 izole test PASS (birleşik hazırlama testindeki
+beş senaryo dahil); log `/tmp/sosyospark-ci-token-regression.log`.
+Python AST, diff whitespace ve değişen Markdown/YAML format kontrolü PASS.
 
 Gelecek normal akış (engeller giderildikten sonra):
 
