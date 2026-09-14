@@ -77,6 +77,11 @@ class WebReadinessTests(unittest.TestCase):
                          [('restart_web', 'START'), ('restart_web', 'PASS'),
                           ('validate_web', 'START'), ('validate_web', status)])
         self.assertNotIn('fixture-secret', self.log.getvalue())
+        if status == 'FAIL':
+            self.assertIn(rows[-1]['validation_reason'], detached.WEB_VALIDATION_REASONS)
+
+    def failure_reason(self):
+        return json.loads(self.log.getvalue().splitlines()[-1])['validation_reason']
 
     def test_production_web_delayed_startup_passes_validate_web(self):
         # 01:12:24 restart/validate, 01:12:27 next-server, 01:12:30 Ready.
@@ -86,6 +91,109 @@ class WebReadinessTests(unittest.TestCase):
         self.events('PASS')
         self.assertEqual(self.http_calls[0][0], 6)
         self.assertEqual(self.now, 16)  # Ready ardından 10 saniye kararlılık.
+
+    def test_production_web_restart_transition_eventually_passes_validate_web(self):
+        # Restart döndü; ilk systemd örneğinde MainPID henüz yayımlanmamış.
+        # Bu fixture olayın eksik ilk PID örneğini kanıtladığını iddia etmez.
+        self.launcher = '0'
+        self.process_at = 3
+        self.listen_at = self.ready_at = 6
+        def sleep(seconds):
+            self.advance(seconds)
+            if self.now >= 3:
+                self.launcher = '10'
+        with patch.object(detached.time, 'sleep', side_effect=sleep):
+            self.ops.restart('web')
+        self.events('PASS')
+        self.assertEqual(self.http_calls[0][0], 6)
+        self.assertEqual(self.now, 16)
+
+    def test_initial_no_listener_then_ready_passes(self):
+        self.listen_at = self.ready_at = 6
+        self.ops.restart('web')
+        self.events('PASS')
+        self.assertEqual(self.http_calls[0][0], 6)
+        self.assertEqual(self.now, 16)
+
+    def test_missing_main_pid_times_out_with_reason(self):
+        self.launcher = '0'
+        with self.assertRaisesRegex(deploy.ActivationFailure, 'deadline'):
+            self.ops.restart('web')
+        self.events('FAIL')
+        row = json.loads(self.log.getvalue().splitlines()[-1])
+        self.assertEqual(row['validation_reason'], 'readiness_timeout')
+        self.assertEqual(row['last_validation_reason'], 'main_pid_not_ready')
+        self.assertEqual(self.now, detached.WEB_STARTUP_TIMEOUT)
+        self.assertFalse(self.http_calls)
+
+    def test_main_pid_zero_after_launcher_seen_fails_without_more_retry(self):
+        self.listen_at = 6
+        def sleep(seconds):
+            self.advance(seconds)
+            self.launcher = '0'
+        with patch.object(detached.time, 'sleep', side_effect=sleep):
+            with self.assertRaises((ValueError, deploy.ActivationFailure)):
+                self.ops.restart('web')
+        self.events('FAIL')
+        self.assertEqual(self.now, 1)
+
+    def test_missing_main_pid_does_not_hide_invalid_restart_evidence(self):
+        self.launcher = '0'
+        self.restarts = 'invalid'
+        with self.assertRaises(ValueError):
+            self.ops.restart('web')
+        self.events('FAIL')
+        self.sleep.assert_not_called()
+
+    def test_invocation_change_while_main_pid_pending_fails(self):
+        self.launcher = '0'
+        def sleep(seconds):
+            self.advance(seconds)
+            self.invocation = 'b' * 32
+        with patch.object(detached.time, 'sleep', side_effect=sleep):
+            with self.assertRaisesRegex(deploy.ActivationFailure, 'changed'):
+                self.ops.restart('web')
+        self.events('FAIL')
+        self.assertEqual(self.now, 1)
+
+    def test_failure_reasons_are_allowlisted_and_secret_free(self):
+        for attr, value, reason in (
+                ('state', 'failed', 'service_not_running'),
+                ('cwd', Path('/fixture/old/apps/web'), 'release_identity_mismatch'),
+                ('owner', '99', 'listener_identity_mismatch'),
+                ('status', b'503', 'http_not_ready'),
+                ('curl_code', 2, 'http_not_ready')):
+            old = getattr(self, attr)
+            setattr(self, attr, value)
+            with self.subTest(attribute=attr), self.assertRaises((RuntimeError, ValueError)):
+                self.ops.restart('web')
+            self.assertEqual(self.failure_reason(), reason)
+            self.assertNotIn('fixture-secret', self.log.getvalue())
+            setattr(self, attr, old)
+        self.sleep.assert_not_called()
+
+    def test_unknown_exception_text_is_not_logged(self):
+        with patch.object(detached, 'strict_health', side_effect=RuntimeError('fixture-secret')):
+            with self.assertRaises(RuntimeError):
+                self.ops.restart('web')
+        self.events('FAIL')
+        self.assertEqual(self.failure_reason(), 'validation_error')
+
+    def test_log_rejects_unapproved_reason_values(self):
+        for key in ('validation_reason', 'last_validation_reason'):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'Unsafe log metadata'):
+                detached.Events(self.log)('validate_web', 'FAIL', **{key: 'fixture-secret'})
+        self.assertEqual(self.log.getvalue(), '')
+
+    def test_wrong_release_after_delayed_startup_fails(self):
+        self.process_at = 3
+        self.cwd = Path('/fixture/old/apps/web')
+        with self.assertRaisesRegex(ValueError, 'release'):
+            self.ops.restart('web')
+        self.events('FAIL')
+        self.assertEqual(self.failure_reason(), 'release_identity_mismatch')
+        self.assertEqual(self.now, 3)
+        self.assertFalse(self.http_calls)
 
     def test_six_to_ten_second_startup_passes(self):
         for delay in (6, 8, 10):
