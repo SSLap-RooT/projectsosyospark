@@ -235,16 +235,18 @@ class ApiReadinessTests(unittest.TestCase):
                 self.ops.restart('api')
         self.events('FAIL')
 
-    def test_worker_and_web_keep_existing_validation_contract(self):
+    def test_worker_routing_and_web_stability_contract(self):
         with patch.object(deploy, 'health') as health, \
                 patch.object(detached, 'runtime_sample', return_value=('runtime',)) as sample, \
-                patch.object(detached, 'api_readiness') as readiness:
+                patch.object(detached, 'api_readiness') as readiness, \
+                patch.object(detached, 'web_readiness', return_value=('runtime',)) as web:
             detached.strict_health('worker', Path('/fixture/app'))
             health.assert_called_once_with('worker', Path('/fixture/app'))
             sample.assert_not_called()
             self.sleep.assert_not_called()
             detached.strict_health('web', Path('/fixture/app'))
-            self.assertEqual(sample.call_count, 6)
+            web.assert_called_once_with(Path('/fixture/app'))
+            self.assertEqual(sample.call_count, 5)
             self.assertEqual(self.sleep.call_count, 5)
             readiness.assert_not_called()
             sample.side_effect = [('old',), ('new',)]

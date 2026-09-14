@@ -33,12 +33,14 @@ LOGS = BASE / 'deploy-logs'
 SYSTEMD = Path('/etc/systemd/system')
 API_STARTUP_TIMEOUT = 45
 API_STARTUP_INTERVAL = 1
+WEB_STARTUP_TIMEOUT = 45
+WEB_STARTUP_INTERVAL = 1
 
 
 def startup_remaining(deadline, limit):
     remaining = deadline - time.monotonic()
     if remaining <= 0:
-        raise deploy.ActivationFailure('API startup readiness deadline exceeded')
+        raise deploy.ActivationFailure('Startup readiness deadline exceeded')
     return min(limit, remaining)
 
 
@@ -174,7 +176,7 @@ def migration_current(app, old=None, runtime=None):
 
 
 def runtime_sample(kind, app, *, startup=None):
-    # Startup sözlüğü yalnızca API beklemesinde kullanılır; diğer çağrıların contract'ı değişmez.
+    # Startup kimlikleri API/Web beklemesi boyunca sabit tutulur.
     def pending(message):
         if startup is not None:
             raise deploy.HealthPending(message)
@@ -194,6 +196,8 @@ def runtime_sample(kind, app, *, startup=None):
                        '-p', 'InvocationID', '-p', 'ControlGroup', '-p', 'ActiveState', '-p', 'SubState'], timeout=timeout())
     state = dict(line.split('=', 1) for line in text.splitlines() if '=' in line)
     if state.get('ActiveState') != 'active' or state.get('SubState') != 'running':
+        if kind == 'web' and startup is not None and state.get('ActiveState') != 'activating':
+            raise deploy.ActivationFailure('Web runtime is not starting or running')
         if startup is not None and 'launcher' in startup:
             raise deploy.ActivationFailure('Runtime stopped during startup')
         pending('Inactive runtime')
@@ -230,6 +234,9 @@ def runtime_sample(kind, app, *, startup=None):
         pending('Runtime listener pending')
     if any('pid=' + runtime[0] + ',' not in line for line in listener.splitlines()):
         raise ValueError('Port not owned by selected runtime')
+    if kind == 'web' and any(set(deploy.re.findall(r'pid=(\d+),', line)) != {runtime[0]}
+                             for line in listener.splitlines()):
+        raise ValueError('Port shared with another runtime')
     return state['MainPID'], state['NRestarts'], state['InvocationID'], runtime[0]
 
 
@@ -254,15 +261,38 @@ def api_readiness(app):
             time.sleep(startup_remaining(deadline, API_STARTUP_INTERVAL))
 
 
+def web_readiness(app):
+    # Next.js launcher -> next-server -> listener sırası transient olabilir.
+    # Yerel / endpoint'inde beklenmeyen HTTP durumları readiness kanıtı değildir.
+    app = app.resolve()
+    deadline = time.monotonic() + WEB_STARTUP_TIMEOUT
+    startup = {'deadline': deadline}
+    while True:
+        startup_remaining(deadline, WEB_STARTUP_INTERVAL)
+        try:
+            first = runtime_sample('web', app, startup=startup)
+            deploy.http('http://127.0.0.1:3000/',
+                        startup_timeout=startup_remaining(deadline, 5), retry_http_status=False)
+            if runtime_sample('web', app, startup=startup) != first:
+                raise deploy.ActivationFailure('Runtime changed during startup')
+            startup_remaining(deadline, WEB_STARTUP_INTERVAL)
+            return first
+        except deploy.HealthPending:
+            time.sleep(startup_remaining(deadline, WEB_STARTUP_INTERVAL))
+
+
 def strict_health(kind, app):
     if kind == 'api':
         app = app.resolve()
         first = api_readiness(app)
+    elif kind == 'web':
+        app = app.resolve()
+        first = web_readiness(app)
     else:
         deploy.health(kind, app)
     if kind == 'worker':
         return
-    if kind != 'api':
+    if kind not in ('api', 'web'):
         first = runtime_sample(kind, app)
     for _ in range(5):
         time.sleep(2)

@@ -57,7 +57,7 @@ class HealthPending(ActivationFailure):
     """Yalnızca başlangıç sırasında yeniden denenebilir health sonucu."""
 
 
-def http(url, expected=(200,), *, startup_timeout=None):
+def http(url, expected=(200,), *, startup_timeout=None, retry_http_status=True):
     args = ['curl', '--silent', '--show-error', '--max-time',
             str(startup_timeout) if startup_timeout is not None else '5', '--max-redirs', '4',
             '-L', '-o', '/dev/null', '-w', '%{http_code}', url]
@@ -69,24 +69,44 @@ def http(url, expected=(200,), *, startup_timeout=None):
             result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     timeout=startup_timeout)
         except subprocess.TimeoutExpired:
-            raise HealthPending('API health request timed out') from None
+            raise HealthPending('Health request timed out') from None
         if result.returncode in (7, 28, 52, 56):
-            raise HealthPending('API health transport pending')
+            raise HealthPending('Health transport pending')
         if result.returncode:
-            raise RuntimeError('API health command failed (output suppressed)')
+            raise RuntimeError('Health command failed (output suppressed)')
         code = result.stdout.decode()
     if int(code) not in expected:
-        if startup_timeout is not None:
-            raise HealthPending('API health status pending')
+        if startup_timeout is not None and retry_http_status:
+            raise HealthPending('Health status pending')
         raise ActivationFailure('Unexpected HTTP status')
 
 
-def worker_sample(app):
+WORKER_STARTUP_TIMEOUT = 45
+WORKER_STARTUP_INTERVAL = 1
+
+
+def worker_remaining(deadline, limit):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise ActivationFailure('Worker startup readiness deadline exceeded')
+    return min(limit, remaining)
+
+
+def worker_sample(app, *, startup=None):
+    def remember(key, value):
+        if startup is not None:
+            if key in startup and startup[key] != value:
+                raise ActivationFailure('Worker changed during startup')
+            startup[key] = value
+
     service = SERVICES['worker']
     text = run(['systemctl', 'show', service, '-p', 'ActiveState', '-p', 'SubState',
-                '-p', 'MainPID', '-p', 'NRestarts', '-p', 'InvocationID', '-p', 'ControlGroup'], timeout=10)
+                '-p', 'MainPID', '-p', 'NRestarts', '-p', 'InvocationID', '-p', 'ControlGroup'],
+               timeout=worker_remaining(startup['deadline'], 10) if startup is not None else 10)
     state = dict(line.split('=', 1) for line in text.splitlines() if '=' in line)
     if state.get('ActiveState') != 'active' or state.get('SubState') != 'running':
+        if startup is not None and 'launcher' not in startup and state.get('ActiveState') == 'activating':
+            raise HealthPending('Worker launcher pending')
         raise ActivationFailure('Worker is not running')
     pid = int(state.get('MainPID', '0'))
     invocation = state.get('InvocationID', '')
@@ -96,6 +116,9 @@ def worker_sample(app):
     if cgroup != '/system.slice/' + service:
         raise RuntimeError('Unexpected worker cgroup')
     processes = (Path('/sys/fs/cgroup') / cgroup.lstrip('/') / 'cgroup.procs').read_text().split()
+    if str(pid) not in processes or not state.get('NRestarts', '').isdigit():
+        raise RuntimeError('Worker launcher/restart evidence missing')
+    remember('launcher', (pid, state['NRestarts'], invocation))
     runtime = []
     for value in processes:
         proc = Path('/proc') / value
@@ -107,31 +130,43 @@ def worker_sample(app):
                 runtime.append(value)
         except FileNotFoundError:
             continue
+    if not runtime and startup is not None and 'runtime' not in startup:
+        raise HealthPending('Worker compiled process pending')
     if len(runtime) != 1:
         raise ActivationFailure('Expected exactly one compiled worker process')
-    if str(pid) not in processes or not state.get('NRestarts', '').isdigit():
-        raise RuntimeError('Worker launcher/restart evidence missing')
+    remember('runtime', runtime[0])
     return pid, state.get('NRestarts'), invocation, runtime[0]
 
 
 def worker_health(app):
-    # No queue probe: the existing health script can write Redis metadata.
-    initial = None
-    for attempt in range(12):
+    # Redis/queue probe yok; yalnız invocation kapsamlı salt okunur kanıt beklenir.
+    app = app.resolve()
+    deadline = time.monotonic() + WORKER_STARTUP_TIMEOUT
+    startup = {'deadline': deadline}
+    while True:
+        worker_remaining(deadline, WORKER_STARTUP_INTERVAL)
         try:
-            initial = worker_sample(app)
+            initial = worker_sample(app, startup=startup)
+            worker_journal_ready(initial[2], timeout=worker_remaining(deadline, 10))
+            if worker_sample(app, startup=startup) != initial:
+                raise ActivationFailure('Worker restarted during readiness check')
+            worker_remaining(deadline, WORKER_STARTUP_INTERVAL)
             break
-        except ActivationFailure:
-            if attempt == 11:
-                raise ActivationFailure('Worker startup failed after bounded retries')
-            time.sleep(2)
+        except HealthPending:
+            time.sleep(worker_remaining(deadline, WORKER_STARTUP_INTERVAL))
     # A restart at any point in this observation window is a failed deployment.
     for _ in range(5):
         time.sleep(2)
         if worker_sample(app) != initial:
             raise ActivationFailure('Worker restarted during stability check')
+    worker_journal_ready(initial[2])
+    if worker_sample(app) != initial:
+        raise ActivationFailure('Worker restarted during final journal check')
+
+
+def worker_journal_ready(invocation, *, timeout=10):
     logs = run(['journalctl', '--no-pager', '-u', SERVICES['worker'],
-                '_SYSTEMD_INVOCATION_ID=' + initial[2], '-n', '200', '-o', 'cat'], timeout=10)
+                '_SYSTEMD_INVOCATION_ID=' + invocation, '-n', '200', '-o', 'cat'], timeout=timeout)
     ready = False
     for line in logs.splitlines():
         if 'Worker failed to start' in line:
@@ -145,7 +180,7 @@ def worker_health(app):
                 raise RuntimeError('Worker logged an error (details suppressed)')
             ready = ready or entry.get('msg') == 'worker_ready'
     if not ready:
-        raise RuntimeError('Worker readiness evidence missing from bounded journal')
+        raise HealthPending('Worker readiness evidence missing from bounded journal')
 
 
 def health(kind, app=None):
