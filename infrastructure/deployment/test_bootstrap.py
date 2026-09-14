@@ -72,7 +72,8 @@ class BootstrapTests(unittest.TestCase):
     def test_bootstrap_imports_only_standard_library(self):
         tree = ast.parse(Path(b.__file__).read_text())
         allowed = {'argparse', 'hashlib', 'json', 'os', 'pathlib', 're', 'stat',
-                   'subprocess', 'sys', 'tempfile', 'time', 'contextlib', 'fcntl'}
+                   'subprocess', 'sys', 'tempfile', 'time', 'contextlib', 'fcntl',
+                   'urllib.request', 'pwd', 'shutil', 'shlex'}
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 self.assertTrue({n.name for n in node.names} <= allowed)

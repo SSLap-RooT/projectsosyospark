@@ -91,6 +91,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Deployment readiness ve sonuç regresyonları
+        run: |
+          sudo bash "$GITHUB_WORKSPACE/infrastructure/deployment/test-isolated.sh"
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:

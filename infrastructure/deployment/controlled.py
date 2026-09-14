@@ -12,6 +12,7 @@ import deploy
 
 APP = Path(__file__).resolve().parents[2]
 STATE = bootstrap.STATE
+AUTHORIZATION_POLICY = 'canonical-main-exact-ci-operator-v1'
 
 
 def check():
@@ -19,6 +20,7 @@ def check():
     proof = APP.parent / 'approval.json'
     bootstrap.protected(proof, private=True)
     data = json.loads(bootstrap.read_at(APP.parent, 'approval.json'))
+    bootstrap.validate_approval(json.dumps(data), Path(data['candidate']), data['commit'], '--start')
     # Kuyruktaki eski stage renewal sonrasında deploy yetkisi taşımamalı.
     # execute/preflight canonical deployment lock altında check() çağırır.
     bootstrap.protected(STATE / 'approval.json', private=True)

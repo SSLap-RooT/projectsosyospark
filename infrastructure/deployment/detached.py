@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 import tempfile
+import threading
 
 sys.dont_write_bytecode = True
 import baseline
@@ -20,6 +21,7 @@ import deploy
 import migration
 import smoke
 import snapshot
+import outcome
 from candidate import validate_candidate, runtime_environment
 from release import BASE, atomic_link, validate
 
@@ -69,8 +71,8 @@ class Events:
         self.release_id = 'unassigned'
 
     def __call__(self, phase, status, **values):
-        allowed = {'available_mib', 'minimum_mib', 'load1', 'cpus', 'backup_bytes'}
-        if not phase.replace('_', '').isalnum() or status not in {'START', 'PASS', 'FAIL', 'CRITICAL'}:
+        allowed = {'available_mib', 'minimum_mib', 'load1', 'cpus', 'backup_bytes', 'elapsed_seconds'}
+        if not phase.replace('_', '').isalnum() or status not in {'START', 'PASS', 'FAIL', 'CRITICAL', 'RUNNING'}:
             raise ValueError('Invalid event')
         safe = {'endpoint': smoke.ENDPOINTS, 'classification': smoke.CLASSIFICATIONS,
                 'validation_reason': WEB_VALIDATION_REASONS,
@@ -399,15 +401,38 @@ class FirstProduction(deploy.Production):
         super().__init__(None)
         self.event = event
         self.approval = None
+        self.outcome = dict(status='RUNNING', failure_phase=None, failure_reason=None,
+                            migration_applied='NO', migration_verified=False,
+                            cutover=False, rollback='NOT_ATTEMPTED')
+        self.result_log = None
 
     def phase(self, name, fn, *args):
+        self.outcome['phase'] = name
+        if self.result_log is not None:
+            outcome.publish(self.result_log, self.outcome)
         self.event(name, 'START')
+        stopped = threading.Event()
+        started = time.monotonic()
+        def heartbeat():
+            while not stopped.wait(15):
+                try:
+                    self.event(name, 'RUNNING', elapsed_seconds=int(time.monotonic() - started))
+                except Exception:
+                    return
+        thread = threading.Thread(target=heartbeat, daemon=True)
+        thread.start()
         try:
             value = fn(*args)
         except BaseException as error:
+            if self.outcome['failure_phase'] is None:
+                self.outcome['failure_phase'] = name
+                reason = getattr(error, 'validation_reason', None)
+                self.outcome['failure_reason'] = (reason if reason in WEB_VALIDATION_REASONS else
+                    'interrupted' if isinstance(error, (InterruptedError, KeyboardInterrupt)) else
+                    'resource_blocked_mem2816_load_cpu_disk8GiB' if name == 'resource_gate' else 'phase_failed')
             try:
                 metadata = {}
-                if name == 'validate_web':
+                if name in ('validate_web', 'validate_worker'):
                     reason = getattr(error, 'validation_reason', None)
                     metadata['validation_reason'] = (reason if isinstance(reason, str)
                         and reason in WEB_VALIDATION_REASONS else 'validation_error')
@@ -418,6 +443,9 @@ class FirstProduction(deploy.Production):
             except Exception:
                 pass
             raise
+        finally:
+            stopped.set()
+            thread.join()
         self.event(name, 'PASS')
         return value
 
@@ -565,9 +593,20 @@ class FirstProduction(deploy.Production):
                 raise ValueError('Staged migration source differs from approved source')
             try:
                 if before[2]:
+                    self.outcome['migration_applied'] = 'UNKNOWN'
                     self.phase('migration_forward_apply', deploy.db, app, 'db:migrate')
                 self.phase('migration_forward_verify', migration.verify, app, self.old_current, before)
+                self.outcome['migration_applied'] = 'YES' if before[2] else 'NO'
+                self.outcome['migration_verified'] = True
             except BaseException:
+                try:
+                    rows = migration.ledger(app)
+                    if rows == before[1]:
+                        self.outcome['migration_applied'] = 'NO'
+                    elif rows[:len(before[1])] == before[1] and len(rows) > len(before[1]):
+                        self.outcome['migration_applied'] = 'YES'
+                except Exception:
+                    pass
                 self.event('migration_no_database_rollback', 'CRITICAL')
                 raise
             return
@@ -597,7 +636,10 @@ class FirstProduction(deploy.Production):
             if samples != self.rollback_evidence[3]:
                 raise ValueError('OLD_CURRENT service identity changed before cutover')
             self.assert_snapshot()
-            self.phase('atomic_switch', deploy.switch, BASE, str(app), False, True)
+            try:
+                self.phase('atomic_switch', deploy.switch, BASE, str(app), False, True)
+            finally:
+                self.outcome['cutover'] = (BASE / 'current').resolve() == app
             return
         # Bootstrap current to the baseline first; no service references current
         # until validated overrides are installed. Then switch to the new release.
@@ -629,21 +671,58 @@ class FirstProduction(deploy.Production):
         self.phase('authenticated_admin_users_smoke', smoke.check,
                    smoke_environment(), self.event)
 
+    def final_runtime(self, app):
+        def verify():
+            observed = outcome.observe(BASE, deploy.run, deploy.SERVICES)
+            self.outcome['runtime'] = observed
+            if (not observed['stable_current'] or observed['current'] != str(app)
+                    or set(observed['services']) != set(deploy.SERVICES)
+                    or any(item['state'] != 'active' or item['observation'] != 'OBSERVED'
+                           or item['releases'] != [str(app)]
+                           for item in observed['services'].values())):
+                raise deploy.validation_error(RuntimeError('Son runtime kimliği doğrulanamadı'),
+                                              'runtime_identity_mismatch')
+        self.phase('final_runtime', verify)
 
-def execute(event):
+
+def execute(event, result_log=None):
     def interrupted(*_):
         raise InterruptedError('Interrupted')
     signal.signal(signal.SIGTERM, interrupted)
+    signal.signal(signal.SIGINT, interrupted)
     with deploy.deployment_lock(BASE):
         event('lock', 'PASS')
         ops = FirstProduction(event)
+        ops.result_log = result_log
         def backup():
             path = ops.phase('postgres_backup_verified', deploy.backup)
             event('backup_size', 'PASS', backup_bytes=path.stat().st_size)
             # Exact backup path is retained in production-gate/successful metadata.
             return path
-        deploy.workflow(ops, backup)
-        event('deployment', 'PASS')
+        if result_log is not None:
+            outcome.publish(result_log, ops.outcome)
+        try:
+            deploy.workflow(ops, backup)
+            ops.outcome['status'] = 'SUCCESS'
+        except BaseException as error:
+            ops.outcome['status'] = 'FAIL'
+            if ops.outcome['failure_phase'] is None:
+                ops.outcome['failure_phase'] = 'orchestration'
+                ops.outcome['failure_reason'] = 'interrupted' if isinstance(error, (InterruptedError, KeyboardInterrupt)) else 'orchestration_failed'
+            raise
+        finally:
+            blocked = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM, signal.SIGINT})
+            try:
+                if ops.outcome['status'] != 'SUCCESS':
+                    ops.outcome['runtime'] = outcome.observe(BASE, deploy.run, deploy.SERVICES)
+                if result_log is not None:
+                    outcome.publish(result_log, ops.outcome)
+            finally:
+                signal.pthread_sigmask(signal.SIG_SETMASK, blocked)
+        try:
+            event('deployment', 'PASS')
+        except Exception:
+            pass  # Başarı kaydı sonrası telemetry deployment sonucunu değiştirmez.
 
 
 def smoke_environment():
@@ -724,9 +803,21 @@ def main():
         log = LOGS / (unit + '.jsonl')
         with log.open('x'):
             pass
-        subprocess.run(service_command(unit, log), check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+        outcome.publish(log, dict(status='STARTING', failure_phase=None,
+            migration_applied='NO', cutover=False, rollback='NOT_ATTEMPTED'))
+        try:
+            subprocess.run(service_command(unit, log), check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+        except Exception:
+            # Timeout does not prove systemd refused the start. Status checks the unit.
+            outcome.publish(log, dict(status='UNKNOWN', failure_phase='detached_start',
+                failure_reason='start_not_acknowledged', migration_applied='UNKNOWN',
+                cutover='UNKNOWN', rollback='UNKNOWN'))
+            raise
+        print('ATTEMPT STARTED:', unit)
         print('Detached unit:', unit + '.service')
         print('Follow: sudo tail -F -- ' + str(log))
+        print('Kalıcı sonuç: ' + str(log.with_suffix('.result.json')))
+        print('Başlatıldı; bu çıktı deployment SUCCESS anlamına gelmez.')
         return
     log = args.service
     if log.parent != LOGS or not deploy.re.fullmatch(r'sosyospark-deploy-[A-Za-z0-9_-]+\.jsonl', log.name):
@@ -736,7 +827,7 @@ def main():
         event = Events(stream)
         with open(os.devnull, 'w') as sink, redirect_stdout(sink), redirect_stderr(sink):
             try:
-                execute(event)
+                execute(event, log)
             except BaseException:
                 event('deployment', 'FAIL')
                 raise SystemExit(1)
