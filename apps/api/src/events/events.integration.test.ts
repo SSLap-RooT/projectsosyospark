@@ -1,9 +1,10 @@
 import { registerMember } from '../auth/test-register-member.js';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
+import type { Server } from 'node:http';
 import { createApiApp, type CreatedApi } from '../create-app.js';
 
 const ORIGIN = 'http://127.0.0.1:3000';
@@ -104,7 +105,9 @@ describe('API events integration technical acceptance', () => {
       AUTH_RATE_LIMIT_LOGIN_ACCOUNT_MAX: '2000',
     });
     created = await createApiApp(env);
-    await created.app.init();
+    // Own the listener for the entire suite. Otherwise Supertest closes it
+    // after one request while parallel register/login/location chains continue.
+    await created.app.listen(0, '127.0.0.1');
     await seedTurkiyeLocations(created.db);
 
     const rows = await created.db.sql<
@@ -535,31 +538,39 @@ describe('API events integration technical acceptance', () => {
   });
 
   it('05. promotes FIFO waitlist safely on cancellation and rejects self-cancel endpoint', async () => {
-    const owner = await signedInAt('powner');
-    const admin = await signedInAt('padmin');
-    await makePlatformRole({ userId: admin.userId, role: 'super_admin' });
-    const event = await createPublishedEvent(owner, admin, { capacity: 1 });
-    const users = await Promise.all([
-      signedInAt('pjoin1'),
-      signedInAt('pjoin2'),
-      signedInAt('pjoin3'),
-    ]);
-    for (const user of users) {
-      const join = await user.agent.post(`/api/v1/events/${event.slug}/join`).set('Origin', ORIGIN);
-      expect(join.status).toBe(201);
-    }
-    const before = await activeParticipations(event.publicId);
-    const confirmed = before.find((row) => row.status === 'confirmed')!;
-    const firstWaitlisted = before.find(
-      (row) => row.status === 'waitlisted' && row.waitlist_position === 1,
-    )!;
+    // Guard lifecycle ownership before creating concurrent fixture chains. An
+    // unbound server lets the first Supertest request close everyone's listener.
+    const server = created.app.getHttpServer() as Server;
+    expect(server.listening).toBe(true);
+    const close = vi.spyOn(server, 'close');
+    try {
+      const owner = await signedInAt('powner');
+      const admin = await signedInAt('padmin');
+      await makePlatformRole({ userId: admin.userId, role: 'super_admin' });
+      const event = await createPublishedEvent(owner, admin, { capacity: 1 });
+      const users = await Promise.all([
+        signedInAt('pjoin1'),
+        signedInAt('pjoin2'),
+        signedInAt('pjoin3'),
+      ]);
+      for (const user of users) {
+        const join = await user.agent
+          .post(`/api/v1/events/${event.slug}/join`)
+          .set('Origin', ORIGIN);
+        expect(join.status).toBe(201);
+      }
+      const before = await activeParticipations(event.publicId);
+      const confirmed = before.find((row) => row.status === 'confirmed')!;
+      const firstWaitlisted = before.find(
+        (row) => row.status === 'waitlisted' && row.waitlist_position === 1,
+      )!;
 
-    const selfCancel = await users[0]!.agent
-      .delete(`/api/v1/events/${event.slug}/participation`)
-      .set('Origin', ORIGIN);
-    expect(selfCancel.status).toBe(404);
+      const selfCancel = await users[0]!.agent
+        .delete(`/api/v1/events/${event.slug}/participation`)
+        .set('Origin', ORIGIN);
+      expect(selfCancel.status).toBe(404);
 
-    const targetRows = await created.db.sql<{ public_id: string }[]>`
+      const targetRows = await created.db.sql<{ public_id: string }[]>`
       select ep.public_id
       from event_participations ep
       join events e on e.id = ep.event_id
@@ -567,24 +578,28 @@ describe('API events integration technical acceptance', () => {
       where e.public_id = ${event.publicId} and up.username = ${confirmed.username}
       limit 1
     `;
-    const cancelResponses = await Promise.all([
-      owner.agent
-        .post(`/api/v1/events/${event.slug}/participants/${targetRows[0]!.public_id}/cancel`)
-        .set('Origin', ORIGIN),
-      admin.agent
-        .post(`/api/v1/events/${event.slug}/participants/${targetRows[0]!.public_id}/cancel`)
-        .set('Origin', ORIGIN),
-    ]);
-    expect(cancelResponses.filter((response) => response.status === 201)).toHaveLength(1);
-    expect(cancelResponses.filter((response) => response.status === 404)).toHaveLength(1);
+      const cancelResponses = await Promise.all([
+        owner.agent
+          .post(`/api/v1/events/${event.slug}/participants/${targetRows[0]!.public_id}/cancel`)
+          .set('Origin', ORIGIN),
+        admin.agent
+          .post(`/api/v1/events/${event.slug}/participants/${targetRows[0]!.public_id}/cancel`)
+          .set('Origin', ORIGIN),
+      ]);
+      expect(cancelResponses.filter((response) => response.status === 201)).toHaveLength(1);
+      expect(cancelResponses.filter((response) => response.status === 404)).toHaveLength(1);
 
-    const after = await activeParticipations(event.publicId);
-    const promoted = after.find((row) => row.username === firstWaitlisted.username)!;
-    expect(promoted.status).toBe('confirmed');
-    expect(promoted.ticket_count).toBe(1);
-    const dbCounts = await counts(event.publicId);
-    expect(dbCounts.confirmed_count).toBe(1);
-    expect(dbCounts.waitlist_count).toBe(1);
+      const after = await activeParticipations(event.publicId);
+      const promoted = after.find((row) => row.username === firstWaitlisted.username)!;
+      expect(promoted.status).toBe('confirmed');
+      expect(promoted.ticket_count).toBe(1);
+      const dbCounts = await counts(event.publicId);
+      expect(dbCounts.confirmed_count).toBe(1);
+      expect(dbCounts.waitlist_count).toBe(1);
+      expect(close).not.toHaveBeenCalled();
+    } finally {
+      close.mockRestore();
+    }
   });
 
   it('06. rejects join after deadline/start and inactive event statuses; cancellation revokes unused tickets', async () => {
