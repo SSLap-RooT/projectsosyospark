@@ -785,21 +785,17 @@ describe('API events integration technical acceptance', () => {
       .post(`/api/v1/events/${event.slug}/check-in-sessions`)
       .set('Origin', ORIGIN);
     expect(session.status).toBe(201);
-    const parallel = await Promise.all([
+    const scan = () =>
       organizer.agent
         .post(`/api/v1/events/${event.slug}/check-in`)
         .set('Origin', ORIGIN)
-        .send({ token: qr.body.qr.qrPayload }),
-      organizer.agent
-        .post(`/api/v1/events/${event.slug}/check-in`)
-        .set('Origin', ORIGIN)
-        .send({ token: qr.body.qr.qrPayload }),
-    ]);
+        .send({ token: qr.body.qr.qrPayload });
+    const parallel = await Promise.all(Array.from({ length: 8 }, scan));
     expect(parallel.filter((response) => response.status === 201)).toHaveLength(1);
-    expect(parallel.filter((response) => response.status === 409)).toHaveLength(1);
-    expect(parallel.find((response) => response.status === 409)?.body.code).toBe(
-      'EVENT_TICKET_USED',
-    );
+    expect(parallel.filter((response) => response.status === 409)).toHaveLength(7);
+    for (const response of parallel.filter((response) => response.status === 409)) {
+      expect(response.body.code).toBe('EVENT_TICKET_USED');
+    }
     const checked = await created.db.sql<{ status: string; check_ins: number }[]>`
       select ep.status, count(eci.id)::int as check_ins
       from event_participations ep
@@ -810,6 +806,27 @@ describe('API events integration technical acceptance', () => {
     `;
     expect(checked[0]!.status).toBe('checked_in');
     expect(checked[0]!.check_ins).toBe(1);
+
+    const persistedCheckIn = () => created.db.sql`
+      select et.used_at, ep.checked_in_at, ep.updated_at, eci.*
+      from event_tickets et
+      join event_participations ep on ep.id = et.participation_id
+      join event_check_ins eci on eci.participation_id = ep.id
+      where et.public_id = ${ticket.publicId}
+    `;
+    const beforeReplay = await persistedCheckIn();
+    expect(beforeReplay).toHaveLength(1);
+    expect(beforeReplay[0]!.used_at).not.toBeNull();
+    expect(beforeReplay[0]!.attendance_level).toBe('verified');
+    expect(beforeReplay[0]!.verification_source).toBe('ticket_scan');
+    // These requests start after commit, not merely alongside the winner.
+    // A stale joined attendance snapshot must not decide whether replay succeeds.
+    const replays = await Promise.all(Array.from({ length: 8 }, scan));
+    for (const response of replays) {
+      expect(response.status).toBe(409);
+      expect(response.body.code).toBe('EVENT_TICKET_USED');
+    }
+    expect(await persistedCheckIn()).toEqual(beforeReplay);
 
     const otherEvent = await createPublishedEvent(organizer, admin);
     await moveEventIntoCheckInWindow(otherEvent.publicId);

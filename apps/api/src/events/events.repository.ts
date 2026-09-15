@@ -1111,21 +1111,19 @@ export class EventsRepository {
             revoked_at: Date | string | null;
             session_id: string;
             official_host_assignment_id: string | null;
-            existing_level: 'self_present' | 'verified' | null;
           }[]
         >`
           select et.id as ticket_id, e.id as event_id, ep.id as participation_id,
             ep.status as participation_status, et.public_id as ticket_public_id,
             e.status as event_status, e.ends_at, et.expires_at, et.used_at, et.revoked_at,
             ecs.id as session_id,
-            ecs.official_host_assignment_id, eci.attendance_level as existing_level
+            ecs.official_host_assignment_id
           from event_tickets et
           join event_participations ep on ep.id = et.participation_id
           join events e on e.id = et.event_id
           join event_check_in_sessions ecs on ecs.event_id = e.id and ecs.kind = 'ticket_scan'
           left join event_host_assignments check_in_host
             on check_in_host.id = ecs.official_host_assignment_id
-          left join event_check_ins eci on eci.participation_id = ep.id
           where e.slug = ${params.eventSlug}
             and et.token_hash = ${params.tokenHash}
             and (${params.sessionPublicId ?? null}::uuid is null or ecs.public_id = ${params.sessionPublicId ?? null}::uuid)
@@ -1147,12 +1145,8 @@ export class EventsRepository {
       if (!ticket) return { ok: false as const, reason: 'invalid' as const };
       const registered =
         ticket.participation_status === 'confirmed' || ticket.participation_status === 'checked_in';
-      if (ticket.used_at && ticket.existing_level === 'verified') {
-        const participant = await this.loadParticipant(sql, ticket.participation_id);
-        return participant
-          ? { ok: true as const, participant }
-          : { ok: false as const, reason: 'invalid' as const };
-      }
+      // A personal ticket is single-use, even if attendance is already verified.
+      // Decide replay from the locked ticket, not an unlocked attendance snapshot.
       if (
         ticket.event_status !== 'published' ||
         !registered ||
