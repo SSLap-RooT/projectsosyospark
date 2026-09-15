@@ -48,6 +48,11 @@ export class PassportService {
     )
       throw this.notFound();
     const rows = await this.repository.stamps(profile.userId, owner);
+    const [badges, attendance, share] = await Promise.all([
+      this.repository.badges(profile.userId),
+      owner ? this.repository.attendance(profile.userId) : Promise.resolve([]),
+      owner ? this.repository.shareState(profile.userId) : Promise.resolve(undefined),
+    ]);
     return {
       profile: {
         userId: profile.userId,
@@ -57,6 +62,9 @@ export class PassportService {
           : `${profile.firstName} ${profile.lastName}`,
         avatarUrl: avatarUrl(profile.userId, profile.avatarKey),
         memberSince: new Date(profile.memberSince).toISOString(),
+        ...(owner
+          ? { birthDate: profile.birthDate, province: profile.province, district: profile.district }
+          : {}),
       },
       visibility: profile.visibility,
       isOwner: owner,
@@ -69,6 +77,21 @@ export class PassportService {
         earnedAt: row.earnedAt ? new Date(row.earnedAt).toISOString() : null,
       })),
       stats: { earnedStampCount: rows.filter((row) => row.earnedAt).length },
+      badges: badges.map((badge) => ({
+        slug: badge.slug,
+        title: badge.title,
+        earnedAt: new Date(badge.earnedAt).toISOString(),
+        iconUrl: badge.iconKey ? `/api/v1/badges/${encodeURIComponent(badge.slug)}/icon` : null,
+      })),
+      attendance: attendance.map((entry) => ({
+        title: entry.title,
+        startsAt: new Date(entry.startsAt).toISOString(),
+        verifiedAt: new Date(entry.verifiedAt).toISOString(),
+        venueName: entry.venueName,
+        province: entry.province,
+        district: entry.district,
+      })),
+      ...(owner ? { share } : {}),
     };
   }
 

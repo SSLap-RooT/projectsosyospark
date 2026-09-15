@@ -1,3 +1,5 @@
+import { registerMember } from '../auth/test-register-member.js';
+import type { Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
@@ -49,7 +51,9 @@ describe('API social integration', () => {
       AUTH_RATE_LIMIT_CHANGE_PASSWORD_MAX: '50',
     });
     created = await createApiApp(env);
-    await created.app.init();
+    // Own the listener for the whole suite: otherwise Supertest closes it after the
+    // first request while parallel registration fixtures are still logging in.
+    await created.app.listen(0, '127.0.0.1');
     await seedTurkiyeLocations(created.db);
 
     const rows = await created.db.sql`
@@ -83,8 +87,8 @@ describe('API social integration', () => {
   async function register(prefix: string) {
     const agent = request.agent(created.app.getHttpServer());
     const body = registerBody(prefix);
-    const response = await agent.post('/api/v1/auth/register').set('Origin', ORIGIN).send(body);
-    expect(response.status).toBe(201);
+    const response = await registerMember(created, agent, body);
+    expect(response.status).toBe(200);
     return { agent, body, userId: response.body.user.id as string };
   }
 
@@ -397,6 +401,9 @@ describe('API social integration', () => {
   });
 
   it('friend and request cursor pagination does not duplicate or lose rows', async () => {
+    const server = created.app.getHttpServer() as Server;
+    const address = server.address();
+    expect(server.listening).toBe(true);
     const alice = await register('page_a');
     const friends = await Promise.all([0, 1, 2, 3, 4].map((index) => register(`page_f_${index}`)));
     for (const friend of friends) {
@@ -446,9 +453,11 @@ describe('API social integration', () => {
     ].map((request: { publicId: string }) => request.publicId);
     expect(new Set(seenRequestIds).size).toBe(requestIds.length);
     expect(seenRequestIds.sort()).toEqual(requestIds.sort());
+    expect(server.listening).toBe(true);
+    expect(server.address()).toEqual(address);
   });
 
-  it('enforces friends-only posts with friendship, ViewerScope, unfriend and block constraints', async () => {
+  it('allows friends-only detail across provinces while enforcing unfriend and block constraints', async () => {
     const alice = await registerAt('vis_a');
     const bob = await registerAt('vis_b');
     const carol = await registerAt('vis_c');
@@ -464,7 +473,7 @@ describe('API social integration', () => {
     expect(ownerDetail.status).toBe(200);
     expect(friendDetail.status).toBe(200);
     expect(nonFriendDetail.status).toBe(404);
-    expect(otherProvinceFriendDetail.status).toBe(404);
+    expect(otherProvinceFriendDetail.status).toBe(200);
 
     await bob.agent.delete(`/api/v1/friends/${alice.body.username}`).set('Origin', ORIGIN);
     const afterUnfriend = await bob.agent.get(`/api/v1/posts/${post.publicId}`);

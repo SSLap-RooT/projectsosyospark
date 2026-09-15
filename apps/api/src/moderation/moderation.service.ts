@@ -362,7 +362,11 @@ export class ModerationService {
       : new Date().toISOString();
     const expiresAt = input.expiresAt ? new Date(input.expiresAt).toISOString() : null;
     if (expiresAt && (expiresAt <= startsAt || new Date(expiresAt).getTime() <= Date.now())) {
-      throw moderationError('SANCTION_WINDOW_INVALID', HttpStatus.BAD_REQUEST, 'Invalid sanction duration');
+      throw moderationError(
+        'SANCTION_WINDOW_INVALID',
+        HttpStatus.BAD_REQUEST,
+        'Invalid sanction duration',
+      );
     }
     const [report] = input.relatedReportPublicId
       ? await this.database.sql<{ id: string }[]>`
@@ -945,7 +949,10 @@ export class ModerationService {
       `;
       const userIds = new Set(
         expired
-          .filter((row) => row.sanction_type === 'suspension' || row.sanction_type === 'permanent_closure')
+          .filter(
+            (row) =>
+              row.sanction_type === 'suspension' || row.sanction_type === 'permanent_closure',
+          )
           .map((row) => row.target_user_id),
       );
       for (const userId of userIds) {

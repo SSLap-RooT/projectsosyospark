@@ -13,23 +13,49 @@ import subprocess
 import sys
 import time
 import tempfile
+import threading
 
 sys.dont_write_bytecode = True
 import baseline
 import deploy
+import migration
 import smoke
 import snapshot
+import outcome
 from candidate import validate_candidate, runtime_environment
 from release import BASE, atomic_link, validate
 
 HERE = Path(__file__).resolve().parent
-APP = BASE / 'app'
+APP = HERE.parents[1]
 APPROVAL = BASE / 'first-deploy-approval.json'
 SMOKE = BASE / 'admin-users-smoke.py'
 SMOKE_INPUT = BASE / 'admin-users-smoke-input.json'
 SQL_0055_SHA256 = 'bc79d5e78e1efeafb5f772d64bbe827a528f8d2e49271b323afd7f571be39316'
 LOGS = BASE / 'deploy-logs'
 SYSTEMD = Path('/etc/systemd/system')
+API_STARTUP_TIMEOUT = 45
+API_STARTUP_INTERVAL = 1
+WEB_STARTUP_TIMEOUT = 45
+WEB_STARTUP_INTERVAL = 1
+WEB_VALIDATION_REASONS = frozenset({
+    'service_not_running', 'main_pid_not_ready', 'process_not_ready',
+    'release_identity_mismatch', 'listener_not_ready', 'listener_identity_mismatch',
+    'http_not_ready', 'readiness_timeout', 'runtime_identity_mismatch', 'validation_error',
+})
+
+
+def web_validation_error(error, reason):
+    # Ham exception metni yerine yalnız sabit sınıflandırma loglanır.
+    error.validation_reason = reason
+    return error
+
+
+def startup_remaining(deadline, limit):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise web_validation_error(deploy.ActivationFailure('Startup readiness deadline exceeded'),
+                                   'readiness_timeout')
+    return min(limit, remaining)
 
 
 def secure_file(path):
@@ -45,11 +71,13 @@ class Events:
         self.release_id = 'unassigned'
 
     def __call__(self, phase, status, **values):
-        allowed = {'available_mib', 'minimum_mib', 'load1', 'cpus', 'backup_bytes'}
-        if not phase.replace('_', '').isalnum() or status not in {'START', 'PASS', 'FAIL', 'CRITICAL'}:
+        allowed = {'available_mib', 'minimum_mib', 'load1', 'cpus', 'backup_bytes', 'elapsed_seconds'}
+        if not phase.replace('_', '').isalnum() or status not in {'START', 'PASS', 'FAIL', 'CRITICAL', 'RUNNING'}:
             raise ValueError('Invalid event')
         safe = {'endpoint': smoke.ENDPOINTS, 'classification': smoke.CLASSIFICATIONS,
-                'evidence': smoke.BROWSER_EVIDENCE}
+                'evidence': smoke.BROWSER_EVIDENCE,
+                'validation_reason': WEB_VALIDATION_REASONS,
+                'last_validation_reason': WEB_VALIDATION_REASONS}
         if any(not ((k in allowed and type(v) in (int, float)) or
                     (k == 'http_status' and type(v) is int and 0 <= v <= 599) or
                     (k in safe and isinstance(v, str) and v in safe[k]))
@@ -153,33 +181,64 @@ def migration_before(app):
     return before | {SQL_0055_SHA256}
 
 
-def migration_current(app):
+def migration_current(app, old=None, runtime=None):
     sql = app / 'packages/database/drizzle/0055_admin_user_membership_grants.sql'
     if hashlib.sha256(sql.read_bytes()).hexdigest() != SQL_0055_SHA256:
         raise ValueError('0055 hash changed: HARD STOP')
-    wanted = deploy.journal_hashes(app)
-    gaps = {'2a4d65ec9a168b644664a95d1b787f5968fe9b91d8b5df82ed6db805c3a13477',
-            '33f33b7d7fb41c5ca2198f3dbad99636c3a5afc845c4cbccc4073300773673b3'}
-    before = deploy.applied(deploy.db((BASE / 'current').resolve(), 'db:status'))
-    if SQL_0055_SHA256 not in before or before - wanted or (wanted - before) - gaps:
+    old = old or (BASE / 'current').resolve()
+    result = migration.plan(app, old, runtime or old)
+    if SQL_0055_SHA256 not in {row['hash'] for row in result[1]}:
         raise ValueError('Immutable migration history mismatch')
-    return before
+    return result
 
 
-def runtime_sample(kind, app):
+def runtime_sample(kind, app, *, startup=None):
+    # Startup kimlikleri API/Web beklemesi boyunca sabit tutulur.
+    def pending(message, reason):
+        if startup is not None:
+            raise web_validation_error(deploy.HealthPending(message), reason)
+        raise web_validation_error(ValueError(message), reason)
+
+    def fail(error, reason='runtime_identity_mismatch'):
+        raise web_validation_error(error, reason)
+
+    def remember(key, value):
+        if startup is not None:
+            if key in startup and startup[key] != value:
+                fail(deploy.ActivationFailure('Runtime changed during startup'))
+            startup[key] = value
+
+    def timeout():
+        return startup_remaining(startup['deadline'], 10) if startup is not None else 10
+
     service = deploy.SERVICES[kind]
     text = deploy.run(['systemctl', 'show', service, '-p', 'MainPID', '-p', 'NRestarts',
-                       '-p', 'InvocationID', '-p', 'ControlGroup', '-p', 'ActiveState', '-p', 'SubState'], timeout=10)
+                       '-p', 'InvocationID', '-p', 'ControlGroup', '-p', 'ActiveState', '-p', 'SubState'], timeout=timeout())
     state = dict(line.split('=', 1) for line in text.splitlines() if '=' in line)
     if state.get('ActiveState') != 'active' or state.get('SubState') != 'running':
-        raise ValueError('Inactive runtime')
+        if kind == 'web' and startup is not None and state.get('ActiveState') != 'activating':
+            fail(deploy.ActivationFailure('Web runtime is not starting or running'), 'service_not_running')
+        if startup is not None and 'launcher' in startup:
+            fail(deploy.ActivationFailure('Runtime stopped during startup'), 'service_not_running')
+        pending('Inactive runtime', 'service_not_running')
     if state.get('ControlGroup') != '/system.slice/' + service:
-        raise ValueError('Wrong cgroup')
+        fail(ValueError('Wrong cgroup'))
     if not deploy.re.fullmatch('[a-f0-9]{32}', state.get('InvocationID', '')):
-        raise ValueError('Missing invocation')
+        fail(ValueError('Missing invocation'))
+    if not state.get('NRestarts', '').isdigit():
+        fail(ValueError('Missing launcher'))
+    # Yalnız ilk, geçerli invocation örneğinde yayımlanmamış PID beklenir.
+    # Pozitif ama yanlış PID veya daha önce görülen launcher'ın kaybı retry edilmez.
+    if (kind == 'web' and startup is not None and 'launcher' not in startup
+            and state.get('MainPID') == '0'):
+        remember('invocation', (state['InvocationID'], state['NRestarts']))
+        pending('Web main PID pending', 'main_pid_not_ready')
+    if kind == 'web' and startup is not None:
+        remember('invocation', (state['InvocationID'], state['NRestarts']))
     pids = (Path('/sys/fs/cgroup/system.slice') / service / 'cgroup.procs').read_text().split()
-    if state.get('MainPID') not in pids or not state.get('NRestarts', '').isdigit():
-        raise ValueError('Missing launcher')
+    if state.get('MainPID') not in pids:
+        fail(ValueError('Missing launcher'))
+    remember('launcher', (state['MainPID'], state['NRestarts'], state['InvocationID']))
     runtime = []
     for pid in pids:
         proc = Path('/proc') / pid
@@ -188,30 +247,104 @@ def runtime_sample(kind, app):
             match = b'dist/main.js' in cmd if kind == 'api' else b'next-server' in cmd
             if match and Path(os.readlink(proc / 'exe')).name == 'node':
                 if (proc / 'cwd').resolve() != app.resolve() / ('apps/' + kind):
-                    raise ValueError('Wrong runtime release')
+                    fail(ValueError('Wrong runtime release'), 'release_identity_mismatch')
                 runtime.append(pid)
         except FileNotFoundError:
             continue
+    if not runtime:
+        if startup is not None and 'runtime' in startup:
+            fail(deploy.ActivationFailure('Runtime disappeared during startup'))
+        pending('Expected one component runtime', 'process_not_ready')
     if len(runtime) != 1:
-        raise ValueError('Expected one component runtime')
+        fail(ValueError('Expected one component runtime'))
+    remember('runtime', runtime[0])
     port = '4000' if kind == 'api' else '3000'
-    listener = deploy.run(['ss', '-H', '-ltnp', 'sport = :' + port], timeout=10)
-    if not listener.strip() or any('pid=' + runtime[0] + ',' not in line for line in listener.splitlines()):
-        raise ValueError('Port not owned by selected runtime')
+    listener = deploy.run(['ss', '-H', '-ltnp', 'sport = :' + port], timeout=timeout())
+    if not listener.strip():
+        pending('Runtime listener pending', 'listener_not_ready')
+    if any('pid=' + runtime[0] + ',' not in line for line in listener.splitlines()):
+        fail(ValueError('Port not owned by selected runtime'), 'listener_identity_mismatch')
+    if kind == 'web' and any(set(deploy.re.findall(r'pid=(\d+),', line)) != {runtime[0]}
+                             for line in listener.splitlines()):
+        fail(ValueError('Port shared with another runtime'), 'listener_identity_mismatch')
     return state['MainPID'], state['NRestarts'], state['InvocationID'], runtime[0]
+
+
+def api_readiness(app):
+    # Pointer hedefi bekleme boyunca sabittir; mevcut kimlik ve port sahipliği zorunludur.
+    app = app.resolve()
+    deadline = time.monotonic() + API_STARTUP_TIMEOUT
+    startup = {'deadline': deadline}
+    while True:
+        startup_remaining(deadline, API_STARTUP_INTERVAL)
+        try:
+            first = runtime_sample('api', app, startup=startup)
+            for endpoint, expected in (('health/live', (200,)), ('health/ready', (200,)),
+                                       ('auth/session', (200, 401))):
+                deploy.http('http://127.0.0.1:4000/api/v1/' + endpoint, expected,
+                            startup_timeout=startup_remaining(deadline, 5))
+            if runtime_sample('api', app, startup=startup) != first:
+                raise deploy.ActivationFailure('Runtime changed during startup')
+            startup_remaining(deadline, API_STARTUP_INTERVAL)
+            return first
+        except deploy.HealthPending:
+            time.sleep(startup_remaining(deadline, API_STARTUP_INTERVAL))
+
+
+def web_readiness(app):
+    # Next.js launcher -> next-server -> listener sırası transient olabilir.
+    # Yerel / endpoint'inde beklenmeyen HTTP durumları readiness kanıtı değildir.
+    app = app.resolve()
+    deadline = time.monotonic() + WEB_STARTUP_TIMEOUT
+    startup = {'deadline': deadline}
+    last_reason = None
+
+    def remaining(limit):
+        try:
+            return startup_remaining(deadline, limit)
+        except deploy.ActivationFailure as error:
+            if last_reason is not None:
+                error.last_validation_reason = last_reason
+            raise
+
+    while True:
+        remaining(WEB_STARTUP_INTERVAL)
+        try:
+            first = runtime_sample('web', app, startup=startup)
+            request_timeout = remaining(5)
+            try:
+                deploy.http('http://127.0.0.1:3000/',
+                            startup_timeout=request_timeout, retry_http_status=False)
+            except (RuntimeError, ValueError) as error:
+                raise web_validation_error(error, 'http_not_ready')
+            if runtime_sample('web', app, startup=startup) != first:
+                raise web_validation_error(deploy.ActivationFailure('Runtime changed during startup'),
+                                           'runtime_identity_mismatch')
+            remaining(WEB_STARTUP_INTERVAL)
+            return first
+        except deploy.HealthPending as error:
+            last_reason = getattr(error, 'validation_reason', 'validation_error')
+            time.sleep(remaining(WEB_STARTUP_INTERVAL))
 
 
 def strict_health(kind, app):
     # Pin the selected release through startup and the stability window.
     app = app.resolve()
-    deploy.health(kind, app)
+    if kind == 'api':
+        first = api_readiness(app)
+    elif kind == 'web':
+        first = web_readiness(app)
+    else:
+        deploy.health(kind, app)
     if kind == 'worker':
         return
-    first = runtime_sample(kind, app)
+    if kind not in ('api', 'web'):
+        first = runtime_sample(kind, app)
     for _ in range(5):
         time.sleep(2)
         if runtime_sample(kind, app) != first:
-            raise deploy.ActivationFailure('Runtime restarted during observation')
+            raise web_validation_error(deploy.ActivationFailure('Runtime restarted during observation'),
+                                       'runtime_identity_mismatch')
 
 
 def validate_overrides():
@@ -237,15 +370,16 @@ def release_prerequisites():
         path = BASE / name
         if path.resolve() != path or not path.is_dir():
             raise ValueError('Canonical prerequisite directory required')
-    for command in ('rsync', 'node', 'pnpm', 'systemd-run', 'runuser', 'docker', 'bash'):
-        if not deploy.shutil.which(command):
+    # Sabit yollar kontrol edilir; ambient PATH veya alternatif binary kabul edilmez.
+    for executable in deploy.EXECUTABLES.values():
+        if not Path(executable).is_file() or not os.access(executable, os.X_OK):
             raise ValueError('Missing deployment executable')
-    deploy.run(['runuser', '-u', 'sosyospark', '--', 'python3', '-B', '-c',
+    deploy.run([deploy.EXECUTABLES['runuser'], '-u', 'sosyospark', '--', '/usr/bin/python3', '-B', '-c',
                 'import os; from pathlib import Path; '
                 'assert all(os.access(p, os.W_OK | os.X_OK) for p in '
                 '["/opt/sosyospark/releases", "/opt/sosyospark/.local/share/pnpm/store"]); '
                 'assert os.access("/opt/sosyospark/shared/production.env", os.R_OK)'])
-    if deploy.run(['runuser', '-u', 'sosyospark', '--', '/usr/local/bin/pnpm', '--version'], cwd=APP).strip() != '9.15.9':
+    if deploy.run([deploy.EXECUTABLES['runuser'], '-u', 'sosyospark', '--', deploy.EXECUTABLES['pnpm'], '--version'], cwd=APP).strip() != '9.15.9':
         raise ValueError('Pinned pnpm required')
     for name in ('pnpm-lock.yaml', 'pnpm-workspace.yaml'):
         if not (APP / name).is_file():
@@ -257,9 +391,9 @@ def release_prerequisites():
         path = Path('/etc/systemd/system') / (service + '.d')
         if path.is_symlink():
             raise ValueError('Unsafe override directory')
-    deploy.run(['runuser', '-u', 'sosyospark', '--', 'bash',
+    deploy.run([deploy.EXECUTABLES['runuser'], '-u', 'sosyospark', '--', deploy.EXECUTABLES['bash'],
                 str(HERE.parent / 'scripts/prepare-release.sh'), '--dry-run'])
-    deploy.run(['docker', 'exec', 'sosyospark-postgres', 'sh', '-ec',
+    deploy.run([deploy.EXECUTABLES['docker'], 'exec', 'sosyospark-postgres', 'sh', '-ec',
                 'command -v pg_dump >/dev/null; command -v pg_restore >/dev/null'])
 
 
@@ -268,17 +402,51 @@ class FirstProduction(deploy.Production):
         super().__init__(None)
         self.event = event
         self.approval = None
+        self.outcome = dict(status='RUNNING', failure_phase=None, failure_reason=None,
+                            migration_applied='NO', migration_verified=False,
+                            cutover=False, rollback='NOT_ATTEMPTED')
+        self.result_log = None
 
     def phase(self, name, fn, *args):
+        self.outcome['phase'] = name
+        if self.result_log is not None:
+            outcome.publish(self.result_log, self.outcome)
         self.event(name, 'START')
+        stopped = threading.Event()
+        started = time.monotonic()
+        def heartbeat():
+            while not stopped.wait(15):
+                try:
+                    self.event(name, 'RUNNING', elapsed_seconds=int(time.monotonic() - started))
+                except Exception:
+                    return
+        thread = threading.Thread(target=heartbeat, daemon=True)
+        thread.start()
         try:
             value = fn(*args)
-        except BaseException:
+        except BaseException as error:
+            if self.outcome['failure_phase'] is None:
+                self.outcome['failure_phase'] = name
+                reason = getattr(error, 'validation_reason', None)
+                self.outcome['failure_reason'] = (reason if reason in WEB_VALIDATION_REASONS else
+                    'interrupted' if isinstance(error, (InterruptedError, KeyboardInterrupt)) else
+                    'resource_blocked_mem2816_load_cpu_disk8GiB' if name == 'resource_gate' else 'phase_failed')
             try:
-                self.event(name, 'FAIL')
+                metadata = {}
+                if name in ('validate_web', 'validate_worker'):
+                    reason = getattr(error, 'validation_reason', None)
+                    metadata['validation_reason'] = (reason if isinstance(reason, str)
+                        and reason in WEB_VALIDATION_REASONS else 'validation_error')
+                    last = getattr(error, 'last_validation_reason', None)
+                    if isinstance(last, str) and last in WEB_VALIDATION_REASONS:
+                        metadata['last_validation_reason'] = last
+                self.event(name, 'FAIL', **metadata)
             except Exception:
                 pass
             raise
+        finally:
+            stopped.set()
+            thread.join()
         self.event(name, 'PASS')
         return value
 
@@ -356,7 +524,7 @@ class FirstProduction(deploy.Production):
         gate('public_https', super().public)
         gate('release_prerequisites', release_prerequisites)
         self.approval = gate('compatibility_coherence_approval', approval_check)
-        gate('migration_0055_applied', migration_current, old)
+        gate('migration_forward_pending', migration_current, APP, old, old)
         values = gate('smoke_input', smoke_environment)
         if values is not None:
             gate('smoke_credentials', smoke.production_check, values, self.event)
@@ -419,7 +587,29 @@ class FirstProduction(deploy.Production):
         self.assert_snapshot()
         self.phase('source_freeze_recheck', approval_check)
         if hasattr(self, 'old_current'):
-            self.phase('migration_0055_applied', migration_current, app)
+            self.phase('migration_release_seal', validate, app)
+            before = self.phase('migration_forward_plan', migration_current,
+                                app, self.old_current, app)
+            if migration.chain(APP) != before[0]:
+                raise ValueError('Staged migration source differs from approved source')
+            try:
+                if before[2]:
+                    self.outcome['migration_applied'] = 'UNKNOWN'
+                    self.phase('migration_forward_apply', deploy.db, app, 'db:migrate')
+                self.phase('migration_forward_verify', migration.verify, app, self.old_current, before)
+                self.outcome['migration_applied'] = 'YES' if before[2] else 'NO'
+                self.outcome['migration_verified'] = True
+            except BaseException:
+                try:
+                    rows = migration.ledger(app)
+                    if rows == before[1]:
+                        self.outcome['migration_applied'] = 'NO'
+                    elif rows[:len(before[1])] == before[1] and len(rows) > len(before[1]):
+                        self.outcome['migration_applied'] = 'YES'
+                except Exception:
+                    pass
+                self.event('migration_no_database_rollback', 'CRITICAL')
+                raise
             return
         wanted = self.phase('migration_0054_applied_0055_pending', migration_before, app)
         try:
@@ -447,7 +637,10 @@ class FirstProduction(deploy.Production):
             if samples != self.rollback_evidence[3]:
                 raise ValueError('OLD_CURRENT service identity changed before cutover')
             self.assert_snapshot()
-            self.phase('atomic_switch', deploy.switch, BASE, str(app), False, True)
+            try:
+                self.phase('atomic_switch', deploy.switch, BASE, str(app), False, True)
+            finally:
+                self.outcome['cutover'] = (BASE / 'current').resolve() == app
             return
         # Bootstrap current to the baseline first; no service references current
         # until validated overrides are installed. Then switch to the new release.
@@ -479,21 +672,58 @@ class FirstProduction(deploy.Production):
         self.phase('authenticated_admin_users_smoke', smoke.check,
                    smoke_environment(), self.event)
 
+    def final_runtime(self, app):
+        def verify():
+            observed = outcome.observe(BASE, deploy.run, deploy.SERVICES)
+            self.outcome['runtime'] = observed
+            if (not observed['stable_current'] or observed['current'] != str(app)
+                    or set(observed['services']) != set(deploy.SERVICES)
+                    or any(item['state'] != 'active' or item['observation'] != 'OBSERVED'
+                           or item['releases'] != [str(app)]
+                           for item in observed['services'].values())):
+                raise deploy.validation_error(RuntimeError('Son runtime kimliği doğrulanamadı'),
+                                              'runtime_identity_mismatch')
+        self.phase('final_runtime', verify)
 
-def execute(event):
+
+def execute(event, result_log=None):
     def interrupted(*_):
         raise InterruptedError('Interrupted')
     signal.signal(signal.SIGTERM, interrupted)
+    signal.signal(signal.SIGINT, interrupted)
     with deploy.deployment_lock(BASE):
         event('lock', 'PASS')
         ops = FirstProduction(event)
+        ops.result_log = result_log
         def backup():
             path = ops.phase('postgres_backup_verified', deploy.backup)
             event('backup_size', 'PASS', backup_bytes=path.stat().st_size)
             # Exact backup path is retained in production-gate/successful metadata.
             return path
-        deploy.workflow(ops, backup)
-        event('deployment', 'PASS')
+        if result_log is not None:
+            outcome.publish(result_log, ops.outcome)
+        try:
+            deploy.workflow(ops, backup)
+            ops.outcome['status'] = 'SUCCESS'
+        except BaseException as error:
+            ops.outcome['status'] = 'FAIL'
+            if ops.outcome['failure_phase'] is None:
+                ops.outcome['failure_phase'] = 'orchestration'
+                ops.outcome['failure_reason'] = 'interrupted' if isinstance(error, (InterruptedError, KeyboardInterrupt)) else 'orchestration_failed'
+            raise
+        finally:
+            blocked = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM, signal.SIGINT})
+            try:
+                if ops.outcome['status'] != 'SUCCESS':
+                    ops.outcome['runtime'] = outcome.observe(BASE, deploy.run, deploy.SERVICES)
+                if result_log is not None:
+                    outcome.publish(result_log, ops.outcome)
+            finally:
+                signal.pthread_sigmask(signal.SIG_SETMASK, blocked)
+        try:
+            event('deployment', 'PASS')
+        except Exception:
+            pass  # Başarı kaydı sonrası telemetry deployment sonucunu değiştirmez.
 
 
 def smoke_environment():
@@ -574,9 +804,21 @@ def main():
         log = LOGS / (unit + '.jsonl')
         with log.open('x'):
             pass
-        subprocess.run(service_command(unit, log), check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+        outcome.publish(log, dict(status='STARTING', failure_phase=None,
+            migration_applied='NO', cutover=False, rollback='NOT_ATTEMPTED'))
+        try:
+            subprocess.run(service_command(unit, log), check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+        except Exception:
+            # Timeout does not prove systemd refused the start. Status checks the unit.
+            outcome.publish(log, dict(status='UNKNOWN', failure_phase='detached_start',
+                failure_reason='start_not_acknowledged', migration_applied='UNKNOWN',
+                cutover='UNKNOWN', rollback='UNKNOWN'))
+            raise
+        print('ATTEMPT STARTED:', unit)
         print('Detached unit:', unit + '.service')
         print('Follow: sudo tail -F -- ' + str(log))
+        print('Kalıcı sonuç: ' + str(log.with_suffix('.result.json')))
+        print('Başlatıldı; bu çıktı deployment SUCCESS anlamına gelmez.')
         return
     log = args.service
     if log.parent != LOGS or not deploy.re.fullmatch(r'sosyospark-deploy-[A-Za-z0-9_-]+\.jsonl', log.name):
@@ -586,7 +828,7 @@ def main():
         event = Events(stream)
         with open(os.devnull, 'w') as sink, redirect_stdout(sink), redirect_stderr(sink):
             try:
-                execute(event)
+                execute(event, log)
             except BaseException:
                 event('deployment', 'FAIL')
                 raise SystemExit(1)

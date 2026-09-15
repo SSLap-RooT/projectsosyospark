@@ -1,3 +1,4 @@
+import { registerMember } from './auth/test-register-member.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
@@ -100,12 +101,13 @@ describe('Phase 16 notifications realtime and final social features', () => {
 
   async function signedInAt(provinceId: string, districtId: string, prefix: string) {
     const agent = request.agent(created.app.getHttpServer());
-    const register = await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(registerBody(prefix, prefix));
-    expect(register.status).toBe(201);
+    const register = await registerMember(
+      created,
+      agent,
+      registerBody(prefix, prefix),
+      nextAuthIp(),
+    );
+    expect(register.status).toBe(200);
     const location = await agent
       .post('/api/v1/profile/location')
       .set('Origin', ORIGIN)

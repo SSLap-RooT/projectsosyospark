@@ -1,3 +1,4 @@
+import { registerMember } from '../auth/test-register-member.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
@@ -118,8 +119,8 @@ describe('chat safety policy', () => {
   async function signedIn(prefix: string): Promise<SignedInUser> {
     const agent = request.agent(created.app.getHttpServer());
     const body = registerBody(prefix);
-    const response = await agent.post('/api/v1/auth/register').set('Origin', ORIGIN).send(body);
-    expect(response.status).toBe(201);
+    const response = await registerMember(created, agent, body);
+    expect(response.status).toBe(200);
     const location = await agent.post('/api/v1/profile/location').set('Origin', ORIGIN).send({
       provinceId: antalyaProvinceId,
       districtId: muratpasaDistrictId,

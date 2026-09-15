@@ -60,7 +60,11 @@ The independent workspace controller was not overwritten. This change is in
 ## Targeted tests (no production access)
 
 ```sh
-cd /opt/sosyospark/app/infrastructure/deployment
-python3 -B -m unittest test_public_browser_smoke test_smoke_preflight test_reconcile_cutover
+sudo bash /opt/sosyospark/app/infrastructure/deployment/test-isolated.sh
 node --test /opt/sosyospark/app/apps/web/scripts/public-edge-smoke.test.mjs
 ```
+
+The Python suite runs in disposable mount/network/PID namespaces without host
+production paths or credentials. It includes the API/Web/worker readiness,
+startup retry, browser protocol, final runtime identity and daily release tests.
+The Node suite injects a fake browser and never launches authenticated smoke.

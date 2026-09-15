@@ -16,8 +16,15 @@ class BrowserSmokeTests(unittest.TestCase):
         event('public_browser_smoke', 'FAIL', endpoint='edge', http_status=403,
               classification='SMOKE_INFRASTRUCTURE', evidence='browser_signature_banned')
         self.assertEqual(json.loads(stream.getvalue())['evidence'], 'browser_signature_banned')
+        event('validate_web', 'FAIL', evidence='browser_unavailable',
+              validation_reason='readiness_timeout', last_validation_reason='listener_not_ready')
+        row = json.loads(stream.getvalue().splitlines()[-1])
+        self.assertEqual(row['validation_reason'], 'readiness_timeout')
+        self.assertEqual(row['last_validation_reason'], 'listener_not_ready')
         with self.assertRaisesRegex(ValueError, 'Unsafe'):
             event('public_browser_smoke', 'FAIL', evidence='private response text')
+        with self.assertRaisesRegex(ValueError, 'Unsafe'):
+            event('validate_web', 'FAIL', validation_reason='private response text')
 
     def test_local_uses_loopback_and_no_redirects(self):
         opener = Mock()

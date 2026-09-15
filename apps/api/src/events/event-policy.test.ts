@@ -171,7 +171,7 @@ describe('self-present attendance window', () => {
     expect(isSelfPresentWindowOpen({ ...live, status: 'cancelled' }, now)).toBe(false);
     expect(
       canMarkSelfPresent({
-          scope: { userId: 'member-1' },
+        scope: { userId: 'member-1' },
         event: live,
         participationStatus: 'waitlisted',
         now,
@@ -179,7 +179,7 @@ describe('self-present attendance window', () => {
     ).toBe(false);
     expect(
       canMarkSelfPresent({
-          scope: { userId: 'member-1' },
+        scope: { userId: 'member-1' },
         event: live,
         participationStatus: 'confirmed',
         now,

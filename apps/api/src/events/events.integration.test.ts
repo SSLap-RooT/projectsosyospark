@@ -1,3 +1,4 @@
+import { registerMember } from '../auth/test-register-member.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
@@ -149,12 +150,8 @@ describe('API events integration technical acceptance', () => {
   ): Promise<SignedInUser> {
     const agent = request.agent(created.app.getHttpServer());
     const body = nextUser(prefix);
-    const register = await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(body);
-    expect(register.status).toBe(201);
+    const register = await registerMember(created, agent, body, nextAuthIp());
+    expect(register.status).toBe(200);
     const location = await agent
       .post('/api/v1/profile/location')
       .set('Origin', ORIGIN)
@@ -166,12 +163,8 @@ describe('API events integration technical acceptance', () => {
   async function signedInWithoutLocation(prefix: string): Promise<SignedInUser> {
     const agent = request.agent(created.app.getHttpServer());
     const body = nextUser(prefix);
-    const register = await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(body);
-    expect(register.status).toBe(201);
+    const register = await registerMember(created, agent, body, nextAuthIp());
+    expect(register.status).toBe(200);
     return { agent, userId: register.body.user.id as string, username: body.username };
   }
 
@@ -451,8 +444,8 @@ describe('API events integration technical acceptance', () => {
         .post('/api/v1/events')
         .set('Origin', ORIGIN)
         .send(eventBody({ organizerType: 'group', groupSlug: group.slug }));
-      expect(denied.status).toBe(400);
-      expect(denied.body.code).toBe('EVENT_CREATE_INVALID');
+      expect(denied.status).toBe(403);
+      expect(denied.body.code).toBe('EVENT_ORGANIZER_FORBIDDEN');
     }
   });
 
@@ -628,6 +621,11 @@ describe('API events integration technical acceptance', () => {
       .post(`/api/v1/events/${cancellable.slug}/join`)
       .set('Origin', ORIGIN);
     expect(joined.status).toBe(201);
+    const unauthorizedCancel = await participant.agent
+      .post(`/api/v1/admin/events/${cancellable.publicId}/cancel`)
+      .set('Origin', ORIGIN)
+      .send({ reason: 'Not an administrator' });
+    expect(unauthorizedCancel.status).toBe(404);
     const cancel = await admin.agent
       .post(`/api/v1/admin/events/${cancellable.publicId}/cancel`)
       .set('Origin', ORIGIN)

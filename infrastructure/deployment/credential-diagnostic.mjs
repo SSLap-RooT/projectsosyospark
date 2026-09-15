@@ -12,20 +12,32 @@ try {
   const input = JSON.parse(fs.readFileSync(0, 'utf8'));
   // Fail closed on unreviewed runtime changes; equivalence is tested against this
   // exact compiled resolver, not a second evolving interpretation of auth rules.
-  const reviewed = JSON.parse(fs.readFileSync(new URL('./auth-runtime-review.json', import.meta.url)));
+  const reviewed = JSON.parse(
+    fs.readFileSync(new URL('./auth-runtime-review.json', import.meta.url)),
+  );
   assertReviewed(root, reviewed);
-  const { hashSessionToken } = await import(pathToFileURL(root + '/apps/api/dist/auth/lib/session-token.js'));
-  const { isSessionExpired } = await import(pathToFileURL(root + '/apps/api/dist/auth/lib/session-expiry.js'));
+  const { hashSessionToken } = await import(
+    pathToFileURL(root + '/apps/api/dist/auth/lib/session-token.js')
+  );
+  const { isSessionExpired } = await import(
+    pathToFileURL(root + '/apps/api/dist/auth/lib/session-expiry.js')
+  );
   const hash = hashSessionToken(input.ADMIN_SMOKE_SESSION_TOKEN, process.env.SESSION_SECRET);
   const { buildDatabaseUrl, loadDatabaseEnv } = await import(
-    pathToFileURL(root + '/packages/config/dist/index.js'));
-  sql = postgres(buildDatabaseUrl(loadDatabaseEnv()), { max: 1, prepare: false,
-    connection: { default_transaction_read_only: 'on' }, onnotice: () => {} });
-  const report = await sql.begin('read only', async tx => {
+    pathToFileURL(root + '/packages/config/dist/index.js')
+  );
+  sql = postgres(buildDatabaseUrl(loadDatabaseEnv()), {
+    max: 1,
+    prepare: false,
+    connection: { default_transaction_read_only: 'on' },
+    onnotice: () => {},
+  });
+  const report = await sql.begin('read only', async (tx) => {
     const [mode] = await tx`show transaction_read_only`;
     if (mode.transaction_read_only !== 'on') throw new Error('Read-only required');
-    return { classification: await verify(tx, hash, isSessionExpired)
-      ? 'PASS' : 'CREDENTIAL_FAILURE' };
+    return {
+      classification: (await verify(tx, hash, isSessionExpired)) ? 'PASS' : 'CREDENTIAL_FAILURE',
+    };
   });
   console.log(JSON.stringify(report));
 } catch {

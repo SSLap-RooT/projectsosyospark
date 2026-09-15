@@ -10,6 +10,16 @@ import { SocialRepository } from '../social/social.repository.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import type { RealtimeService } from '../realtime/realtime.service.js';
 import { backfillPassport } from './passport-backfill.js';
+import { PassportShareService } from './passport-share.service.js';
+import type { ObjectStorageService } from '../posts/object-storage.service.js';
+import { Test } from '@nestjs/testing';
+import { StreamableFile, UnauthorizedException } from '@nestjs/common';
+import request from 'supertest';
+import cookieParser from 'cookie-parser';
+import { PassportController } from './passport.controller.js';
+import { PassportShareController } from './passport-share.controller.js';
+import { SessionService } from '../auth/session.service.js';
+import { API_ENV } from '../tokens.js';
 
 // No environment URL accepted: this suite can only reach an explicitly opted-in disposable socket.
 const enabled = process.env.PASSPORT_DISPOSABLE_TEST === 'YES';
@@ -240,5 +250,150 @@ describe.skipIf(!enabled)('İzole PostgreSQL Sosyal Pasaport', () => {
     expect((await service.get(viewer, owner.username)).stamps).toHaveLength(1);
     await database.sql`insert into user_blocks(blocker_user_id,blocked_user_id) values (${viewer.id},${owner.id})`;
     await expect(service.get(viewer, owner.username)).rejects.toThrow();
+  });
+
+  it('kalıcı opt-in, unique UUIDv4, revoke, rotation ve public görünürlük izolasyonu', async () => {
+    const owner = await user();
+    const other = await user();
+    const sharing = new PassportShareService(repository, {} as ObjectStorageService);
+    expect((await service.get(owner, owner.username)).share).toEqual({
+      enabled: false,
+      shareId: null,
+    });
+    await repository.setVisibility(owner.id, 'public');
+    await expect(sharing.get(owner.id)).rejects.toMatchObject({ status: 404 });
+    const first = await sharing.setShare(owner.id, true);
+    expect(first.shareId).not.toBe(owner.id);
+    expect(first.shareId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+    expect((await sharing.get(first.shareId!)).profile.displayName).toBe('Ada');
+    await expect(
+      database.sql`update user_profiles set passport_share_enabled=true, passport_share_id=${first.shareId}::uuid, passport_share_created_at=now() where user_id=${other.id}`,
+    ).rejects.toMatchObject({ code: '23505' });
+    await sharing.setShare(owner.id, false);
+    await expect(sharing.get(first.shareId!)).rejects.toMatchObject({ status: 404 });
+    expect((await sharing.setShare(owner.id, true)).shareId).not.toBe(first.shareId);
+    expect((await repository.profile(owner.username))?.visibility).toBe('public');
+    const responses = await Promise.all(
+      Array.from({ length: 4 }, () => sharing.setShare(other.id, true)),
+    );
+    expect(new Set(responses.map((response) => response.shareId)).size).toBe(1);
+  });
+
+  it('43 doğrulanmış attendance kayıpsız; RSVP/self-present yok; özel alanlar filtreli', async () => {
+    const owner = await user();
+    for (let index = 0; index < 43; index++) await attendance(owner.id);
+    await attendance(owner.id, false, 'none');
+    await attendance(owner.id, true, 'none');
+    const registered = await event(owner.id);
+    await database.sql`insert into event_participations(event_id,user_id,status) values (${registered},${owner.id},'confirmed')`;
+    expect(await repository.attendance(owner.id)).toHaveLength(43);
+    await database.sql`update events set public_participant_list=true where organizer_user_id=${owner.id}`;
+    expect((await repository.attendance(owner.id)).every((entry) => !entry.shareDetails)).toBe(
+      true,
+    );
+    const own = await service.get(owner, owner.username);
+    expect(own.profile.birthDate).toBe('1990-01-01');
+    expect(own.attendance).toHaveLength(43);
+    const sharing = new PassportShareService(repository, {} as ObjectStorageService);
+    const { shareId } = await sharing.setShare(owner.id, true);
+    const data = await sharing.get(shareId!);
+    expect(data.attendance).toHaveLength(43);
+    expect(JSON.stringify(data)).not.toMatch(
+      /Gizli|1990|birthDate|userId|email|sourceId|avatarKey/,
+    );
+    expect(JSON.stringify(data)).not.toContain(owner.id);
+  });
+
+  it('20 gerçek rozetten earned_at azalan son 12; milestone kullanılmaz', async () => {
+    const owner = await user();
+    for (let index = 0; index < 20; index++) {
+      const [badge] =
+        await database.sql`insert into badge_definitions(slug,category,name_tr,name_en,name_de,description_tr,description_en,description_de)
+        values (${`test-${randomUUID()}`},'event',${`Rozet ${index}`},'Badge','Badge','A','A','A') returning id`;
+      await database.sql`insert into user_badges(user_id,badge_id,earned_at,source) values (${owner.id},${badge!.id},${new Date(2026, 0, index + 1).toISOString()},'test')`;
+    }
+    const badges = await repository.badges(owner.id);
+    expect(badges).toHaveLength(12);
+    expect(badges[0]?.title).toBe('Rozet 19');
+    expect(badges[11]?.title).toBe('Rozet 8');
+  });
+
+  it('gerçek HTTP/DB: oturum ve origin koruması, anonim GET, medya iptali ve rotation', async () => {
+    const owner = await user();
+    await database.sql`update user_profiles set avatar_key='test/avatar' where user_id=${owner.id}`;
+    const sharing = new PassportShareService(repository, {
+      getObject: async () => ({
+        file: new StreamableFile(Buffer.from('test')),
+        contentType: 'image/png',
+      }),
+    } as unknown as ObjectStorageService);
+    const module = await Test.createTestingModule({
+      controllers: [PassportController, PassportShareController],
+      providers: [
+        { provide: PassportService, useValue: service },
+        { provide: PassportShareService, useValue: sharing },
+        {
+          provide: API_ENV,
+          useValue: {
+            SESSION_COOKIE_SECURE: false,
+            APP_ORIGIN: 'http://passport.test',
+            CORS_ORIGIN: 'http://passport.test',
+          },
+        },
+        {
+          provide: SessionService,
+          useValue: {
+            resolveSession: async (token: string) => {
+              if (token !== 'owner-session') throw new UnauthorizedException();
+              return {
+                sessionId: 'test',
+                user: { ...owner, profile: { username: owner.username } },
+              };
+            },
+          },
+        },
+      ],
+    }).compile();
+    const app = module.createNestApplication();
+    app.use(cookieParser());
+    app.setGlobalPrefix('api/v1');
+    await app.init();
+    try {
+      const http = request(app.getHttpServer());
+      const cookie = 'sosyospark_session=owner-session';
+      await http.get(`/api/v1/passport/users/${owner.username}`).expect(401);
+      await http.patch('/api/v1/passport/me/share').send({ enabled: true }).expect(401);
+      await http
+        .patch('/api/v1/passport/me/share')
+        .set('Cookie', cookie)
+        .send({ enabled: true })
+        .expect(403);
+      const update = (enabled: unknown) =>
+        http
+          .patch('/api/v1/passport/me/share')
+          .set('Cookie', cookie)
+          .set('Origin', 'http://passport.test')
+          .send({ enabled });
+      await update('true').expect(400);
+      const first = await update(true).expect(200);
+      const path = `/api/v1/passport/share/${first.body.shareId}`;
+      const data = await http.get(path).expect(200);
+      expect(data.headers['cache-control']).toBe('no-store');
+      expect(JSON.stringify(data.body)).not.toContain(owner.id);
+      await http.get(`${path}/avatar`).expect('Cache-Control', 'no-store').expect(200);
+      await update(false).expect(200);
+      await http.get(path).expect(404);
+      await http.get(`${path}/avatar`).expect(404);
+      const second = await update(true).expect(200);
+      expect(second.body.shareId).not.toBe(first.body.shareId);
+      await http.get('/api/v1/passport/me').set('Cookie', cookie).expect(200);
+      await expect(
+        database.sql`update user_profiles set passport_share_id=null where user_id=${owner.id}`,
+      ).rejects.toMatchObject({ code: '23514' });
+    } finally {
+      await app.close();
+    }
   });
 });

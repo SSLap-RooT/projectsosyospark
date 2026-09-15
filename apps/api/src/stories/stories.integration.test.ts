@@ -1,3 +1,4 @@
+import { registerMember } from '../auth/test-register-member.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MAX_ACTIVE_STORIES } from '@sosyospark/contracts';
 import { loadApiEnv } from '@sosyospark/config';
@@ -91,12 +92,8 @@ describe('API stories grouping quota and expiry', () => {
   async function signedIn(prefix: string): Promise<SignedInUser> {
     const agent = request.agent(created.app.getHttpServer());
     const body = registerBody(prefix);
-    const register = await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(body);
-    expect(register.status).toBe(201);
+    const register = await registerMember(created, agent, body, nextAuthIp());
+    expect(register.status).toBe(200);
     const location = await agent
       .post('/api/v1/profile/location')
       .set('Origin', ORIGIN)

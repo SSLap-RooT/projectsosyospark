@@ -1178,6 +1178,8 @@ async function ensureDemoAuction(
       body: {
         organizationProfilePublicId: org.profile_public_id,
         amountKurus: DEMO_AUCTION_BID_KURUS,
+        participantBenefit: 'Etkinlik katılımcılarına ücretsiz sıcak içecek.',
+        facilityCommitments: ['Ayrılmış oturma alanı ve Wi-Fi'],
         idempotencyKey: 'demo-auction-bid-yesilirmak',
       },
       expected: 201,

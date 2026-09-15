@@ -340,6 +340,8 @@ export class AuctionsService {
         JSON.stringify({
           amountKurus: amount,
           organizationProfilePublicId: input.organizationProfilePublicId,
+          participantBenefit: input.participantBenefit,
+          facilityCommitments: input.facilityCommitments,
         }),
       )
       .digest('hex');
@@ -353,7 +355,11 @@ export class AuctionsService {
       const eligibility = await this.evaluateEligibility(auction, profile, new Date(), sql);
       if (!eligibility.eligible || !profile)
         this.fail('AUCTION_NOT_ELIGIBLE', eligibility.reasons.join(', '));
-      const snapshots = await this.snapshot(sql, profile.id);
+      const snapshots = {
+        ...(await this.snapshot(sql, profile.id)),
+        participantBenefit: input.participantBenefit,
+        offerTerms: { facilityCommitments: input.facilityCommitments },
+      };
       const existing = (
         await sql<{ id: string; public_id: string; revision_number: number; status: string }[]>`
           select id, public_id, revision_number, status
@@ -374,9 +380,10 @@ export class AuctionsService {
           await sql<{ id: string; public_id: string }[]>`
             insert into auction_bids (
               auction_id, organization_profile_id, submitted_by_user_id, amount_kurus,
-              capacity_snapshot, amenity_snapshot_json
+              capacity_snapshot, amenity_snapshot_json, participant_benefit, offer_terms_json
             )
-            values (${auction.id}, ${profile.id}, ${scope.userId}, ${amount}, ${snapshots.capacity}, ${JSON.stringify(snapshots.amenities)}::jsonb)
+            values (${auction.id}, ${profile.id}, ${scope.userId}, ${amount}, ${snapshots.capacity}, ${JSON.stringify(snapshots.amenities)}::jsonb,
+              ${snapshots.participantBenefit}, ${JSON.stringify(snapshots.offerTerms)}::jsonb)
             returning id, public_id
           `
         )[0];
@@ -415,6 +422,7 @@ export class AuctionsService {
         update auction_bids
         set amount_kurus = ${amount}, revision_number = ${revision},
             capacity_snapshot = ${snapshots.capacity}, amenity_snapshot_json = ${JSON.stringify(snapshots.amenities)}::jsonb,
+            participant_benefit = ${snapshots.participantBenefit}, offer_terms_json = ${JSON.stringify(snapshots.offerTerms)}::jsonb,
             updated_at = now()
         where id = ${existing.id}
       `;
@@ -645,6 +653,10 @@ export class AuctionsService {
       )[0];
       if (!obligation) return;
       await sql`update auction_bids set status = 'payment_defaulted', updated_at = now() where id = ${obligation.bid_id}`;
+      await sql`
+        update auction_bids set status = 'submitted', updated_at = now()
+        where auction_id = ${auction.id} and status = 'not_selected'
+      `;
       await sql`update event_auctions set status = 'payment_defaulted', updated_at = now() where id = ${auction.id}`;
       await sql`
         update event_host_provisional_winners
@@ -893,7 +905,12 @@ export class AuctionsService {
     bidId: string,
     revision: number,
     amount: string,
-    snapshots: { capacity: number; amenities: { slug: string; nameKey: string }[] },
+    snapshots: {
+      capacity: number;
+      amenities: { slug: string; nameKey: string }[];
+      participantBenefit: string;
+      offerTerms: { facilityCommitments: string[] };
+    },
     userId: string,
     idempotencyKey: string | undefined,
     payloadHash: string,
@@ -901,9 +918,10 @@ export class AuctionsService {
     await sql`
       insert into auction_bid_revisions (
         bid_id, revision_number, amount_kurus, capacity_snapshot, amenity_snapshot_json,
-        changed_by_user_id, idempotency_key, request_hash
+        changed_by_user_id, idempotency_key, request_hash, participant_benefit, offer_terms_json
       )
-      values (${bidId}, ${revision}, ${amount}, ${snapshots.capacity}, ${JSON.stringify(snapshots.amenities)}::jsonb, ${userId}, ${idempotencyKey ?? null}, ${payloadHash})
+      values (${bidId}, ${revision}, ${amount}, ${snapshots.capacity}, ${JSON.stringify(snapshots.amenities)}::jsonb, ${userId}, ${idempotencyKey ?? null}, ${payloadHash},
+        ${snapshots.participantBenefit}, ${JSON.stringify(snapshots.offerTerms)}::jsonb)
     `;
   }
 

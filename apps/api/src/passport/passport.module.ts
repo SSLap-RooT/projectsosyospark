@@ -6,11 +6,19 @@ import { PassportRepository } from './passport.repository.js';
 import { PassportAchievementService } from './passport-achievement.service.js';
 import { PassportService } from './passport.service.js';
 import { PassportController } from './passport.controller.js';
+import { PassportShareController } from './passport-share.controller.js';
+import { PassportShareService } from './passport-share.service.js';
+import { StorageModule } from '../posts/storage.module.js';
 
 @Module({
-  imports: [AuthModule, SocialModule, NotificationsModule],
-  controllers: [PassportController],
-  providers: [PassportRepository, PassportAchievementService, PassportService],
+  imports: [AuthModule, SocialModule, NotificationsModule, StorageModule],
+  controllers: [PassportController, PassportShareController],
+  providers: [
+    PassportRepository,
+    PassportAchievementService,
+    PassportService,
+    PassportShareService,
+  ],
   exports: [PassportAchievementService],
 })
 export class PassportModule {}

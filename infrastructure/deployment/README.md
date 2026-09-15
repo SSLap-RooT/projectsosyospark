@@ -1,3 +1,9 @@
+# Privileged giriş noktası güvenlik güncellemesi
+
+Canonical deployment yolu [SECURE-CONTROL-PLANE.md](SECURE-CONTROL-PLANE.md)
+belgesindedir. Aşağıdaki tarihi mutable-repo sudo örnekleri privileged giriş
+olarak kullanılmamalıdır; yalnız kurulu `/usr/local/sbin/sosyospark-deploy` kullanılır.
+
 # Immutable deployment infrastructure — PREPARED, NOT ACTIVATED
 
 Detached first-release entrypoint and stricter approval/migration/health contract:
@@ -91,7 +97,12 @@ Activation additionally requires operator-created production-gate.json adjacent 
 app, after actual backup/migration/schema-compatibility checks:
 
 ```json
-{"release":"/opt/sosyospark/releases/RELEASE_ID/app","backup_verified":true,"migration_verified":true,"old_code_schema_compatible":true}
+{
+  "release": "/opt/sosyospark/releases/RELEASE_ID/app",
+  "backup_verified": true,
+  "migration_verified": true,
+  "old_code_schema_compatible": true
+}
 ```
 
 This is an operator attestation, not an automatic DB verifier. Do not create it in
@@ -168,6 +179,7 @@ bash /opt/sosyospark/app/infrastructure/scripts/deploy-release.sh --dry-run
 
 Test fixtures live exclusively under /tmp. No production build, migration,
 current/previous creation, backup, restart or installed override is needed.
+
 ## Updated resource decision and validation boundaries
 
 2816 MiB available guard KEPT: 2048 MiB cap + 768 MiB headroom. Total RAM increased,
@@ -215,13 +227,42 @@ window. Schema compatibility approval MUST also cover old/new job/data semantics
 pending jobs, and old worker operation during migration. Incompatible changes block
 this workflow and require a separately reviewed quiescence/drain design.
 
-Worker checks require active/running state, one compiled Node worker in the service
-cgroup, resolved cwd matching the selected release, stable MainPID/child PID,
-InvocationID and NRestarts for ten seconds, and worker_ready with no error-level
-entries in the last 200 invocation-scoped journal lines. Startup has at most 12
-attempts; systemctl/journal commands time out. Missing/rotated readiness evidence
-fails closed. This is process/startup validation, NOT proof of successful DB jobs;
-worker_ready currently confirms Redis startup, not all business dependencies.
+Worker kontrolü active/running durumu, servis cgroup'unda tek derlenmiş Node worker,
+seçilen release ile eşleşen gerçek CWD ve sabit MainPID/child PID, InvocationID,
+NRestarts gerektirir. Başlangıç ve invocation kapsamlı son 200 journal satırındaki
+`worker_ready` kanıtı 45 saniyelik monotonic deadline içinde 1 saniye aralıkla
+beklenir. Yalnız ilk activating/henüz oluşmamış süreç veya eksik readiness kanıtı
+retry edilir; ölüm, kimlik/release değişimi ve hata kayıtları derhal reddedilir.
+Komut timeout'ları kalan süreyle sınırlıdır. Readiness sonrasında 10 saniyelik
+kararlılık gözlemi, journal ve son süreç kimliği kontrolü zorunludur. Eksik/rotate
+olmuş kanıt PASS vermez. Bu kontrol başarılı DB işi kanıtı değildir; `worker_ready`
+Redis başlangıcını doğrular, tüm business bağımlılıklarını değil.
+
+Canonical controller'da `validate_web`, API readiness yaklaşımıyla uyumlu olarak
+45 saniyelik monotonic deadline ve 1 saniyelik retry kullanır. Next.js süreci veya
+3000 listener'ı henüz oluşmamışsa, curl bağlantı/timeout/boş yanıt/receive hataları
+(7, 28, 52, 56) oluşursa beklenir. Beklenmeyen HTTP durumları (503 dahil), diğer
+protokol/config hataları, süreç ölümü, yanlış CWD/cgroup/port sahibi veya kimlik
+değişimi beklenmeden reddedilir. HTTP öncesi/sonrası kimlik kontrolü ve ardından
+10 saniyelik kararlılık gözlemi korunur. API'nin mevcut HTTP retry davranışı değişmez.
+Bu süreler readiness bekleme sınırıdır; sonraki kararlılık gözlemi ayrı aşamadır.
+
+20260914T004802Z-bed184b60265 olay release'inin controller kaynağında Web,
+`strict_health -> deploy.health -> socket.create_connection` yolunu kullanıyordu.
+Listener oluşmadan alınan `ConnectionRefusedError`, yalnız `ActivationFailure`
+yakalayan dalın dışına çıktığı için aynı saniyede FAIL üretebiliyordu. Olay
+kaynağının mock'lu tekrarında T=0'da sıfır retry ile bu hata doğrulandı; eski
+exception kaydı olmadığından ilk production exception'ın metni doğrulanmış değildir.
+Bu socket yolu güncel main'de daha önce Web readiness ile değiştirilmiştir.
+
+Kalan ilk `MainPID=0` geçişi de regression testinde `Missing launcher` ile anında
+başarısız oluyordu. Artık yalnız active/running, geçerli cgroup/invocation/restart
+kanıtı ve daha önce gözlenmemiş launcher durumunda deadline içinde beklenir.
+Invocation/restart kimliği bekleme boyunca sabittir; pozitif fakat cgroup dışında
+PID veya gözlenmiş launcher'ın kaybı beklenmez. API/Worker retry politikası değişmez.
+`validate_web FAIL` JSON kaydı allowlist'li `validation_reason` içerir; deadline
+bekleme sonunda dolarsa `readiness_timeout` ve son bekleme sınıfı
+`last_validation_reason` olarak yazılır. Ham exception/komut çıktısı loglanmaz.
 
 Automatic rollback restores one pointer and restarts/validates API -> Worker -> Web.
 It attempts remaining component restarts even if one rollback health check fails;

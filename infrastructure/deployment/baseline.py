@@ -32,6 +32,7 @@ def identity(source):
 
 
 def revalidate(app, source):
+    from deploy import EXECUTABLES
     from release import release
     release(BASE, str(app))
     for name in ('baseline.json', 'validated.json'):
@@ -49,7 +50,7 @@ def revalidate(app, source):
     if runtime_fingerprint(source) != runtime_fingerprint(app):
         raise ValueError('Stale baseline runtime; new capture required')
     # Same production-account artifact/link checks as capture, without writing a seal.
-    subprocess.run(['runuser', '-u', 'sosyospark', '--', 'python3', '-B',
+    subprocess.run([EXECUTABLES['runuser'], '-u', 'sosyospark', '--', '/usr/bin/python3', '-B',
                     str(Path(__file__).with_name('release.py')), 'seal', str(app)],
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if before != identity(source):
@@ -137,7 +138,7 @@ def main(lock_held=False):
     root = BASE / 'releases'
     if root.resolve() != root or not root.is_dir():
         raise ValueError('Provision canonical releases directory first')
-    from deploy import SERVICES, deployment_lock, worker_sample
+    from deploy import EXECUTABLES, SERVICES, deployment_lock, worker_sample
     with (nullcontext() if lock_held else deployment_lock(BASE)):
         for service in SERVICES.values():
             wd = subprocess.check_output(['systemctl', 'show', service, '-p', 'WorkingDirectory', '--value'], text=True, timeout=10).strip()
@@ -159,7 +160,7 @@ def main(lock_held=False):
         os.chmod(dest.parent, 0o750)
         # Snapshot preserves source modes. Confirm actual runtime user can read it;
         # do not recursively repair ownership or permissions if this fails.
-        subprocess.run(['runuser', '-u', 'sosyospark', '--', 'python3', '-B',
+        subprocess.run([EXECUTABLES['runuser'], '-u', 'sosyospark', '--', '/usr/bin/python3', '-B',
                         str(Path(__file__).with_name('release.py')), 'seal', str(dest)], check=True)
         if starts != subprocess.check_output(start_command, text=True, timeout=10) or worker != worker_sample(source):
             raise ValueError('Services restarted during baseline capture')

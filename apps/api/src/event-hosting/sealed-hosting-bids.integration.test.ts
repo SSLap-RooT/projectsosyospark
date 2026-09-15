@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { buildDatabaseUrl, loadDatabaseEnv } from '@sosyospark/config';
-import { createDatabaseClient } from '@sosyospark/database';
+import { createDatabaseClient, seedTurkiyeLocations } from '@sosyospark/database';
 import { FinancialLedgerService } from '../finance/finance.service.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { EventsRepository } from '../events/events.repository.js';
@@ -37,6 +37,7 @@ function scope(userId: string, fixture: BaseFixture): ViewerScope {
 }
 
 async function fixtures() {
+  await seedTurkiyeLocations(database);
   const [base] = await database.sql<BaseFixture[]>`
     select p.id as "provinceId", d.id as "districtId", p.slug as "provinceSlug",
       d.slug as "districtSlug", ec.id as "categoryId"
@@ -46,14 +47,11 @@ async function fixtures() {
     order by p.id limit 1
   `;
   if (!base) throw new Error('SEALED_HOSTING_TEST_REQUIRES_LOCATION');
-  const [admin] = await database.sql<{ userId: string }[]>`
-    select pra.user_id as "userId"
-    from platform_role_assignments pra
-    join users u on u.id = pra.user_id and u.status = 'active'
-    where pra.role = 'super_admin' and pra.active = true and pra.revoked_at is null
-    order by pra.created_at limit 1
+  const admin = { userId: await createUser('sealed-admin') };
+  await database.sql`
+    insert into platform_role_assignments (user_id, role, active)
+    values (${admin.userId}, 'super_admin', true)
   `;
-  if (!admin) throw new Error('SEALED_HOSTING_TEST_REQUIRES_SUPER_ADMIN');
   return {
     base,
     adminScope: { ...scope(admin.userId, base), platformRole: 'super_admin' as const },

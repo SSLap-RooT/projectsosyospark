@@ -1,6 +1,7 @@
 import {
   passportResponseSchema,
   updatePassportVisibilitySchema,
+  passportShareStateSchema,
   type PassportVisibility,
 } from '@sosyospark/contracts';
 
@@ -15,6 +16,18 @@ export async function fetchPassport(username?: string) {
   if (!response.ok)
     throw new Error('Pasaport görüntülenemiyor. Görünürlük veya erişim izni kısıtlı olabilir.');
   return passportResponseSchema.parse(await response.json());
+}
+
+export async function updatePassportShare(enabled: boolean) {
+  const response = await fetch('/api/v1/passport/me/share', {
+    method: 'PATCH',
+    credentials: 'include',
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled }),
+  });
+  if (!response.ok) throw new Error('Paylaşım ayarı kaydedilemedi.');
+  return passportShareStateSchema.parse(await response.json());
 }
 
 export async function updatePassportVisibility(visibility: PassportVisibility) {

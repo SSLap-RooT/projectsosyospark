@@ -61,13 +61,22 @@ class StartupRaceTests(unittest.TestCase):
         self.sleep.assert_not_called()
 
     def test_runtime_change_still_fails_stability(self):
-        with patch.object(deploy, 'health'), patch.object(detached, 'runtime_sample',
-                side_effect=[('1', '0', 'a', '2'), ('1', '1', 'b', '3')]):
+        with patch.object(detached, 'api_readiness', return_value=('1', '0', 'a', '2')), \
+                patch.object(detached, 'runtime_sample', return_value=('1', '1', 'b', '3')):
             with self.assertRaises(deploy.ActivationFailure):
                 detached.strict_health('api', Path('/tmp/selected-release'))
 
 
 class TransportTests(unittest.TestCase):
+    def test_http_status_retry_policy_is_preserved(self):
+        for retry in (True, False):
+            with self.subTest(retry=retry), patch.object(deploy.subprocess, 'run',
+                    return_value=subprocess.CompletedProcess([], 0, b'503', b'private')):
+                with self.assertRaises(deploy.ActivationFailure) as error:
+                    deploy.http('http://127.0.0.1/', startup_timeout=1, retry_http_status=retry)
+                self.assertEqual(isinstance(error.exception, deploy.HealthPending), retry)
+                self.assertNotIn('private', str(error.exception))
+
     def test_only_known_transport_exit_codes_retry(self):
         for code in (7, 28, 52, 56, 2, 60):
             with self.subTest(code=code), patch.object(deploy.subprocess, 'run',

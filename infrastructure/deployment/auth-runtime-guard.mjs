@@ -8,11 +8,18 @@ export const requiredRuntime = [
 ];
 
 export function assertReviewed(root, reviewed, read = fs.readFileSync) {
-  if (!reviewed || Object.keys(reviewed).sort().join('\n') !== [...requiredRuntime].sort().join('\n'))
+  if (
+    !reviewed ||
+    Object.keys(reviewed).sort().join('\n') !== [...requiredRuntime].sort().join('\n')
+  )
     throw new Error('UNKNOWN runtime review');
   for (const relative of requiredRuntime) {
-    if (!/^[a-f0-9]{64}$/.test(reviewed[relative]) ||
-        createHash('sha256').update(read(root + '/' + relative)).digest('hex') !== reviewed[relative])
+    if (
+      !/^[a-f0-9]{64}$/.test(reviewed[relative]) ||
+      createHash('sha256')
+        .update(read(root + '/' + relative))
+        .digest('hex') !== reviewed[relative]
+    )
       throw new Error('Unreviewed runtime auth');
   }
 }

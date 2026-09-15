@@ -103,7 +103,11 @@ export function LoginForm({ locale, messages, returnUrl, passwordReset = false }
           {verificationCopy(locale).resend}
         </Button>
       ) : null}
-      {resendMessage ? <p className="auth-form__success" role="status">{resendMessage}</p> : null}
+      {resendMessage ? (
+        <p className="auth-form__success" role="status">
+          {resendMessage}
+        </p>
+      ) : null}
       {passwordReset ? (
         <p className="auth-form__success" role="status">
           {resetCopy.success}

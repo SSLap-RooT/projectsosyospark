@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { buildDatabaseUrl, loadDatabaseEnv } from '@sosyospark/config';
-import { createDatabaseClient } from '@sosyospark/database';
+import { createDatabaseClient, seedTurkiyeLocations } from '@sosyospark/database';
 import { FinancialLedgerService } from '../finance/finance.service.js';
 import { EventsRepository } from '../events/events.repository.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
@@ -37,6 +37,7 @@ function memberScope(userId: string, location: LocationFixture): ViewerScope {
 }
 
 async function baseFixtures() {
+  await seedTurkiyeLocations(database);
   const [location] = await database.sql<LocationFixture[]>`
     select p.id as "provinceId", d.id as "districtId", p.slug as "provinceSlug",
       d.slug as "districtSlug", ec.id as "eventCategoryId", gc.id as "groupCategoryId"
@@ -55,16 +56,11 @@ async function baseFixtures() {
   `;
   if (!location) throw new Error('FREE_HOSTING_TEST_REQUIRES_LOCATION_AND_CATEGORIES');
 
-  const [admin] = await database.sql<{ userId: string; changedAt: Date | string }[]>`
-    select pra.user_id as "userId", ul.changed_at as "changedAt"
-    from platform_role_assignments pra
-    join users u on u.id = pra.user_id and u.status = 'active'
-    join user_locations ul on ul.user_id = pra.user_id
-    where pra.role = 'super_admin' and pra.active = true and pra.revoked_at is null
-    order by pra.created_at asc
-    limit 1
+  const admin = { userId: await createUser('free-host-admin'), changedAt: new Date() };
+  await database.sql`
+    insert into platform_role_assignments (user_id, role, active)
+    values (${admin.userId}, 'super_admin', true)
   `;
-  if (!admin) throw new Error('FREE_HOSTING_TEST_REQUIRES_SUPER_ADMIN');
   const changedAt = new Date(admin.changedAt);
   const adminScope: ViewerScope = {
     ...memberScope(admin.userId, location),

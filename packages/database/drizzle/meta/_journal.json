@@ -393,6 +393,13 @@
       "when": 1790067600000,
       "tag": "0056_social_passport",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1790154000000,
+      "tag": "0057_passport_anonymous_share",
+      "breakpoints": true
     }
   ]
 }

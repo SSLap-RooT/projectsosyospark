@@ -2,6 +2,7 @@
 import io
 import json
 import os
+from pathlib import Path
 from unittest.mock import patch
 
 import baseline
@@ -11,12 +12,35 @@ from test_release import ReleaseTests
 
 
 class BaselineReuseTests(ReleaseTests):
+    def setUp(self):
+        super().setUp()
+        original = Path.stat
+        base = self.base
+        def root_fixture(path, *args, **kwargs):
+            info = original(path, *args, **kwargs)
+            if path.is_relative_to(base):
+                values = list(info)
+                values[4] = 0
+                return os.stat_result(values)
+            return info
+        owner = patch.object(Path, 'stat', root_fixture)
+        owner.start()
+        self.addCleanup(owner.stop)
+        uid = patch.object(baseline.os, 'geteuid', return_value=0)
+        uid.start()
+        self.addCleanup(uid.stop)
+        chown = patch.object(baseline.os, 'chown')
+        chown.start()
+        self.addCleanup(chown.stop)
+
     def test_reuse_stale_corrupt_and_partial(self):
         app = self.fixture('baseline-test')
         source = self.base / 'app'
         identity = {'service_starts': 'same', 'worker_identity': [1, '0', 'id', '2']}
         proof = app.parent / 'baseline.json'
         proof.write_text(json.dumps(dict(identity, runtime_verified=True, source=str(source))))
+        proof.chmod(0o600)
+        (app.parent / 'validated.json').chmod(0o600)
         with patch.object(baseline, 'BASE', self.base), \
                 patch.object(baseline, 'identity', return_value=identity), \
                 patch.object(baseline, 'runtime_fingerprint', return_value={'runtime': 'same'}), \
@@ -50,7 +74,7 @@ class BaselineReuseTests(ReleaseTests):
                     patch.object(baseline.subprocess, 'run') as run, \
                     patch.object(deploy, 'worker_sample', return_value=(1, '0', 'id', '2')):
                 def check(args, **kwargs):
-                    if args[0] == 'runuser':
+                    if args[0] == '/usr/sbin/runuser':
                         self.assertEqual(os.stat(os.path.dirname(args[-1])).st_mode & 0o777, 0o750)
                 run.side_effect = check
                 baseline.main(lock_held=True)

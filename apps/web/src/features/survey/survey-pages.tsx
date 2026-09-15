@@ -60,8 +60,7 @@ const copy = {
     singleHint: 'Bir seçenek belirle',
     multiHint: 'Sana uyan seçenekleri belirle',
     readyTitle: 'Sosyal profilin hazır',
-    readyLead:
-      'Seçimlerini kullanarak sana daha uyumlu insanları keşfetmene yardımcı olacağız.',
+    readyLead: 'Seçimlerini kullanarak sana daha uyumlu insanları keşfetmene yardımcı olacağız.',
     discover: 'Kişileri Keşfet',
   },
   en: {
@@ -287,27 +286,27 @@ export function InterestSurveyPage({ locale, required }: { locale: Locale; requi
             <div className="social-profile-step__actions">
               <div>
                 {step > 0 ? (
-                <button
-                  type="button"
-                  className="ss-button ss-button--secondary"
-                  onClick={() => setStep((value) => value - 1)}
-                >
-                  {t.back}
-                </button>
+                  <button
+                    type="button"
+                    className="ss-button ss-button--secondary"
+                    onClick={() => setStep((value) => value - 1)}
+                  >
+                    {t.back}
+                  </button>
                 ) : null}
                 {!required && step === 0 ? (
-                <button
-                  type="button"
-                  className="ss-button ss-button--secondary"
-                  onClick={() => {
-                    void fetchClientSession().then((session) => {
-                      if (session.authenticated)
-                        router.replace(postLoginPath(session.user, locale));
-                    });
-                  }}
-                >
-                  {t.skip}
-                </button>
+                  <button
+                    type="button"
+                    className="ss-button ss-button--secondary"
+                    onClick={() => {
+                      void fetchClientSession().then((session) => {
+                        if (session.authenticated)
+                          router.replace(postLoginPath(session.user, locale));
+                      });
+                    }}
+                  >
+                    {t.skip}
+                  </button>
                 ) : null}
               </div>
               <button
@@ -968,9 +967,9 @@ export function AdminSurveyPage({ locale }: { locale: Locale }) {
                               ),
                           )
                           .map((item) => (
-                          <option key={item.publicId} value={item.publicId}>
-                            {item.name}
-                          </option>
+                            <option key={item.publicId} value={item.publicId}>
+                              {item.name}
+                            </option>
                           ))}
                       </select>
                     </label>

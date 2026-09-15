@@ -1,3 +1,4 @@
+import { registerMember } from '../auth/test-register-member.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
@@ -101,8 +102,8 @@ describe('API natural attendance', () => {
   async function signedInAt(prefix: string): Promise<SignedInUser> {
     const agent = request.agent(created.app.getHttpServer());
     const body = nextUser(prefix);
-    const register = await agent.post('/api/v1/auth/register').set('Origin', ORIGIN).send(body);
-    expect(register.status).toBe(201);
+    const register = await registerMember(created, agent, body);
+    expect(register.status).toBe(200);
     const location = await agent
       .post('/api/v1/profile/location')
       .set('Origin', ORIGIN)

@@ -1,3 +1,4 @@
+import { registerMember } from './test-register-member.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations, users } from '@sosyospark/database';
@@ -77,15 +78,11 @@ describe('API auth integration', () => {
     await created.db.close();
   });
 
-  it('1. registers successfully and sets session cookie', async () => {
+  it('1. registers, verifies the member fixture, and sets a login session cookie', async () => {
     const body = registerBody();
-    const response = await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(body);
+    const response = await registerMember(created, agent, body, nextAuthIp());
 
-    expect(response.status).toBe(201);
+    expect(response.status).toBe(200);
     expect(response.body.ok).toBe(true);
     expect(response.body.user.email).toBe(body.email);
     expect(response.body.user.profile).not.toHaveProperty('birthDate');
@@ -101,82 +98,75 @@ describe('API auth integration', () => {
     const ids = unique('case');
     const mixedEmail = `Case.${ids.email.split('@')[0]}@Example.com`;
     const body = registerBody({ email: mixedEmail, username: ids.username });
-    const first = await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(body);
-    expect(first.status).toBe(201);
+    const first = await registerMember(created, agent, body, nextAuthIp());
+    expect(first.status).toBe(200);
 
-    const second = await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send({
+    const second = await registerMember(
+      created,
+      agent,
+      {
         ...body,
         username: unique('b').username,
         email: mixedEmail.toLowerCase(),
-      });
+      },
+      nextAuthIp(),
+    );
     expect(second.status).toBe(409);
     expect(second.body.code).toBe('EMAIL_TAKEN');
   });
 
   it('4. rejects duplicate username', async () => {
     const username = unique('dup').username;
-    const first = await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(registerBody({ username }));
-    expect(first.status).toBe(201);
+    const first = await registerMember(created, agent, registerBody({ username }), nextAuthIp());
+    expect(first.status).toBe(200);
 
-    const second = await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(registerBody({ username }));
+    const second = await registerMember(created, agent, registerBody({ username }), nextAuthIp());
     expect(second.status).toBe(409);
     expect(second.body.code).toBe('USERNAME_TAKEN');
   });
 
   it('5. rejects underage registration', async () => {
-    const response = await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(registerBody({ birthDate: '2015-01-01' }));
+    const response = await registerMember(
+      created,
+      agent,
+      registerBody({ birthDate: '2015-01-01' }),
+      nextAuthIp(),
+    );
     expect(response.status).toBe(400);
     expect(response.body.code).toBe('UNDERAGE');
   });
 
   it('6. rejects invalid passwords with field errors', async () => {
-    const tooShort = await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(registerBody({ password: 'Short1234' }));
+    const tooShort = await registerMember(
+      created,
+      agent,
+      registerBody({ password: 'Short1234' }),
+      nextAuthIp(),
+    );
     expect(tooShort.status).toBe(400);
     expect(tooShort.body.code).toBe('VALIDATION_FAILED');
     expect(tooShort.body.fieldErrors).toEqual({
       password: ['PASSWORD_TOO_SHORT'],
     });
 
-    const noLetter = await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(registerBody({ password: '1234567890' }));
+    const noLetter = await registerMember(
+      created,
+      agent,
+      registerBody({ password: '1234567890' }),
+      nextAuthIp(),
+    );
     expect(noLetter.status).toBe(400);
     expect(noLetter.body.code).toBe('VALIDATION_FAILED');
     expect(noLetter.body.fieldErrors).toEqual({
       password: ['PASSWORD_LETTER_REQUIRED'],
     });
 
-    const noNumber = await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(registerBody({ password: 'PasswordOnly' }));
+    const noNumber = await registerMember(
+      created,
+      agent,
+      registerBody({ password: 'PasswordOnly' }),
+      nextAuthIp(),
+    );
     expect(noNumber.status).toBe(400);
     expect(noNumber.body.code).toBe('VALIDATION_FAILED');
     expect(noNumber.body.fieldErrors).toEqual({
@@ -186,11 +176,7 @@ describe('API auth integration', () => {
 
   it('7-9. login success and safe credential errors', async () => {
     const body = registerBody();
-    await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(body);
+    await registerMember(created, agent, body, nextAuthIp());
 
     const ok = await agent
       .post('/api/v1/auth/login')
@@ -220,12 +206,8 @@ describe('API auth integration', () => {
 
   it('10-14. session logout and invalid/expired/revoked sessions', async () => {
     const body = registerBody();
-    const reg = await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(body);
-    expect(reg.status).toBe(201);
+    const reg = await registerMember(created, agent, body, nextAuthIp());
+    expect(reg.status).toBe(200);
 
     const session = await agent.get('/api/v1/auth/session');
     expect(session.status).toBe(200);
@@ -286,16 +268,8 @@ describe('API auth integration', () => {
   it('15-17. profile get/update and username conflict', async () => {
     const a = registerBody();
     const b = registerBody();
-    await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(a);
-    await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(b);
+    await registerMember(created, agent, a, nextAuthIp());
+    await registerMember(created, agent, b, nextAuthIp());
 
     await agent
       .post('/api/v1/auth/login')
@@ -332,11 +306,7 @@ describe('API auth integration', () => {
 
   it('18-19. change password and revoke other sessions', async () => {
     const body = registerBody();
-    await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(body);
+    await registerMember(created, agent, body, nextAuthIp());
 
     const other = request.agent(created.app.getHttpServer());
     const otherLogin = await other
@@ -353,11 +323,27 @@ describe('API auth integration', () => {
       .set('X-Forwarded-For', nextAuthIp())
       .send({ email: body.email, password: body.password });
 
+    let passwordChangeCode = '';
+    vi.spyOn(created.app.get(PasswordResetMailer), 'sendPasswordChangeCode').mockImplementation(
+      async ({ code }) => {
+        passwordChangeCode = code;
+        return true;
+      },
+    );
+    const codeResponse = await primary
+      .post('/api/v1/auth/password/change-code')
+      .set('Origin', ORIGIN);
+    expect(codeResponse.status).toBe(200);
     const changed = await primary
       .post('/api/v1/auth/change-password')
       .set('Origin', ORIGIN)
       .set('X-Forwarded-For', nextAuthIp())
-      .send({ currentPassword: body.password, newPassword: 'NewValidPass99' });
+      .send({
+        code: passwordChangeCode,
+        currentPassword: body.password,
+        newPassword: 'NewValidPass99',
+        newPasswordConfirmation: 'NewValidPass99',
+      });
     expect(changed.status).toBe(200);
 
     const otherSession = await other.get('/api/v1/auth/session');
@@ -386,12 +372,8 @@ describe('API auth integration', () => {
     resetUrls.length = 0;
     const primary = request.agent(created.app.getHttpServer());
     const body = registerBody();
-    const registered = await primary
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(body);
-    expect(registered.status).toBe(201);
+    const registered = await registerMember(created, primary, body, nextAuthIp());
+    expect(registered.status).toBe(200);
 
     const other = request.agent(created.app.getHttpServer());
     expect(
@@ -516,11 +498,12 @@ describe('API auth integration', () => {
   it('rejects an expired password reset token', async () => {
     resetUrls.length = 0;
     const body = registerBody();
-    const registered = await request(created.app.getHttpServer())
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(body);
+    const registered = await registerMember(
+      created,
+      request.agent(created.app.getHttpServer()),
+      body,
+      nextAuthIp(),
+    );
     await request(created.app.getHttpServer())
       .post('/api/v1/auth/password/forgot')
       .set('Origin', ORIGIN)
@@ -624,11 +607,7 @@ describe('API auth integration', () => {
 
   it('23. rejects suspended user login', async () => {
     const body = registerBody();
-    const reg = await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', nextAuthIp())
-      .send(body);
+    const reg = await registerMember(created, agent, body, nextAuthIp());
     const userId = reg.body.user.id as string;
     await created.db.db.update(users).set({ status: 'suspended' }).where(eq(users.id, userId));
 
@@ -644,11 +623,7 @@ describe('API auth integration', () => {
   it('24. does not leave partial user on failed register transaction', async () => {
     const ip = `203.0.113.${Math.floor(Math.random() * 200) + 1}`;
     const taken = unique('taken').username;
-    await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', ip)
-      .send(registerBody({ username: taken }));
+    await registerMember(created, agent, registerBody({ username: taken }), ip);
 
     const email = unique('partial').email;
     const before = await created.db.db
@@ -656,11 +631,12 @@ describe('API auth integration', () => {
       .from(users)
       .where(eq(users.normalizedEmail, email.toLowerCase()));
 
-    const failed = await agent
-      .post('/api/v1/auth/register')
-      .set('Origin', ORIGIN)
-      .set('X-Forwarded-For', ip)
-      .send(registerBody({ email, username: taken }));
+    const failed = await registerMember(
+      created,
+      agent,
+      registerBody({ email, username: taken }),
+      ip,
+    );
     expect(failed.status).toBe(409);
 
     const after = await created.db.db
