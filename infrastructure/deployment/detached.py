@@ -48,7 +48,8 @@ class Events:
         allowed = {'available_mib', 'minimum_mib', 'load1', 'cpus', 'backup_bytes'}
         if not phase.replace('_', '').isalnum() or status not in {'START', 'PASS', 'FAIL', 'CRITICAL'}:
             raise ValueError('Invalid event')
-        safe = {'endpoint': smoke.ENDPOINTS, 'classification': smoke.CLASSIFICATIONS}
+        safe = {'endpoint': smoke.ENDPOINTS, 'classification': smoke.CLASSIFICATIONS,
+                'evidence': smoke.BROWSER_EVIDENCE}
         if any(not ((k in allowed and type(v) in (int, float)) or
                     (k == 'http_status' and type(v) is int and 0 <= v <= 599) or
                     (k in safe and isinstance(v, str) and v in safe[k]))
@@ -201,6 +202,8 @@ def runtime_sample(kind, app):
 
 
 def strict_health(kind, app):
+    # Pin the selected release through startup and the stability window.
+    app = app.resolve()
     deploy.health(kind, app)
     if kind == 'worker':
         return

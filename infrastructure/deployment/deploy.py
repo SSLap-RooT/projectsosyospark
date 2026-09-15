@@ -44,9 +44,27 @@ def run(args, cwd=None, timeout=120, output=None, input_file=None):
     return p.stdout.decode() if p.stdout else ''
 
 
-def http(url, expected=(200,)):
-    code = run(['curl', '--silent', '--show-error', '--max-time', '5', '--max-redirs', '4',
-                '-L', '-o', '/dev/null', '-w', '%{http_code}', url], timeout=25)
+class HealthPending(ActivationFailure):
+    """Known transient startup transport failure, never an arbitrary tool error."""
+
+
+def http(url, expected=(200,), *, startup_timeout=None):
+    args = ['curl', '--silent', '--show-error', '--max-time',
+            str(startup_timeout) if startup_timeout is not None else '5', '--max-redirs', '4',
+            '-L', '-o', '/dev/null', '-w', '%{http_code}', url]
+    if startup_timeout is None:
+        code = run(args, timeout=25)
+    else:
+        try:
+            result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    timeout=startup_timeout)
+        except subprocess.TimeoutExpired:
+            raise HealthPending('Health request timed out') from None
+        if result.returncode in (7, 28, 52, 56):
+            raise HealthPending('Health transport pending')
+        if result.returncode:
+            raise RuntimeError('Health command failed (output suppressed)')
+        code = result.stdout.decode()
     if int(code) not in expected:
         raise ActivationFailure('Unexpected HTTP status')
 
@@ -123,22 +141,34 @@ def health(kind, app=None):
         worker_health(app or BASE / 'current')
         return
     port = 4000 if kind == 'api' else 3000
+    deadline = time.monotonic() + 45
+
+    def remaining(limit):
+        budget = deadline - time.monotonic()
+        if budget <= 0:
+            raise ActivationFailure(kind + ' startup readiness deadline exceeded')
+        return min(limit, budget)
+
     for attempt in range(12):
         try:
-            run(['systemctl', 'is-active', '--quiet', SERVICES[kind]])
-            with socket.create_connection(('127.0.0.1', port), timeout=2):
-                pass
+            run(['systemctl', 'is-active', '--quiet', SERVICES[kind]], timeout=remaining(10))
+            try:
+                with socket.create_connection(('127.0.0.1', port), timeout=remaining(2)):
+                    pass
+            except (ConnectionError, TimeoutError):
+                raise HealthPending('Health listener pending') from None
             if kind == 'api':
-                http('http://127.0.0.1:4000/api/v1/health/live')
-                http('http://127.0.0.1:4000/api/v1/health/ready')
-                http('http://127.0.0.1:4000/api/v1/auth/session', (200, 401))
+                http('http://127.0.0.1:4000/api/v1/health/live', startup_timeout=remaining(5))
+                http('http://127.0.0.1:4000/api/v1/health/ready', startup_timeout=remaining(5))
+                http('http://127.0.0.1:4000/api/v1/auth/session', (200, 401), startup_timeout=remaining(5))
             else:
-                http('http://127.0.0.1:3000/')
+                http('http://127.0.0.1:3000/', startup_timeout=remaining(5))
+            remaining(1)
             return
         except ActivationFailure:
             if attempt == 11:
-                raise ActivationFailure(kind + ' health failed after bounded retries')
-            time.sleep(2)
+                raise ActivationFailure(kind + ' health failed after bounded retries') from None
+            time.sleep(remaining(2))
 
 
 def env_check():

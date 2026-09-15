@@ -117,6 +117,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Deployment readiness and smoke regressions (mocked, no production access)
+        run: |
+          cd "$GITHUB_WORKSPACE/infrastructure/deployment"
+          python3 -B -m unittest test_startup_race test_public_browser_smoke test_smoke_preflight test_deploy test_detached test_readiness
+          node --test "$GITHUB_WORKSPACE/apps/web/scripts/public-edge-smoke.test.mjs"
+
       - name: Format check
         run: pnpm format:check
 

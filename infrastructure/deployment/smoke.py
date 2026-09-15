@@ -1,5 +1,6 @@
 """GET-only smoke with closed diagnostic vocabulary; no response/identity logging."""
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -7,7 +8,9 @@ import urllib.error
 import urllib.request
 
 CLASSIFICATIONS = {'PASS', 'APPLICATION_REGRESSION', 'CREDENTIAL_FAILURE', 'SMOKE_INFRASTRUCTURE'}
-ENDPOINTS = {'session', 'admin_users', 'input', 'harness', 'credential_db'}
+ENDPOINTS = {'session', 'admin_users', 'input', 'harness', 'credential_db', 'edge'}
+BROWSER_EVIDENCE = {'browser_contracts', 'browser_unavailable', 'edge_response',
+                    'browser_signature_banned', 'challenge', 'public_contract'}
 
 
 class SmokeFailure(RuntimeError):
@@ -50,7 +53,8 @@ def credential_verdict(values):
     return 'SMOKE_INFRASTRUCTURE'
 
 
-def _check_once(values, event, opener=None, verifier=None, checks=None):
+def _check_once(values, event, opener=None, verifier=None, checks=None,
+                base_url='https://sosyospark.com/api/v1'):
     verifier = verifier or credential_verdict
     token = values.get('ADMIN_SMOKE_SESSION_TOKEN', '')
     if not re.fullmatch(r'[A-Za-z0-9_\-.~+/=]+', token):
@@ -60,7 +64,7 @@ def _check_once(values, event, opener=None, verifier=None, checks=None):
     for endpoint, path in checks or CRITICAL_CHECKS:
         status = 0
         try:
-            request = urllib.request.Request('https://sosyospark.com/api/v1' + path,
+            request = urllib.request.Request(base_url + path,
                 headers={'Cookie': '__Host-sosyospark_session=' + token,
                          'Accept': 'application/json'}, method='GET')
             try:
@@ -115,6 +119,55 @@ EVIDENCE_ATTEMPTS = 2
 
 
 def check(values, event, opener=None, verifier=None):
+    """Require independent local API and public browser success; no fallback.
+
+    An injected opener retains the isolated transport test interface.
+    Never call during preflight: authenticated GET can update session timestamps.
+    """
+    if opener is not None:
+        return local_check(values, event, opener, verifier)
+    local_check(values, lambda phase, status, **fields:
+                event('local_' + phase, status, **fields), verifier=verifier)
+    public_browser_check(values, event)
+
+
+def public_browser_check(values, event):
+    """Closed child protocol; no credentials in argv, environment or diagnostics."""
+    token = values.get('ADMIN_SMOKE_SESSION_TOKEN', '')
+    if not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9_\-.~+/=]+', token):
+        raise SmokeFailure('CREDENTIAL_FAILURE', 'input')
+    try:
+        command = ['/usr/local/bin/node', str(Path(__file__).resolve().parents[2]
+            / 'apps/web/scripts/public-edge-smoke.mjs')]
+        if os.geteuid() == 0:
+            command = ['/usr/sbin/runuser', '-u', 'sosyospark-smoke', '--'] + command
+        result = subprocess.run(command,
+            input=json.dumps({'token': token}).encode(), stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, timeout=75,
+            env={'PATH': '/usr/local/bin:/usr/bin:/bin', 'LANG': 'C.UTF-8',
+                 'PLAYWRIGHT_BROWSERS_PATH': '/opt/sosyospark-smoke-runner/browsers'})
+        report = json.loads(result.stdout)
+        if (not isinstance(report, dict) or set(report) != {'classification', 'endpoint', 'status', 'evidence'}
+                or report['classification'] not in ('PASS', 'SMOKE_INFRASTRUCTURE')
+                or report['endpoint'] not in ('session', 'admin_users', 'edge', 'harness')
+                or type(report['status']) is not int or not 0 <= report['status'] <= 599
+                or report['evidence'] not in ('browser_contracts', 'browser_unavailable',
+                    'edge_response', 'browser_signature_banned', 'challenge', 'public_contract')
+                or result.returncode != (0 if report['classification'] == 'PASS' else 1)
+                or (report['classification'] == 'PASS' and report != dict(
+                    classification='PASS', endpoint='admin_users', status=200, evidence='browser_contracts'))):
+            raise ValueError('Invalid browser report')
+    except Exception:
+        report = dict(classification='SMOKE_INFRASTRUCTURE', endpoint='harness',
+                      status=0, evidence='browser_unavailable')
+    event('public_browser_smoke', 'PASS' if report['classification'] == 'PASS' else 'FAIL',
+          endpoint=report['endpoint'], http_status=report['status'],
+          classification=report['classification'], evidence=report['evidence'])
+    if report['classification'] != 'PASS':
+        raise SmokeFailure(report['classification'], report['endpoint'], report['status'], report['evidence'])
+
+
+def local_check(values, event, opener=None, verifier=None):
     """Two identical failures of one allowlisted GET; no unbounded retries.
 
     Authenticated GET is reserved for deployment smoke, NEVER preflight.
@@ -140,7 +193,7 @@ def check(values, event, opener=None, verifier=None):
                 break
             try:
                 _check_once(values, lambda *a, **k: None, opener, lambda _: credential(),
-                            ((endpoint, path),))
+                            ((endpoint, path),), base_url='http://127.0.0.1:4000/api/v1')
             except SmokeFailure as error:
                 failure = error
                 if error.classification != 'APPLICATION_REGRESSION':
