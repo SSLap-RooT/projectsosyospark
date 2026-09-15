@@ -65,7 +65,9 @@ sys.path.insert(0, "/source/infrastructure/deployment")
 suite = unittest.defaultTestLoader.loadTestsFromNames([
     "test_worker_readiness", "test_api_readiness", "test_web_readiness",
     "test_outcome", "test_deploy", "test_detached", "test_daily_release",
-    "test_bootstrap", "test_approval_renewal", "test_migration"])
+    "test_bootstrap", "test_approval_renewal", "test_migration",
+    "test_startup_race", "test_public_browser_smoke", "test_smoke_preflight",
+    "test_readiness"])
 assert suite.countTestCases() > 0
 print("ISOLATION_GUARDS=PASS", flush=True)
 sys.exit(not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful())'

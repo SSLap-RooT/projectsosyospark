@@ -204,22 +204,34 @@ def health(kind, app=None):
         worker_health(app or BASE / 'current')
         return
     port = 4000 if kind == 'api' else 3000
+    deadline = time.monotonic() + 45
+
+    def remaining(limit):
+        budget = deadline - time.monotonic()
+        if budget <= 0:
+            raise ActivationFailure(kind + ' startup readiness deadline exceeded')
+        return min(limit, budget)
+
     for attempt in range(12):
         try:
-            run(['systemctl', 'is-active', '--quiet', SERVICES[kind]])
-            with socket.create_connection(('127.0.0.1', port), timeout=2):
-                pass
+            run(['systemctl', 'is-active', '--quiet', SERVICES[kind]], timeout=remaining(10))
+            try:
+                with socket.create_connection(('127.0.0.1', port), timeout=remaining(2)):
+                    pass
+            except (ConnectionError, TimeoutError):
+                raise HealthPending('Health listener pending') from None
             if kind == 'api':
-                http('http://127.0.0.1:4000/api/v1/health/live')
-                http('http://127.0.0.1:4000/api/v1/health/ready')
-                http('http://127.0.0.1:4000/api/v1/auth/session', (200, 401))
+                http('http://127.0.0.1:4000/api/v1/health/live', startup_timeout=remaining(5))
+                http('http://127.0.0.1:4000/api/v1/health/ready', startup_timeout=remaining(5))
+                http('http://127.0.0.1:4000/api/v1/auth/session', (200, 401), startup_timeout=remaining(5))
             else:
-                http('http://127.0.0.1:3000/')
+                http('http://127.0.0.1:3000/', startup_timeout=remaining(5))
+            remaining(1)
             return
         except ActivationFailure:
             if attempt == 11:
-                raise ActivationFailure(kind + ' health failed after bounded retries')
-            time.sleep(2)
+                raise ActivationFailure(kind + ' health failed after bounded retries') from None
+            time.sleep(remaining(2))
 
 
 def env_check():

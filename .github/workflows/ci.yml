@@ -122,6 +122,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Public browser smoke regressions (mocked, no production access)
+        run: |
+          node --test "$GITHUB_WORKSPACE/apps/web/scripts/public-edge-smoke.test.mjs"
+
       - name: Format check
         run: pnpm format:check
 

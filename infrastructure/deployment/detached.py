@@ -75,6 +75,7 @@ class Events:
         if not phase.replace('_', '').isalnum() or status not in {'START', 'PASS', 'FAIL', 'CRITICAL', 'RUNNING'}:
             raise ValueError('Invalid event')
         safe = {'endpoint': smoke.ENDPOINTS, 'classification': smoke.CLASSIFICATIONS,
+                'evidence': smoke.BROWSER_EVIDENCE,
                 'validation_reason': WEB_VALIDATION_REASONS,
                 'last_validation_reason': WEB_VALIDATION_REASONS}
         if any(not ((k in allowed and type(v) in (int, float)) or
@@ -327,11 +328,11 @@ def web_readiness(app):
 
 
 def strict_health(kind, app):
+    # Pin the selected release through startup and the stability window.
+    app = app.resolve()
     if kind == 'api':
-        app = app.resolve()
         first = api_readiness(app)
     elif kind == 'web':
-        app = app.resolve()
         first = web_readiness(app)
     else:
         deploy.health(kind, app)

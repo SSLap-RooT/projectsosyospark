@@ -17,7 +17,7 @@ from test_release import ReleaseTests
 class ReadinessTests(ReleaseTests):
     def test_full_detached_pipeline_and_failures(self):
         cases = (None, 'resources', 'baseline', 'backup', 'build', 'migration',
-                 'api', 'worker', 'web', 'admin')
+                 'api', 'worker', 'web', 'admin', 'final_runtime')
         for failure in cases:
             with self.subTest(failure=failure):
                 self.setUp()
@@ -43,6 +43,12 @@ class ReadinessTests(ReleaseTests):
                 def backup():
                     step('backup')
                     return self.base / 'mock.dump'
+                def observe(*args):
+                    return dict(stable_current=True,
+                        current=str((self.base / 'current').resolve()),
+                        services={kind: dict(state='active', observation='OBSERVED',
+                            releases=[str(self.a if failure == 'final_runtime' else app)])
+                            for kind, app in versions.items()})
                 def command(args, *unused, **kwargs):
                     if args[:2] == ['docker', 'inspect']:
                         return 'true healthy'
@@ -80,6 +86,7 @@ class ReadinessTests(ReleaseTests):
                         (detached, 'migration_before', lambda *a: {detached.SQL_0055_SHA256}),
                         (detached, 'legacy_db', database),
                         (detached, 'run_smoke', lambda *a: step('admin')),
+                        (detached.outcome, 'observe', observe),
                         (baseline, 'select', capture),
                         (detached, 'release_prerequisites', lambda: None),
                         (deploy, 'env_check', lambda: None),
@@ -107,7 +114,7 @@ class ReadinessTests(ReleaseTests):
                     if failure != 'migration':
                         self.assertNotIn('migration', calls)
                 else:
-                    expected = self.a if failure and failure != 'admin' else self.b
+                    expected = self.a if failure and failure not in ('admin', 'final_runtime') else self.b
                     self.assertEqual((self.base / 'current').resolve(), expected)
                     self.assertEqual(versions, {k: expected for k in deploy.SERVICES})
                     self.assertTrue((self.base / 'previous').exists())
@@ -123,7 +130,7 @@ class ReadinessTests(ReleaseTests):
                                   'stage', 'offline_install_serial_shared_api_worker_web_build_seal',
                                   'migration_0055_apply', 'bootstrap_baseline_pointers', 'atomic_switch',
                                   'restart_api', 'restart_worker', 'restart_web', 'public_https',
-                                  'authenticated_admin_users_smoke'):
+                                  'authenticated_admin_users_smoke', 'final_runtime'):
                         self.assertIn(phase, phases)
 
 
