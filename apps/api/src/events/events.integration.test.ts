@@ -1,9 +1,10 @@
 import { registerMember } from '../auth/test-register-member.js';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
+import type { Server } from 'node:http';
 import { createApiApp, type CreatedApi } from '../create-app.js';
 
 const ORIGIN = 'http://127.0.0.1:3000';
@@ -104,7 +105,9 @@ describe('API events integration technical acceptance', () => {
       AUTH_RATE_LIMIT_LOGIN_ACCOUNT_MAX: '2000',
     });
     created = await createApiApp(env);
-    await created.app.init();
+    // Own the listener for the entire suite. Otherwise Supertest closes it
+    // after one request while parallel register/login/location chains continue.
+    await created.app.listen(0, '127.0.0.1');
     await seedTurkiyeLocations(created.db);
 
     const rows = await created.db.sql<
@@ -535,31 +538,39 @@ describe('API events integration technical acceptance', () => {
   });
 
   it('05. promotes FIFO waitlist safely on cancellation and rejects self-cancel endpoint', async () => {
-    const owner = await signedInAt('powner');
-    const admin = await signedInAt('padmin');
-    await makePlatformRole({ userId: admin.userId, role: 'super_admin' });
-    const event = await createPublishedEvent(owner, admin, { capacity: 1 });
-    const users = await Promise.all([
-      signedInAt('pjoin1'),
-      signedInAt('pjoin2'),
-      signedInAt('pjoin3'),
-    ]);
-    for (const user of users) {
-      const join = await user.agent.post(`/api/v1/events/${event.slug}/join`).set('Origin', ORIGIN);
-      expect(join.status).toBe(201);
-    }
-    const before = await activeParticipations(event.publicId);
-    const confirmed = before.find((row) => row.status === 'confirmed')!;
-    const firstWaitlisted = before.find(
-      (row) => row.status === 'waitlisted' && row.waitlist_position === 1,
-    )!;
+    // Guard lifecycle ownership before creating concurrent fixture chains. An
+    // unbound server lets the first Supertest request close everyone's listener.
+    const server = created.app.getHttpServer() as Server;
+    expect(server.listening).toBe(true);
+    const close = vi.spyOn(server, 'close');
+    try {
+      const owner = await signedInAt('powner');
+      const admin = await signedInAt('padmin');
+      await makePlatformRole({ userId: admin.userId, role: 'super_admin' });
+      const event = await createPublishedEvent(owner, admin, { capacity: 1 });
+      const users = await Promise.all([
+        signedInAt('pjoin1'),
+        signedInAt('pjoin2'),
+        signedInAt('pjoin3'),
+      ]);
+      for (const user of users) {
+        const join = await user.agent
+          .post(`/api/v1/events/${event.slug}/join`)
+          .set('Origin', ORIGIN);
+        expect(join.status).toBe(201);
+      }
+      const before = await activeParticipations(event.publicId);
+      const confirmed = before.find((row) => row.status === 'confirmed')!;
+      const firstWaitlisted = before.find(
+        (row) => row.status === 'waitlisted' && row.waitlist_position === 1,
+      )!;
 
-    const selfCancel = await users[0]!.agent
-      .delete(`/api/v1/events/${event.slug}/participation`)
-      .set('Origin', ORIGIN);
-    expect(selfCancel.status).toBe(404);
+      const selfCancel = await users[0]!.agent
+        .delete(`/api/v1/events/${event.slug}/participation`)
+        .set('Origin', ORIGIN);
+      expect(selfCancel.status).toBe(404);
 
-    const targetRows = await created.db.sql<{ public_id: string }[]>`
+      const targetRows = await created.db.sql<{ public_id: string }[]>`
       select ep.public_id
       from event_participations ep
       join events e on e.id = ep.event_id
@@ -567,24 +578,28 @@ describe('API events integration technical acceptance', () => {
       where e.public_id = ${event.publicId} and up.username = ${confirmed.username}
       limit 1
     `;
-    const cancelResponses = await Promise.all([
-      owner.agent
-        .post(`/api/v1/events/${event.slug}/participants/${targetRows[0]!.public_id}/cancel`)
-        .set('Origin', ORIGIN),
-      admin.agent
-        .post(`/api/v1/events/${event.slug}/participants/${targetRows[0]!.public_id}/cancel`)
-        .set('Origin', ORIGIN),
-    ]);
-    expect(cancelResponses.filter((response) => response.status === 201)).toHaveLength(1);
-    expect(cancelResponses.filter((response) => response.status === 404)).toHaveLength(1);
+      const cancelResponses = await Promise.all([
+        owner.agent
+          .post(`/api/v1/events/${event.slug}/participants/${targetRows[0]!.public_id}/cancel`)
+          .set('Origin', ORIGIN),
+        admin.agent
+          .post(`/api/v1/events/${event.slug}/participants/${targetRows[0]!.public_id}/cancel`)
+          .set('Origin', ORIGIN),
+      ]);
+      expect(cancelResponses.filter((response) => response.status === 201)).toHaveLength(1);
+      expect(cancelResponses.filter((response) => response.status === 404)).toHaveLength(1);
 
-    const after = await activeParticipations(event.publicId);
-    const promoted = after.find((row) => row.username === firstWaitlisted.username)!;
-    expect(promoted.status).toBe('confirmed');
-    expect(promoted.ticket_count).toBe(1);
-    const dbCounts = await counts(event.publicId);
-    expect(dbCounts.confirmed_count).toBe(1);
-    expect(dbCounts.waitlist_count).toBe(1);
+      const after = await activeParticipations(event.publicId);
+      const promoted = after.find((row) => row.username === firstWaitlisted.username)!;
+      expect(promoted.status).toBe('confirmed');
+      expect(promoted.ticket_count).toBe(1);
+      const dbCounts = await counts(event.publicId);
+      expect(dbCounts.confirmed_count).toBe(1);
+      expect(dbCounts.waitlist_count).toBe(1);
+      expect(close).not.toHaveBeenCalled();
+    } finally {
+      close.mockRestore();
+    }
   });
 
   it('06. rejects join after deadline/start and inactive event statuses; cancellation revokes unused tickets', async () => {
@@ -770,21 +785,17 @@ describe('API events integration technical acceptance', () => {
       .post(`/api/v1/events/${event.slug}/check-in-sessions`)
       .set('Origin', ORIGIN);
     expect(session.status).toBe(201);
-    const parallel = await Promise.all([
+    const scan = () =>
       organizer.agent
         .post(`/api/v1/events/${event.slug}/check-in`)
         .set('Origin', ORIGIN)
-        .send({ token: qr.body.qr.qrPayload }),
-      organizer.agent
-        .post(`/api/v1/events/${event.slug}/check-in`)
-        .set('Origin', ORIGIN)
-        .send({ token: qr.body.qr.qrPayload }),
-    ]);
+        .send({ token: qr.body.qr.qrPayload });
+    const parallel = await Promise.all(Array.from({ length: 8 }, scan));
     expect(parallel.filter((response) => response.status === 201)).toHaveLength(1);
-    expect(parallel.filter((response) => response.status === 409)).toHaveLength(1);
-    expect(parallel.find((response) => response.status === 409)?.body.code).toBe(
-      'EVENT_TICKET_USED',
-    );
+    expect(parallel.filter((response) => response.status === 409)).toHaveLength(7);
+    for (const response of parallel.filter((response) => response.status === 409)) {
+      expect(response.body.code).toBe('EVENT_TICKET_USED');
+    }
     const checked = await created.db.sql<{ status: string; check_ins: number }[]>`
       select ep.status, count(eci.id)::int as check_ins
       from event_participations ep
@@ -795,6 +806,27 @@ describe('API events integration technical acceptance', () => {
     `;
     expect(checked[0]!.status).toBe('checked_in');
     expect(checked[0]!.check_ins).toBe(1);
+
+    const persistedCheckIn = () => created.db.sql`
+      select et.used_at, ep.checked_in_at, ep.updated_at, eci.*
+      from event_tickets et
+      join event_participations ep on ep.id = et.participation_id
+      join event_check_ins eci on eci.participation_id = ep.id
+      where et.public_id = ${ticket.publicId}
+    `;
+    const beforeReplay = await persistedCheckIn();
+    expect(beforeReplay).toHaveLength(1);
+    expect(beforeReplay[0]!.used_at).not.toBeNull();
+    expect(beforeReplay[0]!.attendance_level).toBe('verified');
+    expect(beforeReplay[0]!.verification_source).toBe('ticket_scan');
+    // These requests start after commit, not merely alongside the winner.
+    // A stale joined attendance snapshot must not decide whether replay succeeds.
+    const replays = await Promise.all(Array.from({ length: 8 }, scan));
+    for (const response of replays) {
+      expect(response.status).toBe(409);
+      expect(response.body.code).toBe('EVENT_TICKET_USED');
+    }
+    expect(await persistedCheckIn()).toEqual(beforeReplay);
 
     const otherEvent = await createPublishedEvent(organizer, admin);
     await moveEventIntoCheckInWindow(otherEvent.publicId);
