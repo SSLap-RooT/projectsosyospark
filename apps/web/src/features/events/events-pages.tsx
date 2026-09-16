@@ -2406,7 +2406,7 @@ export function EventDetailPage({ locale, slug }: { locale: Locale; slug: string
                 {t.manage}
               </Link>
             ) : null}
-            {event.viewerCanManageParticipants && !event.viewerCanEdit ? (
+            {event.viewerCanManageParticipants ? (
               <Link
                 className="ss-button ss-button--secondary ss-button--sm"
                 href={eventManagePath(locale, slug)}
@@ -2415,7 +2415,7 @@ export function EventDetailPage({ locale, slug }: { locale: Locale; slug: string
                 {t.participants}
               </Link>
             ) : null}
-            {event.viewerCanCheckIn && event.attendanceMode === 'ticket' ? (
+            {event.viewerCanCheckIn ? (
               <Link
                 className="ss-button ss-button--secondary ss-button--sm"
                 href={eventCheckInPath(locale, slug)}
