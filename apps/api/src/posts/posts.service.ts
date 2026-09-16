@@ -714,12 +714,23 @@ export class PostsService {
     publicId: string,
     commentPublicId: string,
   ): Promise<Post | null> {
-    await this.posts.deleteOwnComment({ scope, publicId, commentPublicId, now: new Date() });
-    return this.getPost(scope, publicId);
+    const removed = await this.posts.deleteComment({
+      scope,
+      publicId,
+      commentPublicId,
+      now: new Date(),
+    });
+    if (!removed) return null;
+    const visible = await this.getPost(scope, publicId);
+    if (visible) return visible;
+    const moderated = await this.posts.findPostByPublicIdForModeration(scope, publicId);
+    if (!moderated) return null;
+    const media = await this.posts.listMediaForPosts([moderated.id]);
+    return (await this.hydratePosts(scope, [moderated], media))[0] ?? null;
   }
 
-  async deletePost(userId: string, publicId: string): Promise<void> {
-    await this.posts.softDeleteOwnPost(userId, publicId, new Date());
+  async deletePost(scope: ViewerScope, publicId: string): Promise<void> {
+    await this.posts.softDeleteAccessiblePost(scope, publicId, new Date());
   }
 
   async hideGroupPost(groupId: string, publicId: string): Promise<boolean> {
