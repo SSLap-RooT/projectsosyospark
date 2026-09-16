@@ -33,16 +33,51 @@ const requirementTypes: BadgeRequirementType[] = [
   'friendship_count',
 ];
 
+const requirementLabels: Record<Locale, Record<BadgeRequirementType, string>> = {
+  tr: {
+    event_attendance_count: 'Etkinliğe katılım sayısı',
+    verified_attendance_count: 'Doğrulanmış katılım sayısı',
+    group_created_count: 'Oluşturulan grup sayısı',
+    group_membership_count: 'Üye olunan grup sayısı',
+    post_count: 'Paylaşım sayısı',
+    campaign_participation_count: 'Kampanyaya katılım sayısı',
+    campaign_redeem_count: 'Kullanılan kampanya sayısı',
+    friendship_count: 'Arkadaşlık sayısı',
+  },
+  en: {
+    event_attendance_count: 'Event attendance count',
+    verified_attendance_count: 'Verified attendance count',
+    group_created_count: 'Groups created',
+    group_membership_count: 'Group memberships',
+    post_count: 'Post count',
+    campaign_participation_count: 'Campaign participation count',
+    campaign_redeem_count: 'Campaign redemption count',
+    friendship_count: 'Friendship count',
+  },
+  de: {
+    event_attendance_count: 'Veranstaltungsteilnahmen',
+    verified_attendance_count: 'Bestätigte Teilnahmen',
+    group_created_count: 'Erstellte Gruppen',
+    group_membership_count: 'Gruppenmitgliedschaften',
+    post_count: 'Beiträge',
+    campaign_participation_count: 'Kampagnenteilnahmen',
+    campaign_redeem_count: 'Eingelöste Kampagnen',
+    friendship_count: 'Freundschaften',
+  },
+};
+
 const copy = {
   tr: {
     lead: 'Rozet adı, açıklama, görsel ve sayısal gereksinimleri buradan yönet.',
     name: 'Rozet adı',
     description: 'Açıklama',
+    slug: 'Sistem kısa adı',
+    slugHint: 'Küçük harf, rakam ve alt çizgi kullanın. Örnek: on_etkinlik',
     requirement: 'Gereksinim',
-    threshold: 'Eşik',
+    threshold: 'Kazanmak için gereken sayı',
     add: 'Rozet oluştur',
     save: 'Kaydet',
-    icon: 'Görsel',
+    icon: 'Görseli yükle',
     empty: 'Henüz rozet yok.',
     error: 'İşlem tamamlanamadı.',
     active: 'Aktif',
@@ -52,6 +87,8 @@ const copy = {
     lead: 'Manage badge names, descriptions, images, and numeric requirements here.',
     name: 'Badge name',
     description: 'Description',
+    slug: 'System slug',
+    slugHint: 'Use lowercase letters, numbers, and underscores.',
     requirement: 'Requirement',
     threshold: 'Threshold',
     add: 'Create badge',
@@ -66,6 +103,8 @@ const copy = {
     lead: 'Verwalte Abzeichennamen, Beschreibungen, Bilder und numerische Anforderungen hier.',
     name: 'Name',
     description: 'Beschreibung',
+    slug: 'System-Kurzname',
+    slugHint: 'Kleinbuchstaben, Zahlen und Unterstriche verwenden.',
     requirement: 'Anforderung',
     threshold: 'Schwelle',
     add: 'Abzeichen erstellen',
@@ -145,17 +184,35 @@ export function AdminBadgesPage({ locale }: { locale: Locale }) {
               );
             }}
           >
-            <input name="slug" required placeholder="ten_events" />
-            <input name="name" required placeholder={t.name} />
-            <input name="description" required placeholder={t.description} />
-            <select name="requirementType" defaultValue="event_attendance_count">
-              {requirementTypes.map((type) => (
-                <option key={type} value={type}>
-                  {type}
-                </option>
-              ))}
-            </select>
-            <input name="threshold" type="number" min={1} defaultValue={1} />
+            <div className="ss-form__grid">
+              <label className="ss-label">
+                {t.name}
+                <input name="name" required />
+              </label>
+              <label className="ss-label">
+                {t.slug}
+                <span className="ss-label__hint">{t.slugHint}</span>
+                <input name="slug" required placeholder="on_etkinlik" />
+              </label>
+              <label className="ss-label">
+                {t.description}
+                <input name="description" required />
+              </label>
+              <label className="ss-label">
+                {t.requirement}
+                <select name="requirementType" defaultValue="event_attendance_count">
+                  {requirementTypes.map((type) => (
+                    <option key={type} value={type}>
+                      {requirementLabels[locale][type]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="ss-label">
+                {t.threshold}
+                <input name="threshold" type="number" min={1} defaultValue={1} />
+              </label>
+            </div>
             <button type="submit" className="ss-button ss-button--primary" disabled={busy}>
               {t.add}
             </button>
@@ -173,12 +230,11 @@ export function AdminBadgesPage({ locale }: { locale: Locale }) {
           <Panel key={badge.publicId}>
             <PanelHead
               title={badge.name[locale]}
-              description={`${badge.requirementType} ≥ ${badge.requirementThreshold}`}
+              description={`${requirementLabels[locale][badge.requirementType]}: ${badge.requirementThreshold}`}
             />
             <PanelBody>
               <StatusTag plain>{badge.active ? t.active : t.inactive}</StatusTag>
               {badge.iconUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
                 <img src={badge.iconUrl} alt="" width={48} height={48} />
               ) : null}
               <form
@@ -201,21 +257,35 @@ export function AdminBadgesPage({ locale }: { locale: Locale }) {
                   );
                 }}
               >
-                <input name="name" defaultValue={badge.name[locale]} />
-                <input name="description" defaultValue={badge.description[locale]} />
-                <select name="requirementType" defaultValue={badge.requirementType}>
-                  {requirementTypes.map((type) => (
-                    <option key={type} value={type}>
-                      {type}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  name="threshold"
-                  type="number"
-                  min={1}
-                  defaultValue={badge.requirementThreshold}
-                />
+                <div className="ss-form__grid">
+                  <label className="ss-label">
+                    {t.name}
+                    <input name="name" defaultValue={badge.name[locale]} />
+                  </label>
+                  <label className="ss-label">
+                    {t.description}
+                    <input name="description" defaultValue={badge.description[locale]} />
+                  </label>
+                  <label className="ss-label">
+                    {t.requirement}
+                    <select name="requirementType" defaultValue={badge.requirementType}>
+                      {requirementTypes.map((type) => (
+                        <option key={type} value={type}>
+                          {requirementLabels[locale][type]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="ss-label">
+                    {t.threshold}
+                    <input
+                      name="threshold"
+                      type="number"
+                      min={1}
+                      defaultValue={badge.requirementThreshold}
+                    />
+                  </label>
+                </div>
                 <label className="ss-label">
                   <input type="checkbox" name="active" defaultChecked={badge.active} /> {t.active}
                 </label>

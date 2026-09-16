@@ -199,16 +199,19 @@ const copy = {
     reasonRequired: 'Seçim gerekçesi zorunludur.',
     selected: 'Resmî ev sahibi atandı.',
     adminTitle: 'Ev sahipliği yönetimi',
-    adminLead: 'Round, uygunluk, teklif, ödeme ve resmî atama durumlarını birlikte inceleyin.',
+    adminLead: 'Etkinlik turlarını ve gelen teklifleri inceleyin; gerekçenizi yazarak resmî ev sahibini seçin.',
     mode: 'Ev sahipliği modeli',
-    round: 'Round durumu',
+    round: 'Tur durumu',
     payment: 'Ödeme durumu',
     assignment: 'Resmî atama',
     eligible: 'Uygun',
     conflict: 'Takvim çakışması',
     missing: 'Eksik imkânlar',
     noOffers: 'Henüz teklif yok.',
-    detailUnavailable: 'Bu round’un ayrıntıları şu anda görüntülenemiyor.',
+    detailUnavailable: 'Bu turun ayrıntıları şu anda görüntülenemiyor.',
+    rounds: 'Etkinlik turları',
+    detail: 'Tur ayrıntıları',
+    selectRound: 'Ayrıntıları ve teklifleri görmek için soldan bir etkinlik seçin.',
   },
   en: {
     title: 'Hosting opportunities',
@@ -251,6 +254,9 @@ const copy = {
     missing: 'Missing facilities',
     noOffers: 'No offers yet.',
     detailUnavailable: 'Round details are not currently available.',
+    rounds: 'Event rounds',
+    detail: 'Round details',
+    selectRound: 'Select an event on the left to view its details and offers.',
   },
   de: {
     title: 'Gastgebermöglichkeiten',
@@ -293,6 +299,9 @@ const copy = {
     missing: 'Fehlende Ausstattung',
     noOffers: 'Noch keine Angebote.',
     detailUnavailable: 'Rundendetails sind derzeit nicht verfügbar.',
+    rounds: 'Veranstaltungsrunden',
+    detail: 'Rundendetails',
+    selectRound: 'Wähle links eine Veranstaltung aus, um Details und Angebote anzuzeigen.',
   },
 } as const;
 
@@ -702,6 +711,7 @@ export function AdminHostingPage({ locale }: { locale: Locale }) {
       ) : (
         <div className="hosting-split">
           <Panel>
+            <PanelHead title={t.rounds} />
             <ul className="hosting-round-list">
               {rounds.map((round) => (
                 <li key={round.publicId}>
@@ -724,6 +734,7 @@ export function AdminHostingPage({ locale }: { locale: Locale }) {
             </ul>
           </Panel>
           <Panel>
+            <PanelHead title={detail?.event.title ?? t.detail} />
             <PanelBody>
               {detail ? (
                 <>
@@ -795,7 +806,7 @@ export function AdminHostingPage({ locale }: { locale: Locale }) {
                   )}
                 </>
               ) : (
-                <p className="ss-head__lead">{t.adminLead}</p>
+                <EmptyBlock inline title={t.selectRound} />
               )}
             </PanelBody>
           </Panel>

@@ -335,7 +335,17 @@ export function AdminPage({ locale, view }: { locale: Locale; view: View }) {
         <div className="ss-head__text">
           <span className="ss-head__eyebrow">{labels.tag}</span>
           <h1 className="ss-head__title">{title}</h1>
-          <p className="ss-head__lead">{t.lead}</p>
+          <p className="ss-head__lead">
+            {view === 'badges'
+              ? locale === 'tr'
+                ? 'Kullanıcıların etkinlik ve topluluk katkılarıyla kazanacağı rozetleri yönetin.'
+                : t.lead
+              : view === 'survey'
+                ? locale === 'tr'
+                  ? 'Sosyal profilde kullanılan ilgi alanlarını, soruları ve eşleştirme etkilerini yönetin.'
+                  : t.lead
+                : t.lead}
+          </p>
         </div>
       </header>
 
