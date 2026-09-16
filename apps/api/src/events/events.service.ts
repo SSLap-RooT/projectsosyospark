@@ -35,6 +35,7 @@ import {
   canOpenCheckInSession,
   canSubmitEvent,
   eventJoinCta,
+  hasEventEnded,
   isIndividualEventOwner,
   isSelfPresentWindowOpen,
   publishedCriticalFieldsChanged,
@@ -393,7 +394,8 @@ export class EventsService {
   async update(scope: ViewerScope, slug: string, input: UpdateEventRequest): Promise<Event> {
     const current = await this.requireEvent(scope, slug);
     const admin = canAdminModerateEvent(scope, current);
-    if (!canEditEvent(scope, current) && !admin) throw eventNotFound();
+    if (!canManageEventParticipants(scope, current)) throw eventNotFound();
+    this.assertEventEditable(current);
     if (
       current.eventType === 'instant' &&
       ['startsAt', 'endsAt', 'registrationDeadline'].some((key) => key in input)
@@ -416,6 +418,7 @@ export class EventsService {
       if (value !== undefined) values[key] = dateKeys.has(key) ? new Date(value as string) : value;
     }
     const publicId = await this.events.updateEvent(slug, values, scope, new Date());
+    if (publicId === 'event_ended') throw endedEventError();
     if (!publicId)
       throw eventError(
         'EVENT_CATEGORY_NOT_FOUND',
@@ -623,7 +626,7 @@ export class EventsService {
     const startsAt = new Date(event.startsAt);
     if (
       now.getTime() < startsAt.getTime() - ATTENDANCE_WINDOW.ticketScanOpenBeforeMs ||
-      now > new Date(event.endsAt)
+      now >= new Date(event.endsAt)
     ) {
       throw eventError(
         'EVENT_CHECK_IN_WINDOW_CLOSED',
@@ -739,7 +742,12 @@ export class EventsService {
       throw eventError('EVENT_FORBIDDEN', HttpStatus.FORBIDDEN, 'Not allowed');
     }
     const now = new Date();
-    if (!isSelfPresentWindowOpen(event, now)) {
+    const closesAt = new Date(
+      new Date(event.endsAt).getTime() + ATTENDANCE_WINDOW.selfPresentCloseAfterMs,
+    );
+    // Verification remains inclusive at the boundary, but a new session must
+    // have a positive duration (event_check_in_sessions_close_order_chk).
+    if (!isSelfPresentWindowOpen(event, now) || now >= closesAt) {
       throw eventError(
         'EVENT_ATTENDANCE_WINDOW_CLOSED',
         HttpStatus.CONFLICT,
@@ -753,9 +761,7 @@ export class EventsService {
       actorUserId: scope.userId,
       codeHash: hashToken(code),
       openedAt: now,
-      closesAt: new Date(
-        new Date(event.endsAt).getTime() + ATTENDANCE_WINDOW.selfPresentCloseAfterMs,
-      ),
+      closesAt,
     });
     if (!opened) throw eventNotFound();
     return {
@@ -837,9 +843,10 @@ export class EventsService {
     contentType: string | undefined,
   ): Promise<Event> {
     const row = await this.requireEvent(scope, slug);
-    if (!canEditEvent(scope, row) && !canAdminModerateEvent(scope, row)) {
+    if (!canManageEventParticipants(scope, row)) {
       throw eventError('EVENT_FORBIDDEN', HttpStatus.FORBIDDEN, 'You cannot edit this event');
     }
+    this.assertEventEditable(row);
     const declared = normalizeImageContentType(contentType);
     if (!declared) {
       throw eventError(
@@ -872,7 +879,10 @@ export class EventsService {
     const key = this.storage.createEventCoverImageKey(row.publicId, extension);
     const previous = row.coverKey;
     await this.storage.putObject({ key, body: safe.buffer, mimeType: safe.mimeType });
-    await this.events.updateCoverKey(slug, key, new Date());
+    if (!(await this.events.updateCoverKey(slug, key, new Date()))) {
+      await this.storage.deleteObject(key).catch(() => undefined);
+      throw endedEventError();
+    }
     if (previous && previous !== key) {
       await this.storage.deleteObject(previous).catch(() => undefined);
     }
@@ -885,11 +895,12 @@ export class EventsService {
 
   async clearCover(scope: ViewerScope, slug: string): Promise<Event> {
     const row = await this.requireEvent(scope, slug);
-    if (!canEditEvent(scope, row) && !canAdminModerateEvent(scope, row)) {
+    if (!canManageEventParticipants(scope, row)) {
       throw eventError('EVENT_FORBIDDEN', HttpStatus.FORBIDDEN, 'You cannot edit this event');
     }
+    this.assertEventEditable(row);
     const previous = row.coverKey;
-    await this.events.updateCoverKey(slug, null, new Date());
+    if (!(await this.events.updateCoverKey(slug, null, new Date()))) throw endedEventError();
     if (previous) {
       await this.storage.deleteObject(previous).catch(() => undefined);
     }
@@ -924,6 +935,10 @@ export class EventsService {
     const event = await this.events.findBySlugForViewer(scope, slug, true);
     if (!event) throw eventNotFound();
     return event;
+  }
+
+  private assertEventEditable(event: EventRow) {
+    if (hasEventEnded(event)) throw endedEventError();
   }
 
   private async transition(
@@ -962,6 +977,10 @@ export class EventsService {
 }
 
 const dateKeys = new Set(['startsAt', 'endsAt', 'registrationDeadline']);
+
+function endedEventError() {
+  return eventError('EVENT_ENDED_READ_ONLY', HttpStatus.CONFLICT, 'Ended events cannot be edited');
+}
 
 function toEvent(row: EventRow, scope: ViewerScope): Event {
   const joinCta = eventJoinCta(

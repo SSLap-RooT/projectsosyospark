@@ -5,6 +5,8 @@ import {
   canJoinEvent,
   canManageEventParticipants,
   canMarkSelfPresent,
+  canOpenCheckInSession,
+  hasEventEnded,
   eventJoinCta,
   isSelfPresentWindowOpen,
   mergeAttendanceLevel,
@@ -44,21 +46,62 @@ describe('event management authorization', () => {
   };
 
   it('allows only the owner to edit a user-organized event', () => {
-    expect(canEditEvent({ ...memberScope, userId: 'u1' }, base)).toBe(true);
-    expect(canEditEvent(memberScope, base)).toBe(false);
+    expect(canEditEvent({ ...memberScope, userId: 'u1' }, base, now)).toBe(true);
+    expect(canEditEvent(memberScope, base, now)).toBe(false);
     expect(canManageEventParticipants(memberScope, base)).toBe(false);
   });
 
   it('allows group owner/admin but not a regular group member', () => {
     const groupEvent = { ...base, organizerType: 'group' as const, organizerUserId: null };
-    expect(canEditEvent(memberScope, { ...groupEvent, viewerGroupRole: 'owner' })).toBe(true);
-    expect(canEditEvent(memberScope, { ...groupEvent, viewerGroupRole: 'admin' })).toBe(true);
+    expect(canEditEvent(memberScope, { ...groupEvent, viewerGroupRole: 'owner' }, now)).toBe(true);
+    expect(canEditEvent(memberScope, { ...groupEvent, viewerGroupRole: 'admin' }, now)).toBe(true);
     expect(
       canManageEventParticipants(memberScope, { ...groupEvent, viewerGroupRole: 'member' }),
     ).toBe(false);
     expect(
       canManageEventParticipants(memberScope, { ...groupEvent, viewerGroupRole: 'moderator' }),
     ).toBe(false);
+  });
+
+  it('locks edits at the exact end but preserves participant authority', () => {
+    const owner = { ...memberScope, userId: 'u1' };
+    const end = new Date(base.endsAt);
+    expect(canEditEvent(owner, base, new Date(end.getTime() - 1))).toBe(true);
+    expect(canEditEvent(owner, base, end)).toBe(false);
+    expect(canEditEvent(owner, base, new Date(end.getTime() + 1))).toBe(false);
+    expect(hasEventEnded(base, end)).toBe(true);
+    expect(canManageEventParticipants(owner, base)).toBe(true);
+    expect(canOpenCheckInSession(owner, base)).toBe(true);
+    expect(canEditEvent(owner, { ...base, status: 'completed' }, now)).toBe(false);
+    expect(canManageEventParticipants(owner, { ...base, status: 'completed' })).toBe(true);
+  });
+
+  it('requires active group membership for representative authority', () => {
+    const representative = {
+      ...base,
+      organizerType: 'group' as const,
+      organizerUserId: null,
+      viewerGroupRole: 'member' as const,
+      viewerIsGroupRepresentative: true,
+    };
+    expect(canEditEvent(memberScope, representative, now)).toBe(true);
+    expect(canEditEvent(memberScope, representative, new Date(base.endsAt))).toBe(false);
+    expect(canManageEventParticipants(memberScope, representative)).toBe(true);
+    expect(canManageEventParticipants(memberScope, {
+      ...representative, viewerGroupRole: null,
+    })).toBe(false);
+    expect(canManageEventParticipants(memberScope, {
+      ...representative, viewerIsGroupRepresentative: false,
+    })).toBe(false);
+  });
+
+  it('keeps admin editing regional and subject to the same end lock', () => {
+    const admin = { ...memberScope, platformRole: 'province_admin' as const, adminProvinceId: 'p1' };
+    expect(canEditEvent(admin, base, now)).toBe(true);
+    expect(canEditEvent(admin, base, new Date(base.endsAt))).toBe(false);
+    expect(canManageEventParticipants(admin, base)).toBe(true);
+    expect(canEditEvent({ ...admin, adminProvinceId: 'other' }, base, now)).toBe(false);
+    expect(canEditEvent({ ...memberScope, platformRole: 'super_admin' }, base, new Date(base.endsAt))).toBe(false);
   });
 
   it('allows platform admins in scope and rejects unrelated admins', () => {

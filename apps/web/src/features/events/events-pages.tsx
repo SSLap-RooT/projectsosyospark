@@ -5,6 +5,7 @@ import type {
   Event,
   EventAttendanceMode,
   EventCategory,
+  EventCheckInSession,
   EventDiscoverCalendarItem,
   EventJoinCta,
   EventHostingMode,
@@ -59,6 +60,7 @@ import {
   ticketPath,
 } from '../auth/routes';
 import { getMessages, type Locale } from '../locale';
+import { fetchClientSession } from '../auth/client-session';
 import { PostCard } from '../feed/post-card';
 import { BookmarkButton } from '../saved/bookmark-button';
 import { RecommendationRail } from '../recommendations/recommendation-rail';
@@ -725,7 +727,55 @@ const eventFormErrors = {
   },
 } as const;
 
+const eventLifecycleCopy = {
+  tr: {
+    readOnly: 'Bu etkinliğin bilgileri ve kapağı artık düzenlenemez. Yetkili katılımcı işlemleri kendi süreleri içinde kullanılabilir.',
+    sessionRequired: 'Önce bilet tarama oturumu aç. Süresi dolduysa etkinliğin doğrulama saatlerini kontrol et.',
+    windowClosed: 'Bilet tarama, başlangıçtan 6 saat önce açılır ve etkinlik bitişinde kapanır.',
+    attendanceClosed: 'Katılım doğrulama süresi kapalı. Etkinlik saatlerini kontrol et.',
+    used: 'Bu bilet daha önce kullanılmış. Aynı bilet tekrar doğrulanamaz.',
+    invalid: 'Bilet veya tarama oturumu geçersiz. Doğru etkinliğin güncel biletini kullandığını kontrol et; gerekirse yeni oturum aç.',
+    forbidden: 'Bu etkinlik için işlem yetkin yok veya etkinlik artık erişilebilir değil.',
+    signIn: 'Oturumun sona ermiş. Yeniden giriş yapıp tekrar dene.',
+  },
+  en: {
+    readOnly: 'Event information and cover can no longer be edited. Authorized participant actions remain available within their own time windows.',
+    sessionRequired: 'Open a ticket scan session first. If it has expired, check the event verification times.',
+    windowClosed: 'Ticket scanning opens 6 hours before the start and closes at the event end.',
+    attendanceClosed: 'The attendance verification window is closed. Check the event times.',
+    used: 'This ticket has already been used and cannot be verified again.',
+    invalid: 'The ticket or scan session is invalid. Check that you have the current ticket for this event; open a new session if needed.',
+    forbidden: 'You do not have permission for this event, or it is no longer available.',
+    signIn: 'Your login session has expired. Sign in again and retry.',
+  },
+  de: {
+    readOnly: 'Veranstaltungsdaten und Titelbild können nicht mehr bearbeitet werden. Berechtigte Teilnehmeraktionen bleiben innerhalb ihrer eigenen Zeitfenster verfügbar.',
+    sessionRequired: 'Öffne zuerst eine Ticket-Scan-Sitzung. Prüfe bei Ablauf die Bestätigungszeiten der Veranstaltung.',
+    windowClosed: 'Ticket-Scans sind ab 6 Stunden vor Beginn bis zum Veranstaltungsende möglich.',
+    attendanceClosed: 'Das Zeitfenster zur Teilnahmebestätigung ist geschlossen. Prüfe die Veranstaltungszeiten.',
+    used: 'Dieses Ticket wurde bereits verwendet und kann nicht erneut bestätigt werden.',
+    invalid: 'Ticket oder Scan-Sitzung ungültig. Prüfe das aktuelle Ticket für diese Veranstaltung und öffne bei Bedarf eine neue Sitzung.',
+    forbidden: 'Du hast keine Berechtigung für diese Veranstaltung oder sie ist nicht mehr verfügbar.',
+    signIn: 'Deine Anmeldung ist abgelaufen. Melde dich erneut an und versuche es noch einmal.',
+  },
+} as const;
+
+function eventActionError(locale: Locale, caught: unknown, fallback: string): string {
+  if (!(caught instanceof EventsApiError)) return fallback;
+  const t = eventLifecycleCopy[locale];
+  if (caught.code === 'EVENT_ENDED_READ_ONLY') return t.readOnly;
+  if (caught.code === 'EVENT_CHECK_IN_WINDOW_CLOSED') return t.windowClosed;
+  if (caught.code === 'EVENT_ATTENDANCE_WINDOW_CLOSED') return t.attendanceClosed;
+  if (caught.code === 'EVENT_TICKET_USED') return t.used;
+  if (caught.code === 'EVENT_TICKET_INVALID') return t.invalid;
+  if (caught.status === 401) return t.signIn;
+  if (caught.status === 403 || caught.status === 404) return t.forbidden;
+  return fallback;
+}
+
 function eventFormError(locale: Locale, caught: unknown, fallback: string): string {
+  const actionError = eventActionError(locale, caught, fallback);
+  if (actionError !== fallback) return actionError;
   const messages = eventFormErrors[locale];
   if (caught instanceof EventsApiError) {
     if (caught.code === 'EVENT_CATEGORY_NOT_FOUND') return messages.categoryMissing;
@@ -1056,14 +1106,14 @@ const eventChatCopy = {
   },
 } as const;
 
-function EventChatSection({ event, slug, locale }: { event: Event; slug: string; locale: Locale }) {
+export function EventChatSection({ event, slug, locale }: { event: Event; slug: string; locale: Locale }) {
   const t = eventChatCopy[locale];
   const [conversations, setConversations] = useState<DmConversation[]>([]);
   const [selectedPublicId, setSelectedPublicId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [opening, setOpening] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
-  const isOwner = event.viewerCanEdit;
+  const [isOwner, setIsOwner] = useState(false);
   const participantActive =
     event.viewerParticipation?.status === 'confirmed' ||
     event.viewerParticipation?.status === 'checked_in';
@@ -1079,16 +1129,22 @@ function EventChatSection({ event, slug, locale }: { event: Event; slug: string;
     let active = true;
     setLoading(true);
     setChatError(null);
-    void fetchConversations()
-      .then((items) => {
+    void Promise.all([fetchConversations(), fetchClientSession()])
+      .then(([items, session]) => {
         if (!active) return;
+        // Editing permission expires and can also belong to regional admins.
+        // Neither case changes who owns these private participant conversations.
+        const owner = session.authenticated &&
+          event.organizer.username !== null &&
+          session.user.profile.username === event.organizer.username;
+        setIsOwner(owner);
         const matching = items.filter(
           (item) => item.context?.type === 'event' && item.context.eventId === event.publicId,
         );
         setConversations(matching);
         setSelectedPublicId((current) => {
           if (current && matching.some((item) => item.publicId === current)) return current;
-          return isOwner ? null : (matching[0]?.publicId ?? null);
+          return owner ? null : (matching[0]?.publicId ?? null);
         });
       })
       .catch(() => {
@@ -1100,7 +1156,7 @@ function EventChatSection({ event, slug, locale }: { event: Event; slug: string;
     return () => {
       active = false;
     };
-  }, [event.organizer.type, event.publicId, isOwner, t.error]);
+  }, [event.organizer.type, event.organizer.username, event.publicId, t.error]);
 
   if (event.organizer.type !== 'user') return null;
 
@@ -2341,13 +2397,22 @@ export function EventDetailPage({ locale, slug }: { locale: Locale; slug: string
                 {t.endInstant}
               </button>
             ) : null}
-            {event.viewerCanManageParticipants ? (
+            {event.viewerCanEdit ? (
               <Link
                 className="ss-button ss-button--secondary ss-button--sm"
                 href={eventManagePath(locale, slug)}
               >
                 <IconSettings size={16} />
                 {t.manage}
+              </Link>
+            ) : null}
+            {event.viewerCanManageParticipants && !event.viewerCanEdit ? (
+              <Link
+                className="ss-button ss-button--secondary ss-button--sm"
+                href={eventManagePath(locale, slug)}
+              >
+                <IconUsers size={16} />
+                {t.participants}
               </Link>
             ) : null}
             {event.viewerCanCheckIn && event.attendanceMode === 'ticket' ? (
@@ -2683,6 +2748,7 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
   }, [slug]);
 
   async function handleCoverUpload(file: File) {
+    if (!event?.viewerCanEdit || uploadingCover) return;
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
       setError('JPG, PNG veya WebP seçin.');
       return;
@@ -2706,6 +2772,7 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
   }
 
   async function handleCoverRemove() {
+    if (!event?.viewerCanEdit || uploadingCover) return;
     setUploadingCover(true);
     setError(null);
     setSaved(false);
@@ -2722,6 +2789,7 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
 
   async function save(formEvent: FormEvent<HTMLFormElement>) {
     formEvent.preventDefault();
+    if (!event?.viewerCanEdit) return;
     const form = new FormData(formEvent.currentTarget);
     setSaved(false);
     try {
@@ -2785,12 +2853,12 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
           <Link className="ss-head__back" href={eventPath(locale, slug)}>
             {event?.title ?? t.title}
           </Link>
-          <h1 className="ss-head__title">{t.manage}</h1>
+          <h1 className="ss-head__title">{event?.viewerCanEdit ? t.manage : t.participants}</h1>
         </div>
         {event ? (
           <div className="ss-head__actions">
             <StatusBadge status={event.status} messages={messages} />
-            {event.attendanceMode === 'ticket' || event.viewerCanCheckIn ? (
+            {event.viewerCanCheckIn ? (
               <Link
                 className="ss-button ss-button--secondary ss-button--sm"
                 href={eventCheckInPath(locale, slug)}
@@ -2825,6 +2893,8 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
             />
           </Panel>
 
+          {event.viewerCanEdit ? (
+            <>
           <EventHostingRoundSetup locale={locale} event={event} />
 
           <Panel>
@@ -2971,7 +3041,10 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
             </PanelBody>
           </Panel>
 
-          {event.attendanceMode === 'event_code' ? (
+            </>
+          ) : <Note>{eventLifecycleCopy[locale].readOnly}</Note>}
+
+          {event.attendanceMode === 'event_code' && event.attendanceWindowOpen ? (
             <Panel>
               <PanelHead title={t.codeReady} />
               <PanelBody>
@@ -3019,7 +3092,7 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
                       </span>
                     </div>
                     <div className="user-row__actions">
-                      {item.attendanceLevel !== 'verified' && !item.waitlistPosition ? (
+                      {event.attendanceWindowOpen && item.attendanceLevel !== 'verified' && !item.waitlistPosition ? (
                         <button
                           type="button"
                           className="ss-button ss-button--ghost ss-button--sm"
@@ -3217,45 +3290,87 @@ export function TicketDetailPage({ publicId, locale }: { publicId: string; local
 }
 
 export function EventCheckInPage({ slug, locale }: { slug: string; locale: Locale }) {
+  return <EventCheckInScanner key={slug} slug={slug} locale={locale} />;
+}
+
+export function isScanSessionActive(session: EventCheckInSession | null, slug: string): boolean {
+  const now = Date.now();
+  return Boolean(
+    session && session.publicId && session.eventSlug === slug && !session.closedAt &&
+    Date.parse(session.openedAt) < Date.parse(session.closesAt) &&
+    Date.parse(session.openedAt) <= now && Date.parse(session.closesAt) >= now,
+  );
+}
+
+function EventCheckInScanner({ slug, locale }: { slug: string; locale: Locale }) {
   const t = copy[locale];
   const [token, setToken] = useState('');
-  const [session, setSession] = useState<{
-    publicId: string;
-    officialHostAssignmentPublicId: string | null;
-  } | null>(null);
+  const [session, setSession] = useState<EventCheckInSession | null>(null);
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const sessionActive = isScanSessionActive(session, slug);
+
+  useEffect(() => {
+    if (!session) return;
+    // Existing tickets remain valid at the exact closing instant, but not after it.
+    const timer = window.setTimeout(() => {
+      setSession(null);
+      setResult(null);
+      setError(eventLifecycleCopy[locale].sessionRequired);
+    }, Math.max(0, Math.min(Date.parse(session.closesAt) - Date.now() + 1, 2_147_483_647)));
+    return () => window.clearTimeout(timer);
+  }, [session, locale]);
+
   async function open() {
+    if (busy) return;
+    setBusy(true);
     setError(null);
+    setResult(null);
+    setSession(null);
     try {
       const opened = await openCheckInSession(slug);
-      setSession({
-        publicId: opened.publicId,
-        officialHostAssignmentPublicId: opened.officialHostAssignmentPublicId,
-      });
-    } catch {
-      setError(t.error);
+      if (!isScanSessionActive(opened, slug)) {
+        setError(eventLifecycleCopy[locale].sessionRequired);
+      } else {
+        setSession(opened);
+      }
+    } catch (caught) {
+      setError(eventActionError(locale, caught, t.error));
+    } finally {
+      setBusy(false);
     }
   }
 
   async function submit(formEvent: FormEvent<HTMLFormElement>) {
     formEvent.preventDefault();
     if (busy) return;
+    if (!session || !isScanSessionActive(session, slug)) {
+      setSession(null);
+      setResult(null);
+      setError(eventLifecycleCopy[locale].sessionRequired);
+      return;
+    }
+    if (!token.trim()) return;
     setBusy(true);
     setError(null);
+    setResult(null);
     try {
       const outcome = await checkInEvent(slug, token.trim(), {
-        ...(session ? { sessionPublicId: session.publicId } : {}),
-        ...(session?.officialHostAssignmentPublicId
-          ? { officialHostAssignmentPublicId: session.officialHostAssignmentPublicId }
-          : {}),
+        sessionPublicId: session.publicId,
+        officialHostAssignmentPublicId: session.officialHostAssignmentPublicId,
       });
       setResult(outcome.participation.displayName);
       setToken('');
-    } catch {
-      setError(t.error);
+    } catch (caught) {
+      setError(eventActionError(locale, caught, t.error));
+      if (caught instanceof EventsApiError && (
+        [401, 403, 404].includes(caught.status) ||
+        caught.code === 'EVENT_TICKET_INVALID' || caught.code === 'EVENT_CHECK_IN_WINDOW_CLOSED'
+      )) {
+        setSession(null);
+      }
     } finally {
       setBusy(false);
     }
@@ -3275,6 +3390,7 @@ export function EventCheckInPage({ slug, locale }: { slug: string; locale: Local
           <button
             type="button"
             className="ss-button ss-button--secondary ss-button--sm"
+            disabled={busy || sessionActive}
             onClick={() => void open()}
           >
             <IconQr size={16} />
@@ -3283,7 +3399,7 @@ export function EventCheckInPage({ slug, locale }: { slug: string; locale: Local
         </div>
       </header>
 
-      {session ? <InlineAlert tone="success">{t.sessionOpen}</InlineAlert> : null}
+      {sessionActive ? <InlineAlert tone="success">{t.sessionOpen}</InlineAlert> : <Note>{eventLifecycleCopy[locale].sessionRequired}</Note>}
       {error ? <InlineAlert>{error}</InlineAlert> : null}
       {result ? (
         <InlineAlert tone="success" icon={<IconCheckCircle size={18} />}>
@@ -3298,6 +3414,7 @@ export function EventCheckInPage({ slug, locale }: { slug: string; locale: Local
               {t.token}
               <textarea
                 value={token}
+                disabled={busy || !sessionActive}
                 rows={3}
                 required
                 suppressHydrationWarning
@@ -3305,7 +3422,7 @@ export function EventCheckInPage({ slug, locale }: { slug: string; locale: Local
               />
             </label>
             <div className="ss-form__actions">
-              <button type="submit" className="ss-button ss-button--primary" disabled={busy}>
+              <button type="submit" className="ss-button ss-button--primary" disabled={busy || !sessionActive || !token.trim()}>
                 <IconCheckCircle size={16} />
                 {t.scan}
               </button>

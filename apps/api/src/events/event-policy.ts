@@ -42,7 +42,7 @@ export function canDirectPublishAsPlatformAdmin(scope: ViewerScope, event: Event
   return event.organizerType === 'platform_admin' && canAdminModerateEvent(scope, event);
 }
 
-export function canEditEvent(scope: ViewerScope, event: EventPolicyResource): boolean {
+function canOrganizeEvent(scope: ViewerScope, event: EventPolicyResource): boolean {
   if (event.organizerType === 'user' || event.organizerType === 'platform_admin') {
     return event.organizerUserId === scope.userId;
   }
@@ -53,9 +53,24 @@ export function canEditEvent(scope: ViewerScope, event: EventPolicyResource): bo
   );
 }
 
+export function hasEventEnded(
+  event: Pick<EventPolicyResource, 'status' | 'endsAt'>,
+  now = new Date(),
+): boolean {
+  return event.status === 'completed' || asDate(event.endsAt) <= now;
+}
+
+export function canEditEvent(
+  scope: ViewerScope,
+  event: EventPolicyResource,
+  now = new Date(),
+): boolean {
+  return !hasEventEnded(event, now) && canManageEventParticipants(scope, event);
+}
+
 export function canSubmitEvent(scope: ViewerScope, event: EventPolicyResource): boolean {
   return (
-    canEditEvent(scope, event) &&
+    canOrganizeEvent(scope, event) && !hasEventEnded(event) &&
     (event.status === 'draft' ||
       event.status === 'rejected' ||
       event.status === 'changes_requested')
@@ -66,7 +81,7 @@ export function canManageEventParticipants(
   scope: ViewerScope,
   event: EventPolicyResource,
 ): boolean {
-  return canEditEvent(scope, event) || canAdminModerateEvent(scope, event);
+  return canOrganizeEvent(scope, event) || canAdminModerateEvent(scope, event);
 }
 
 export function canOpenCheckInSession(scope: ViewerScope, event: EventPolicyResource): boolean {

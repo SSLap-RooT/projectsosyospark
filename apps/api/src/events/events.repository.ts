@@ -381,6 +381,7 @@ export class EventsRepository {
     return this.database.sql<EventRow[]>`
       ${this.baseSelect(scope.userId)}
       where e.status = 'published'
+        and e.ends_at > now()
         and e.province_id = ${scope.provinceId}
         and (e.scope = 'province' or (e.scope = 'district' and e.district_id = ${scope.districtId}))
         and (${params.category ?? null}::text is null or ec.slug = ${params.category ?? null})
@@ -634,8 +635,11 @@ export class EventsRepository {
           attendance_mode = coalesce(${(values.attendanceMode as string | undefined) ?? null}::event_attendance_mode, attendance_mode),
           updated_at = ${timestamp}
         where id = ${current.id}
+          and status <> 'completed' and ends_at > clock_timestamp()
+          and ends_at > ${timestamp}::timestamptz
         returning public_id
       `;
+      if (!rows[0]) return 'event_ended';
       for (const assignment of affectedAssignments) {
         const venue = assignment.official_venue ?? {};
         const metadata = {
@@ -1690,6 +1694,8 @@ export class EventsRepository {
       update events
       set cover_key = ${coverKey}, updated_at = ${timestamp}
       where slug = ${slug}
+        and status <> 'completed' and ends_at > clock_timestamp()
+        and ends_at > ${timestamp}::timestamptz
       returning id
     `;
     return Boolean(rows[0]?.id);
