@@ -36,6 +36,9 @@ import {
 } from '../../components/ui';
 import { authPath } from '../auth/routes';
 import { getMessages, type Locale } from '../locale';
+import { CheckoutLegal } from '../legal/checkout-legal';
+import { LegalInformation } from '../legal/legal-information';
+import { CardPaymentBrands, IyzicoPaymentBrand } from '../payments/payment-branding';
 import { usePanelLinks } from '../operator/operator-links';
 import {
   approveEft,
@@ -559,6 +562,7 @@ export function WalletTopupPage({ locale = 'tr' }: { locale?: Locale }) {
           </Link>
           <h1 className="ss-head__title">{t.topUp}</h1>
           <p className="ss-head__lead">{t.topUpLead}</p>
+          <CardPaymentBrands />
         </div>
       </header>
 
@@ -641,6 +645,14 @@ export function WalletTopupPage({ locale = 'tr' }: { locale?: Locale }) {
                 </span>
               ) : null}
             </label>
+            <CheckoutLegal
+              purchase={{
+                kind: 'wallet_topup',
+                serviceName: 'Cüzdan bakiyesi yükleme',
+                amountKurus: amountKurus || null,
+                buyer: { phone: gsmNumber, address: registrationAddress },
+              }}
+            />
             <div className="ss-form__actions">
               <button type="submit" className="ss-button ss-button--primary" disabled={busy}>
                 <IconCard size={16} />
@@ -648,9 +660,11 @@ export function WalletTopupPage({ locale = 'tr' }: { locale?: Locale }) {
               </button>
             </div>
             <p className="ss-form__note">{t.iyzicoSecure}</p>
+            <IyzicoPaymentBrand />
           </form>
         </PanelBody>
       </Panel>
+      <LegalInformation />
     </div>
   );
 }

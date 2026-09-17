@@ -5,6 +5,7 @@ import '@sosyospark/ui/styles.css';
 import { RegisterServiceWorker } from '../features/pwa/register-sw';
 import { ThemeProvider } from '../features/theme/theme-provider';
 import { THEME_BOOTSTRAP_SCRIPT } from '../features/theme/theme';
+import { SiteFooter } from '../features/shell/site-footer';
 import './globals.css';
 
 /*
@@ -55,7 +56,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP_SCRIPT }} />
       </head>
       <body style={{ fontFamily: 'var(--ss-font-sans)' }}>
-        <ThemeProvider persistRemote>{children}</ThemeProvider>
+        <ThemeProvider persistRemote>
+          {children}
+          <SiteFooter />
+        </ThemeProvider>
         <RegisterServiceWorker />
       </body>
     </html>

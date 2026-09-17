@@ -1,0 +1,29 @@
+import Link from 'next/link';
+import { legalLinks } from '../legal/legal-links';
+import { CardPaymentBrands } from '../payments/payment-branding';
+import styles from './site-footer.module.css';
+
+export function SiteFooter() {
+  return (
+    <footer className={styles.footer} lang="tr">
+      <div className={styles.inner}>
+        <span className={styles.brand}>SosyoSpark</span>
+        <nav aria-label="Kurumsal ve yasal bilgiler">
+          <ul className={styles.links}>
+            {legalLinks.map((link) => (
+              <li key={link.href}>
+                <Link href={link.href} prefetch={false}>
+                  {link.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className={styles.payment}>
+          <span>Kartla ödeme</span>
+          <CardPaymentBrands />
+        </div>
+      </div>
+    </footer>
+  );
+}
