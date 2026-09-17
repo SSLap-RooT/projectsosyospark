@@ -3676,6 +3676,10 @@ export const dmMessages = pgTable(
       .references(() => users.id, { onDelete: 'restrict' }),
     body: varchar('body', { length: 2000 }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    deletedByUserId: uuid('deleted_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
   },
   (table) => [
     uniqueIndex('dm_messages_public_id_uidx').on(table.publicId),

@@ -645,6 +645,7 @@ export {
   moderationSanctionTypeSchema,
   moderationTargetTypeSchema,
   resolveModerationReportSchema,
+  removeReportedMessageSchema,
   reviewModerationAppealSchema,
   revokeModerationSanctionSchema,
   type CreateEventDmReport,

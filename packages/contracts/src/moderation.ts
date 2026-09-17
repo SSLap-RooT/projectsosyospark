@@ -11,6 +11,7 @@ export const moderationTargetTypeSchema = z.enum([
   'story',
   'showcase_item',
   'dm_message',
+  'group_chat_message',
 ]);
 
 export const moderationReportStatusSchema = z.enum(['open', 'reviewing', 'resolved', 'dismissed']);
@@ -87,6 +88,28 @@ export const eventDmReportEvidenceSchema = z.discriminatedUnion('type', [
   }),
 ]);
 
+const messageReportEvidenceSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('dm_message'),
+    messageText: z.string(),
+    messageAuthorId: z.string().uuid(),
+    conversationId: z.string().uuid(),
+    messageCreatedAt: z.string().datetime(),
+  }),
+  z.object({
+    type: z.literal('group_chat_message'),
+    messageText: z.string(),
+    messageAuthorId: z.string().uuid(),
+    groupId: z.string().uuid(),
+    channelId: z.string().uuid(),
+    messageCreatedAt: z.string().datetime(),
+  }),
+]);
+
+export const removeReportedMessageSchema = z
+  .object({ resolutionNote: z.string().trim().min(1).max(2000) })
+  .strict();
+
 export const moderationReportSchema = z.object({
   publicId: z.string().uuid(),
   reporterUserId: z.string().uuid().optional(),
@@ -103,7 +126,7 @@ export const moderationReportSchema = z.object({
   resolvedAt: z.string().datetime().nullable(),
   targetSummary: z.string().nullable().optional(),
   reporterSummary: z.string().nullable().optional(),
-  evidence: eventDmReportEvidenceSchema.nullable().optional(),
+  evidence: z.union([eventDmReportEvidenceSchema, messageReportEvidenceSchema]).nullable().optional(),
 });
 
 export const moderationReportsResponseSchema = z.object({

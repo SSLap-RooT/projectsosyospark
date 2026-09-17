@@ -110,8 +110,8 @@ export class GroupChatService {
         g.slug as group_slug,
         g.name as group_name,
         c.slug as channel_slug,
-        c.last_message_preview,
-        c.last_message_at,
+        latest.last_message_preview,
+        latest.last_message_at,
         (
           select count(*) from group_channel_messages m
           left join group_channel_reads r on r.channel_id = c.id and r.user_id = ${userId}
@@ -132,10 +132,11 @@ export class GroupChatService {
       from group_memberships gm
       join groups g on g.id = gm.group_id
       join group_channels c on c.group_id = g.id and c.status = 'active'
+      ${this.visiblePreviewJoin(userId)}
       where gm.user_id = ${userId}
         and gm.status = 'active'
         and g.status not in ('suspended', 'archived', 'rejected')
-      order by g.id, coalesce(c.last_message_at, c.created_at) desc, c.is_default desc
+      order by g.id, coalesce(latest.last_message_at, c.created_at) desc, c.is_default desc
     `;
     const rooms = rows
       .map((row) => ({
@@ -158,8 +159,8 @@ export class GroupChatService {
     const membership = await this.requireMembership(userId, groupSlug);
     await this.ensureDefaultChannel(membership.group_id, userId);
     const channels = await this.database.sql<ChannelRow[]>`
-      select c.slug, c.name, c.topic, c.is_default, c.status, c.last_message_preview,
-        c.last_message_at, c.created_at,
+      select c.slug, c.name, c.topic, c.is_default, c.status, latest.last_message_preview,
+        latest.last_message_at, c.created_at,
         (
           select count(*) from group_channel_messages m
           left join group_channel_reads r on r.channel_id = c.id and r.user_id = ${userId}
@@ -178,6 +179,7 @@ export class GroupChatService {
             )
         ) as unread_count
       from group_channels c
+      ${this.visiblePreviewJoin(userId)}
       where c.group_id = ${membership.group_id}
         and (
           c.status = 'active'
@@ -409,6 +411,30 @@ export class GroupChatService {
       },
     });
     return { ok: true as const };
+  }
+
+  // Match message visibility instead of exposing stale, shared channel previews.
+  private visiblePreviewJoin(userId: string) {
+    return this.database.sql`
+      left join lateral (
+        select case when length(m.body) > ${PREVIEW_MAX}
+          then left(m.body, ${PREVIEW_MAX}) || '…' else m.body end as last_message_preview,
+          m.created_at as last_message_at
+        from group_channel_messages m
+        where m.channel_id = c.id and m.deleted_at is null
+          and not exists (
+            select 1 from user_blocks b
+            where (b.blocker_user_id = ${userId} and b.blocked_user_id = m.sender_user_id)
+               or (b.blocker_user_id = m.sender_user_id and b.blocked_user_id = ${userId})
+          )
+          and not exists (
+            select 1 from user_mutes mu
+            where mu.muter_user_id = ${userId} and mu.muted_user_id = m.sender_user_id
+          )
+        order by m.created_at desc, m.public_id desc
+        limit 1
+      ) latest on true
+    `;
   }
 
   async ensureDefaultChannel(groupId: string, actorUserId: string): Promise<void> {
