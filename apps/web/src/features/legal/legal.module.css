@@ -54,6 +54,12 @@
   overflow-wrap: anywhere;
 }
 
+.fields a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ss-touch-min);
+}
+
 .checkout {
   min-width: 0;
   font-size: var(--ss-font-size-sm);

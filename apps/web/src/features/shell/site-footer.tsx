@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { legalLinks } from '../legal/legal-links';
-import { CardPaymentBrands } from '../payments/payment-branding';
+import { IyzicoPaymentBrand } from '../payments/payment-branding';
 import styles from './site-footer.module.css';
 
 export function SiteFooter() {
@@ -21,7 +21,7 @@ export function SiteFooter() {
         </nav>
         <div className={styles.payment}>
           <span>Kartla ödeme</span>
-          <CardPaymentBrands />
+          <IyzicoPaymentBrand />
         </div>
       </div>
     </footer>

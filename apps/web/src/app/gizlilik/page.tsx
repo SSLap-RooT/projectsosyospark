@@ -20,7 +20,8 @@ export default function Page() {
       <p>
         Bu metin, SosyoSpark hesabı oluşturulması ve platform hizmetlerinin kullanılması sırasında
         işlenen kişisel verilere ilişkin genel çerçeveyi açıklar. SosyoSpark marka adıdır; veri
-        sorumlusunun doğrulanmış kimlik ve iletişim bilgileri aşağıda tamamlanmalıdır.
+        sorumlusunun kimlik ve iletişim bilgileri aşağıda yer alır. Henüz kesinleşmeyen alanlar TODO
+        olarak belirtilmiştir.
       </p>
       <BusinessDetails />
       <h2>İşlenen veri kategorileri ve kullanım amaçları</h2>

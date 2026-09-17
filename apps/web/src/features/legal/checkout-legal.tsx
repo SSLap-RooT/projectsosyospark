@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { BusinessDetails } from './business-details';
 import { PurchaseSummary, type PurchaseSummaryData } from './purchase-summary';
 import styles from './legal.module.css';
 
@@ -8,6 +9,8 @@ export function CheckoutLegal({ purchase }: { purchase: PurchaseSummaryData }) {
     <div className={styles.checkout} lang="tr">
       <details>
         <summary>İşlem bilgileri ve sözleşme önizlemesi (taslak)</summary>
+        <h3>İşletmeci / satıcı bilgileri</h3>
+        <BusinessDetails />
         <PurchaseSummary purchase={purchase} />
       </details>
       <nav aria-label="Ödeme öncesi yasal bilgiler">

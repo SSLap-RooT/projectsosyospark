@@ -1,56 +1,38 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { CardPaymentBrands, IyzicoPaymentBrand } from './payment-branding';
+import { IyzicoPaymentBrand } from './payment-branding';
 
 describe('Payment branding', () => {
-  it('uses only the three agreed local asset paths with hidden pending images and visible fallback text', () => {
-    const { container } = render(
-      <>
-        <CardPaymentBrands />
-        <IyzicoPaymentBrand />
-      </>,
-    );
-    const images = [...container.querySelectorAll('img')];
-    // Next/Image can normalize src to an absolute URL; still require the exact local assets.
-    expect(images.map((image) => image.src)).toEqual(
-      ['/payment/visa.svg', '/payment/mastercard.svg', '/payment/iyzico-ile-ode.svg'].map(
-        (path) => new URL(path, window.location.href).href,
-      ),
-    );
-    images.forEach((image) => expect(image).not.toBeVisible());
-    for (const label of ['Visa', 'MasterCard', 'iyzico ile Öde']) {
-      expect(screen.getByRole('img', { name: label })).toBeVisible();
-      expect(screen.getByText(label)).toBeVisible();
-    }
+  it('renders only the combined local logo with meaningful alt text and its original aspect ratio', () => {
+    const { container } = render(<IyzicoPaymentBrand />);
+    const image = screen.getByRole('img', { name: 'Visa, MasterCard ve iyzico ile Öde' });
+    expect(container.querySelectorAll('img')).toHaveLength(1);
+    expect(image).toHaveProperty('src', new URL('/iyzico-ile-ode.svg', window.location.href).href);
+    expect(image).toHaveAttribute('width', '429');
+    expect(image).toHaveAttribute('height', '32');
+    expect(image).toBeVisible();
+    expect(screen.queryByText('Visa')).not.toBeInTheDocument();
+    expect(screen.queryByText('MasterCard')).not.toBeInTheDocument();
+    expect(screen.queryByText('Ödeme sağlayıcısı: iyzico')).not.toBeInTheDocument();
   });
 
-  it('removes failed images while retaining accessible text for every missing asset', () => {
-    const { container } = render(
-      <>
-        <CardPaymentBrands />
-        <IyzicoPaymentBrand />
-      </>,
-    );
-    container.querySelectorAll('img').forEach((image) => fireEvent.error(image));
+  it('replaces a failed logo with provider information, not individual or imitation brands', () => {
+    const { container } = render(<IyzicoPaymentBrand />);
+    fireEvent.error(screen.getByRole('img'));
     expect(container.querySelector('img')).toBeNull();
-    for (const label of ['Visa', 'MasterCard', 'iyzico ile Öde']) {
-      expect(screen.getByText(label)).toBeVisible();
-      expect(screen.getByRole('img', { name: label })).toBeVisible();
-    }
+    expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    expect(screen.getByText('Ödeme sağlayıcısı: iyzico')).toBeVisible();
+    expect(screen.queryByText('Visa')).not.toBeInTheDocument();
+    expect(screen.queryByText('MasterCard')).not.toBeInTheDocument();
   });
 
-  it('reveals only successfully loaded assets and keeps fallback for the others', async () => {
-    const { container } = render(<CardPaymentBrands />);
-    const image = container.querySelector('img');
-    if (!image) throw new Error('Expected a pending local image');
-    fireEvent.load(image);
-    // Next/Image invokes onLoad asynchronously after its decode promise settles.
-    await waitFor(() => expect(image).toBeVisible());
-    expect(within(screen.getByRole('img', { name: 'Visa' })).queryByText('Visa')).toBeNull();
-    expect(screen.getByText('MasterCard')).toBeVisible();
-    expect(within(screen.getByRole('img', { name: 'MasterCard' })).getByAltText('')).not.toBeVisible();
-    fireEvent.error(image);
-    expect(screen.getByText('Visa')).toBeVisible();
-    expect(image).not.toBeInTheDocument();
+  it('has the actual combined SVG in the public root', () => {
+    const svg = readFileSync(path.resolve(process.cwd(), 'public/iyzico-ile-ode.svg'), 'utf8');
+    const document = new DOMParser().parseFromString(svg, 'image/svg+xml');
+    expect(document.querySelector('parsererror')).toBeNull();
+    expect(document.documentElement.tagName).toBe('svg');
+    expect(document.documentElement.getAttribute('viewBox')).toBe('0 0 429 32');
   });
 });

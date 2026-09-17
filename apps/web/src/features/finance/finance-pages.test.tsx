@@ -44,10 +44,17 @@ describe('WalletTopupPage', () => {
     const payButton = screen.getByRole('button', { name: 'iyzico ile Öde' });
     const form = payButton.closest('form');
     if (!header || !form) throw new Error('Expected the top-up header and payment form');
-    expect(within(header).getByRole('img', { name: 'Visa' })).toBeVisible();
-    expect(within(header).getByRole('img', { name: 'MasterCard' })).toBeVisible();
-    const iyzico = within(form).getByRole('img', { name: 'iyzico ile Öde' });
+    expect(within(header).queryByRole('img')).not.toBeInTheDocument();
+    expect(within(form).getAllByRole('img')).toHaveLength(1);
+    const iyzico = within(form).getByRole('img', { name: 'Visa, MasterCard ve iyzico ile Öde' });
+    expect(iyzico).toHaveProperty('src', new URL('/iyzico-ile-ode.svg', window.location.href).href);
     expect(iyzico).toBeVisible();
+    expect(
+      within(form).getByText('Ödemen iyzico altyapısı ile güvenli şekilde gerçekleştirilir.')
+        .nextElementSibling,
+    ).toContainElement(iyzico);
+    expect(screen.queryByText('Visa')).not.toBeInTheDocument();
+    expect(screen.queryByText('MasterCard')).not.toBeInTheDocument();
     expect(
       payButton.compareDocumentPosition(iyzico) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -93,6 +100,23 @@ describe('WalletTopupPage', () => {
     expect(screen.getByText('12,34 ₺')).toBeVisible();
     expect(screen.getByText(/tek başına bir dijital hizmet satın alımı değildir/)).toBeVisible();
     expect(screen.getByText('Test fatura adresi', { selector: 'dd' })).toBeVisible();
+    const operator = screen.getByText('Samet Lap');
+    expect(operator).toBeVisible();
+    expect(screen.getByText('6080227067')).toBeVisible();
+    expect(screen.getByText('Amasya Vergi Dairesi')).toBeVisible();
+    expect(screen.getByText('Şeyhcui Mahallesi Kanuni Caddesi No: 11, Amasya')).toBeVisible();
+    expect(screen.getByRole('link', { name: '+90 540 267 35 27' })).toHaveAttribute(
+      'href',
+      'tel:+905402673527',
+    );
+    const supportEmail = screen.getByRole('link', { name: 'destek@sosyospark.com' });
+    expect(supportEmail).toBeVisible();
+    expect(supportEmail).toHaveAttribute('href', 'mailto:destek@sosyospark.com');
+    expect(screen.queryByText(/TODO: Destek e-posta adresi/)).not.toBeInTheDocument();
+    expect(
+      operator.compareDocumentPosition(screen.getByRole('button', { name: 'iyzico ile Öde' })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(window.location.href).toBe(initialUrl);
     expect(storage).not.toHaveBeenCalled();
     expect(createPaymentIntent).not.toHaveBeenCalled();

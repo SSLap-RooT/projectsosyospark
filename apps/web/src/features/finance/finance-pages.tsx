@@ -38,7 +38,7 @@ import { authPath } from '../auth/routes';
 import { getMessages, type Locale } from '../locale';
 import { CheckoutLegal } from '../legal/checkout-legal';
 import { LegalInformation } from '../legal/legal-information';
-import { CardPaymentBrands, IyzicoPaymentBrand } from '../payments/payment-branding';
+import { IyzicoPaymentBrand } from '../payments/payment-branding';
 import { usePanelLinks } from '../operator/operator-links';
 import {
   approveEft,
@@ -562,7 +562,6 @@ export function WalletTopupPage({ locale = 'tr' }: { locale?: Locale }) {
           </Link>
           <h1 className="ss-head__title">{t.topUp}</h1>
           <p className="ss-head__lead">{t.topUpLead}</p>
-          <CardPaymentBrands />
         </div>
       </header>
 

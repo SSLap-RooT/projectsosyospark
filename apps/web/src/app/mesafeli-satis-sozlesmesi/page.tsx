@@ -23,9 +23,9 @@ export default function Page() {
       <LegalDraftNotice />
       <h2>1. Taraflar</h2>
       <p>
-        Satıcı/hizmet sağlayıcı bilgileri aşağıdaki doğrulanacak alanlarda, alıcı bilgileri ise
-        ilgili satın alma işleminde belirtilir. SosyoSpark marka adı, satıcının ticaret unvanı
-        yerine geçmez.
+        Satıcı/hizmet sağlayıcı bilgileri aşağıda, alıcı bilgileri ise ilgili satın alma işleminde
+        belirtilir. Henüz kesinleşmeyen alanlar TODO olarak işaretlenmiştir. SosyoSpark marka adı,
+        satıcının ticaret unvanı yerine geçmez.
       </p>
       <BusinessDetails />
       <h2>2. Konu ve işleme özel bilgiler</h2>

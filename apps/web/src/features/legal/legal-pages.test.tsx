@@ -23,6 +23,30 @@ vi.mock('next/navigation', () => ({
   }),
 }));
 
+function expectBusinessDetails(container: HTMLElement) {
+  const details = within(container);
+  for (const value of [
+    'Samet Lap',
+    '6080227067',
+    'Amasya Vergi Dairesi',
+    'Şeyhcui Mahallesi Kanuni Caddesi No: 11, Amasya',
+  ]) {
+    expect(details.getByText(value)).toBeInTheDocument();
+  }
+  expect(details.getByText('+90 540 267 35 27').closest('a')).toHaveAttribute(
+    'href',
+    'tel:+905402673527',
+  );
+  expect(details.getByText('destek@sosyospark.com').closest('a')).toHaveAttribute(
+    'href',
+    'mailto:destek@sosyospark.com',
+  );
+  expect(details.queryByText(/TODO: Destek e-posta adresi/)).not.toBeInTheDocument();
+  expect(details.getByText(/TODO: Uygulanabilir kayıt bilgileri/)).toBeInTheDocument();
+  expect(details.getByText(/TODO: İptal, iade ve KVKK başvurusu adresi/)).toBeInTheDocument();
+  expect(container.querySelectorAll('a[href^="mailto:"]')).toHaveLength(1);
+}
+
 describe('Public legal pages', () => {
   it.each([
     ['Hakkımızda', AboutPage, '/hakkimizda'],
@@ -54,11 +78,7 @@ describe('Public legal pages', () => {
         'href',
         '#main-content',
       );
-      expect(
-        screen.getByText(/TODO: Doğrulanmış satıcı ve veri sorumlusu unvanı/),
-      ).toBeInTheDocument();
-      expect(screen.getByText(/TODO: Doğrulanmış vergi bilgileri/)).toBeInTheDocument();
-      expect(screen.getByText(/TODO: Uygulanabilir kayıt bilgileri/)).toBeInTheDocument();
+      expectBusinessDetails(screen.getByRole('main'));
       expect(fetchSession).not.toHaveBeenCalled();
       expect(redirect).not.toHaveBeenCalled();
     },
@@ -143,8 +163,8 @@ describe('PurchaseSummary', () => {
     },
   );
 
-  it('uses clean internal legal links instead of putting buyer data in URLs', () => {
-    render(
+  it('shares operator details and uses clean legal links without putting buyer data in URLs', () => {
+    const { container } = render(
       <CheckoutLegal
         purchase={{
           kind: 'wallet_topup',
@@ -155,6 +175,7 @@ describe('PurchaseSummary', () => {
       />,
     );
     const nav = screen.getByRole('navigation', { name: 'Ödeme öncesi yasal bilgiler' });
+    expectBusinessDetails(container);
     expect(
       within(nav)
         .getAllByRole('link')

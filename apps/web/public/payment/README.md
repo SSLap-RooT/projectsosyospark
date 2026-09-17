@@ -1,19 +1,13 @@
-# Ödeme marka assetleri
+# Ödeme logosu
 
-Gerçek logo dosyaları bu görevde oluşturulmadı veya indirilmedi. Kullanım hakkı olan resmî
-assetler işletmeci tarafından şu tam yollara eklenecek:
+Tek resmî logo `/opt/sosyospark/app/apps/web/public/iyzico-ile-ode.svg` dosyasıdır.
+Visa, MasterCard ve iyzico markalarını birlikte içerir. Tarayıcı yolu
+`/iyzico-ile-ode.svg` olur; bu dizinde ayrı marka dosyaları beklenmez.
 
-- `/opt/sosyospark/app/apps/web/public/payment/visa.svg`
-- `/opt/sosyospark/app/apps/web/public/payment/mastercard.svg`
-- `/opt/sosyospark/app/apps/web/public/payment/iyzico-ile-ode.svg`
+`/opt/sosyospark/app/apps/web/src/features/payments/payment-branding.tsx` aynı logoyu
+TR/EN/DE bakiye yükleme formunda ödeme sağlayıcısı/güvenlik açıklamasının hemen altında
+ve ortak footer’ın ödeme alanında gösterir. Görsel, en-boy oranı korunarak dar ekranlara
+uyum sağlar ve anlamlı alternatif metin taşır.
 
-Tarayıcı yolları sırasıyla `/payment/visa.svg`, `/payment/mastercard.svg` ve
-`/payment/iyzico-ile-ode.svg` olur. Haricî bir görsel kaynağı kullanılmaz.
-
-`/opt/sosyospark/app/apps/web/src/features/payments/payment-branding.tsx` yükleme tamamlanana
-kadar düz metin fallback gösterir; eksik/hatalı dosyada görseli kaldırır. Dosyaları aynı
-yollara eklemek yeterlidir; marka çizimi, sahte rozet veya kırık görsel gösterilmez.
-
-Visa/MasterCard alanı cüzdan yüklemede kartla ödeme açıklamasının altında ve ortak footer’ın
-kompakt ödeme bölümündedir. iyzico alanı aynı ödeme formunda CTA ve sağlayıcı açıklamasının
-hemen altındadır. Bileşenler mevcut TR/EN/DE cüzdan yükleme ekranlarında ortaktır.
+Görsel yüklenemezse kırık görsel yerine yalnız sağlayıcı bilgisi gösterilir; ayrı marka
+yazıları, sahte logolar veya haricî görsel kaynakları kullanılmaz.
