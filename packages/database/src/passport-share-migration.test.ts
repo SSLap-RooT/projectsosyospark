@@ -21,6 +21,10 @@ describe('Anonim paylaşım additive migration', () => {
       if (i) expect(entry.when).toBeGreaterThan(journal.entries[i - 1]!.when);
       expect(readFileSync(new URL(`${entry.tag}.sql`, directory), 'utf8').trim()).not.toBe('');
     });
-    expect(journal.entries.at(-1)?.tag).toBe('0057_passport_anonymous_share');
+    // Yeni migration'lar eklense de anonim paylaşım tarihsel konumunda kalmalı.
+    expect(journal.entries[56]).toMatchObject({
+      idx: 56,
+      tag: '0057_passport_anonymous_share',
+    });
   });
 });
