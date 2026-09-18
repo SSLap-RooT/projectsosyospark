@@ -1,4 +1,4 @@
-import { Avatar, DropdownMenu, Skeleton, Spinner, cn, type DropdownMenuItem } from '@sosyospark/ui';
+import { Avatar, DropdownMenu, Skeleton, Spinner, type DropdownMenuItem } from '@sosyospark/ui';
 import Link from 'next/link';
 import type { HTMLAttributes, ReactNode } from 'react';
 import {
@@ -10,6 +10,10 @@ import {
   IconSearch,
   IconVerified,
 } from './icons';
+
+function cn(...classNames: Array<string | false | null | undefined>) {
+  return classNames.filter(Boolean).join(' ');
+}
 
 /*
  * Shared SosyoSpark UI primitives.
