@@ -78,7 +78,7 @@ describe('WalletTopupPage', () => {
       ['Teslimat ve İade Şartları', '/teslimat-ve-iade'],
       ['Gizlilik', '/gizlilik'],
       ['Mesafeli Satış Sözleşmesi', '/mesafeli-satis-sozlesmesi'],
-    ]) {
+    ] as const) {
       const checkoutLink = within(checkoutNav).getByRole('link', { name: `${label} (yeni sekme)` });
       expect(checkoutLink).toBeVisible();
       expect(checkoutLink).toHaveAttribute('href', href);

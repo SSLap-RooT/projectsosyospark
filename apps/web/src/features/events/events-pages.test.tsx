@@ -57,7 +57,7 @@ describe('EventChatSection ownership', () => {
     vi.mocked(fetchClientSession).mockResolvedValue(
       ownerSession as Awaited<ReturnType<typeof fetchClientSession>>,
     );
-    vi.mocked(fetchConversations).mockResolvedValue({ conversations: [], nextCursor: null });
+    vi.mocked(fetchConversations).mockResolvedValue([]);
 
     render(<EventChatSection event={event} slug={event.slug} locale="en" />);
 
@@ -70,7 +70,7 @@ describe('EventChatSection ownership', () => {
       authenticated: true,
       user: { profile: { username: 'regional-admin' } },
     } as Awaited<ReturnType<typeof fetchClientSession>>);
-    vi.mocked(fetchConversations).mockResolvedValue({ conversations: [], nextCursor: null });
+    vi.mocked(fetchConversations).mockResolvedValue([]);
 
     const { container } = render(
       <EventChatSection

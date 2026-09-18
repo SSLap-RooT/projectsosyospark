@@ -8,7 +8,7 @@ export function LegalInformation() {
   return (
     <Panel lang="tr">
       <PanelHead title="Yasal Bilgiler" />
-      <PanelBody className={styles.checkout}>
+      <PanelBody {...(styles.checkout ? { className: styles.checkout } : {})}>
         <nav aria-label="Yasal Bilgiler">
           {legalLinks.map((link) => (
             <Link key={link.href} href={link.href} prefetch={false}>

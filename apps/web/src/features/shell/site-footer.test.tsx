@@ -12,7 +12,7 @@ describe('SiteFooter', () => {
       ['Teslimat ve İade Şartları', '/teslimat-ve-iade'],
       ['Gizlilik', '/gizlilik'],
       ['Mesafeli Satış Sözleşmesi', '/mesafeli-satis-sozlesmesi'],
-    ];
+    ] as const;
     expect(within(nav).getAllByRole('link')).toHaveLength(expected.length);
     for (const [label, href] of expected) {
       expect(within(nav).getByRole('link', { name: label })).toHaveAttribute('href', href);

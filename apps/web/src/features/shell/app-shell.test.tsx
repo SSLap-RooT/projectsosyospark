@@ -86,7 +86,7 @@ describe('AppShell', () => {
         ['Teslimat ve İade Şartları', '/teslimat-ve-iade'],
         ['Gizlilik', '/gizlilik'],
         ['Mesafeli Satış Sözleşmesi', '/mesafeli-satis-sozlesmesi'],
-      ]) {
+      ] as const) {
         const link = legal.getByRole('link', { name: label });
         expect(link).toBeVisible();
         expect(link).toHaveAttribute('href', href);
