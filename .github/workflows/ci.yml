@@ -125,6 +125,7 @@ jobs:
       - name: Public browser smoke regressions (mocked, no production access)
         run: |
           node --test "$GITHUB_WORKSPACE/apps/web/scripts/public-edge-smoke.test.mjs"
+          node --test "$GITHUB_WORKSPACE/infrastructure/deployment/browser-readiness.test.mjs"
 
       - name: Format check
         run: pnpm format:check

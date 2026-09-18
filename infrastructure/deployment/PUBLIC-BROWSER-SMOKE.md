@@ -61,17 +61,58 @@ root-owned matching browser at `/opt/sosyospark-smoke-runner/browsers` and a
 private home. Future hosts must provision equivalent prerequisites separately;
 CI only executes mocked regressions and does not contact production.
 
+## Readiness false-negative: missing isolated entrypoint
+
+The installed runner contains `run-public.py`, `public-edge-smoke.mjs`, its own
+Playwright dependencies and matching browsers, but **no `browser-readiness.mjs`**.
+The previous controller invoked that absent file; Node exited 1 with
+`MODULE_NOT_FOUND` before importing Playwright. A generic exception handler then
+replaced this with `browser_unavailable`. Its PATH, HOME, cwd and browser cache
+already matched the working public wrapper; they were not the observed cause.
+The old tests mocked successful subprocess output and checked repository source,
+so they never exercised the missing file in the installed layout.
+
+The controller now reads its reviewed `browser-readiness.mjs` and supplies it as
+source on stdin to `/usr/local/bin/node --input-type=module -`. The child runs as
+`sosyospark-smoke`, with cwd `/opt/sosyospark-smoke-runner`, a clean environment,
+PATH `/usr/local/bin:/usr/bin:/bin`, LANG `C.UTF-8`, HOME at the runner's `home`,
+and PLAYWRIGHT_BROWSERS_PATH at its `browsers`. ESM import resolution is relative
+to that cwd, using the installed runner's Playwright, not release node_modules.
+It uses the public runner's exact launch settings: `channel: 'chromium'`, headless,
+sandbox enabled, 15-second launch timeout. No page/context, credentials or HTTP
+are needed. No entrypoint installation, permission change or group change is
+needed; the smoke identity never opens the controller/release source.
+
+`readiness_reason` is a closed, logger-validated vocabulary: import, executable,
+launch, launch timeout and close failures are distinct, as are source read,
+process start, outer timeout and malformed report failures. Raw child output,
+exception text and ambient environment are never logged. Success requires both
+launch and close, the exact report schema and exit code 0.
+
 The independent workspace controller was not overwritten. This change is in
 `/opt/sosyospark/app`; it is not installed into the sealed active release.
 
 ## Targeted tests (no production access)
 
 ```sh
-sudo bash /opt/sosyospark/app/infrastructure/deployment/test-isolated.sh
-node --test /opt/sosyospark/app/apps/web/scripts/public-edge-smoke.test.mjs
+sudo bash /opt/sosyospark/app/infrastructure/deployment/test-isolated.sh --browser
+node --test /opt/sosyospark/app/apps/web/scripts/public-edge-smoke.test.mjs /opt/sosyospark/app/infrastructure/deployment/browser-readiness.test.mjs
+# Dedicated installed-runner test; no authenticated smoke or preflight command:
+sudo unshare --net python3 -I -B /opt/sosyospark/app/infrastructure/deployment/test_browser_runner_runtime.py
 ```
 
-The Python suite runs in disposable mount/network/PID namespaces without host
-production paths or credentials. It includes the API/Web/worker readiness,
-startup retry, browser protocol, final runtime identity and daily release tests.
-The Node suite injects a fake browser and never launches authenticated smoke.
+The portable Python `--browser` subset runs browser protocol, readiness,
+preflight and deployment-order tests in disposable mount/network/PID namespaces
+without host production paths or credentials. Omitting the flag retains the
+broader deployment suite. The Node tests execute the actual stdin probe against
+a temporary runner-local Playwright double with no installed readiness file;
+they require exact runtime assumptions, full Chromium selection and close.
+
+The opt-in installed-runner test requires root, the existing isolated runner and
+an empty network namespace (missing prerequisites FAIL, never skip). It compares
+the actual wrapper command/cwd and installed JS launch settings to readiness,
+executes the real probe from inaccessible `/root` with poisoned ambient
+HOME/PATH/NODE_OPTIONS/NODE_PATH/browser cache, and verifies the launched process
+uses the runner's Playwright-pinned Chromium executable. It reads only runner
+source/package metadata, never invokes the credential-reading wrapper, creates
+no page and cannot contact production. CI runs the portable tests only.

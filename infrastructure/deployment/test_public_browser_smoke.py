@@ -94,34 +94,6 @@ class BrowserSmokeTests(unittest.TestCase):
         chown.assert_not_called()
         self.assertNotIn('/opt/sosyospark/releases', str(child.call_args))
 
-    def test_browser_readiness_uses_smoke_user_and_fails_closed(self):
-        for code, output, passes in [(0, b'{"readiness":"PASS"}', True),
-                                     (1, b'{"readiness":"FAIL"}', False),
-                                     (0, b'bad json', False)]:
-            event = Mock()
-            with self.subTest(code=code, output=output), patch.object(
-                    smoke.subprocess, 'run', return_value=subprocess.CompletedProcess(
-                        [], code, output, b'private diagnostic')) as child:
-                if passes:
-                    smoke.browser_readiness_check(event)
-                else:
-                    with self.assertRaisesRegex(smoke.SmokeFailure, 'SMOKE_INFRASTRUCTURE'):
-                        smoke.browser_readiness_check(event)
-                command = child.call_args.args[0]
-                self.assertEqual(command[:4], ['/usr/sbin/runuser', '-u', 'sosyospark-smoke', '--'])
-                self.assertIn('/opt/sosyospark-smoke-runner/browser-readiness.mjs', command)
-                self.assertNotIn('/opt/sosyospark/releases', str(child.call_args))
-                self.assertNotIn('private diagnostic', str(event.call_args_list))
-
-    def test_readiness_script_checks_import_path_launch_and_close(self):
-        source = smoke.Path(__file__).with_name('browser-readiness.mjs').read_text()
-        for contract in ["from 'playwright'", 'chromium.executablePath()',
-                         'await access(browserPath)', "channel: 'chromium'",
-                         'chromiumSandbox: true', 'await browser.close()']:
-            self.assertIn(contract, source)
-        self.assertNotIn('sosyospark.com', source)
-        self.assertNotIn('ADMIN_SMOKE_SESSION_TOKEN', source)
-
     def test_timeout_fails_closed(self):
         with patch.object(smoke.subprocess, 'run', side_effect=subprocess.TimeoutExpired('node', 85)):
             with self.assertRaisesRegex(smoke.SmokeFailure, 'SMOKE_INFRASTRUCTURE'):
