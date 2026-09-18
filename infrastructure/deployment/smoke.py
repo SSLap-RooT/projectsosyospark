@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import signal
 import subprocess
 from pathlib import Path
 import urllib.error
@@ -13,7 +14,16 @@ BROWSER_EVIDENCE = {'browser_contracts', 'browser_unavailable', 'edge_response',
                     'browser_signature_banned', 'challenge', 'public_contract'}
 SMOKE_RUNNER = Path('/opt/sosyospark-smoke-runner')
 SMOKE_RUNNER_ENTRYPOINT = SMOKE_RUNNER / 'run-public.py'
-SMOKE_RUNNER_READINESS = SMOKE_RUNNER / 'browser-readiness.mjs'
+SMOKE_RUNNER_READINESS = Path(__file__).with_name('browser-readiness.mjs')
+BROWSER_READINESS_CHILD_REASONS = frozenset({
+    'playwright_import_failed', 'browser_executable_unavailable',
+    'browser_launch_failed', 'browser_launch_timeout', 'browser_close_failed',
+})
+BROWSER_READINESS_REASONS = BROWSER_READINESS_CHILD_REASONS | {
+    'browser_ready', 'readiness_source_unavailable', 'runner_path_missing',
+    'runner_permission_denied', 'runner_start_failed', 'readiness_timeout',
+    'readiness_invalid_report',
+}
 
 
 class SmokeFailure(RuntimeError):
@@ -165,27 +175,64 @@ def public_browser_check(values, event):
         raise SmokeFailure(report['classification'], report['endpoint'], report['status'], report['evidence'])
 
 
-def browser_readiness_check(event):
-    """Non-mutating isolated harness check; performs no HTTP or credential access."""
-    report = None
+def _browser_readiness_reason():
+    # Only the controller reads its reviewed source. The smoke identity neither
+    # traverses the release tree nor needs a separately provisioned entrypoint.
     try:
-        command = ['/usr/sbin/runuser', '-u', 'sosyospark-smoke', '--', '/usr/bin/env', '-i',
-                   'PATH=/usr/local/bin:/usr/bin:/bin', 'LANG=C.UTF-8',
-                   'HOME=' + str(SMOKE_RUNNER / 'home'),
-                   'PLAYWRIGHT_BROWSERS_PATH=' + str(SMOKE_RUNNER / 'browsers'),
-                   '/usr/local/bin/node', str(SMOKE_RUNNER_READINESS)]
-        result = subprocess.run(command, cwd=SMOKE_RUNNER, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, timeout=30)
-        report = json.loads(result.stdout)
-        if result.returncode != 0 or report != {'readiness': 'PASS'}:
-            raise ValueError('Invalid readiness report')
-    except Exception:
-        report = {'readiness': 'FAIL'}
-    event('browser_harness_readiness', report['readiness'], endpoint='harness', http_status=0,
-          classification='PASS' if report['readiness'] == 'PASS' else 'SMOKE_INFRASTRUCTURE',
-          evidence='browser_contracts' if report['readiness'] == 'PASS' else 'browser_unavailable')
-    if report['readiness'] != 'PASS':
-        raise SmokeFailure('SMOKE_INFRASTRUCTURE', 'harness', 0, 'browser_unavailable')
+        source = SMOKE_RUNNER_READINESS.read_bytes()
+    except OSError:
+        return 'readiness_source_unavailable'
+    command = ['/usr/sbin/runuser', '-u', 'sosyospark-smoke', '--', '/usr/bin/env', '-i',
+               'PATH=/usr/local/bin:/usr/bin:/bin', 'LANG=C.UTF-8',
+               'HOME=' + str(SMOKE_RUNNER / 'home'),
+               'PLAYWRIGHT_BROWSERS_PATH=' + str(SMOKE_RUNNER / 'browsers'),
+               '/usr/local/bin/node', '--input-type=module', '-']
+    try:
+        with subprocess.Popen(command, cwd=SMOKE_RUNNER, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              start_new_session=True,
+                              env={'PATH': '/usr/local/bin:/usr/bin:/bin', 'LANG': 'C.UTF-8'}) as child:
+            try:
+                stdout, _ = child.communicate(source, timeout=30)
+            except subprocess.TimeoutExpired:
+                # Include Chromium descendants; never leave an orphaned probe.
+                try:
+                    os.killpg(child.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                child.communicate()
+                return 'readiness_timeout'
+            code = child.returncode
+    except FileNotFoundError:
+        return 'runner_path_missing'
+    except PermissionError:
+        return 'runner_permission_denied'
+    except OSError:
+        return 'runner_start_failed'
+    try:
+        report = json.loads(stdout)
+    except (ValueError, UnicodeError):
+        return 'readiness_invalid_report'
+    if code == 0 and report == {'readiness': 'PASS', 'reason': 'browser_ready'}:
+        return 'browser_ready'
+    if (code == 1 and isinstance(report, dict) and set(report) == {'readiness', 'reason'}
+            and report['readiness'] == 'FAIL' and isinstance(report['reason'], str)
+            and report['reason'] in BROWSER_READINESS_CHILD_REASONS):
+        return report['reason']
+    return 'readiness_invalid_report'
+
+
+def browser_readiness_check(event):
+    """Credential-free import + pinned sandboxed Chromium launch/close; no HTTP."""
+    reason = _browser_readiness_reason()
+    ready = reason == 'browser_ready'
+    event('browser_harness_readiness', 'PASS' if ready else 'FAIL', endpoint='harness', http_status=0,
+          classification='PASS' if ready else 'SMOKE_INFRASTRUCTURE',
+          evidence='browser_contracts' if ready else 'browser_unavailable', readiness_reason=reason)
+    if not ready:
+        error = SmokeFailure('SMOKE_INFRASTRUCTURE', 'harness', 0, 'browser_unavailable')
+        error.readiness_reason = reason
+        raise error
 
 
 def local_check(values, event, opener=None, verifier=None):

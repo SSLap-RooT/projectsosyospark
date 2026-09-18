@@ -76,6 +76,7 @@ class Events:
             raise ValueError('Invalid event')
         safe = {'endpoint': smoke.ENDPOINTS, 'classification': smoke.CLASSIFICATIONS,
                 'evidence': smoke.BROWSER_EVIDENCE,
+                'readiness_reason': smoke.BROWSER_READINESS_REASONS,
                 'validation_reason': WEB_VALIDATION_REASONS,
                 'last_validation_reason': WEB_VALIDATION_REASONS}
         if any(not ((k in allowed and type(v) in (int, float)) or

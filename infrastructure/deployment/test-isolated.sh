@@ -2,6 +2,7 @@
 # Disposable stdlib deployment tests. Never mount host /run, /opt, /home or /root.
 set -Eeuo pipefail
 if [[ ${1:-} != --inside ]]; then
+  [[ $# == 0 || ( $# == 1 && $1 == --browser ) ]] || { echo 'Expected --browser or no arguments' >&2; exit 1; }
   [[ $(id -u) == 0 ]] || { echo 'Root required for disposable namespaces' >&2; exit 1; }
   source_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
   sandbox=$(mktemp -d /tmp/sosyospark-test-XXXXXXXX)
@@ -16,7 +17,7 @@ if [[ ${1:-} != --inside ]]; then
   cp "$source_dir/../scripts/"*.sh "$sandbox/source/infrastructure/scripts/"
   exec_env=(/usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8)
   "${exec_env[@]}" /usr/bin/unshare --mount --net --pid --ipc --uts --fork --kill-child \
-    /bin/bash "$sandbox/source/infrastructure/deployment/test-isolated.sh" --inside "$sandbox"
+    /bin/bash "$sandbox/source/infrastructure/deployment/test-isolated.sh" --inside "$sandbox" "${1:-all}"
   exit
 fi
 
@@ -66,8 +67,9 @@ suite = unittest.defaultTestLoader.loadTestsFromNames([
     "test_worker_readiness", "test_api_readiness", "test_web_readiness",
     "test_outcome", "test_deploy", "test_detached", "test_daily_release",
     "test_bootstrap", "test_approval_renewal", "test_migration",
-    "test_startup_race", "test_public_browser_smoke", "test_smoke_preflight",
-    "test_readiness"])
+    "test_startup_race", "test_public_browser_smoke", "test_browser_readiness", "test_smoke_preflight",
+    "test_readiness"] if sys.argv[1] == "all" else [
+    "test_public_browser_smoke", "test_browser_readiness", "test_smoke_preflight", "test_readiness"])
 assert suite.countTestCases() > 0
 print("ISOLATION_GUARDS=PASS", flush=True)
-sys.exit(not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful())'
+sys.exit(not unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful())' "${3:-all}"
