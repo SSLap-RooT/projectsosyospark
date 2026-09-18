@@ -13,9 +13,25 @@ HISTORICAL_GAPS = {
 
 # 0058_dynamic_interest_mappings was applied with the same timestamp later
 # reused by 0058_reported_message_removal. 0059 reconciles either schema state.
+HISTORICAL_0058_HASH = 'c9385c8feb1b6b06429f4822666d1af97ed65df71389d5eac6d4526fe7aea416'
+HISTORICAL_0058_TIMESTAMP = 1790240400000
 HISTORICAL_ALIASES = {
-    'c9385c8feb1b6b06429f4822666d1af97ed65df71389d5eac6d4526fe7aea416': 1790240400000,
+    HISTORICAL_0058_HASH: HISTORICAL_0058_TIMESTAMP,
 }
+
+HISTORICAL_0058_TAG = '0058_dynamic_interest_mappings'
+CURRENT_0058_TAG = '0058_reported_message_removal'
+
+
+def old_current_entry_compatible(previous, wanted):
+    if previous == wanted:
+        return True
+    previous_entry, previous_hash = previous
+    wanted_entry, _ = wanted
+    historical_timestamp = HISTORICAL_ALIASES.get(previous_hash)
+    return (previous_entry['tag'] == HISTORICAL_0058_TAG and
+            wanted_entry['tag'] == CURRENT_0058_TAG and
+            historical_timestamp == previous_entry['when'] == wanted_entry['when'])
 
 
 def chain(app):
@@ -69,7 +85,9 @@ def ledger(runtime):
 def plan(app, old, runtime):
     wanted, previous = chain(app), chain(old)
     # OLD_CURRENT is a compatibility/history anchor, not the expected DB tip.
-    if wanted[:len(previous)] != previous:
+    if (len(previous) > len(wanted) or
+            any(not old_current_entry_compatible(old_entry, wanted[index])
+                for index, old_entry in enumerate(previous))):
         raise ValueError('Existing migration history rewritten')
     rows = ledger(runtime)
     positions = {digest: i for i, (_, digest) in enumerate(wanted)}
