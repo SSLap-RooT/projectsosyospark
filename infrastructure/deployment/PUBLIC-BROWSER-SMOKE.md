@@ -24,9 +24,16 @@ it has not been proven from account logs. No WAF/BIC settings should be disabled
    contracts must pass. A public failure after local success stays infrastructure,
    with separate closed evidence for 1010, challenges and contract differences.
    It never supplies automatic rollback evidence or falls back to local success.
+3. `browser_readiness_check`: before backup, build, migration or cutover, the
+   `sosyospark-smoke` identity must be able to run the isolated harness, import
+   Playwright, resolve an existing browser executable, and launch/close sandboxed
+   Chromium. It performs no HTTP request and reads no credential.
 
-The browser is ephemeral, sandboxed, and launched as `sosyospark-smoke` when the
-controller is root. The credential travels via stdin, not argv/environment;
+The browser is ephemeral, sandboxed, and launched as `sosyospark-smoke` by the
+root-owned `/opt/sosyospark-smoke-runner/run-public.py` wrapper. The wrapper reads
+the private smoke input and sends the credential to its child via stdin; the
+credential never enters controller/browser argv or environment. The release tree
+is not traversed by the smoke identity and its permissions/group boundary stays intact;
 cookies are Secure/HttpOnly. Only allowlisted GETs are allowed, redirects and
 third-party requests are blocked, TLS validation is unchanged. No stealth,
 custom User-Agent, clearance-cookie import, screenshots, HAR or trace recording.

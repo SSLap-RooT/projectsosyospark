@@ -486,6 +486,7 @@ class FirstProduction(deploy.Production):
         self.approval = self.phase('compatibility_coherence_approval', approval_check)
         self.phase('smoke_input', smoke_environment)
         self.phase('smoke_credentials', smoke.production_check, smoke_environment(), self.event)
+        self.phase('browser_harness_readiness', smoke.browser_readiness_check, self.event)
         self.phase('systemd_template_validation', validate_overrides)
         self.phase('migration_pending', migration_before, APP)
         self.phase('release_prerequisites', release_prerequisites)
@@ -528,6 +529,7 @@ class FirstProduction(deploy.Production):
         values = gate('smoke_input', smoke_environment)
         if values is not None:
             gate('smoke_credentials', smoke.production_check, values, self.event)
+        gate('browser_harness_readiness', smoke.browser_readiness_check, self.event)
         if (BASE / 'current').resolve() != old:
             failures.append('current_changed')
         gate('deployment_snapshot_unchanged', self.assert_snapshot)
