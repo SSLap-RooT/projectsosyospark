@@ -87,21 +87,33 @@ describe('event management authorization', () => {
     expect(canEditEvent(memberScope, representative, now)).toBe(true);
     expect(canEditEvent(memberScope, representative, new Date(base.endsAt))).toBe(false);
     expect(canManageEventParticipants(memberScope, representative)).toBe(true);
-    expect(canManageEventParticipants(memberScope, {
-      ...representative, viewerGroupRole: null,
-    })).toBe(false);
-    expect(canManageEventParticipants(memberScope, {
-      ...representative, viewerIsGroupRepresentative: false,
-    })).toBe(false);
+    expect(
+      canManageEventParticipants(memberScope, {
+        ...representative,
+        viewerGroupRole: null,
+      }),
+    ).toBe(false);
+    expect(
+      canManageEventParticipants(memberScope, {
+        ...representative,
+        viewerIsGroupRepresentative: false,
+      }),
+    ).toBe(false);
   });
 
   it('keeps admin editing regional and subject to the same end lock', () => {
-    const admin = { ...memberScope, platformRole: 'province_admin' as const, adminProvinceId: 'p1' };
+    const admin = {
+      ...memberScope,
+      platformRole: 'province_admin' as const,
+      adminProvinceId: 'p1',
+    };
     expect(canEditEvent(admin, base, now)).toBe(true);
     expect(canEditEvent(admin, base, new Date(base.endsAt))).toBe(false);
     expect(canManageEventParticipants(admin, base)).toBe(true);
     expect(canEditEvent({ ...admin, adminProvinceId: 'other' }, base, now)).toBe(false);
-    expect(canEditEvent({ ...memberScope, platformRole: 'super_admin' }, base, new Date(base.endsAt))).toBe(false);
+    expect(
+      canEditEvent({ ...memberScope, platformRole: 'super_admin' }, base, new Date(base.endsAt)),
+    ).toBe(false);
   });
 
   it('allows platform admins in scope and rejects unrelated admins', () => {

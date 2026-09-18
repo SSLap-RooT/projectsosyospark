@@ -126,7 +126,10 @@ export const moderationReportSchema = z.object({
   resolvedAt: z.string().datetime().nullable(),
   targetSummary: z.string().nullable().optional(),
   reporterSummary: z.string().nullable().optional(),
-  evidence: z.union([eventDmReportEvidenceSchema, messageReportEvidenceSchema]).nullable().optional(),
+  evidence: z
+    .union([eventDmReportEvidenceSchema, messageReportEvidenceSchema])
+    .nullable()
+    .optional(),
 });
 
 export const moderationReportsResponseSchema = z.object({

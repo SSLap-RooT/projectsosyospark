@@ -2,7 +2,11 @@ import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildDatabaseUrl, loadApiEnv } from '@sosyospark/config';
-import { createDatabaseClient, type DatabaseClient, type TransactionSql } from '@sosyospark/database';
+import {
+  createDatabaseClient,
+  type DatabaseClient,
+  type TransactionSql,
+} from '@sosyospark/database';
 import { moderationReportResponseSchema, removeReportedMessageSchema } from '@sosyospark/contracts';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { ModerationService } from './moderation.service.js';
@@ -63,8 +67,15 @@ describe('reported message removal', () => {
     const realtime = { emit: vi.fn() } as unknown as RealtimeService;
     const rateLimit = { assertUserAction: vi.fn() } as unknown as RateLimitService;
     const safety = { assertSendable: vi.fn() } as unknown as ChatSafetyService;
-    messaging = new MessagingService(database, new SocialRepository(database), moderation,
-      rateLimit, realtime, { unreadCount: vi.fn().mockResolvedValue(0) } as unknown as SystemMessagesService, safety);
+    messaging = new MessagingService(
+      database,
+      new SocialRepository(database),
+      moderation,
+      rateLimit,
+      realtime,
+      { unreadCount: vi.fn().mockResolvedValue(0) } as unknown as SystemMessagesService,
+      safety,
+    );
     groupChat = new GroupChatService(database, moderation, rateLimit, realtime, safety);
     admin = scope((await user()).id, 'super_admin');
   });
@@ -73,10 +84,22 @@ describe('reported message removal', () => {
     await database?.close();
   });
 
-  function scope(userId: string, platformRole: ViewerScope['platformRole'] = 'standard_user'): ViewerScope {
-    return { userId, platformRole, provinceId: province, districtId: district,
-      provinceSlug: 'mm-test', districtSlug: 'mm-test', locationChangedAt: new Date(),
-      nextLocationChangeAt: new Date(), adminProvinceId: province, adminDistrictId: district };
+  function scope(
+    userId: string,
+    platformRole: ViewerScope['platformRole'] = 'standard_user',
+  ): ViewerScope {
+    return {
+      userId,
+      platformRole,
+      provinceId: province,
+      districtId: district,
+      provinceSlug: 'mm-test',
+      districtSlug: 'mm-test',
+      locationChangedAt: new Date(),
+      nextLocationChangeAt: new Date(),
+      adminProvinceId: province,
+      adminDistrictId: district,
+    };
   }
 
   async function user() {
@@ -99,26 +122,30 @@ describe('reported message removal', () => {
     const slug = `mm-${randomUUID()}`;
     if (kind === 'group') {
       const [category] = await database.sql`select id from group_categories limit 1`;
-      const [g] = await database.sql`insert into groups(slug,name,description,category_id,creator_user_id,province_id,district_id,scope,status)
+      const [g] =
+        await database.sql`insert into groups(slug,name,description,category_id,creator_user_id,province_id,district_id,scope,status)
         values (${slug},'Test group','Test group description',${category!.id},${sender.id},${province},${district},'district','active') returning id,public_id`;
       groupId = g!.id;
       containerPublicId = g!.public_id;
       await database.sql`insert into group_memberships(group_id,user_id,role,status)
         values (${groupId},${sender.id},'owner','active'),(${groupId},${reader.id},'member','active')`;
-      const [c] = await database.sql`insert into group_channels(group_id,slug,name,is_default,created_by_user_id,created_at)
+      const [c] =
+        await database.sql`insert into group_channels(group_id,slug,name,is_default,created_by_user_id,created_at)
         values (${groupId},'genel','genel',true,${sender.id},'2020-01-01') returning id`;
       containerId = c!.id;
     } else {
       if (kind === 'event') {
         const [category] = await database.sql`select id from event_categories limit 1`;
-        const [e] = await database.sql`insert into events(slug,title,description,category_id,organizer_type,organizer_user_id,province_id,district_id,scope,status,capacity,starts_at,ends_at,registration_deadline)
+        const [e] =
+          await database.sql`insert into events(slug,title,description,category_id,organizer_type,organizer_user_id,province_id,district_id,scope,status,capacity,starts_at,ends_at,registration_deadline)
           values (${slug},'Test event','Test event description',${category!.id},'user',${sender.id},${province},${district},'district','published',20,
             now()+interval '1 day',now()+interval '2 days',now()+interval '12 hours') returning id`;
         eventId = e!.id;
         await database.sql`insert into event_participations(event_id,user_id,status) values (${eventId},${reader.id},'confirmed')`;
       }
       const [low, high] = [sender.id, reader.id].sort();
-      const [c] = await database.sql`insert into dm_conversations(user_low_id,user_high_id,event_id,created_at)
+      const [c] =
+        await database.sql`insert into dm_conversations(user_low_id,user_high_id,event_id,created_at)
         values (${low!},${high!},${eventId},'2020-01-01') returning id,public_id`;
       containerId = c!.id;
       containerPublicId = c!.public_id;
@@ -126,27 +153,54 @@ describe('reported message removal', () => {
     }
     const table = kind === 'group' ? 'group_channel_messages' : 'dm_messages';
     const parentColumn = kind === 'group' ? 'channel_id' : 'conversation_id';
-    async function message(body: string, at = '2024-01-01T00:00:00Z', author = sender.id, publicId = randomUUID()) {
+    async function message(
+      body: string,
+      at = '2024-01-01T00:00:00Z',
+      author = sender.id,
+      publicId = randomUUID(),
+    ) {
       await database.sql`insert into ${database.sql(table)} (${database.sql(parentColumn)},sender_user_id,body,created_at,public_id)
         values (${containerId},${author},${body},${at},${publicId})`;
       return publicId;
     }
     const target = await message('Reported private message', '2024-01-03T00:00:00Z');
     async function report(publicId = target, reporter = reader.id) {
-      const input = { targetType: kind === 'group' ? 'group_chat_message' as const : 'dm_message' as const,
-        targetPublicId: publicId, reasonCode: 'harassment' as const };
+      const input = {
+        targetType: kind === 'group' ? ('group_chat_message' as const) : ('dm_message' as const),
+        targetPublicId: publicId,
+        reasonCode: 'harassment' as const,
+      };
       return (await moderation.createReport(scope(reporter), input)).report.publicId;
     }
     const reportId = await report();
-    const stored = async () => (await database.sql`select * from ${database.sql(table)} where public_id=${target}`)[0]!;
-    const messages = (viewer = reader.id, limit = 20, cursor?: string) => kind === 'group'
-      ? groupChat.messages(viewer, slug, 'genel', limit, cursor)
-      : messaging.messages(viewer, containerPublicId, limit, cursor);
-    const preview = async () => kind === 'group'
-      ? (await groupChat.listChannels(reader.id, slug)).channels[0]!
-      : messaging.get(reader.id, containerPublicId);
-    return { kind, sender, reader, eventId, groupId, containerId, containerPublicId, slug, table,
-      target, reportId, message, report, stored, messages, preview };
+    const stored = async () =>
+      (await database.sql`select * from ${database.sql(table)} where public_id=${target}`)[0]!;
+    const messages = (viewer = reader.id, limit = 20, cursor?: string) =>
+      kind === 'group'
+        ? groupChat.messages(viewer, slug, 'genel', limit, cursor)
+        : messaging.messages(viewer, containerPublicId, limit, cursor);
+    const preview = async () =>
+      kind === 'group'
+        ? (await groupChat.listChannels(reader.id, slug)).channels[0]!
+        : messaging.get(reader.id, containerPublicId);
+    return {
+      kind,
+      sender,
+      reader,
+      eventId,
+      groupId,
+      containerId,
+      containerPublicId,
+      slug,
+      table,
+      target,
+      reportId,
+      message,
+      report,
+      stored,
+      messages,
+      preview,
+    };
   }
 
   async function removalRows(target: string) {
@@ -158,51 +212,102 @@ describe('reported message removal', () => {
       where r.public_id=${reportId} order by h.created_at,h.id`;
   }
 
-  it.each(kinds)('%s: soft deletion preserves body/evidence and fixes every read/preview/unread path', async (kind) => {
-    const f = await fixture(kind);
-    const older = await f.message('a'.repeat(150));
-    expect((await f.preview()).lastMessagePreview).toBe('Reported private message');
-    expect((await f.preview()).unreadCount).toBe(2);
-    const before = await moderation.report(admin, f.reportId);
-    const result = await moderation.removeReportedMessage(admin, f.reportId, note);
-    expect(moderationReportResponseSchema.parse(result).report).toMatchObject({ status: 'resolved',
-      resolutionCode: 'action_taken', resolutionNote: note.resolutionNote, assignedAdminUserId: admin.userId });
-    expect(result.report.evidence).toEqual(before.report.evidence);
-    expect(result.report.evidence).toMatchObject({ type: kind === 'group' ? 'group_chat_message' : kind === 'event' ? 'event_dm_message' : 'dm_message',
-      messageText: 'Reported private message', messageAuthorId: f.sender.id });
-    const stored = await f.stored();
-    expect(stored).toMatchObject({ body: 'Reported private message', deleted_by_user_id: admin.userId });
-    expect(stored.deleted_at).not.toBeNull();
-    expect(Number.isFinite(new Date(stored.deleted_at).getTime())).toBe(true);
-    for (const viewer of [f.sender.id, f.reader.id]) {
-      const read = await f.messages(viewer);
-      expect(read.messages.find((m) => m.publicId === older)?.body).toBe('a'.repeat(150));
+  it.each(kinds)(
+    '%s: soft deletion preserves body/evidence and fixes every read/preview/unread path',
+    async (kind) => {
+      const f = await fixture(kind);
+      const older = await f.message('a'.repeat(150));
+      expect((await f.preview()).lastMessagePreview).toBe('Reported private message');
+      expect((await f.preview()).unreadCount).toBe(2);
+      const before = await moderation.report(admin, f.reportId);
+      const result = await moderation.removeReportedMessage(admin, f.reportId, note);
+      expect(moderationReportResponseSchema.parse(result).report).toMatchObject({
+        status: 'resolved',
+        resolutionCode: 'action_taken',
+        resolutionNote: note.resolutionNote,
+        assignedAdminUserId: admin.userId,
+      });
+      expect(result.report.evidence).toEqual(before.report.evidence);
+      expect(result.report.evidence).toMatchObject({
+        type:
+          kind === 'group'
+            ? 'group_chat_message'
+            : kind === 'event'
+              ? 'event_dm_message'
+              : 'dm_message',
+        messageText: 'Reported private message',
+        messageAuthorId: f.sender.id,
+      });
+      const stored = await f.stored();
+      expect(stored).toMatchObject({
+        body: 'Reported private message',
+        deleted_by_user_id: admin.userId,
+      });
+      expect(stored.deleted_at).not.toBeNull();
+      expect(Number.isFinite(new Date(stored.deleted_at).getTime())).toBe(true);
+      for (const viewer of [f.sender.id, f.reader.id]) {
+        const read = await f.messages(viewer);
+        expect(read.messages.find((m) => m.publicId === older)?.body).toBe('a'.repeat(150));
+        if (kind === 'group') {
+          expect(read.messages.find((m) => m.publicId === f.target)).toMatchObject({
+            body: null,
+            deleted: true,
+          });
+        } else expect(read.messages.some((m) => m.publicId === f.target)).toBe(false);
+      }
+      expect(await f.preview()).toMatchObject({
+        lastMessagePreview: `${'a'.repeat(140)}…`,
+        lastMessageAt: '2024-01-01T00:00:00.000Z',
+        unreadCount: 1,
+      });
+      const counts = await messaging.unreadCounts(f.reader.id);
+      expect(kind === 'group' ? counts.group : counts.dm).toBe(1);
       if (kind === 'group') {
-        expect(read.messages.find((m) => m.publicId === f.target)).toMatchObject({ body: null, deleted: true });
-      } else expect(read.messages.some((m) => m.publicId === f.target)).toBe(false);
-    }
-    expect(await f.preview()).toMatchObject({ lastMessagePreview: `${'a'.repeat(140)}…`,
-      lastMessageAt: '2024-01-01T00:00:00.000Z', unreadCount: 1 });
-    const counts = await messaging.unreadCounts(f.reader.id);
-    expect(kind === 'group' ? counts.group : counts.dm).toBe(1);
-    if (kind === 'group') {
-      expect(await groupChat.unreadCount(f.reader.id)).toBe(1);
-      expect((await groupChat.listRooms(f.reader.id)).rooms[0]).toMatchObject({ lastMessagePreview: `${'a'.repeat(140)}…`, unreadCount: 1 });
-    } else expect((await messaging.list(f.reader.id, 20)).conversations[0]).toMatchObject({ lastMessagePreview: `${'a'.repeat(140)}…`, unreadCount: 1 });
-    expect((await history(f.reportId)).map((h) => h.action)).toEqual(['create', 'remove_message']);
-    expect((await removalRows(f.target))[0]).toMatchObject({ actor_user_id: admin.userId,
-      metadata: { reportPublicId: f.reportId, resolutionCode: 'action_taken', resolutionNote: note.resolutionNote } });
-    expect((await moderation.mine(f.reader.id, 20)).reports[0]?.evidence).toBeUndefined();
-    await expect(f.report()).rejects.toMatchObject({ status: 404 });
-    await moderation.removeReportedMessage(admin, await f.report(older), note);
-    expect(await f.preview()).toMatchObject({ lastMessagePreview: null, lastMessageAt: null, unreadCount: 0 });
-    expect((await messaging.unreadCounts(f.reader.id)).total).toBe(0);
-  });
+        expect(await groupChat.unreadCount(f.reader.id)).toBe(1);
+        expect((await groupChat.listRooms(f.reader.id)).rooms[0]).toMatchObject({
+          lastMessagePreview: `${'a'.repeat(140)}…`,
+          unreadCount: 1,
+        });
+      } else
+        expect((await messaging.list(f.reader.id, 20)).conversations[0]).toMatchObject({
+          lastMessagePreview: `${'a'.repeat(140)}…`,
+          unreadCount: 1,
+        });
+      expect((await history(f.reportId)).map((h) => h.action)).toEqual([
+        'create',
+        'remove_message',
+      ]);
+      expect((await removalRows(f.target))[0]).toMatchObject({
+        actor_user_id: admin.userId,
+        metadata: {
+          reportPublicId: f.reportId,
+          resolutionCode: 'action_taken',
+          resolutionNote: note.resolutionNote,
+        },
+      });
+      expect((await moderation.mine(f.reader.id, 20)).reports[0]?.evidence).toBeUndefined();
+      await expect(f.report()).rejects.toMatchObject({ status: 404 });
+      await moderation.removeReportedMessage(admin, await f.report(older), note);
+      expect(await f.preview()).toMatchObject({
+        lastMessagePreview: null,
+        lastMessageAt: null,
+        unreadCount: 0,
+      });
+      expect((await messaging.unreadCounts(f.reader.id)).total).toBe(0);
+    },
+  );
 
   it('requires a nonempty bounded note and rejects direct target overrides', () => {
-    expect(removeReportedMessageSchema.parse({ resolutionNote: '  Reviewed  ' })).toEqual({ resolutionNote: 'Reviewed' });
-    for (const input of [{}, { resolutionNote: ' ' }, { resolutionNote: 'x'.repeat(2001) },
-      { ...note, targetPublicId: randomUUID() }, { ...note, targetType: 'showcase_message' }]) {
+    expect(removeReportedMessageSchema.parse({ resolutionNote: '  Reviewed  ' })).toEqual({
+      resolutionNote: 'Reviewed',
+    });
+    for (const input of [
+      {},
+      { resolutionNote: ' ' },
+      { resolutionNote: 'x'.repeat(2001) },
+      { ...note, targetPublicId: randomUUID() },
+      { ...note, targetType: 'showcase_message' },
+    ]) {
       expect(removeReportedMessageSchema.safeParse(input).success).toBe(false);
     }
   });
@@ -214,29 +319,50 @@ describe('reported message removal', () => {
     expect(await removalRows(f.target)).toHaveLength(0);
   }
 
-  it.each(kinds)('%s: denies non-admins, out-of-scope admins and direct message IDs', async (kind) => {
-    const f = await fixture(kind);
-    await expect(moderation.removeReportedMessage(scope(f.reader.id), f.reportId, note))
-      .rejects.toMatchObject({ status: 403 });
-    await expect(moderation.removeReportedMessage(scope(f.sender.id), f.reportId, note))
-      .rejects.toMatchObject({ status: 403 });
-    const provinceAdmin = { ...admin, platformRole: 'province_admin' as const, adminProvinceId: otherProvince };
-    const districtAdmin = { ...admin, platformRole: 'district_admin' as const, adminDistrictId: siblingDistrict };
-    for (const viewer of [provinceAdmin, districtAdmin]) {
-      await expect(moderation.removeReportedMessage(viewer, f.reportId, note))
-        .rejects.toMatchObject({ status: 404 });
-    }
-    for (const id of [f.target, randomUUID()]) {
-      await expect(moderation.removeReportedMessage(admin, id, note)).rejects.toMatchObject({ status: 404 });
-    }
-    await expectUntouched(f);
-  });
+  it.each(kinds)(
+    '%s: denies non-admins, out-of-scope admins and direct message IDs',
+    async (kind) => {
+      const f = await fixture(kind);
+      await expect(
+        moderation.removeReportedMessage(scope(f.reader.id), f.reportId, note),
+      ).rejects.toMatchObject({ status: 403 });
+      await expect(
+        moderation.removeReportedMessage(scope(f.sender.id), f.reportId, note),
+      ).rejects.toMatchObject({ status: 403 });
+      const provinceAdmin = {
+        ...admin,
+        platformRole: 'province_admin' as const,
+        adminProvinceId: otherProvince,
+      };
+      const districtAdmin = {
+        ...admin,
+        platformRole: 'district_admin' as const,
+        adminDistrictId: siblingDistrict,
+      };
+      for (const viewer of [provinceAdmin, districtAdmin]) {
+        await expect(
+          moderation.removeReportedMessage(viewer, f.reportId, note),
+        ).rejects.toMatchObject({ status: 404 });
+      }
+      for (const id of [f.target, randomUUID()]) {
+        await expect(moderation.removeReportedMessage(admin, id, note)).rejects.toMatchObject({
+          status: 404,
+        });
+      }
+      await expectUntouched(f);
+    },
+  );
 
   for (const role of ['province_admin', 'district_admin'] as const) {
     it.each(kinds)(`%s: permits an in-scope ${role} without chat membership`, async (kind) => {
       const f = await fixture(kind);
       // Administrative assignment, not the admin's personal location, controls access.
-      const viewer = { ...admin, platformRole: role, provinceId: otherProvince, districtId: otherDistrict };
+      const viewer = {
+        ...admin,
+        platformRole: role,
+        provinceId: otherProvince,
+        districtId: otherDistrict,
+      };
       const result = await moderation.removeReportedMessage(viewer, f.reportId, note);
       expect(result.report.status).toBe('resolved');
       expect((await f.stored()).deleted_by_user_id).toBe(admin.userId);
@@ -254,61 +380,94 @@ describe('reported message removal', () => {
     }
   }
 
-  it.each(kinds)('%s: rechecks current target location, not just the report snapshot', async (kind) => {
-    const f = await fixture(kind);
-    await moveTarget(f, province, siblingDistrict);
-    await expect(moderation.removeReportedMessage({ ...admin, platformRole: 'district_admin' }, f.reportId, note))
-      .rejects.toMatchObject({ status: 404 });
-    await moveTarget(f, otherProvince, otherDistrict);
-    await expect(moderation.removeReportedMessage({ ...admin, platformRole: 'province_admin' }, f.reportId, note))
-      .rejects.toMatchObject({ status: 404 });
-    // Moving the target into another admin's scope does not grant access to the old report.
-    await expect(moderation.removeReportedMessage({ ...admin, platformRole: 'province_admin', adminProvinceId: otherProvince }, f.reportId, note))
-      .rejects.toMatchObject({ status: 404 });
-    await expectUntouched(f);
-    expect((await moderation.removeReportedMessage(admin, f.reportId, note)).report.status).toBe('resolved');
-  });
+  it.each(kinds)(
+    '%s: rechecks current target location, not just the report snapshot',
+    async (kind) => {
+      const f = await fixture(kind);
+      await moveTarget(f, province, siblingDistrict);
+      await expect(
+        moderation.removeReportedMessage(
+          { ...admin, platformRole: 'district_admin' },
+          f.reportId,
+          note,
+        ),
+      ).rejects.toMatchObject({ status: 404 });
+      await moveTarget(f, otherProvince, otherDistrict);
+      await expect(
+        moderation.removeReportedMessage(
+          { ...admin, platformRole: 'province_admin' },
+          f.reportId,
+          note,
+        ),
+      ).rejects.toMatchObject({ status: 404 });
+      // Moving the target into another admin's scope does not grant access to the old report.
+      await expect(
+        moderation.removeReportedMessage(
+          { ...admin, platformRole: 'province_admin', adminProvinceId: otherProvince },
+          f.reportId,
+          note,
+        ),
+      ).rejects.toMatchObject({ status: 404 });
+      await expectUntouched(f);
+      expect((await moderation.removeReportedMessage(admin, f.reportId, note)).report.status).toBe(
+        'resolved',
+      );
+    },
+  );
 
   it.each(kinds)('%s: concurrent retries preserve the first removal decision', async (kind) => {
     const f = await fixture(kind);
     const otherAdmin = scope((await user()).id, 'super_admin');
     const results = await Promise.all([
       moderation.removeReportedMessage(admin, f.reportId, note),
-      moderation.removeReportedMessage(otherAdmin, f.reportId, { resolutionNote: 'Second decision' }),
+      moderation.removeReportedMessage(otherAdmin, f.reportId, {
+        resolutionNote: 'Second decision',
+      }),
     ]);
     expect(results[1]).toEqual(results[0]);
     const stored = await f.stored();
-    expect(results[0]!.report).toMatchObject({ status: 'resolved', assignedAdminUserId: stored.deleted_by_user_id });
-    expect(await moderation.removeReportedMessage(otherAdmin, f.reportId, note)).toEqual(results[0]);
+    expect(results[0]!.report).toMatchObject({
+      status: 'resolved',
+      assignedAdminUserId: stored.deleted_by_user_id,
+    });
+    expect(await moderation.removeReportedMessage(otherAdmin, f.reportId, note)).toEqual(
+      results[0],
+    );
     expect(await f.stored()).toEqual(stored);
     expect((await history(f.reportId)).map((h) => h.action)).toEqual(['create', 'remove_message']);
     expect(await removalRows(f.target)).toHaveLength(1);
   });
 
-  it.each(kinds)('%s: an already removed target does not fabricate a removal decision', async (kind) => {
-    const f = await fixture(kind);
-    await database.sql`update ${database.sql(f.table)} set deleted_at=now(), deleted_by_user_id=${f.sender.id}
+  it.each(kinds)(
+    '%s: an already removed target does not fabricate a removal decision',
+    async (kind) => {
+      const f = await fixture(kind);
+      await database.sql`update ${database.sql(f.table)} set deleted_at=now(), deleted_by_user_id=${f.sender.id}
       where public_id=${f.target}`;
-    const stored = await f.stored();
-    const before = await moderation.report(admin, f.reportId);
-    // Mutation responses do not join the reporter profile, unlike the detail read.
-    expect(await moderation.removeReportedMessage(admin, f.reportId, note)).toEqual({
-      report: { ...before.report, reporterSummary: null },
-    });
-    expect(await moderation.report(admin, f.reportId)).toEqual(before);
-    expect(await f.stored()).toEqual(stored);
-    expect((await history(f.reportId)).map((h) => h.action)).toEqual(['create']);
-    expect(await removalRows(f.target)).toHaveLength(0);
-  });
+      const stored = await f.stored();
+      const before = await moderation.report(admin, f.reportId);
+      // Mutation responses do not join the reporter profile, unlike the detail read.
+      expect(await moderation.removeReportedMessage(admin, f.reportId, note)).toEqual({
+        report: { ...before.report, reporterSummary: null },
+      });
+      expect(await moderation.report(admin, f.reportId)).toEqual(before);
+      expect(await f.stored()).toEqual(stored);
+      expect((await history(f.reportId)).map((h) => h.action)).toEqual(['create']);
+      expect(await removalRows(f.target)).toHaveLength(0);
+    },
+  );
 
   it.each(kinds)('%s: closed reports cannot be used to remove a message', async (kind) => {
     for (const status of ['dismissed', 'resolved'] as const) {
       const f = await fixture(kind);
-      if (status === 'dismissed') await moderation.dismissReport(admin, f.reportId, { resolutionCode: 'no_violation' });
+      if (status === 'dismissed')
+        await moderation.dismissReport(admin, f.reportId, { resolutionCode: 'no_violation' });
       else await moderation.resolveReport(admin, f.reportId, { resolutionCode: 'other' });
       const before = await moderation.report(admin, f.reportId);
       const beforeHistory = await history(f.reportId);
-      await expect(moderation.removeReportedMessage(admin, f.reportId, note)).rejects.toMatchObject({ status: 409 });
+      await expect(moderation.removeReportedMessage(admin, f.reportId, note)).rejects.toMatchObject(
+        { status: 409 },
+      );
       expect(await moderation.report(admin, f.reportId)).toEqual(before);
       expect(await history(f.reportId)).toEqual(beforeHistory);
       expect((await f.stored()).deleted_at).toBeNull();
@@ -316,25 +475,33 @@ describe('reported message removal', () => {
     }
   });
 
-  it.each(kinds)('%s: audit insert failure rolls back deletion, resolution and history', async (kind) => {
-    const f = await fixture(kind);
-    const before = await moderation.report(admin, f.reportId);
-    // Fail at the audit boundary inside the real transaction, without changing
-    // shared database objects or affecting any other service instance.
-    const audit = vi.spyOn(
-      moderation as unknown as { auditInTx(sql: TransactionSql): Promise<void> },
-      'auditInTx',
-    ).mockImplementationOnce(async (sql) => {
-      await sql`select 1 / 0`;
-    });
-    try {
-      await expect(moderation.removeReportedMessage(admin, f.reportId, note))
-        .rejects.toMatchObject({ code: '22012' });
-      await expectUntouched(f);
-      expect(await moderation.report(admin, f.reportId)).toEqual(before);
-    } finally {
-      audit.mockRestore();
-    }
-    expect((await moderation.removeReportedMessage(admin, f.reportId, note)).report.status).toBe('resolved');
-  });
+  it.each(kinds)(
+    '%s: audit insert failure rolls back deletion, resolution and history',
+    async (kind) => {
+      const f = await fixture(kind);
+      const before = await moderation.report(admin, f.reportId);
+      // Fail at the audit boundary inside the real transaction, without changing
+      // shared database objects or affecting any other service instance.
+      const audit = vi
+        .spyOn(
+          moderation as unknown as { auditInTx(sql: TransactionSql): Promise<void> },
+          'auditInTx',
+        )
+        .mockImplementationOnce(async (sql) => {
+          await sql`select 1 / 0`;
+        });
+      try {
+        await expect(
+          moderation.removeReportedMessage(admin, f.reportId, note),
+        ).rejects.toMatchObject({ code: '22012' });
+        await expectUntouched(f);
+        expect(await moderation.report(admin, f.reportId)).toEqual(before);
+      } finally {
+        audit.mockRestore();
+      }
+      expect((await moderation.removeReportedMessage(admin, f.reportId, note)).report.status).toBe(
+        'resolved',
+      );
+    },
+  );
 });

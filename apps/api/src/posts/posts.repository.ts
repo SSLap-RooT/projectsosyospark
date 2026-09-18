@@ -960,11 +960,7 @@ export class PostsRepository {
           ),
         )
         .limit(1);
-      if (
-        !comment ||
-        (comment.authorUserId !== params.scope.userId &&
-          !canModerate)
-      ) {
+      if (!comment || (comment.authorUserId !== params.scope.userId && !canModerate)) {
         return false;
       }
       const updated = await tx
@@ -1416,10 +1412,7 @@ export class PostsRepository {
         .from(posts)
         .where(and(eq(posts.publicId, publicId), ne(posts.status, 'deleted')))
         .limit(1);
-      if (
-        !post ||
-        (post.authorUserId !== scope.userId && !canAdminModeratePost(scope, post))
-      ) {
+      if (!post || (post.authorUserId !== scope.userId && !canAdminModeratePost(scope, post))) {
         return;
       }
       const removed = await this.softDeletePost(tx, post.authorUserId, publicId, now);

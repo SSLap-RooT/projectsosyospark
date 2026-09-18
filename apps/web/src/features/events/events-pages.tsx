@@ -729,33 +729,44 @@ const eventFormErrors = {
 
 const eventLifecycleCopy = {
   tr: {
-    readOnly: 'Bu etkinliğin bilgileri ve kapağı artık düzenlenemez. Yetkili katılımcı işlemleri kendi süreleri içinde kullanılabilir.',
-    sessionRequired: 'Önce bilet tarama oturumu aç. Süresi dolduysa etkinliğin doğrulama saatlerini kontrol et.',
+    readOnly:
+      'Bu etkinliğin bilgileri ve kapağı artık düzenlenemez. Yetkili katılımcı işlemleri kendi süreleri içinde kullanılabilir.',
+    sessionRequired:
+      'Önce bilet tarama oturumu aç. Süresi dolduysa etkinliğin doğrulama saatlerini kontrol et.',
     windowClosed: 'Bilet tarama, başlangıçtan 6 saat önce açılır ve etkinlik bitişinde kapanır.',
     attendanceClosed: 'Katılım doğrulama süresi kapalı. Etkinlik saatlerini kontrol et.',
     used: 'Bu bilet daha önce kullanılmış. Aynı bilet tekrar doğrulanamaz.',
-    invalid: 'Bilet veya tarama oturumu geçersiz. Doğru etkinliğin güncel biletini kullandığını kontrol et; gerekirse yeni oturum aç.',
+    invalid:
+      'Bilet veya tarama oturumu geçersiz. Doğru etkinliğin güncel biletini kullandığını kontrol et; gerekirse yeni oturum aç.',
     forbidden: 'Bu etkinlik için işlem yetkin yok veya etkinlik artık erişilebilir değil.',
     signIn: 'Oturumun sona ermiş. Yeniden giriş yapıp tekrar dene.',
   },
   en: {
-    readOnly: 'Event information and cover can no longer be edited. Authorized participant actions remain available within their own time windows.',
-    sessionRequired: 'Open a ticket scan session first. If it has expired, check the event verification times.',
+    readOnly:
+      'Event information and cover can no longer be edited. Authorized participant actions remain available within their own time windows.',
+    sessionRequired:
+      'Open a ticket scan session first. If it has expired, check the event verification times.',
     windowClosed: 'Ticket scanning opens 6 hours before the start and closes at the event end.',
     attendanceClosed: 'The attendance verification window is closed. Check the event times.',
     used: 'This ticket has already been used and cannot be verified again.',
-    invalid: 'The ticket or scan session is invalid. Check that you have the current ticket for this event; open a new session if needed.',
+    invalid:
+      'The ticket or scan session is invalid. Check that you have the current ticket for this event; open a new session if needed.',
     forbidden: 'You do not have permission for this event, or it is no longer available.',
     signIn: 'Your login session has expired. Sign in again and retry.',
   },
   de: {
-    readOnly: 'Veranstaltungsdaten und Titelbild können nicht mehr bearbeitet werden. Berechtigte Teilnehmeraktionen bleiben innerhalb ihrer eigenen Zeitfenster verfügbar.',
-    sessionRequired: 'Öffne zuerst eine Ticket-Scan-Sitzung. Prüfe bei Ablauf die Bestätigungszeiten der Veranstaltung.',
+    readOnly:
+      'Veranstaltungsdaten und Titelbild können nicht mehr bearbeitet werden. Berechtigte Teilnehmeraktionen bleiben innerhalb ihrer eigenen Zeitfenster verfügbar.',
+    sessionRequired:
+      'Öffne zuerst eine Ticket-Scan-Sitzung. Prüfe bei Ablauf die Bestätigungszeiten der Veranstaltung.',
     windowClosed: 'Ticket-Scans sind ab 6 Stunden vor Beginn bis zum Veranstaltungsende möglich.',
-    attendanceClosed: 'Das Zeitfenster zur Teilnahmebestätigung ist geschlossen. Prüfe die Veranstaltungszeiten.',
+    attendanceClosed:
+      'Das Zeitfenster zur Teilnahmebestätigung ist geschlossen. Prüfe die Veranstaltungszeiten.',
     used: 'Dieses Ticket wurde bereits verwendet und kann nicht erneut bestätigt werden.',
-    invalid: 'Ticket oder Scan-Sitzung ungültig. Prüfe das aktuelle Ticket für diese Veranstaltung und öffne bei Bedarf eine neue Sitzung.',
-    forbidden: 'Du hast keine Berechtigung für diese Veranstaltung oder sie ist nicht mehr verfügbar.',
+    invalid:
+      'Ticket oder Scan-Sitzung ungültig. Prüfe das aktuelle Ticket für diese Veranstaltung und öffne bei Bedarf eine neue Sitzung.',
+    forbidden:
+      'Du hast keine Berechtigung für diese Veranstaltung oder sie ist nicht mehr verfügbar.',
     signIn: 'Deine Anmeldung ist abgelaufen. Melde dich erneut an und versuche es noch einmal.',
   },
 } as const;
@@ -1106,7 +1117,15 @@ const eventChatCopy = {
   },
 } as const;
 
-export function EventChatSection({ event, slug, locale }: { event: Event; slug: string; locale: Locale }) {
+export function EventChatSection({
+  event,
+  slug,
+  locale,
+}: {
+  event: Event;
+  slug: string;
+  locale: Locale;
+}) {
   const t = eventChatCopy[locale];
   const [conversations, setConversations] = useState<DmConversation[]>([]);
   const [selectedPublicId, setSelectedPublicId] = useState<string | null>(null);
@@ -1134,7 +1153,8 @@ export function EventChatSection({ event, slug, locale }: { event: Event; slug: 
         if (!active) return;
         // Editing permission expires and can also belong to regional admins.
         // Neither case changes who owns these private participant conversations.
-        const owner = session.authenticated &&
+        const owner =
+          session.authenticated &&
           event.organizer.username !== null &&
           session.user.profile.username === event.organizer.username;
         setIsOwner(owner);
@@ -2895,154 +2915,157 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
 
           {event.viewerCanEdit ? (
             <>
-          <EventHostingRoundSetup locale={locale} event={event} />
+              <EventHostingRoundSetup locale={locale} event={event} />
 
-          <Panel>
-            <PanelHead title={t.coverImage} description={t.coverImageHint} />
-            <PanelBody>
-              <div className="event-manage-cover">
-                <div className="event-manage-cover__preview">
-                  <img src={event.coverUrl || DEFAULT_EVENT_COVER} alt={event.title} />
-                </div>
-                <div className="ss-btn-row" style={{ marginTop: '0.75rem' }}>
-                  <label className="ss-button ss-button--secondary ss-button--sm">
-                    {uploadingCover ? t.saving : event.coverUrl ? t.changeCover : t.uploadCover}
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      style={{ display: 'none' }}
-                      disabled={uploadingCover}
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) void handleCoverUpload(file);
-                        e.target.value = '';
-                      }}
-                    />
-                  </label>
-                  {event.coverUrl ? (
-                    <button
-                      type="button"
-                      className="ss-button ss-button--ghost ss-button--sm"
-                      disabled={uploadingCover}
-                      onClick={() => void handleCoverRemove()}
-                    >
-                      {t.removeCover}
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-            </PanelBody>
-          </Panel>
-
-          <Panel>
-            <PanelHead title={t.titleLabel} />
-            <PanelBody>
-              <form className="ss-form" onSubmit={(item) => void save(item)}>
-                <label className="ss-label">
-                  {t.titleLabel}
-                  <input name="title" defaultValue={event.title} suppressHydrationWarning />
-                </label>
-                <label className="ss-label">
-                  {t.description}
-                  <textarea
-                    name="description"
-                    rows={4}
-                    defaultValue={event.description}
-                    suppressHydrationWarning
-                  />
-                </label>
-                <div className="ss-form__grid">
-                  <label className="ss-label">
-                    {t.category}
-                    <select
-                      name="categorySlug"
-                      defaultValue={
-                        categories.some((category) => category.slug === event.category.slug)
-                          ? event.category.slug
-                          : ''
-                      }
-                      required
-                      suppressHydrationWarning
-                    >
-                      <option value="" disabled>
-                        {t.category}
-                      </option>
-                      {categories.map((category) => (
-                        <option key={category.slug} value={category.slug}>
-                          {categoryLabel(t, category)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="ss-label">
-                    {hostingModeText(locale).label}
-                    <select
-                      name="hostingMode"
-                      defaultValue={event.hostingMode}
-                      suppressHydrationWarning
-                    >
-                      <option value="no_venue">{hostingModeText(locale).noVenue}</option>
-                      <option value="direct_venue">{hostingModeText(locale).direct}</option>
-                      {event.organizer.type !== 'user' ? (
-                        <>
-                          <option value="hosting_offers">{hostingModeText(locale).offers}</option>
-                          <option value="sealed_hosting_bid">
-                            {hostingModeText(locale).sealed}
-                          </option>
-                        </>
+              <Panel>
+                <PanelHead title={t.coverImage} description={t.coverImageHint} />
+                <PanelBody>
+                  <div className="event-manage-cover">
+                    <div className="event-manage-cover__preview">
+                      <img src={event.coverUrl || DEFAULT_EVENT_COVER} alt={event.title} />
+                    </div>
+                    <div className="ss-btn-row" style={{ marginTop: '0.75rem' }}>
+                      <label className="ss-button ss-button--secondary ss-button--sm">
+                        {uploadingCover ? t.saving : event.coverUrl ? t.changeCover : t.uploadCover}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          style={{ display: 'none' }}
+                          disabled={uploadingCover}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) void handleCoverUpload(file);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      {event.coverUrl ? (
+                        <button
+                          type="button"
+                          className="ss-button ss-button--ghost ss-button--sm"
+                          disabled={uploadingCover}
+                          onClick={() => void handleCoverRemove()}
+                        >
+                          {t.removeCover}
+                        </button>
                       ) : null}
-                    </select>
-                    <span className="ss-label__hint">{hostingModeText(locale).choiceHint}</span>
-                  </label>
-                  <label className="ss-label">
-                    {t.venue}
-                    <input
-                      name="venueName"
-                      defaultValue={event.venueName ?? ''}
-                      suppressHydrationWarning
-                    />
-                  </label>
-                  <label className="ss-label">
-                    {t.address}
-                    <input
-                      name="addressText"
-                      defaultValue={event.addressText ?? ''}
-                      suppressHydrationWarning
-                    />
-                  </label>
-                </div>
-                {event.organizer.type !== 'user' &&
-                event.confirmedCount >= 10 &&
-                event.confirmedCount <= 24 ? (
-                  <Note>{hostingModeText(locale).offersSuggestion}</Note>
-                ) : null}
-                {event.organizer.type !== 'user' && event.confirmedCount >= 25 ? (
-                  <Note>{hostingModeText(locale).sealedSuggestion}</Note>
-                ) : null}
-                <label className="ss-label">
-                  {t.attendanceMode}
-                  <select
-                    name="attendanceMode"
-                    defaultValue={event.attendanceMode}
-                    suppressHydrationWarning
-                  >
-                    <option value="self_present">{t.attendanceModeSelf}</option>
-                    <option value="event_code">{t.attendanceModeCode}</option>
-                    <option value="organizer">{t.attendanceModeOrganizer}</option>
-                    <option value="ticket">{t.attendanceModeTicket}</option>
-                  </select>
-                </label>
-                <div className="ss-form__actions">
-                  <button type="submit" className="ss-button ss-button--primary">
-                    {t.save}
-                  </button>
-                </div>
-              </form>
-            </PanelBody>
-          </Panel>
+                    </div>
+                  </div>
+                </PanelBody>
+              </Panel>
 
+              <Panel>
+                <PanelHead title={t.titleLabel} />
+                <PanelBody>
+                  <form className="ss-form" onSubmit={(item) => void save(item)}>
+                    <label className="ss-label">
+                      {t.titleLabel}
+                      <input name="title" defaultValue={event.title} suppressHydrationWarning />
+                    </label>
+                    <label className="ss-label">
+                      {t.description}
+                      <textarea
+                        name="description"
+                        rows={4}
+                        defaultValue={event.description}
+                        suppressHydrationWarning
+                      />
+                    </label>
+                    <div className="ss-form__grid">
+                      <label className="ss-label">
+                        {t.category}
+                        <select
+                          name="categorySlug"
+                          defaultValue={
+                            categories.some((category) => category.slug === event.category.slug)
+                              ? event.category.slug
+                              : ''
+                          }
+                          required
+                          suppressHydrationWarning
+                        >
+                          <option value="" disabled>
+                            {t.category}
+                          </option>
+                          {categories.map((category) => (
+                            <option key={category.slug} value={category.slug}>
+                              {categoryLabel(t, category)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="ss-label">
+                        {hostingModeText(locale).label}
+                        <select
+                          name="hostingMode"
+                          defaultValue={event.hostingMode}
+                          suppressHydrationWarning
+                        >
+                          <option value="no_venue">{hostingModeText(locale).noVenue}</option>
+                          <option value="direct_venue">{hostingModeText(locale).direct}</option>
+                          {event.organizer.type !== 'user' ? (
+                            <>
+                              <option value="hosting_offers">
+                                {hostingModeText(locale).offers}
+                              </option>
+                              <option value="sealed_hosting_bid">
+                                {hostingModeText(locale).sealed}
+                              </option>
+                            </>
+                          ) : null}
+                        </select>
+                        <span className="ss-label__hint">{hostingModeText(locale).choiceHint}</span>
+                      </label>
+                      <label className="ss-label">
+                        {t.venue}
+                        <input
+                          name="venueName"
+                          defaultValue={event.venueName ?? ''}
+                          suppressHydrationWarning
+                        />
+                      </label>
+                      <label className="ss-label">
+                        {t.address}
+                        <input
+                          name="addressText"
+                          defaultValue={event.addressText ?? ''}
+                          suppressHydrationWarning
+                        />
+                      </label>
+                    </div>
+                    {event.organizer.type !== 'user' &&
+                    event.confirmedCount >= 10 &&
+                    event.confirmedCount <= 24 ? (
+                      <Note>{hostingModeText(locale).offersSuggestion}</Note>
+                    ) : null}
+                    {event.organizer.type !== 'user' && event.confirmedCount >= 25 ? (
+                      <Note>{hostingModeText(locale).sealedSuggestion}</Note>
+                    ) : null}
+                    <label className="ss-label">
+                      {t.attendanceMode}
+                      <select
+                        name="attendanceMode"
+                        defaultValue={event.attendanceMode}
+                        suppressHydrationWarning
+                      >
+                        <option value="self_present">{t.attendanceModeSelf}</option>
+                        <option value="event_code">{t.attendanceModeCode}</option>
+                        <option value="organizer">{t.attendanceModeOrganizer}</option>
+                        <option value="ticket">{t.attendanceModeTicket}</option>
+                      </select>
+                    </label>
+                    <div className="ss-form__actions">
+                      <button type="submit" className="ss-button ss-button--primary">
+                        {t.save}
+                      </button>
+                    </div>
+                  </form>
+                </PanelBody>
+              </Panel>
             </>
-          ) : <Note>{eventLifecycleCopy[locale].readOnly}</Note>}
+          ) : (
+            <Note>{eventLifecycleCopy[locale].readOnly}</Note>
+          )}
 
           {event.attendanceMode === 'event_code' && event.attendanceWindowOpen ? (
             <Panel>
@@ -3092,7 +3115,9 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
                       </span>
                     </div>
                     <div className="user-row__actions">
-                      {event.attendanceWindowOpen && item.attendanceLevel !== 'verified' && !item.waitlistPosition ? (
+                      {event.attendanceWindowOpen &&
+                      item.attendanceLevel !== 'verified' &&
+                      !item.waitlistPosition ? (
                         <button
                           type="button"
                           className="ss-button ss-button--ghost ss-button--sm"
@@ -3296,9 +3321,13 @@ export function EventCheckInPage({ slug, locale }: { slug: string; locale: Local
 export function isScanSessionActive(session: EventCheckInSession | null, slug: string): boolean {
   const now = Date.now();
   return Boolean(
-    session && session.publicId && session.eventSlug === slug && !session.closedAt &&
+    session &&
+    session.publicId &&
+    session.eventSlug === slug &&
+    !session.closedAt &&
     Date.parse(session.openedAt) < Date.parse(session.closesAt) &&
-    Date.parse(session.openedAt) <= now && Date.parse(session.closesAt) >= now,
+    Date.parse(session.openedAt) <= now &&
+    Date.parse(session.closesAt) >= now,
   );
 }
 
@@ -3315,11 +3344,14 @@ function EventCheckInScanner({ slug, locale }: { slug: string; locale: Locale })
   useEffect(() => {
     if (!session) return;
     // Existing tickets remain valid at the exact closing instant, but not after it.
-    const timer = window.setTimeout(() => {
-      setSession(null);
-      setResult(null);
-      setError(eventLifecycleCopy[locale].sessionRequired);
-    }, Math.max(0, Math.min(Date.parse(session.closesAt) - Date.now() + 1, 2_147_483_647)));
+    const timer = window.setTimeout(
+      () => {
+        setSession(null);
+        setResult(null);
+        setError(eventLifecycleCopy[locale].sessionRequired);
+      },
+      Math.max(0, Math.min(Date.parse(session.closesAt) - Date.now() + 1, 2_147_483_647)),
+    );
     return () => window.clearTimeout(timer);
   }, [session, locale]);
 
@@ -3365,10 +3397,12 @@ function EventCheckInScanner({ slug, locale }: { slug: string; locale: Locale })
       setToken('');
     } catch (caught) {
       setError(eventActionError(locale, caught, t.error));
-      if (caught instanceof EventsApiError && (
-        [401, 403, 404].includes(caught.status) ||
-        caught.code === 'EVENT_TICKET_INVALID' || caught.code === 'EVENT_CHECK_IN_WINDOW_CLOSED'
-      )) {
+      if (
+        caught instanceof EventsApiError &&
+        ([401, 403, 404].includes(caught.status) ||
+          caught.code === 'EVENT_TICKET_INVALID' ||
+          caught.code === 'EVENT_CHECK_IN_WINDOW_CLOSED')
+      ) {
         setSession(null);
       }
     } finally {
@@ -3399,7 +3433,11 @@ function EventCheckInScanner({ slug, locale }: { slug: string; locale: Locale })
         </div>
       </header>
 
-      {sessionActive ? <InlineAlert tone="success">{t.sessionOpen}</InlineAlert> : <Note>{eventLifecycleCopy[locale].sessionRequired}</Note>}
+      {sessionActive ? (
+        <InlineAlert tone="success">{t.sessionOpen}</InlineAlert>
+      ) : (
+        <Note>{eventLifecycleCopy[locale].sessionRequired}</Note>
+      )}
       {error ? <InlineAlert>{error}</InlineAlert> : null}
       {result ? (
         <InlineAlert tone="success" icon={<IconCheckCircle size={18} />}>
@@ -3422,7 +3460,11 @@ function EventCheckInScanner({ slug, locale }: { slug: string; locale: Locale })
               />
             </label>
             <div className="ss-form__actions">
-              <button type="submit" className="ss-button ss-button--primary" disabled={busy || !sessionActive || !token.trim()}>
+              <button
+                type="submit"
+                className="ss-button ss-button--primary"
+                disabled={busy || !sessionActive || !token.trim()}
+              >
                 <IconCheckCircle size={16} />
                 {t.scan}
               </button>

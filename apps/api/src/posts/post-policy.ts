@@ -6,10 +6,7 @@ export interface PostPolicyResource {
   readonly scope: 'province' | 'district';
 }
 
-export function canAdminModeratePost(
-  viewer: ViewerScope,
-  post: PostPolicyResource,
-): boolean {
+export function canAdminModeratePost(viewer: ViewerScope, post: PostPolicyResource): boolean {
   if (viewer.platformRole === 'super_admin') return true;
   if (viewer.platformRole === 'province_admin') {
     return viewer.adminProvinceId === post.provinceId;

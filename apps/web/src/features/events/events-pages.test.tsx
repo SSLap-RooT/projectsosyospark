@@ -10,7 +10,9 @@ import { EventChatSection, EventDetailPage, isScanSessionActive } from './events
 
 vi.mock('next/link', () => ({
   default: ({ href, children, ...props }: ComponentProps<'a'> & { href: string }) => (
-    <a href={href} {...props}>{children}</a>
+    <a href={href} {...props}>
+      {children}
+    </a>
   ),
 }));
 
@@ -52,7 +54,9 @@ afterEach(() => {
 describe('EventChatSection ownership', () => {
   it('keeps the ended-event organizer in the owner view', async () => {
     vi.setSystemTime(new Date('2026-09-16T12:00:00.000Z'));
-    vi.mocked(fetchClientSession).mockResolvedValue(ownerSession as Awaited<ReturnType<typeof fetchClientSession>>);
+    vi.mocked(fetchClientSession).mockResolvedValue(
+      ownerSession as Awaited<ReturnType<typeof fetchClientSession>>,
+    );
     vi.mocked(fetchConversations).mockResolvedValue({ conversations: [], nextCursor: null });
 
     render(<EventChatSection event={event} slug={event.slug} locale="en" />);
@@ -69,7 +73,11 @@ describe('EventChatSection ownership', () => {
     vi.mocked(fetchConversations).mockResolvedValue({ conversations: [], nextCursor: null });
 
     const { container } = render(
-      <EventChatSection event={{ ...event, viewerCanEdit: true } as Event} slug={event.slug} locale="en" />,
+      <EventChatSection
+        event={{ ...event, viewerCanEdit: true } as Event}
+        slug={event.slug}
+        locale="en"
+      />,
     );
 
     await vi.waitFor(() => expect(fetchClientSession).toHaveBeenCalled());
@@ -84,7 +92,12 @@ describe('EventDetailPage organizer actions', () => {
       ...event,
       description: 'Description',
       category: { slug: 'community', nameKey: 'community' },
-      organizer: { type: 'group', displayName: 'Test Group', groupSlug: 'test-group', username: null },
+      organizer: {
+        type: 'group',
+        displayName: 'Test Group',
+        groupSlug: 'test-group',
+        username: null,
+      },
       scope: 'district',
       eventType: 'scheduled',
       status: 'published',
@@ -176,7 +189,9 @@ describe('isScanSessionActive', () => {
     ['zero-duration session', { ...valid, closesAt: valid.openedAt }],
   ])('rejects %s', (_name, session) => {
     vi.setSystemTime(new Date('2026-09-16T10:00:00.000Z'));
-    expect(isScanSessionActive(session as Parameters<typeof isScanSessionActive>[0], 'test-event')).toBe(false);
+    expect(
+      isScanSessionActive(session as Parameters<typeof isScanSessionActive>[0], 'test-event'),
+    ).toBe(false);
   });
 
   it('accepts a valid session through the inclusive closing boundary', () => {

@@ -357,7 +357,11 @@ export class ModerationService {
       `;
       if (!report) throw notFound('REPORT_NOT_FOUND');
       if (!['dm_message', 'group_chat_message'].includes(report.target_type)) {
-        throw moderationError('REPORT_TARGET_NOT_MESSAGE', HttpStatus.BAD_REQUEST, 'Message report required');
+        throw moderationError(
+          'REPORT_TARGET_NOT_MESSAGE',
+          HttpStatus.BAD_REQUEST,
+          'Message report required',
+        );
       }
       const target = await this.lockReportedMessage(sql, scope, report);
       if (!target) throw notFound('REPORT_TARGET_NOT_FOUND');
@@ -367,7 +371,11 @@ export class ModerationService {
           where report_id = ${report.id} and action = 'remove_message'
         `;
         if (target.deleted_at && removal) return report;
-        throw moderationError('REPORT_ALREADY_CLOSED', HttpStatus.CONFLICT, 'Report already closed');
+        throw moderationError(
+          'REPORT_ALREADY_CLOSED',
+          HttpStatus.CONFLICT,
+          'Report already closed',
+        );
       }
       // A local moderator or another report may already have removed this message.
       // Preserve the original remover and do not manufacture a second removal decision.
@@ -389,11 +397,18 @@ export class ModerationService {
         insert into moderation_report_history (report_id, actor_user_id, from_status, to_status, action, note)
         values (${report.id}, ${scope.userId}, ${report.status}, 'resolved', 'remove_message', ${input.resolutionNote})
       `;
-      await this.auditInTx(sql, scope.userId, 'report.remove_message', report.target_type, report.target_public_id, {
-        reportPublicId: publicId,
-        resolutionCode: 'action_taken',
-        resolutionNote: input.resolutionNote,
-      });
+      await this.auditInTx(
+        sql,
+        scope.userId,
+        'report.remove_message',
+        report.target_type,
+        report.target_public_id,
+        {
+          reportPublicId: publicId,
+          resolutionCode: 'action_taken',
+          resolutionNote: input.resolutionNote,
+        },
+      );
       return updated;
     });
     if (!row) throw notFound('REPORT_NOT_FOUND');
@@ -411,7 +426,9 @@ export class ModerationService {
       `;
       return message;
     }
-    const [message] = await sql<{ deleted_at: Date | null; sender_user_id: string; event_id: string | null }[]>`
+    const [message] = await sql<
+      { deleted_at: Date | null; sender_user_id: string; event_id: string | null }[]
+    >`
       select m.deleted_at, m.sender_user_id, c.event_id from dm_messages m
       join dm_conversations c on c.id = m.conversation_id
       where m.public_id = ${report.target_public_id}
@@ -879,7 +896,9 @@ export class ModerationService {
     publicId: string,
   ): Promise<ResolvedTarget | null> {
     if (type === 'dm_message') {
-      const [conversation] = await this.database.sql<{ public_id: string; event_id: string | null }[]>`
+      const [conversation] = await this.database.sql<
+        { public_id: string; event_id: string | null }[]
+      >`
         select c.public_id, c.event_id from dm_messages m
         join dm_conversations c on c.id = m.conversation_id
         join dm_participants me on me.conversation_id = c.id and me.user_id = ${scope.userId}

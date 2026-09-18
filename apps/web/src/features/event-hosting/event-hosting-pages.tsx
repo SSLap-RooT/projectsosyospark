@@ -199,7 +199,8 @@ const copy = {
     reasonRequired: 'Seçim gerekçesi zorunludur.',
     selected: 'Resmî ev sahibi atandı.',
     adminTitle: 'Ev sahipliği yönetimi',
-    adminLead: 'Etkinlik turlarını ve gelen teklifleri inceleyin; gerekçenizi yazarak resmî ev sahibini seçin.',
+    adminLead:
+      'Etkinlik turlarını ve gelen teklifleri inceleyin; gerekçenizi yazarak resmî ev sahibini seçin.',
     mode: 'Ev sahipliği modeli',
     round: 'Tur durumu',
     payment: 'Ödeme durumu',

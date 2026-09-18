@@ -70,7 +70,8 @@ export function canEditEvent(
 
 export function canSubmitEvent(scope: ViewerScope, event: EventPolicyResource): boolean {
   return (
-    canOrganizeEvent(scope, event) && !hasEventEnded(event) &&
+    canOrganizeEvent(scope, event) &&
+    !hasEventEnded(event) &&
     (event.status === 'draft' ||
       event.status === 'rejected' ||
       event.status === 'changes_requested')

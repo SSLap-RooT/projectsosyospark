@@ -31,11 +31,7 @@ describe('RealtimeService', () => {
     });
     await vi.advanceTimersByTimeAsync(15_000);
 
-    expect(received.map((event) => event.type)).toEqual([
-      'heartbeat',
-      'feed.updated',
-      'heartbeat',
-    ]);
+    expect(received.map((event) => event.type)).toEqual(['heartbeat', 'feed.updated', 'heartbeat']);
 
     subscription.unsubscribe();
   });

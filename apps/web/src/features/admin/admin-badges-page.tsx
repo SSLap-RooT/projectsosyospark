@@ -234,9 +234,7 @@ export function AdminBadgesPage({ locale }: { locale: Locale }) {
             />
             <PanelBody>
               <StatusTag plain>{badge.active ? t.active : t.inactive}</StatusTag>
-              {badge.iconUrl ? (
-                <img src={badge.iconUrl} alt="" width={48} height={48} />
-              ) : null}
+              {badge.iconUrl ? <img src={badge.iconUrl} alt="" width={48} height={48} /> : null}
               <form
                 className="ss-form"
                 onSubmit={(event: FormEvent<HTMLFormElement>) => {
