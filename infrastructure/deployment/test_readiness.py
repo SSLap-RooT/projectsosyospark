@@ -74,6 +74,7 @@ class ReadinessTests(ReleaseTests):
                     patches = [
                         (detached, 'SYSTEMD', self.base / 'systemd'),
                         (detached.smoke, 'production_check', lambda *a: step('admin') if calls.count('build') else None),
+                        (detached.smoke, 'browser_readiness_check', lambda *a: step('browser_readiness')),
                         (detached.smoke, 'check', lambda *a: step('admin')),
                         (detached.FirstProduction, 'rollback_validate', lambda *a: None),
                         (detached, 'BASE', self.base), (detached, 'APP', self.base / 'app'),
@@ -123,9 +124,11 @@ class ReadinessTests(ReleaseTests):
                 self.assertTrue(self.a.exists())
                 self.assertEqual((self.b.parent / 'successful.json').exists(), failure is None)
                 if failure is None:
+                    self.assertLess(calls.index('browser_readiness'), calls.index('backup'))
                     phases = [json.loads(line)['phase'] for line in log.getvalue().splitlines()]
                     for phase in ('resources', 'preflight_api', 'preflight_worker', 'preflight_web',
                                   'nginx', 'postgres', 'redis', 'minio', 'migration_pending',
+                                   'browser_harness_readiness',
                                    'baseline_reuse', 'shared_env_validation', 'baseline_validation',
                                   'stage', 'offline_install_serial_shared_api_worker_web_build_seal',
                                   'migration_0055_apply', 'bootstrap_baseline_pointers', 'atomic_switch',

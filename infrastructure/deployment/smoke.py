@@ -11,6 +11,9 @@ CLASSIFICATIONS = {'PASS', 'APPLICATION_REGRESSION', 'CREDENTIAL_FAILURE', 'SMOK
 ENDPOINTS = {'session', 'admin_users', 'input', 'harness', 'credential_db', 'edge'}
 BROWSER_EVIDENCE = {'browser_contracts', 'browser_unavailable', 'edge_response',
                     'browser_signature_banned', 'challenge', 'public_contract'}
+SMOKE_RUNNER = Path('/opt/sosyospark-smoke-runner')
+SMOKE_RUNNER_ENTRYPOINT = SMOKE_RUNNER / 'run-public.py'
+SMOKE_RUNNER_READINESS = SMOKE_RUNNER / 'browser-readiness.mjs'
 
 
 class SmokeFailure(RuntimeError):
@@ -132,20 +135,15 @@ def check(values, event, opener=None, verifier=None):
 
 
 def public_browser_check(values, event):
-    """Closed child protocol; no credentials in argv, environment or diagnostics."""
+    """Run the isolated public browser wrapper; never traverse a release tree."""
     token = values.get('ADMIN_SMOKE_SESSION_TOKEN', '')
     if not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9_\-.~+/=]+', token):
         raise SmokeFailure('CREDENTIAL_FAILURE', 'input')
     try:
-        command = ['/usr/local/bin/node', str(Path(__file__).resolve().parents[2]
-            / 'apps/web/scripts/public-edge-smoke.mjs')]
-        if os.geteuid() == 0:
-            command = ['/usr/sbin/runuser', '-u', 'sosyospark-smoke', '--'] + command
-        result = subprocess.run(command,
-            input=json.dumps({'token': token}).encode(), stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, timeout=75,
-            env={'PATH': '/usr/local/bin:/usr/bin:/bin', 'LANG': 'C.UTF-8',
-                 'PLAYWRIGHT_BROWSERS_PATH': '/opt/sosyospark-smoke-runner/browsers'})
+        result = subprocess.run(['/usr/bin/python3', '-B', str(SMOKE_RUNNER_ENTRYPOINT),
+                                 '--approved-live'],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=85,
+            env={'PATH': '/usr/local/bin:/usr/bin:/bin', 'LANG': 'C.UTF-8'})
         report = json.loads(result.stdout)
         if (not isinstance(report, dict) or set(report) != {'classification', 'endpoint', 'status', 'evidence'}
                 or report['classification'] not in ('PASS', 'SMOKE_INFRASTRUCTURE')
@@ -165,6 +163,29 @@ def public_browser_check(values, event):
           classification=report['classification'], evidence=report['evidence'])
     if report['classification'] != 'PASS':
         raise SmokeFailure(report['classification'], report['endpoint'], report['status'], report['evidence'])
+
+
+def browser_readiness_check(event):
+    """Non-mutating isolated harness check; performs no HTTP or credential access."""
+    report = None
+    try:
+        command = ['/usr/sbin/runuser', '-u', 'sosyospark-smoke', '--', '/usr/bin/env', '-i',
+                   'PATH=/usr/local/bin:/usr/bin:/bin', 'LANG=C.UTF-8',
+                   'HOME=' + str(SMOKE_RUNNER / 'home'),
+                   'PLAYWRIGHT_BROWSERS_PATH=' + str(SMOKE_RUNNER / 'browsers'),
+                   '/usr/local/bin/node', str(SMOKE_RUNNER_READINESS)]
+        result = subprocess.run(command, cwd=SMOKE_RUNNER, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, timeout=30)
+        report = json.loads(result.stdout)
+        if result.returncode != 0 or report != {'readiness': 'PASS'}:
+            raise ValueError('Invalid readiness report')
+    except Exception:
+        report = {'readiness': 'FAIL'}
+    event('browser_harness_readiness', report['readiness'], endpoint='harness', http_status=0,
+          classification='PASS' if report['readiness'] == 'PASS' else 'SMOKE_INFRASTRUCTURE',
+          evidence='browser_contracts' if report['readiness'] == 'PASS' else 'browser_unavailable')
+    if report['readiness'] != 'PASS':
+        raise SmokeFailure('SMOKE_INFRASTRUCTURE', 'harness', 0, 'browser_unavailable')
 
 
 def local_check(values, event, opener=None, verifier=None):
