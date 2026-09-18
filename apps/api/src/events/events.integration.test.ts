@@ -97,6 +97,9 @@ describe('API events integration technical acceptance', () => {
   beforeAll(async () => {
     const env = loadApiEnv({
       ...process.env,
+      NODE_ENV: 'test',
+      APP_ORIGIN: ORIGIN,
+      CORS_ORIGIN: ORIGIN,
       SESSION_COOKIE_SECURE: 'false',
       PASSWORD_ARGON2_MEMORY_KIB: '4096',
       PASSWORD_ARGON2_TIME_COST: '1',
@@ -109,6 +112,19 @@ describe('API events integration technical acceptance', () => {
     // after one request while parallel register/login/location chains continue.
     await created.app.listen(0, '127.0.0.1');
     await seedTurkiyeLocations(created.db);
+    await created.db.sql`
+      insert into event_categories (slug, name_key, position)
+      values
+        ('community', 'events.categories.community', 10),
+        ('sports', 'events.categories.sports', 20),
+        ('culture', 'events.categories.culture', 30),
+        ('education', 'events.categories.education', 40),
+        ('children-and-family', 'events.categories.childrenAndFamily', 50),
+        ('volunteering', 'events.categories.volunteering', 60)
+      on conflict (slug) do update
+      set name_key = excluded.name_key, position = excluded.position,
+          active = true, updated_at = now()
+    `;
 
     const rows = await created.db.sql<
       { province_id: string; province_slug: string; district_id: string; district_slug: string }[]
@@ -137,7 +153,7 @@ describe('API events integration technical acceptance', () => {
     await created.db.close();
   });
 
-  let ipCounter = 400;
+  let ipCounter = Number.parseInt(RUN_ID.slice(-6), 16);
   function nextAuthIp(): string {
     ipCounter += 1;
     const octet1 = (Math.floor(ipCounter / 65536) % 200) + 10;
@@ -188,7 +204,7 @@ describe('API events integration technical acceptance', () => {
       .post('/api/v1/events')
       .set('Origin', ORIGIN)
       .send(eventBody(overrides));
-    expect(response.status).toBe(201);
+    expect(response.status, JSON.stringify(response.body)).toBe(201);
     expect(response.headers['cache-control']).toContain('no-store');
     return response.body.event as EventSummary;
   }
@@ -341,12 +357,14 @@ describe('API events integration technical acceptance', () => {
       .post(`/api/v1/admin/events/${draft.publicId}/approve`)
       .set('Origin', ORIGIN)
       .send({});
-    expect(wrongProvince.status).toBe(404);
+    expect(wrongProvince.status).toBe(403);
+    expect(wrongProvince.body.code).toBe('ADMIN_FORBIDDEN');
     const wrongDistrict = await wrongDistrictAdmin.agent
       .post(`/api/v1/admin/events/${draft.publicId}/approve`)
       .set('Origin', ORIGIN)
       .send({});
-    expect(wrongDistrict.status).toBe(404);
+    expect(wrongDistrict.status).toBe(403);
+    expect(wrongDistrict.body.code).toBe('ADMIN_FORBIDDEN');
     const districtApprove = await muratpasaAdmin.agent
       .post(`/api/v1/admin/events/${draft.publicId}/approve`)
       .set('Origin', ORIGIN)
@@ -621,11 +639,13 @@ describe('API events integration technical acceptance', () => {
       ).status,
     ).toBe(409);
 
-    const started = await createPublishedEvent(owner, admin, {
-      startsAt: PAST_START,
-      endsAt: PAST_END,
-      registrationDeadline: PAST_DEADLINE,
-    });
+    const started = await createPublishedEvent(owner, admin);
+    await created.db.sql`
+      update events
+      set starts_at = ${PAST_START}, ends_at = ${PAST_END},
+          registration_deadline = ${PAST_DEADLINE}, updated_at = current_timestamp
+      where public_id = ${started.publicId}
+    `;
     expect(
       (await participant.agent.post(`/api/v1/events/${started.slug}/join`).set('Origin', ORIGIN))
         .status,
@@ -640,7 +660,8 @@ describe('API events integration technical acceptance', () => {
       .post(`/api/v1/admin/events/${cancellable.publicId}/cancel`)
       .set('Origin', ORIGIN)
       .send({ reason: 'Not an administrator' });
-    expect(unauthorizedCancel.status).toBe(404);
+    expect(unauthorizedCancel.status).toBe(403);
+    expect(unauthorizedCancel.body.code).toBe('ADMIN_FORBIDDEN');
     const cancel = await admin.agent
       .post(`/api/v1/admin/events/${cancellable.publicId}/cancel`)
       .set('Origin', ORIGIN)
@@ -668,7 +689,7 @@ describe('API events integration technical acceptance', () => {
       const response = await admin.agent
         .post(`/api/v1/admin/events/${next.publicId}/${action}`)
         .set('Origin', ORIGIN)
-        .send({});
+        .send(action === 'cancel' ? { reason: 'cancelled for inactive status test' } : {});
       expect(response.status).toBe(201);
       expect(
         [404, 409].includes(
@@ -878,7 +899,7 @@ describe('API events integration technical acceptance', () => {
         await admin.agent
           .post(`/api/v1/admin/events/${revokedEvent.publicId}/cancel`)
           .set('Origin', ORIGIN)
-          .send({})
+          .send({ reason: 'cancelled for revoked ticket test' })
       ).status,
     ).toBe(201);
     expect((await attendee.agent.get(`/api/v1/tickets/${revokedTicket.publicId}/qr`)).status).toBe(

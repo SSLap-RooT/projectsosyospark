@@ -94,6 +94,9 @@ describe('API Phase 14 premium and ads integration', () => {
   beforeAll(async () => {
     const env = loadApiEnv({
       ...process.env,
+      NODE_ENV: 'test',
+      APP_ORIGIN: ORIGIN,
+      CORS_ORIGIN: ORIGIN,
       SESSION_COOKIE_SECURE: 'false',
       PASSWORD_ARGON2_MEMORY_KIB: '4096',
       PASSWORD_ARGON2_TIME_COST: '1',
@@ -170,7 +173,7 @@ describe('API Phase 14 premium and ads integration', () => {
     const agent = request.agent(created.app.getHttpServer());
     const body = nextUser(prefix);
     const register = await registerMember(created, agent, body);
-    expect(register.status).toBe(200);
+    expect(register.status, JSON.stringify(register.body)).toBe(200);
     const location = await agent
       .post('/api/v1/profile/location')
       .set('Origin', ORIGIN)

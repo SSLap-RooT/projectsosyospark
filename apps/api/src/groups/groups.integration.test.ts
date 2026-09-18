@@ -71,6 +71,9 @@ describe('API groups integration technical acceptance', () => {
   beforeAll(async () => {
     const env = loadApiEnv({
       ...process.env,
+      NODE_ENV: 'test',
+      APP_ORIGIN: ORIGIN,
+      CORS_ORIGIN: ORIGIN,
       SESSION_COOKIE_SECURE: 'false',
       PASSWORD_ARGON2_MEMORY_KIB: '4096',
       PASSWORD_ARGON2_TIME_COST: '1',
@@ -81,6 +84,19 @@ describe('API groups integration technical acceptance', () => {
     created = await createApiApp(env);
     await created.app.init();
     await seedTurkiyeLocations(created.db);
+    await created.db.sql`
+      insert into group_categories (slug, name_key, position)
+      values
+        ('local-life', 'groups.categories.localLife', 10),
+        ('sports', 'groups.categories.sports', 20),
+        ('culture', 'groups.categories.culture', 30),
+        ('parents', 'groups.categories.parents', 40),
+        ('help-and-solidarity', 'groups.categories.helpAndSolidarity', 50),
+        ('hobbies', 'groups.categories.hobbies', 60)
+      on conflict (slug) do update
+      set name_key = excluded.name_key, position = excluded.position,
+          active = true, updated_at = now()
+    `;
 
     const rows = await created.db.sql`
       select p.id as province_id, p.slug as province_slug, d.id as district_id, d.slug as district_slug
@@ -107,6 +123,15 @@ describe('API groups integration technical acceptance', () => {
     await created.db.close();
   });
 
+  let ipCounter = Date.now() % 50_000_000;
+  function nextAuthIp(): string {
+    ipCounter += 1;
+    const octet1 = (Math.floor(ipCounter / 65536) % 200) + 10;
+    const octet2 = (Math.floor(ipCounter / 256) % 250) + 1;
+    const octet3 = (ipCounter % 250) + 1;
+    return `${octet1}.${octet2}.${octet3}.1`;
+  }
+
   async function signedInAt(
     prefix: string,
     provinceId = antalyaProvinceId,
@@ -114,7 +139,7 @@ describe('API groups integration technical acceptance', () => {
   ): Promise<SignedInUser> {
     const agent = request.agent(created.app.getHttpServer());
     const body = registerBody(prefix);
-    const register = await registerMember(created, agent, body);
+    const register = await registerMember(created, agent, body, nextAuthIp());
     expect(register.status).toBe(200);
     const location = await agent
       .post('/api/v1/profile/location')
@@ -131,7 +156,7 @@ describe('API groups integration technical acceptance', () => {
   async function signedInWithoutLocation(prefix: string): Promise<SignedInUser> {
     const agent = request.agent(created.app.getHttpServer());
     const body = registerBody(prefix);
-    const register = await registerMember(created, agent, body);
+    const register = await registerMember(created, agent, body, nextAuthIp());
     expect(register.status).toBe(200);
     return {
       agent,
@@ -177,7 +202,7 @@ describe('API groups integration technical acceptance', () => {
         categorySlug: 'local-life',
         scope,
       });
-    expect(response.status).toBe(201);
+    expect(response.status, JSON.stringify(response.body)).toBe(201);
     return response.body.group as GroupSummary;
   }
 
@@ -349,7 +374,8 @@ describe('API groups integration technical acceptance', () => {
       .post(`/api/v1/admin/groups/${antalyaGroup.publicId}/approve`)
       .set('Origin', ORIGIN)
       .send({});
-    expect(normalApprove.status).toBe(404);
+    expect(normalApprove.status).toBe(403);
+    expect(normalApprove.body.code).toBe('ADMIN_FORBIDDEN');
 
     expect((await approve(superUser, izmirGroup.publicId)).status).toBe('active');
     expect((await approve(antalyaProvinceAdmin, antalyaGroup.publicId)).status).toBe('active');
@@ -358,25 +384,29 @@ describe('API groups integration technical acceptance', () => {
       .post(`/api/v1/admin/groups/${izmirWrongScopeGroup.publicId}/approve`)
       .set('Origin', ORIGIN)
       .send({});
-    expect(provinceWrong.status).toBe(404);
+    expect(provinceWrong.status).toBe(403);
+    expect(provinceWrong.body.code).toBe('ADMIN_FORBIDDEN');
 
     expect((await approve(districtAdmin, districtGroup.publicId)).status).toBe('active');
     const districtWrong = await districtAdmin.agent
       .post(`/api/v1/admin/groups/${wrongDistrictGroup.publicId}/approve`)
       .set('Origin', ORIGIN)
       .send({});
-    expect(districtWrong.status).toBe(404);
+    expect(districtWrong.status).toBe(403);
+    expect(districtWrong.body.code).toBe('ADMIN_FORBIDDEN');
 
     const inactive = await inactiveAdmin.agent
       .post(`/api/v1/admin/groups/${wrongDistrictGroup.publicId}/approve`)
       .set('Origin', ORIGIN)
       .send({});
-    expect(inactive.status).toBe(404);
+    expect(inactive.status).toBe(403);
+    expect(inactive.body.code).toBe('ADMIN_FORBIDDEN');
     const revoked = await revokedAdmin.agent
       .post(`/api/v1/admin/groups/${wrongDistrictGroup.publicId}/approve`)
       .set('Origin', ORIGIN)
       .send({});
-    expect(revoked.status).toBe(404);
+    expect(revoked.status).toBe(403);
+    expect(revoked.body.code).toBe('ADMIN_FORBIDDEN');
 
     const clientClaim = await normal.agent
       .post(`/api/v1/admin/groups/${wrongDistrictGroup.publicId}/approve`)
