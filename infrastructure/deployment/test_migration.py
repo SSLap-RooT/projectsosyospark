@@ -48,6 +48,22 @@ class MigrationTests(unittest.TestCase):
         with patch.object(migration, 'ledger', return_value=self.rows if rows is None else rows):
             return detached.migration_current(self.new, self.old, self.new)
 
+    def historical_old_current(self, timestamp=migration.HISTORICAL_0058_TIMESTAMP):
+        data = self.journal(self.old)
+        current = self.journal(self.new)
+        data['entries'] = current['entries'][:58]
+        data['entries'][-1]['tag'] = '0058_dynamic_interest_mappings'
+        data['entries'][-1]['when'] = timestamp
+        self.write_journal(self.old, data)
+        for entry in current['entries'][55:58]:
+            source = self.new / f"packages/database/drizzle/{entry['tag']}.sql"
+            target = self.old / f"packages/database/drizzle/{entry['tag']}.sql"
+            if entry['idx'] < 57:
+                shutil.copyfile(source, target)
+        historical = self.old / 'packages/database/drizzle/0058_dynamic_interest_mappings.sql'
+        historical.write_bytes(b'historical 0058 fixture')
+        return migration.chain(self.old)
+
     def after(self):
         return self.rows + [{'id': 100 + i, 'hash': digest, 'created_at': entry['when']}
                             for i, (entry, digest) in enumerate(self.plan()[2])]
@@ -96,6 +112,58 @@ class MigrationTests(unittest.TestCase):
         }]
         with self.assertRaisesRegex(ValueError, 'Unknown'):
             self.plan(rows)
+
+    def test_historical_old_current_with_reconciliation_applied_has_no_pending(self):
+        old_chain = self.historical_old_current()
+        historical = old_chain[-1]
+        current = migration.chain(self.new)
+        rows = self.rows + [
+            {'id': 98 + i, 'hash': current[i][1], 'created_at': current[i][0]['when']}
+            for i in (55, 56)
+        ] + [
+            {'id': 100, 'hash': migration.HISTORICAL_0058_HASH,
+             'created_at': migration.HISTORICAL_0058_TIMESTAMP},
+            {'id': 101, 'hash': current[58][1], 'created_at': current[58][0]['when']},
+        ]
+        with patch.object(migration, 'chain', side_effect=[current,
+                                                           old_chain[:-1] + [(historical[0], migration.HISTORICAL_0058_HASH)]]), \
+                patch.object(migration, 'ledger', return_value=rows):
+            self.assertEqual(migration.plan(self.new, self.old, self.new)[2], [])
+
+    def test_historical_old_current_without_reconciliation_only_has_0059_pending(self):
+        old_chain = self.historical_old_current()
+        current = migration.chain(self.new)
+        rows = self.rows + [
+            {'id': 98 + i, 'hash': current[i][1], 'created_at': current[i][0]['when']}
+            for i in (55, 56)
+        ] + [{'id': 100, 'hash': migration.HISTORICAL_0058_HASH,
+              'created_at': migration.HISTORICAL_0058_TIMESTAMP}]
+        old_chain[-1] = (old_chain[-1][0], migration.HISTORICAL_0058_HASH)
+        with patch.object(migration, 'chain', side_effect=[current, old_chain]), \
+                patch.object(migration, 'ledger', return_value=rows):
+            pending = migration.plan(self.new, self.old, self.new)[2]
+        self.assertEqual([entry['tag'] for entry, _ in pending],
+                         ['0059_reconcile_0058_collision'])
+
+    def test_historical_old_current_rejects_unknown_hash_and_timestamp(self):
+        current = migration.chain(self.new)
+        for digest, timestamp in (('f' * 64, migration.HISTORICAL_0058_TIMESTAMP),
+                                  (migration.HISTORICAL_0058_HASH,
+                                   migration.HISTORICAL_0058_TIMESTAMP + 1)):
+            old_chain = self.historical_old_current(timestamp=timestamp)
+            old_chain[-1] = (old_chain[-1][0], digest)
+            with self.subTest(digest=digest, timestamp=timestamp), \
+                    patch.object(migration, 'chain', side_effect=[current, old_chain]), \
+                    self.assertRaisesRegex(ValueError, 'Existing migration history rewritten'):
+                migration.plan(self.new, self.old, self.new)
+
+    def test_other_old_current_history_rewrite_still_fails(self):
+        current = migration.chain(self.new)
+        old_chain = list(current[:-1])
+        old_chain[56] = (old_chain[56][0], 'f' * 64)
+        with patch.object(migration, 'chain', side_effect=[current, old_chain]), \
+                self.assertRaisesRegex(ValueError, 'Existing migration history rewritten'):
+            migration.plan(self.new, self.old, self.new)
 
     def test_reorder_rewrite_and_timestamp(self):
         original = self.journal(self.new)
