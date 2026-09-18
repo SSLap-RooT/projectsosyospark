@@ -116,7 +116,7 @@ class ExecutablePathTests(unittest.TestCase):
         self.assertEqual(applied, rows)
         self.assertEqual([entry['tag'] for entry, _ in pending],
                          ['0056_social_passport', '0057_passport_anonymous_share',
-                          '0058_reported_message_removal'])
+                          '0058_reported_message_removal', '0059_reconcile_0058_collision'])
         self.process.assert_called_once()
 
     def test_database_wrapper_uses_absolute_privilege_and_shell_paths(self):

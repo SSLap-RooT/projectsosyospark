@@ -11,6 +11,12 @@ HISTORICAL_GAPS = {
     '33f33b7d7fb41c5ca2198f3dbad99636c3a5afc845c4cbccc4073300773673b3',  # 0047
 }
 
+# 0058_dynamic_interest_mappings was applied with the same timestamp later
+# reused by 0058_reported_message_removal. 0059 reconciles either schema state.
+HISTORICAL_ALIASES = {
+    'c9385c8feb1b6b06429f4822666d1af97ed65df71389d5eac6d4526fe7aea416': 1790240400000,
+}
+
 
 def chain(app):
     directory = app / 'packages/database/drizzle'
@@ -70,6 +76,9 @@ def plan(app, old, runtime):
     applied = []
     for row in rows:
         index = positions.get(row['hash'])
+        if index is None and HISTORICAL_ALIASES.get(row['hash']) == row['created_at']:
+            index = next(i for i, (entry, _) in enumerate(wanted)
+                         if entry['when'] == row['created_at'])
         if index is None:
             raise ValueError('Unknown applied migration hash')
         if row['created_at'] != wanted[index][0]['when']:
