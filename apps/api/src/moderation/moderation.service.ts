@@ -6,7 +6,7 @@ import type {
   CreateModerationSanction,
   ModerationRestrictionScope,
 } from '@sosyospark/contracts';
-import type { DatabaseClient } from '@sosyospark/database';
+import type { DatabaseClient, TransactionSql } from '@sosyospark/database';
 import { DATABASE_CLIENT } from '../tokens.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 
@@ -340,6 +340,116 @@ export class ModerationService {
       input.resolutionCode,
       input.resolutionNote ?? null,
     );
+  }
+
+  async removeReportedMessage(
+    scope: ViewerScope,
+    publicId: string,
+    input: { resolutionNote: string },
+  ) {
+    this.assertAdmin(scope);
+    const row = await this.database.sql.begin(async (sql) => {
+      const [report] = await sql<ReportRow[]>`
+        select ${this.database.sql.unsafe(reportSelectSql('mr'))}
+        from moderation_reports mr
+        where mr.public_id = ${publicId} and ${this.reportScopeWhere(scope, 'mr')}
+        for update
+      `;
+      if (!report) throw notFound('REPORT_NOT_FOUND');
+      if (!['dm_message', 'group_chat_message'].includes(report.target_type)) {
+        throw moderationError(
+          'REPORT_TARGET_NOT_MESSAGE',
+          HttpStatus.BAD_REQUEST,
+          'Message report required',
+        );
+      }
+      const target = await this.lockReportedMessage(sql, scope, report);
+      if (!target) throw notFound('REPORT_TARGET_NOT_FOUND');
+      if (report.status === 'resolved' || report.status === 'dismissed') {
+        const [removal] = await sql`
+          select id from moderation_report_history
+          where report_id = ${report.id} and action = 'remove_message'
+        `;
+        if (target.deleted_at && removal) return report;
+        throw moderationError(
+          'REPORT_ALREADY_CLOSED',
+          HttpStatus.CONFLICT,
+          'Report already closed',
+        );
+      }
+      // A local moderator or another report may already have removed this message.
+      // Preserve the original remover and do not manufacture a second removal decision.
+      if (target.deleted_at) return report;
+      const table = report.target_type === 'dm_message' ? 'dm_messages' : 'group_channel_messages';
+      await sql`
+        update ${sql(table)} set deleted_at = now(), deleted_by_user_id = ${scope.userId}
+        where public_id = ${report.target_public_id} and deleted_at is null
+      `;
+      const [updated] = await sql<ReportRow[]>`
+        update moderation_reports mr
+        set status = 'resolved', resolution_code = 'action_taken',
+          resolution_note = ${input.resolutionNote}, assigned_admin_user_id = ${scope.userId},
+          resolved_at = now(), updated_at = now()
+        where mr.id = ${report.id}
+        returning ${this.database.sql.unsafe(reportSelectSql('mr'))}
+      `;
+      await sql`
+        insert into moderation_report_history (report_id, actor_user_id, from_status, to_status, action, note)
+        values (${report.id}, ${scope.userId}, ${report.status}, 'resolved', 'remove_message', ${input.resolutionNote})
+      `;
+      await this.auditInTx(
+        sql,
+        scope.userId,
+        'report.remove_message',
+        report.target_type,
+        report.target_public_id,
+        {
+          reportPublicId: publicId,
+          resolutionCode: 'action_taken',
+          resolutionNote: input.resolutionNote,
+        },
+      );
+      return updated;
+    });
+    if (!row) throw notFound('REPORT_NOT_FOUND');
+    return { report: toReport(row, true) };
+  }
+
+  private async lockReportedMessage(sql: TransactionSql, scope: ViewerScope, report: ReportRow) {
+    if (report.target_type === 'group_chat_message') {
+      const [message] = await sql<{ deleted_at: Date | null }[]>`
+        select m.deleted_at from group_channel_messages m
+        join group_channels c on c.id = m.channel_id
+        join groups g on g.id = c.group_id
+        where m.public_id = ${report.target_public_id} and ${this.scopeWhere(scope, 'g')}
+        for update of m, c, g
+      `;
+      return message;
+    }
+    const [message] = await sql<
+      { deleted_at: Date | null; sender_user_id: string; event_id: string | null }[]
+    >`
+      select m.deleted_at, m.sender_user_id, c.event_id from dm_messages m
+      join dm_conversations c on c.id = m.conversation_id
+      where m.public_id = ${report.target_public_id}
+      for update of m, c
+    `;
+    if (!message) return undefined;
+    if (message.event_id) {
+      const [event] = await sql`
+        select e.id from events e
+        where e.id = ${message.event_id} and ${this.scopeWhere(scope, 'e')} for update
+      `;
+      if (!event) return undefined;
+    } else if (scope.platformRole !== 'super_admin') {
+      const [location] = await sql`
+        select ul.id from user_locations ul
+        where ul.user_id = ${message.sender_user_id} and ul.is_active = true
+          and ${this.scopeWhere(scope, 'ul')} for update
+      `;
+      if (!location) return undefined;
+    }
+    return message;
   }
 
   async createSanction(scope: ViewerScope, input: CreateModerationSanction) {
@@ -763,6 +873,7 @@ export class ModerationService {
         on me.conversation_id = c.id and me.user_id = ${scope.userId}
       where c.public_id = ${conversationPublicId}
         and m.public_id = ${messagePublicId}
+        and m.deleted_at is null
         and m.sender_user_id <> ${scope.userId}
         and e.organizer_user_id in (c.user_low_id, c.user_high_id)
         and exists (
@@ -784,6 +895,54 @@ export class ModerationService {
     type: string,
     publicId: string,
   ): Promise<ResolvedTarget | null> {
+    if (type === 'dm_message') {
+      const [conversation] = await this.database.sql<
+        { public_id: string; event_id: string | null }[]
+      >`
+        select c.public_id, c.event_id from dm_messages m
+        join dm_conversations c on c.id = m.conversation_id
+        join dm_participants me on me.conversation_id = c.id and me.user_id = ${scope.userId}
+        where m.public_id = ${publicId} and m.deleted_at is null
+          and m.sender_user_id <> ${scope.userId}
+      `;
+      if (!conversation) return null;
+      if (conversation.event_id) {
+        return this.resolveEventConversationMessage(scope, conversation.public_id, publicId);
+      }
+      const [row] = await this.database.sql<ResolvedTarget[]>`
+        select m.sender_user_id as "targetUserId", ul.province_id as "provinceId",
+          ul.district_id as "districtId", 'district'::text as "geoScope", left(m.body, 240) as summary,
+          jsonb_build_object('type', 'dm_message', 'messageText', m.body,
+            'messageAuthorId', m.sender_user_id, 'conversationId', c.public_id,
+            'messageCreatedAt', to_char(m.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) as evidence
+        from dm_messages m
+        join dm_conversations c on c.id = m.conversation_id and c.event_id is null
+        join dm_participants me on me.conversation_id = c.id and me.user_id = ${scope.userId}
+        left join user_locations ul on ul.user_id = m.sender_user_id and ul.is_active = true
+        where m.public_id = ${publicId} and m.deleted_at is null and m.sender_user_id <> ${scope.userId}
+      `;
+      return row ?? null;
+    }
+    if (type === 'group_chat_message') {
+      const [row] = await this.database.sql<ResolvedTarget[]>`
+        select m.sender_user_id as "targetUserId", g.province_id as "provinceId",
+          g.district_id as "districtId", g.scope::text as "geoScope", left(m.body, 240) as summary,
+          jsonb_build_object('type', 'group_chat_message', 'messageText', m.body,
+            'messageAuthorId', m.sender_user_id, 'groupId', g.public_id, 'channelId', c.id,
+            'messageCreatedAt', to_char(m.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) as evidence
+        from group_channel_messages m
+        join group_channels c on c.id = m.channel_id and c.status = 'active'
+        join groups g on g.id = c.group_id and g.status not in ('suspended', 'archived', 'rejected')
+        join group_memberships gm on gm.group_id = g.id and gm.user_id = ${scope.userId} and gm.status = 'active'
+        where m.public_id = ${publicId} and m.deleted_at is null and m.sender_user_id <> ${scope.userId}
+          and not exists (select 1 from user_blocks b
+            where (b.blocker_user_id = ${scope.userId} and b.blocked_user_id = m.sender_user_id)
+              or (b.blocker_user_id = m.sender_user_id and b.blocked_user_id = ${scope.userId}))
+          and not exists (select 1 from user_mutes mu
+            where mu.muter_user_id = ${scope.userId} and mu.muted_user_id = m.sender_user_id)
+      `;
+      return row ?? null;
+    }
     if (type === 'user') {
       const [row] = await this.database.sql<ResolvedTarget[]>`
         select u.id as "targetUserId", ul.province_id as "provinceId", ul.district_id as "districtId",

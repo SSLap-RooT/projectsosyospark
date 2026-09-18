@@ -89,6 +89,8 @@ class BaselineReuseTests(ReleaseTests):
                 patch.object(detached.smoke, 'production_check'), \
                 patch.object(detached, 'APP', self.base / 'app'), \
                 patch.object(detached, 'resource_gate', side_effect=RuntimeError('RAM')), \
+                patch.object(deploy.shutil, 'disk_usage', return_value=deploy.shutil._ntuple_diskusage(
+                    9 * 1024**3, 0, 9 * 1024**3)), \
                 patch.object(detached, 'strict_health'), \
                 patch.object(deploy, 'run', side_effect=lambda args, **kw: 'true healthy' if args[0] == 'docker' else str(self.base / 'app')), \
                 patch.object(detached, 'approval_check'), patch.object(detached, 'smoke_environment'), \

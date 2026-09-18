@@ -1929,6 +1929,57 @@ export const organizationProfiles = pgTable(
   ],
 );
 
+export const recommendationCampaignCategories = pgTable('recommendation_campaign_categories', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  category: promoCampaignCategoryEnum('category').notNull().unique(),
+});
+
+export const recommendationInterestLinks = pgTable(
+  'recommendation_interest_links',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    interestId: uuid('interest_id')
+      .notNull()
+      .references(() => interests.id, { onDelete: 'cascade' }),
+    eventCategoryId: uuid('event_category_id').references(() => eventCategories.id, {
+      onDelete: 'cascade',
+    }),
+    groupCategoryId: uuid('group_category_id').references(() => groupCategories.id, {
+      onDelete: 'cascade',
+    }),
+    campaignCategoryId: uuid('campaign_category_id').references(
+      () => recommendationCampaignCategories.id,
+      { onDelete: 'cascade' },
+    ),
+    businessProfileId: uuid('business_profile_id').references(() => organizationProfiles.id, {
+      onDelete: 'cascade',
+    }),
+  },
+  (table) => [
+    check(
+      'recommendation_interest_links_one_target',
+      sql`num_nonnulls(${table.eventCategoryId}, ${table.groupCategoryId}, ${table.campaignCategoryId}, ${table.businessProfileId}) = 1`,
+    ),
+    uniqueIndex('recommendation_interest_links_event_uidx').on(
+      table.eventCategoryId,
+      table.interestId,
+    ),
+    uniqueIndex('recommendation_interest_links_group_uidx').on(
+      table.groupCategoryId,
+      table.interestId,
+    ),
+    uniqueIndex('recommendation_interest_links_campaign_uidx').on(
+      table.campaignCategoryId,
+      table.interestId,
+    ),
+    uniqueIndex('recommendation_interest_links_business_uidx').on(
+      table.businessProfileId,
+      table.interestId,
+    ),
+    index('recommendation_interest_links_interest_idx').on(table.interestId),
+  ],
+);
+
 export const organizationAmenities = pgTable(
   'organization_amenities',
   {
@@ -3676,6 +3727,10 @@ export const dmMessages = pgTable(
       .references(() => users.id, { onDelete: 'restrict' }),
     body: varchar('body', { length: 2000 }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    deletedByUserId: uuid('deleted_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
   },
   (table) => [
     uniqueIndex('dm_messages_public_id_uidx').on(table.publicId),
@@ -3988,6 +4043,8 @@ export const schema = {
   userSurveyAnswers,
   userInterestScores,
   recommendationFeedback,
+  recommendationCampaignCategories,
+  recommendationInterestLinks,
   groupCategories,
   groups,
   groupStatusHistory,

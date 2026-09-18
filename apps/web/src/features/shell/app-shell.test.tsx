@@ -45,8 +45,8 @@ describe('AppShell', () => {
     expect(place).toHaveClass('app-topbar__place');
   });
 
-  it('adds the sidebar and account menu once a user is present', () => {
-    render(
+  it('adds the sidebar, account menu and direct legal access on authenticated account screens', () => {
+    const { rerender } = render(
       <AppShell
         messages={messages}
         province="antalya"
@@ -60,6 +60,38 @@ describe('AppShell', () => {
     expect(sidebar).toBeInTheDocument();
     const friends = screen.getByRole('link', { name: messages.desktopNav.friends });
     expect(friends).toHaveAttribute('aria-current', 'page');
+    const mobileNav = screen.getByRole('navigation', { name: messages.mobileNavLabel });
+    expect(
+      within(mobileNav).getByRole('link', { name: messages.mobileNav.profile }),
+    ).toHaveAttribute('href', '/profil');
+
+    for (const active of ['profile', 'settings'] as const) {
+      rerender(
+        <AppShell
+          messages={messages}
+          province="antalya"
+          district="muratpasa"
+          active={active}
+          user={{ displayName: 'Ada Lovelace', username: 'ada' }}
+        >
+          <h1>Hesap alanı</h1>
+        </AppShell>,
+      );
+      const main = within(screen.getByRole('main'));
+      expect(main.getByRole('heading', { name: 'Yasal Bilgiler' })).toBeVisible();
+      const legal = within(main.getByRole('navigation', { name: 'Yasal Bilgiler' }));
+      expect(legal.getAllByRole('link')).toHaveLength(4);
+      for (const [label, href] of [
+        ['Hakkımızda', '/hakkimizda'],
+        ['Teslimat ve İade Şartları', '/teslimat-ve-iade'],
+        ['Gizlilik', '/gizlilik'],
+        ['Mesafeli Satış Sözleşmesi', '/mesafeli-satis-sozlesmesi'],
+      ] as const) {
+        const link = legal.getByRole('link', { name: label });
+        expect(link).toBeVisible();
+        expect(link).toHaveAttribute('href', href);
+      }
+    }
   });
 });
 

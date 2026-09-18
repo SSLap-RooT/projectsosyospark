@@ -326,13 +326,14 @@ export function InterestSurveyPage({ locale, required }: { locale: Locale; requi
 
 const adminCopy = {
   tr: {
+    lead: 'Kullanıcıların sosyal profil seçimlerini ve bu seçimlerin eşleştirmeye etkisini burada yapılandırın.',
     categories: 'İlgi kategorileri',
     interests: 'İlgi alanları',
     questions: 'Sosyal Profil Soruları',
     options: 'Cevap seçenekleri',
     weights: 'Eşleştirme Etkileri',
     name: 'Ad',
-    slug: 'Slug',
+    slug: 'Sistem kısa adı',
     prompt: 'Soru',
     label: 'Seçenek',
     category: 'Kategori',
@@ -351,6 +352,9 @@ const adminCopy = {
     active: 'Aktif',
     inactive: 'Pasif',
     create: 'Ekle',
+    createCategory: 'Kategori ekle',
+    createInterest: 'İlgi alanı ekle',
+    createQuestion: 'Soru ekle',
     save: 'Kaydet',
     activate: 'Aktifleştir',
     deactivate: 'Pasifleştir',
@@ -360,6 +364,7 @@ const adminCopy = {
     forbidden: 'Bu alanı yalnızca platform yöneticileri kullanabilir.',
   },
   en: {
+    lead: 'Configure social profile choices and how those choices affect matching.',
     categories: 'Interest categories',
     interests: 'Interests',
     questions: 'Social Profile Questions',
@@ -385,6 +390,9 @@ const adminCopy = {
     active: 'Active',
     inactive: 'Inactive',
     create: 'Add',
+    createCategory: 'Add category',
+    createInterest: 'Add interest',
+    createQuestion: 'Add question',
     save: 'Save',
     activate: 'Activate',
     deactivate: 'Deactivate',
@@ -394,6 +402,7 @@ const adminCopy = {
     forbidden: 'Only platform admins can manage this area.',
   },
   de: {
+    lead: 'Konfiguriere Sozialprofil-Auswahlen und ihre Auswirkungen auf das Matching.',
     categories: 'Interessenkategorien',
     interests: 'Interessen',
     questions: 'Sozialprofil-Fragen',
@@ -419,6 +428,9 @@ const adminCopy = {
     active: 'Aktiv',
     inactive: 'Inaktiv',
     create: 'Hinzufügen',
+    createCategory: 'Kategorie hinzufügen',
+    createInterest: 'Interesse hinzufügen',
+    createQuestion: 'Frage hinzufügen',
     save: 'Speichern',
     activate: 'Aktivieren',
     deactivate: 'Deaktivieren',
@@ -485,6 +497,7 @@ export function AdminSurveyPage({ locale }: { locale: Locale }) {
 
   return (
     <div className="ss-stack">
+      <p className="ss-head__lead">{t.lead}</p>
       {error ? <InlineAlert>{error}</InlineAlert> : null}
 
       <Panel>
@@ -515,7 +528,7 @@ export function AdminSurveyPage({ locale }: { locale: Locale }) {
               </label>
             </div>
             <button type="submit" className="ss-button ss-button--primary ss-button--sm">
-              {t.create}
+              {t.createCategory}
             </button>
           </form>
         </PanelBody>
@@ -616,7 +629,7 @@ export function AdminSurveyPage({ locale }: { locale: Locale }) {
               </label>
             </div>
             <button type="submit" className="ss-button ss-button--primary ss-button--sm">
-              {t.create}
+              {t.createInterest}
             </button>
           </form>
         </PanelBody>
@@ -711,7 +724,7 @@ export function AdminSurveyPage({ locale }: { locale: Locale }) {
               </label>
             </div>
             <button type="submit" className="ss-button ss-button--primary ss-button--sm">
-              {t.create}
+              {t.createQuestion}
             </button>
           </form>
         </PanelBody>

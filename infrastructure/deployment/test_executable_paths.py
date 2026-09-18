@@ -111,10 +111,12 @@ class ExecutablePathTests(unittest.TestCase):
         with patch.object(shutil, 'which', side_effect=AssertionError('PATH araması yasak')):
             wanted, applied, pending = detached.migration_current(new, old, old)
         self.assertEqual(len(migration.chain(old)), 55)
-        self.assertEqual(len(wanted), 57)
+        self.assertEqual(len(wanted), len(json.loads(
+            (new / 'packages/database/drizzle/meta/_journal.json').read_text())['entries']))
         self.assertEqual(applied, rows)
         self.assertEqual([entry['tag'] for entry, _ in pending],
-                         ['0056_social_passport', '0057_passport_anonymous_share'])
+                         ['0056_social_passport', '0057_passport_anonymous_share',
+                          '0058_reported_message_removal', '0059_reconcile_0058_collision'])
         self.process.assert_called_once()
 
     def test_database_wrapper_uses_absolute_privilege_and_shell_paths(self):

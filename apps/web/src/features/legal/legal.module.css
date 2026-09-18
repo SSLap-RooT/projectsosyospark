@@ -1,0 +1,86 @@
+.main {
+  width: 100%;
+  max-width: 54rem;
+  margin-inline: auto;
+  padding: 1.5rem calc(1rem + var(--ss-safe-right)) 2rem calc(1rem + var(--ss-safe-left));
+}
+
+.document {
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.document h2 {
+  margin-block: 1.5rem 0.5rem;
+  font-size: var(--ss-font-size-lg);
+}
+
+.document p,
+.document ul,
+.document dl {
+  margin-block: 0.75rem;
+}
+
+.document ul {
+  padding-inline-start: 1.5rem;
+}
+
+.document a,
+.checkout a {
+  color: var(--ss-color-primary);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.pending {
+  padding: 0.75rem;
+  border-inline-start: 3px solid var(--ss-color-border-subtle);
+  border-radius: var(--ss-radius-sm);
+  background: var(--ss-color-bg-muted);
+  color: var(--ss-color-text-secondary);
+}
+
+.fields {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.fields dt {
+  font-weight: var(--ss-font-weight-semibold);
+}
+
+.fields dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.fields a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ss-touch-min);
+}
+
+.checkout {
+  min-width: 0;
+  font-size: var(--ss-font-size-sm);
+}
+
+.checkout summary {
+  min-height: var(--ss-touch-min);
+  padding-block: 0.75rem;
+  cursor: pointer;
+  font-weight: var(--ss-font-weight-semibold);
+}
+
+.checkout nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+
+.checkout nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--ss-touch-min);
+  padding-block: 0.5rem;
+}

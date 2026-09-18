@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
-import type { DatabaseClient } from '@sosyospark/database';
+import type { DatabaseClient, TransactionSql } from '@sosyospark/database';
 import { FinancialLedgerService } from '../finance/finance.service.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { DATABASE_CLIENT } from '../tokens.js';
@@ -1099,8 +1099,13 @@ export class EventHostingService {
     return this.getAssignment(assignmentPublicId);
   }
 
-  async cancelAssignmentsForEvent(scope: ViewerScope, eventPublicId: string, reason: string) {
-    await this.database.sql.begin(async (sql) => {
+  async cancelAssignmentsForEvent(
+    scope: ViewerScope,
+    eventPublicId: string,
+    reason: string,
+    transaction?: TransactionSql,
+  ) {
+    const cancel = async (sql: TransactionSql) => {
       const event = await this.requireEvent(sql, eventPublicId, scope.userId, true);
       this.assertRoundManager(scope, event);
       const rows = await sql<{ public_id: string }[]>`
@@ -1182,7 +1187,9 @@ export class EventHostingService {
           { reason, eventPublicId, paymentState: 'failed' },
         );
       }
-    });
+    };
+    if (transaction) await cancel(transaction);
+    else await this.database.sql.begin(cancel);
   }
 
   async withdrawSelectedHost(

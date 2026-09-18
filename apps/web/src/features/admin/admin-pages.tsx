@@ -3,6 +3,7 @@
 import type { Event, Group, OrganizationManage } from '@sosyospark/contracts';
 import { AdminBadgesPage } from './admin-badges-page';
 import { AdminUserManagement } from './admin-user-management';
+import { AdminResourceManagement } from './admin-resource-management';
 import { AdminChatRulesPage } from './admin-chat-rules-page';
 import { AdminCommunityApplicationsPage } from '../governance/governance-pages';
 import { AdminSurveyPage } from '../survey/survey-pages';
@@ -335,7 +336,17 @@ export function AdminPage({ locale, view }: { locale: Locale; view: View }) {
         <div className="ss-head__text">
           <span className="ss-head__eyebrow">{labels.tag}</span>
           <h1 className="ss-head__title">{title}</h1>
-          <p className="ss-head__lead">{t.lead}</p>
+          <p className="ss-head__lead">
+            {view === 'badges'
+              ? locale === 'tr'
+                ? 'Kullanıcıların etkinlik ve topluluk katkılarıyla kazanacağı rozetleri yönetin.'
+                : t.lead
+              : view === 'survey'
+                ? locale === 'tr'
+                  ? 'Sosyal profilde kullanılan ilgi alanlarını, soruları ve eşleştirme etkilerini yönetin.'
+                  : t.lead
+                : t.lead}
+          </p>
         </div>
       </header>
 
@@ -358,9 +369,19 @@ export function AdminPage({ locale, view }: { locale: Locale; view: View }) {
       {view === 'communityDistrict' ? (
         <AdminCommunityApplicationsPage locale={locale} role="district_representative" />
       ) : null}
-      {view === 'groups' ? <GroupQueue locale={locale} /> : null}
+      {view === 'groups' ? (
+        <>
+          <AdminResourceManagement key="groups" kind="groups" locale={locale} />
+          <GroupQueue locale={locale} />
+        </>
+      ) : null}
       {view === 'groupCategories' ? <GroupCategoriesView locale={locale} /> : null}
-      {view === 'events' ? <EventQueue locale={locale} /> : null}
+      {view === 'events' ? (
+        <>
+          <AdminResourceManagement key="events" kind="events" locale={locale} />
+          <EventQueue locale={locale} />
+        </>
+      ) : null}
       {view === 'eventCategories' ? <EventCategoriesView locale={locale} /> : null}
       {view === 'premium' ? <PremiumAdminView locale={locale} /> : null}
       {view === 'badges' ? <AdminBadgesPage locale={locale} /> : null}

@@ -328,7 +328,7 @@ export class PostsController {
     @Res({ passthrough: true }) res: Response,
   ) {
     setNoStore(res);
-    await this.posts.deletePost(auth.user.id, publicId);
+    await this.posts.deletePost(await this.locations.buildViewerScope(auth.user.id), publicId);
     return deletePostResponseSchema.parse({ ok: true });
   }
 }

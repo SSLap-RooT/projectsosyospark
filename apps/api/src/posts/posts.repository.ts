@@ -39,6 +39,7 @@ import {
 } from './event-posting-policy.js';
 import { DATABASE_CLIENT } from '../tokens.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
+import { canAdminModeratePost } from './post-policy.js';
 
 type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
 
@@ -693,6 +694,17 @@ export class PostsRepository {
     return (rows[0] as PostRow | undefined) ?? null;
   }
 
+  async findPostByPublicIdForModeration(
+    scope: ViewerScope,
+    publicId: string,
+  ): Promise<PostRow | null> {
+    const rows = await this.baseVisibleQuery(scope.userId)
+      .where(and(eq(posts.publicId, publicId), eq(posts.status, 'published')))
+      .limit(1);
+    const post = (rows[0] as PostRow | undefined) ?? null;
+    return post && canAdminModeratePost(scope, post) ? post : null;
+  }
+
   async findVisiblePostsByPublicIds(
     scope: ViewerScope,
     publicIds: readonly string[],
@@ -923,16 +935,33 @@ export class PostsRepository {
     return this.findVisibleCommentByPublicId(params.scope, params.publicId, params.commentPublicId);
   }
 
-  async deleteOwnComment(params: {
+  async deleteComment(params: {
     scope: ViewerScope;
     publicId: string;
     commentPublicId: string;
     now: Date;
-  }): Promise<void> {
-    await this.database.db.transaction(async (tx) => {
-      const post = await this.findVisiblePostByPublicIdInTx(tx, params.scope, params.publicId);
+  }): Promise<boolean> {
+    return this.database.db.transaction(async (tx) => {
+      const [post] = await this.baseVisibleQuery(params.scope.userId, tx)
+        .where(and(eq(posts.publicId, params.publicId), eq(posts.status, 'published')))
+        .limit(1);
       if (!post) {
-        return;
+        return false;
+      }
+      const canModerate = canAdminModeratePost(params.scope, post);
+      const [comment] = await tx
+        .select({ authorUserId: postComments.authorUserId })
+        .from(postComments)
+        .where(
+          and(
+            eq(postComments.postId, post.id),
+            eq(postComments.publicId, params.commentPublicId),
+            eq(postComments.status, 'published'),
+          ),
+        )
+        .limit(1);
+      if (!comment || (comment.authorUserId !== params.scope.userId && !canModerate)) {
+        return false;
       }
       const updated = await tx
         .update(postComments)
@@ -941,7 +970,6 @@ export class PostsRepository {
           and(
             eq(postComments.postId, post.id),
             eq(postComments.publicId, params.commentPublicId),
-            eq(postComments.authorUserId, params.scope.userId),
             eq(postComments.status, 'published'),
           ),
         )
@@ -954,7 +982,15 @@ export class PostsRepository {
             updatedAt: params.now,
           })
           .where(eq(posts.id, post.id));
+        if (comment.authorUserId !== params.scope.userId) {
+          await tx.execute(sql`
+            insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
+            values (${params.scope.userId}, 'comment.remove', 'comment', ${params.commentPublicId}, ${JSON.stringify({ postPublicId: params.publicId, targetUserId: comment.authorUserId })}::jsonb)
+          `);
+        }
+        return true;
       }
+      return false;
     });
   }
 
@@ -1364,8 +1400,29 @@ export class PostsRepository {
     return rows as BusinessTagRow[];
   }
 
-  async softDeleteOwnPost(userId: string, publicId: string, now: Date): Promise<void> {
-    await this.softDeletePost(this.database.db, userId, publicId, now);
+  async softDeleteAccessiblePost(scope: ViewerScope, publicId: string, now: Date): Promise<void> {
+    await this.database.db.transaction(async (tx) => {
+      const [post] = await tx
+        .select({
+          authorUserId: posts.authorUserId,
+          provinceId: posts.provinceId,
+          districtId: posts.districtId,
+          scope: posts.scope,
+        })
+        .from(posts)
+        .where(and(eq(posts.publicId, publicId), ne(posts.status, 'deleted')))
+        .limit(1);
+      if (!post || (post.authorUserId !== scope.userId && !canAdminModeratePost(scope, post))) {
+        return;
+      }
+      const removed = await this.softDeletePost(tx, post.authorUserId, publicId, now);
+      if (removed && post.authorUserId !== scope.userId) {
+        await tx.execute(sql`
+          insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
+          values (${scope.userId}, 'post.remove', 'post', ${publicId}, ${JSON.stringify({ targetUserId: post.authorUserId })}::jsonb)
+        `);
+      }
+    });
   }
 
   async softDeletePost(
@@ -1398,17 +1455,6 @@ export class PostsRepository {
       .where(
         and(eq(postMediaUploads.status, 'pending'), inArray(postMediaUploads.id, [...uploadIds])),
       );
-  }
-
-  private async findVisiblePostByPublicIdInTx(
-    tx: Tx,
-    scope: ViewerScope,
-    publicId: string,
-  ): Promise<PostRow | null> {
-    const rows = await this.baseVisibleQuery(scope.userId, tx)
-      .where(and(eq(posts.publicId, publicId), this.visibleWhere(scope, 'read')))
-      .limit(1);
-    return (rows[0] as PostRow | undefined) ?? null;
   }
 
   private async findInteractablePostByPublicIdInTx(

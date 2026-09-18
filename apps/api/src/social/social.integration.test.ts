@@ -42,6 +42,9 @@ describe('API social integration', () => {
   beforeAll(async () => {
     const env = loadApiEnv({
       ...process.env,
+      NODE_ENV: 'test',
+      APP_ORIGIN: ORIGIN,
+      CORS_ORIGIN: ORIGIN,
       SESSION_COOKIE_SECURE: 'false',
       PASSWORD_ARGON2_MEMORY_KIB: '4096',
       PASSWORD_ARGON2_TIME_COST: '1',
@@ -88,7 +91,7 @@ describe('API social integration', () => {
     const agent = request.agent(created.app.getHttpServer());
     const body = registerBody(prefix);
     const response = await registerMember(created, agent, body);
-    expect(response.status).toBe(200);
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
     return { agent, body, userId: response.body.user.id as string };
   }
 

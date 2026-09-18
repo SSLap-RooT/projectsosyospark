@@ -35,6 +35,11 @@ interface CommentResponse {
   viewerCanDelete: boolean;
 }
 
+interface PostMediaLimits {
+  standard_post_media_limit: number;
+  premium_post_media_limit: number;
+}
+
 function unique() {
   const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
   return {
@@ -112,10 +117,14 @@ describe('API posts integration technical acceptance', () => {
   let kepezDistrictId: string;
   let izmirProvinceId: string;
   let konakDistrictId: string;
+  let originalPostMediaLimits: PostMediaLimits;
 
   beforeAll(async () => {
     const env = loadApiEnv({
       ...process.env,
+      NODE_ENV: 'test',
+      APP_ORIGIN: ORIGIN,
+      CORS_ORIGIN: ORIGIN,
       SESSION_COOKIE_SECURE: 'false',
       PASSWORD_ARGON2_MEMORY_KIB: '4096',
       PASSWORD_ARGON2_TIME_COST: '1',
@@ -126,6 +135,23 @@ describe('API posts integration technical acceptance', () => {
     created = await createApiApp(env);
     await created.app.init();
     await seedTurkiyeLocations(created.db);
+
+    const [postMediaLimits] = await created.db.sql<PostMediaLimits[]>`
+      select standard_post_media_limit, premium_post_media_limit
+      from premium_entitlement_settings
+      where id = true
+    `;
+    if (!postMediaLimits) {
+      throw new Error('Premium entitlement settings must exist');
+    }
+    originalPostMediaLimits = postMediaLimits;
+    await created.db.sql`
+      update premium_entitlement_settings
+      set standard_post_media_limit = 4,
+          premium_post_media_limit = 4,
+          updated_at = now()
+      where id = true
+    `;
 
     const rows = await created.db.sql`
       select
@@ -157,6 +183,15 @@ describe('API posts integration technical acceptance', () => {
   });
 
   afterAll(async () => {
+    if (created && originalPostMediaLimits) {
+      await created.db.sql`
+        update premium_entitlement_settings
+        set standard_post_media_limit = ${originalPostMediaLimits.standard_post_media_limit},
+            premium_post_media_limit = ${originalPostMediaLimits.premium_post_media_limit},
+            updated_at = now()
+        where id = true
+      `;
+    }
     await created.app.close();
     await created.db.close();
   });
@@ -209,6 +244,18 @@ describe('API posts integration technical acceptance', () => {
     });
     expect(response.status).toBe(201);
     return response.body.post as PostResponse;
+  }
+
+  async function grantAdminRole(
+    userId: string,
+    role: 'super_admin' | 'province_admin' | 'district_admin',
+    provinceId?: string,
+    districtId?: string,
+  ) {
+    await created.db.sql`
+      insert into platform_role_assignments (user_id, role, province_id, district_id)
+      values (${userId}, ${role}, ${provinceId ?? null}, ${districtId ?? null})
+    `;
   }
 
   async function createManyFeedPosts(
@@ -849,8 +896,7 @@ describe('API posts integration technical acceptance', () => {
       .set('Origin', ORIGIN);
 
     expect(edit.status).toBe(404);
-    expect(del.status).toBe(200);
-    expect(del.body.post.commentCount).toBe(1);
+    expect(del.status).toBe(404);
     expect(
       (await owner.agent.get(`/api/v1/posts/${post.publicId}/comments`)).body.comments,
     ).toHaveLength(1);
@@ -946,6 +992,105 @@ describe('API posts integration technical acceptance', () => {
     ]);
     expect(invalidCursor.status).toBe(400);
     expect(invalidCursor.body.code).toBe('COMMENTS_CURSOR_INVALID');
+  });
+
+  it('35. lets platform admins soft-delete posts and comments only in their moderation scope', async () => {
+    const owner = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const normalUser = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const superAdmin = await signedInAt(izmirProvinceId, konakDistrictId);
+    const provinceAdmin = await signedInAt(antalyaProvinceId, kepezDistrictId);
+    const districtAdmin = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const wrongDistrictAdmin = await signedInAt(antalyaProvinceId, kepezDistrictId);
+    await grantAdminRole(superAdmin.userId, 'super_admin');
+    await grantAdminRole(provinceAdmin.userId, 'province_admin', antalyaProvinceId);
+    await grantAdminRole(
+      districtAdmin.userId,
+      'district_admin',
+      antalyaProvinceId,
+      muratpasaDistrictId,
+    );
+    await grantAdminRole(
+      wrongDistrictAdmin.userId,
+      'district_admin',
+      antalyaProvinceId,
+      kepezDistrictId,
+    );
+
+    const posts: PostResponse[] = [];
+    for (const body of [
+      'owner removal',
+      'normal forbidden',
+      'super removal',
+      'province removal',
+      'district removal',
+      'wrong district preserved',
+      'admin comment removal',
+    ]) {
+      const posting = await grantEventPosting(created.db, {
+        userId: owner.userId,
+        provinceId: antalyaProvinceId,
+        districtId: muratpasaDistrictId,
+      });
+      posts.push(await createTextPost(owner, body, 'district', posting.eventPublicId));
+    }
+    const commentResponse = await owner.agent
+      .post(`/api/v1/posts/${posts[6]!.publicId}/comments`)
+      .set('Origin', ORIGIN)
+      .send({ body: 'remove this comment' });
+    const commentPublicId = commentResponse.body.comment.publicId as string;
+
+    await owner.agent.delete(`/api/v1/posts/${posts[0]!.publicId}`).set('Origin', ORIGIN);
+    await normalUser.agent.delete(`/api/v1/posts/${posts[1]!.publicId}`).set('Origin', ORIGIN);
+    await superAdmin.agent.delete(`/api/v1/posts/${posts[2]!.publicId}`).set('Origin', ORIGIN);
+    await provinceAdmin.agent.delete(`/api/v1/posts/${posts[3]!.publicId}`).set('Origin', ORIGIN);
+    await districtAdmin.agent.delete(`/api/v1/posts/${posts[4]!.publicId}`).set('Origin', ORIGIN);
+    await wrongDistrictAdmin.agent
+      .delete(`/api/v1/posts/${posts[5]!.publicId}`)
+      .set('Origin', ORIGIN);
+    const commentDelete = await districtAdmin.agent
+      .delete(`/api/v1/posts/${posts[6]!.publicId}/comments/${commentPublicId}`)
+      .set('Origin', ORIGIN);
+
+    const rows = await created.db.sql<
+      { public_id: string; status: string; deleted_at: Date | null; comment_count: number }[]
+    >`
+      select public_id, status::text, deleted_at, comment_count
+      from posts where public_id = any(${posts.map((post) => post.publicId)}::uuid[])
+    `;
+    const byId = new Map(rows.map((row) => [row.public_id, row]));
+    expect(byId.get(posts[0]!.publicId)).toMatchObject({ status: 'deleted' });
+    expect(byId.get(posts[1]!.publicId)).toMatchObject({ status: 'published' });
+    expect(byId.get(posts[2]!.publicId)).toMatchObject({ status: 'deleted' });
+    expect(byId.get(posts[3]!.publicId)).toMatchObject({ status: 'deleted' });
+    expect(byId.get(posts[4]!.publicId)).toMatchObject({ status: 'deleted' });
+    expect(byId.get(posts[5]!.publicId)).toMatchObject({ status: 'published' });
+    expect(byId.get(posts[6]!.publicId)).toMatchObject({ status: 'published', comment_count: 0 });
+    expect(byId.get(posts[0]!.publicId)?.deleted_at).not.toBeNull();
+    expect(commentDelete.status).toBe(200);
+
+    const [comment] = await created.db.sql<{ status: string; deleted_at: Date | null }[]>`
+      select status::text, deleted_at from post_comments where public_id = ${commentPublicId}
+    `;
+    expect(comment).toMatchObject({ status: 'deleted' });
+    expect(comment?.deleted_at).not.toBeNull();
+
+    const audits = await created.db.sql<{ action: string; target_public_id: string }[]>`
+      select action, target_public_id from admin_audit_events
+      where target_public_id = any(${[
+        posts[2]!.publicId,
+        posts[3]!.publicId,
+        posts[4]!.publicId,
+        commentPublicId,
+      ]}::text[])
+    `;
+    expect(audits).toEqual(
+      expect.arrayContaining([
+        { action: 'post.remove', target_public_id: posts[2]!.publicId },
+        { action: 'post.remove', target_public_id: posts[3]!.publicId },
+        { action: 'post.remove', target_public_id: posts[4]!.publicId },
+        { action: 'comment.remove', target_public_id: commentPublicId },
+      ]),
+    );
   });
 
   async function countPostsForUser(userId: string): Promise<number> {

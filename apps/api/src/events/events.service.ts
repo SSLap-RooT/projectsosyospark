@@ -3,6 +3,8 @@ import { PassportAchievementService } from '../passport/passport-achievement.ser
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import type {
   CalendarFilter,
+  AdminEventsQuery,
+  AdminEventUpdate,
   CreateEventCategoryRequest,
   CreateEventRequest,
   Event,
@@ -16,6 +18,7 @@ import type {
   UpdateEventCategoryRequest,
 } from '@sosyospark/contracts';
 import { slugifyLocationName } from '@sosyospark/database';
+import type { TransactionSql } from '@sosyospark/database';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { EventHostingService } from '../event-hosting/event-hosting.service.js';
 import { ModerationService } from '../moderation/moderation.service.js';
@@ -35,6 +38,7 @@ import {
   canOpenCheckInSession,
   canSubmitEvent,
   eventJoinCta,
+  hasEventEnded,
   isIndividualEventOwner,
   isSelfPresentWindowOpen,
   publishedCriticalFieldsChanged,
@@ -390,10 +394,50 @@ export class EventsService {
     };
   }
 
+  async adminList(scope: ViewerScope, query: AdminEventsQuery) {
+    this.assertPlatformAdmin(scope);
+    const rows = await this.events.listForAdmin(scope, query);
+    const page = rows.slice(0, query.limit);
+    return {
+      events: page.map((row) => toEvent(row, scope)),
+      nextCursor: rows.length > query.limit ? page.at(-1)!.publicId : null,
+    };
+  }
+
+  private async requireAdminEvent(scope: ViewerScope, publicId: string) {
+    this.assertPlatformAdmin(scope);
+    const event = await this.events.findByPublicIdForAdmin(publicId, scope.userId);
+    if (!event) throw eventNotFound();
+    if (!canAdminModerateEvent(scope, event))
+      throw eventError('ADMIN_FORBIDDEN', HttpStatus.FORBIDDEN, 'Outside admin scope');
+    return event;
+  }
+
+  async adminGet(scope: ViewerScope, publicId: string) {
+    return toEvent(await this.requireAdminEvent(scope, publicId), scope);
+  }
+
+  async adminUpdate(scope: ViewerScope, publicId: string, input: AdminEventUpdate) {
+    const event = await this.requireAdminEvent(scope, publicId);
+    this.assertEventEditable(event);
+    if (['cancelled', 'suspended'].includes(event.status))
+      throw eventError('EVENT_READ_ONLY', HttpStatus.CONFLICT, 'Event is read only');
+    const result = await this.events.updateEvent(event.slug, input, scope, new Date(), true);
+    if (result === 'event_ended') throw endedEventError();
+    if (!result)
+      throw eventError(
+        'EVENT_CATEGORY_NOT_FOUND',
+        HttpStatus.BAD_REQUEST,
+        'Event category not found',
+      );
+    return this.adminGet(scope, publicId);
+  }
+
   async update(scope: ViewerScope, slug: string, input: UpdateEventRequest): Promise<Event> {
     const current = await this.requireEvent(scope, slug);
     const admin = canAdminModerateEvent(scope, current);
-    if (!canEditEvent(scope, current) && !admin) throw eventNotFound();
+    if (!canManageEventParticipants(scope, current)) throw eventNotFound();
+    this.assertEventEditable(current);
     if (
       current.eventType === 'instant' &&
       ['startsAt', 'endsAt', 'registrationDeadline'].some((key) => key in input)
@@ -416,6 +460,7 @@ export class EventsService {
       if (value !== undefined) values[key] = dateKeys.has(key) ? new Date(value as string) : value;
     }
     const publicId = await this.events.updateEvent(slug, values, scope, new Date());
+    if (publicId === 'event_ended') throw endedEventError();
     if (!publicId)
       throw eventError(
         'EVENT_CATEGORY_NOT_FOUND',
@@ -463,8 +508,14 @@ export class EventsService {
     action: 'approve' | 'reject' | 'request-changes' | 'cancel' | 'complete',
     input: EventDecisionRequest,
   ): Promise<Event> {
-    const event = await this.events.findByPublicIdForAdmin(publicId, scope.userId);
-    if (!event || !canAdminModerateEvent(scope, event)) throw eventNotFound();
+    const event = await this.requireAdminEvent(scope, publicId);
+    if (action === 'cancel' && !input.reason?.trim()) {
+      throw eventError(
+        'EVENT_CANCELLATION_REASON_REQUIRED',
+        HttpStatus.BAD_REQUEST,
+        'A cancellation reason is required',
+      );
+    }
     const toStatus =
       action === 'approve'
         ? 'published'
@@ -475,7 +526,7 @@ export class EventsService {
             : action === 'cancel'
               ? 'cancelled'
               : 'completed';
-    await this.transition(scope, event, toStatus, input.reason);
+    await this.transition(scope, event, toStatus, input.reason?.trim());
     const updated = await this.events.findByPublicIdForAdmin(publicId, scope.userId);
     if (!updated) throw eventNotFound();
     return toEvent(updated, scope);
@@ -623,7 +674,7 @@ export class EventsService {
     const startsAt = new Date(event.startsAt);
     if (
       now.getTime() < startsAt.getTime() - ATTENDANCE_WINDOW.ticketScanOpenBeforeMs ||
-      now > new Date(event.endsAt)
+      now >= new Date(event.endsAt)
     ) {
       throw eventError(
         'EVENT_CHECK_IN_WINDOW_CLOSED',
@@ -739,7 +790,12 @@ export class EventsService {
       throw eventError('EVENT_FORBIDDEN', HttpStatus.FORBIDDEN, 'Not allowed');
     }
     const now = new Date();
-    if (!isSelfPresentWindowOpen(event, now)) {
+    const closesAt = new Date(
+      new Date(event.endsAt).getTime() + ATTENDANCE_WINDOW.selfPresentCloseAfterMs,
+    );
+    // Verification remains inclusive at the boundary, but a new session must
+    // have a positive duration (event_check_in_sessions_close_order_chk).
+    if (!isSelfPresentWindowOpen(event, now) || now >= closesAt) {
       throw eventError(
         'EVENT_ATTENDANCE_WINDOW_CLOSED',
         HttpStatus.CONFLICT,
@@ -753,9 +809,7 @@ export class EventsService {
       actorUserId: scope.userId,
       codeHash: hashToken(code),
       openedAt: now,
-      closesAt: new Date(
-        new Date(event.endsAt).getTime() + ATTENDANCE_WINDOW.selfPresentCloseAfterMs,
-      ),
+      closesAt,
     });
     if (!opened) throw eventNotFound();
     return {
@@ -837,9 +891,10 @@ export class EventsService {
     contentType: string | undefined,
   ): Promise<Event> {
     const row = await this.requireEvent(scope, slug);
-    if (!canEditEvent(scope, row) && !canAdminModerateEvent(scope, row)) {
+    if (!canManageEventParticipants(scope, row)) {
       throw eventError('EVENT_FORBIDDEN', HttpStatus.FORBIDDEN, 'You cannot edit this event');
     }
+    this.assertEventEditable(row);
     const declared = normalizeImageContentType(contentType);
     if (!declared) {
       throw eventError(
@@ -872,7 +927,10 @@ export class EventsService {
     const key = this.storage.createEventCoverImageKey(row.publicId, extension);
     const previous = row.coverKey;
     await this.storage.putObject({ key, body: safe.buffer, mimeType: safe.mimeType });
-    await this.events.updateCoverKey(slug, key, new Date());
+    if (!(await this.events.updateCoverKey(slug, key, new Date()))) {
+      await this.storage.deleteObject(key).catch(() => undefined);
+      throw endedEventError();
+    }
     if (previous && previous !== key) {
       await this.storage.deleteObject(previous).catch(() => undefined);
     }
@@ -885,11 +943,12 @@ export class EventsService {
 
   async clearCover(scope: ViewerScope, slug: string): Promise<Event> {
     const row = await this.requireEvent(scope, slug);
-    if (!canEditEvent(scope, row) && !canAdminModerateEvent(scope, row)) {
+    if (!canManageEventParticipants(scope, row)) {
       throw eventError('EVENT_FORBIDDEN', HttpStatus.FORBIDDEN, 'You cannot edit this event');
     }
+    this.assertEventEditable(row);
     const previous = row.coverKey;
-    await this.events.updateCoverKey(slug, null, new Date());
+    if (!(await this.events.updateCoverKey(slug, null, new Date()))) throw endedEventError();
     if (previous) {
       await this.storage.deleteObject(previous).catch(() => undefined);
     }
@@ -926,12 +985,17 @@ export class EventsService {
     return event;
   }
 
+  private assertEventEditable(event: EventRow) {
+    if (hasEventEnded(event)) throw endedEventError();
+  }
+
   private async transition(
     scope: ViewerScope,
     event: EventRow,
     toStatus: EventRow['status'],
     reason?: string,
   ) {
+    if (toStatus !== 'completed') this.assertEventEditable(event);
     if (
       !assertEventTransitionAllowed({
         from: event.status,
@@ -941,20 +1005,28 @@ export class EventsService {
     ) {
       throw eventError('EVENT_INVALID_TRANSITION', HttpStatus.CONFLICT, 'Invalid event transition');
     }
-    if (toStatus === 'cancelled' && event.organizerType !== 'user') {
-      await this.eventHosting.cancelAssignmentsForEvent(
-        scope,
-        event.publicId,
-        reason ?? 'event_cancelled',
-      );
-    }
-    await this.events.transitionEvent({
+    const transitioned = await this.events.transitionEvent({
       eventId: event.id,
       actorUserId: scope.userId,
       toStatus,
       ...(reason ? { reason } : {}),
       now: new Date(),
+      fromStatus: event.status,
+      directPublish: canDirectPublishAsPlatformAdmin(scope, event),
+      ...(canAdminModerateEvent(scope, event) ? { adminScope: scope } : {}),
+      ...(toStatus === 'cancelled' && event.organizerType !== 'user'
+        ? {
+            sideEffects: (sql: TransactionSql) =>
+              this.eventHosting.cancelAssignmentsForEvent(
+                scope,
+                event.publicId,
+                reason ?? 'event_cancelled',
+                sql,
+              ),
+          }
+        : {}),
     });
+    if (!transitioned) throw eventNotFound();
     if (toStatus === 'completed' && event.organizerUserId) {
       await this.passport.syncSafely(event.organizerUserId);
     }
@@ -962,6 +1034,10 @@ export class EventsService {
 }
 
 const dateKeys = new Set(['startsAt', 'endsAt', 'registrationDeadline']);
+
+function endedEventError() {
+  return eventError('EVENT_ENDED_READ_ONLY', HttpStatus.CONFLICT, 'Ended events cannot be edited');
+}
 
 function toEvent(row: EventRow, scope: ViewerScope): Event {
   const joinCta = eventJoinCta(

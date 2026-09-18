@@ -8,6 +8,7 @@ import {
   HttpStatus,
   Inject,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -17,6 +18,9 @@ import {
 } from '@nestjs/common';
 import {
   banGroupMemberRequestSchema,
+  adminGroupUpdateSchema,
+  adminGroupsQuerySchema,
+  adminGroupRemoveSchema,
   createGroupPostRequestSchema,
   createGroupRequestSchema,
   createGroupCategoryRequestSchema,
@@ -482,6 +486,20 @@ export class AdminGroupsController {
     @Inject(LocationsService) private readonly locations: LocationsService,
   ) {}
 
+  @Get()
+  @UseGuards(SessionGuard)
+  async list(
+    @Query(new ZodValidationPipe(adminGroupsQuerySchema)) query: unknown,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    return groupsResponseSchema.parse(
+      await this.groups.adminList(scope, adminGroupsQuerySchema.parse(query)),
+    );
+  }
+
   @Get('pending')
   @UseGuards(SessionGuard)
   async pending(
@@ -493,6 +511,52 @@ export class AdminGroupsController {
     const input = groupsCursorQuerySchema.parse(query);
     const scope = await this.locations.buildViewerScope(auth.user.id);
     return groupsResponseSchema.parse(await this.groups.pending(scope, input.limit, input.cursor));
+  }
+
+  @Get(':publicId')
+  @UseGuards(SessionGuard)
+  async detail(
+    @Param('publicId', ParseUUIDPipe) publicId: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    return groupResponseSchema.parse({ group: await this.groups.adminGet(scope, publicId) });
+  }
+
+  @Patch(':publicId')
+  @UseGuards(OriginGuard, SessionGuard)
+  async update(
+    @Param('publicId', ParseUUIDPipe) publicId: string,
+    @Body(new ZodValidationPipe(adminGroupUpdateSchema)) body: unknown,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    return groupResponseSchema.parse({
+      group: await this.groups.adminUpdate(scope, publicId, adminGroupUpdateSchema.parse(body)),
+    });
+  }
+
+  @Delete(':publicId')
+  @UseGuards(OriginGuard, SessionGuard)
+  async remove(
+    @Param('publicId', ParseUUIDPipe) publicId: string,
+    @Body(new ZodValidationPipe(adminGroupRemoveSchema)) body: unknown,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    return groupResponseSchema.parse({
+      group: await this.groups.adminRemove(
+        scope,
+        publicId,
+        adminGroupRemoveSchema.parse(body).reason,
+      ),
+    });
   }
 
   @Post(':publicId/approve')

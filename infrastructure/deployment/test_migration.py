@@ -52,9 +52,10 @@ class MigrationTests(unittest.TestCase):
         return self.rows + [{'id': 100 + i, 'hash': digest, 'created_at': entry['when']}
                             for i, (entry, digest) in enumerate(self.plan()[2])]
 
-    def test_0055_to_0057_old_current_does_not_know_new_migrations(self):
+    def test_0055_to_application_head_old_current_does_not_know_new_migrations(self):
         self.assertEqual([entry['tag'] for entry, _ in self.plan()[2]],
-                         ['0056_social_passport', '0057_passport_anonymous_share'])
+                         ['0056_social_passport', '0057_passport_anonymous_share',
+                          '0058_reported_message_removal', '0059_reconcile_0058_collision'])
         self.assertEqual(len(migration.chain(self.old)), 55)
 
     def test_already_applied(self):
@@ -69,6 +70,32 @@ class MigrationTests(unittest.TestCase):
     def test_unknown_hash(self):
         with self.assertRaisesRegex(ValueError, 'Unknown'):
             self.plan(self.rows + [{'id': 100, 'hash': 'f' * 64, 'created_at': 9999999999999}])
+
+    def test_historical_0058_collision_only_schedules_reconciliation(self):
+        current = migration.chain(self.new)
+        rows = self.rows + [
+            {'id': 98 + i, 'hash': current[i][1], 'created_at': current[i][0]['when']}
+            for i in (55, 56)
+        ] + [{
+            'id': 100,
+            'hash': 'c9385c8feb1b6b06429f4822666d1af97ed65df71389d5eac6d4526fe7aea416',
+            'created_at': 1790240400000,
+        }]
+        self.assertEqual([entry['tag'] for entry, _ in self.plan(rows)[2]],
+                         ['0059_reconcile_0058_collision'])
+
+    def test_historical_0058_alias_requires_exact_timestamp(self):
+        current = migration.chain(self.new)
+        rows = self.rows + [
+            {'id': 98 + i, 'hash': current[i][1], 'created_at': current[i][0]['when']}
+            for i in (55, 56)
+        ] + [{
+            'id': 100,
+            'hash': 'c9385c8feb1b6b06429f4822666d1af97ed65df71389d5eac6d4526fe7aea416',
+            'created_at': 1790240400001,
+        }]
+        with self.assertRaisesRegex(ValueError, 'Unknown'):
+            self.plan(rows)
 
     def test_reorder_rewrite_and_timestamp(self):
         original = self.journal(self.new)
@@ -86,20 +113,23 @@ class MigrationTests(unittest.TestCase):
 
     def test_known_gaps_only(self):
         self.assertEqual(len(self.rows), 53)
-        self.assertEqual(len(self.plan()[2]), 2)
+        self.assertEqual(len(self.plan()[2]), 4)
         for i in range(len(self.rows)):
             with self.subTest(missing=i), self.assertRaises(ValueError):
                 self.plan(self.rows[:i] + self.rows[i + 1:])
 
     def test_multiple_future_suffix(self):
         data = self.journal(self.new)
-        entry = dict(data['entries'][-1], idx=57, tag='0058_future',
-                     when=data['entries'][-1]['when'] + 1)
+        previous = data['entries'][-1]
+        index = previous['idx'] + 1
+        tag = f'{index + 1:04d}_future'
+        entry = dict(previous, idx=index, tag=tag, when=previous['when'] + 1000)
         data['entries'].append(entry)
         self.write_journal(self.new, data)
-        (self.new / 'packages/database/drizzle/0058_future.sql').write_text('select 58;')
+        (self.new / f'packages/database/drizzle/{tag}.sql').write_text(f'select {index + 1};')
         self.assertEqual([e['tag'] for e, _ in self.plan()[2]],
-                         ['0056_social_passport', '0057_passport_anonymous_share', '0058_future'])
+                         ['0056_social_passport', '0057_passport_anonymous_share',
+                          '0058_reported_message_removal', '0059_reconcile_0058_collision', tag])
         with patch.object(migration, 'ledger', return_value=self.after()):
             before = (migration.chain(self.new), self.rows, migration.chain(self.new)[55:])
             migration.verify(self.new, self.old, before)

@@ -400,6 +400,20 @@
       "when": 1790154000000,
       "tag": "0057_passport_anonymous_share",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1790240400000,
+      "tag": "0058_reported_message_removal",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1790326800000,
+      "tag": "0059_reconcile_0058_collision",
+      "breakpoints": true
     }
   ]
 }

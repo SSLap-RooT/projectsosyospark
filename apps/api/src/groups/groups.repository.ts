@@ -1,12 +1,15 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { HttpException, Inject, Injectable } from '@nestjs/common';
 import type {
   GroupMembershipRole,
   GroupStatus,
   UpdateGroupCategoryRequest,
+  AdminGroupsQuery,
+  AdminGroupUpdate,
 } from '@sosyospark/contracts';
 import type { DatabaseClient } from '@sosyospark/database';
 import { DATABASE_CLIENT } from '../tokens.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
+import { canAdminModerateGroup } from './group-policy.js';
 
 export interface GroupRow {
   id: string;
@@ -162,6 +165,50 @@ export class GroupsRepository {
     `;
   }
 
+  async listForAdmin(scope: ViewerScope, query: AdminGroupsQuery) {
+    return this.database.sql<GroupRow[]>`
+      ${this.baseSelect(scope.userId)}
+      where (
+        ${scope.platformRole} = 'super_admin'
+        or (${scope.platformRole} = 'province_admin' and g.province_id = ${scope.adminProvinceId})
+        or (${scope.platformRole} = 'district_admin' and g.scope = 'district' and g.province_id = ${scope.adminProvinceId} and g.district_id = ${scope.adminDistrictId})
+      )
+      and (${query.status ?? null}::text is null or g.status::text = ${query.status ?? null})
+      and (${query.cursor ?? null}::uuid is null or g.public_id < ${query.cursor ?? null}::uuid)
+      order by g.public_id desc limit ${query.limit + 1}
+    `;
+  }
+
+  async adminUpdate(scope: ViewerScope, publicId: string, input: AdminGroupUpdate) {
+    return this.database.sql.begin(async (sql) => {
+      const [group] = await sql<GroupRow[]>`
+        ${this.baseSelect(scope.userId)} where g.public_id = ${publicId} for update of g
+      `;
+      if (!group) throw new HttpException({ code: 'GROUP_NOT_FOUND' }, 404);
+      if (!canAdminModerateGroup(scope, group))
+        throw new HttpException({ code: 'ADMIN_FORBIDDEN' }, 403);
+      if (['archived', 'suspended'].includes(group.status))
+        throw new HttpException({ code: 'GROUP_READ_ONLY' }, 409);
+      const [category] = input.categorySlug
+        ? await sql<
+            { id: string }[]
+          >`select id from group_categories where slug = ${input.categorySlug} and active = true`
+        : [];
+      if (input.categorySlug && !category)
+        throw new HttpException({ code: 'GROUP_CATEGORY_NOT_FOUND' }, 400);
+      await sql`
+        update groups set name = ${input.name ?? group.name}, description = ${input.description ?? group.description},
+          category_id = coalesce(${category?.id ?? null}::uuid, category_id), updated_at = now()
+        where id = ${group.id}
+      `;
+      await sql`
+        insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
+        values (${scope.userId}, 'group.update', 'group', ${publicId},
+          ${JSON.stringify({ fields: Object.keys(input), provinceId: group.provinceId, districtId: group.districtId })}::jsonb)
+      `;
+    });
+  }
+
   async findBySlugForViewer(scope: ViewerScope, slug: string, includeInactiveOwn = false) {
     const rows = await this.database.sql<GroupRow[]>`
       ${this.baseSelect(scope.userId)}
@@ -265,9 +312,27 @@ export class GroupsRepository {
     toStatus: GroupStatus;
     reason?: string;
     now: Date;
+    adminScope?: ViewerScope;
   }) {
     const timestamp = params.now.toISOString();
     return this.database.sql.begin(async (sql) => {
+      if (params.adminScope) {
+        const [group] = await sql<
+          GroupRow[]
+        >`${this.baseSelect(params.actorUserId)} where g.id = ${params.groupId} for update of g`;
+        if (!group) throw new HttpException({ code: 'GROUP_NOT_FOUND' }, 404);
+        if (!canAdminModerateGroup(params.adminScope, group))
+          throw new HttpException({ code: 'ADMIN_FORBIDDEN' }, 403);
+        if (group.status === 'archived') throw new HttpException({ code: 'GROUP_READ_ONLY' }, 409);
+        if (params.toStatus !== 'archived' && group.status !== 'pending_approval') {
+          throw new HttpException({ code: 'GROUP_INVALID_TRANSITION' }, 409);
+        }
+        await sql`
+          insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
+          values (${params.actorUserId}, ${params.toStatus === 'archived' ? 'group.remove' : 'group.moderate'}, 'group', ${group.publicId},
+            ${JSON.stringify({ reason: params.reason, fromStatus: group.status, toStatus: params.toStatus, provinceId: group.provinceId, districtId: group.districtId })}::jsonb)
+        `;
+      }
       const rows = await sql<
         { status: GroupStatus }[]
       >`select status from groups where id = ${params.groupId} for update`;

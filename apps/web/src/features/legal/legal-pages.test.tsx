@@ -1,0 +1,189 @@
+import { render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
+import { redirect } from 'next/navigation';
+import { middleware } from '../../middleware';
+import { fetchSession } from '../auth/session';
+import AboutPage from '../../app/hakkimizda/page';
+import DeliveryPage from '../../app/teslimat-ve-iade/page';
+import PrivacyPage from '../../app/gizlilik/page';
+import AgreementPage from '../../app/mesafeli-satis-sozlesmesi/page';
+import { PurchaseSummary } from './purchase-summary';
+import { CheckoutLegal } from './checkout-legal';
+
+vi.mock('../theme/theme-toggle', () => ({ ThemeToggle: () => null }));
+vi.mock('../auth/session', () => ({
+  fetchSession: vi.fn(() => {
+    throw new Error('Legal documents must not depend on session lookup');
+  }),
+}));
+vi.mock('next/navigation', () => ({
+  redirect: vi.fn(() => {
+    throw new Error('Legal documents must not redirect');
+  }),
+}));
+
+function expectBusinessDetails(container: HTMLElement) {
+  const details = within(container);
+  for (const value of [
+    'Samet Lap',
+    '6080227067',
+    'Amasya Vergi Dairesi',
+    'Şeyhcui Mahallesi Kanuni Caddesi No: 11, Amasya',
+  ]) {
+    expect(details.getByText(value)).toBeInTheDocument();
+  }
+  expect(details.getByText('+90 540 267 35 27').closest('a')).toHaveAttribute(
+    'href',
+    'tel:+905402673527',
+  );
+  expect(details.getByText('destek@sosyospark.com').closest('a')).toHaveAttribute(
+    'href',
+    'mailto:destek@sosyospark.com',
+  );
+  expect(details.queryByText(/TODO: Destek e-posta adresi/)).not.toBeInTheDocument();
+  expect(details.getByText(/TODO: Uygulanabilir kayıt bilgileri/)).toBeInTheDocument();
+  expect(details.getByText(/TODO: İptal, iade ve KVKK başvurusu adresi/)).toBeInTheDocument();
+  expect(container.querySelectorAll('a[href^="mailto:"]')).toHaveLength(1);
+}
+
+describe('Public legal pages', () => {
+  it.each([
+    ['Hakkımızda', AboutPage, '/hakkimizda'],
+    ['Teslimat ve İade Şartları', DeliveryPage, '/teslimat-ve-iade'],
+    ['Gizlilik', PrivacyPage, '/gizlilik'],
+    ['Mesafeli Satış Sözleşmesi', AgreementPage, '/mesafeli-satis-sozlesmesi'],
+  ] as const)(
+    'renders %s independently of session state without redirecting and leaves unknown operator data explicit',
+    (title, Page, path) => {
+      // A synthetic cookie checks middleware pass-through, not real authentication.
+      // Rendering must not consult session state at all, so logged-in users use the same document.
+      for (const cookie of ['', 'legal-test-session=synthetic']) {
+        const response = middleware(
+          new NextRequest(new URL(path, 'https://example.test'), {
+            headers: cookie ? { cookie } : {},
+          }),
+        );
+        expect(response.status).toBe(200);
+        expect(response.headers.get('x-middleware-next')).toBe('1');
+        expect(response.headers.has('location')).toBe(false);
+        expect(response.headers.has('x-middleware-rewrite')).toBe(false);
+        expect(response.headers.has('set-cookie')).toBe(false);
+      }
+      render(<Page />);
+
+      expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+      expect(screen.getByRole('main')).toHaveAttribute('id', 'main-content');
+      expect(screen.getByRole('link', { name: 'İçeriğe geç' })).toHaveAttribute(
+        'href',
+        '#main-content',
+      );
+      expectBusinessDetails(screen.getByRole('main'));
+      expect(fetchSession).not.toHaveBeenCalled();
+      expect(redirect).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps delivery and cancellation wording shared between the two legal documents', () => {
+    const { unmount } = render(<DeliveryPage />);
+    const delivery = screen.getByText(
+      /SosyoSpark üzerindeki bakiye yükleme ve dijital üyelik/,
+    ).textContent;
+    const cancellation = screen.getByText(/İptal, cayma ve iade talepleri;/).textContent;
+    expect(screen.getByText(/Taslak — hukuki inceleme/)).toBeInTheDocument();
+    unmount();
+
+    render(<AgreementPage />);
+    expect(
+      screen.getByText(/SosyoSpark üzerindeki bakiye yükleme ve dijital üyelik/).textContent,
+    ).toBe(delivery);
+    expect(screen.getByText(/İptal, cayma ve iade talepleri;/).textContent).toBe(cancellation);
+    expect(screen.getByText(/TODO: Geçerli işlem tutarı/)).toBeInTheDocument();
+    expect(screen.getByText(/TODO: Alıcının doğrulanmış adı soyadı/)).toBeInTheDocument();
+    expect(screen.queryByText(/\d+,\d{2} ₺/)).not.toBeInTheDocument();
+  });
+
+  it('covers payment provider, cookies, data rights and incomplete legal bases without claiming final approval', () => {
+    render(<PrivacyPage />);
+    expect(
+      screen.getByText(/üçüncü taraf ödeme sağlayıcısı iyzico kullanılır/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Çerezler ve tarayıcı depolaması' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/TODO: Veri kategorisi bazında toplama yöntemi/)).toBeInTheDocument();
+    expect(screen.getByText(/KVKK kapsamında kişisel verilerinizin/)).toBeInTheDocument();
+    expect(screen.getByText(/Taslak — hukuki inceleme/)).toBeInTheDocument();
+  });
+});
+
+describe('PurchaseSummary', () => {
+  it('renders supplied digital service and buyer data without floating point money conversion', () => {
+    render(
+      <PurchaseSummary
+        purchase={{
+          kind: 'digital_service',
+          serviceName: 'Test hizmeti',
+          amountKurus: '900719925474099301',
+          servicePeriod: 'Test kapsamı',
+          taxInformation: 'Test vergi dökümü',
+          reference: 'test-reference',
+          buyer: {
+            fullName: 'Test Alıcı',
+            email: 'buyer@example.test',
+            phone: 'test-phone',
+            address: 'Test adresi',
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByText('Test hizmeti')).toBeInTheDocument();
+    expect(screen.getByText('9.007.199.254.740.993,01 ₺')).toBeInTheDocument();
+    expect(screen.getByText('Test Alıcı')).toBeInTheDocument();
+    expect(screen.getByText('buyer@example.test')).toBeInTheDocument();
+    expect(screen.queryByText(/TODO:/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Önizleme, ödeme doğrulaması veya sözleşme kabul kaydı değildir/),
+    ).toBeInTheDocument();
+  });
+
+  it.each([null, '', '0', '-1', '1.25', 'invalid'])(
+    'does not invent a price for %s',
+    (amountKurus) => {
+      render(
+        <PurchaseSummary
+          purchase={{ kind: 'wallet_topup', serviceName: 'Cüzdan bakiyesi yükleme', amountKurus }}
+        />,
+      );
+      expect(screen.getByText(/TODO: Geçerli işlem tutarı/)).toBeInTheDocument();
+      expect(
+        screen.getByText(/tek başına bir dijital hizmet satın alımı değildir/),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it('shares operator details and uses clean legal links without putting buyer data in URLs', () => {
+    const { container } = render(
+      <CheckoutLegal
+        purchase={{
+          kind: 'wallet_topup',
+          serviceName: 'Cüzdan bakiyesi yükleme',
+          amountKurus: '12345',
+          buyer: { address: 'Test adresi' },
+        }}
+      />,
+    );
+    const nav = screen.getByRole('navigation', { name: 'Ödeme öncesi yasal bilgiler' });
+    expectBusinessDetails(container);
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href')),
+    ).toEqual(['/teslimat-ve-iade', '/gizlilik', '/mesafeli-satis-sozlesmesi']);
+    for (const link of within(nav).getAllByRole('link')) {
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      expect(link).toHaveAccessibleName(/yeni sekme/);
+    }
+  });
+});

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { MessageEvent } from '@nestjs/common';
-import { Subject, filter, map } from 'rxjs';
+import { Subject, filter, interval, map, merge, startWith } from 'rxjs';
 import type { Observable } from 'rxjs';
 
 export interface RealtimeEvent {
@@ -15,6 +15,7 @@ export interface RealtimeEvent {
 @Injectable()
 export class RealtimeService {
   private readonly events = new Subject<RealtimeEvent>();
+  private readonly heartbeatIntervalMs = 15_000;
 
   emit(event: Omit<RealtimeEvent, 'eventId'>): void {
     this.events.next({
@@ -24,7 +25,7 @@ export class RealtimeService {
   }
 
   streamFor(userId: string, provinceId: string): Observable<MessageEvent> {
-    return this.events.asObservable().pipe(
+    const events = this.events.asObservable().pipe(
       filter((event) => {
         if (event.recipientUserId) return event.recipientUserId === userId;
         if (event.provinceId) return event.provinceId === provinceId;
@@ -39,5 +40,12 @@ export class RealtimeService {
         },
       })),
     );
+
+    const heartbeat = interval(this.heartbeatIntervalMs).pipe(
+      startWith(0),
+      map(() => ({ type: 'heartbeat', data: { timestamp: Date.now() } })),
+    );
+
+    return merge(events, heartbeat);
   }
 }

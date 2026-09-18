@@ -86,10 +86,11 @@ export class MessagingService {
   async list(userId: string, limit: number, cursor?: string) {
     const rows = await this.database.sql<ConversationRow[]>`
       select c.public_id, e.public_id as event_public_id,
-        c.last_message_preview, c.last_message_at, c.created_at,
+        latest.last_message_preview, latest.last_message_at, c.created_at,
         (
           select count(*) from dm_messages m
           where m.conversation_id = c.id
+            and m.deleted_at is null
             and m.sender_user_id <> ${userId}
             and (me.last_read_at is null or m.created_at > me.last_read_at)
         ) as unread_count,
@@ -98,12 +99,13 @@ export class MessagingService {
         up.hide_last_name as peer_hide_last_name, up.avatar_key as peer_avatar_key
       from dm_participants me
       join dm_conversations c on c.id = me.conversation_id
+      ${this.visiblePreviewJoin()}
       left join events e on e.id = c.event_id
       join dm_participants p on p.conversation_id = c.id and p.user_id <> ${userId}
       join user_profiles up on up.user_id = p.user_id
       where me.user_id = ${userId}
         and (${cursor ?? null}::uuid is null or c.public_id < ${cursor ?? null}::uuid)
-      order by coalesce(c.last_message_at, c.created_at) desc, c.public_id desc
+      order by coalesce(latest.last_message_at, c.created_at) desc, c.public_id desc
       limit ${limit + 1}
     `;
     const page = rows.slice(0, limit);
@@ -181,6 +183,7 @@ export class MessagingService {
       from dm_messages m
       join user_profiles up on up.user_id = m.sender_user_id
       where m.conversation_id = ${conversation.id}
+        and m.deleted_at is null
         and (
           ${decoded?.createdAt ?? null}::timestamptz is null
           or m.created_at < ${decoded?.createdAt ?? null}::timestamptz
@@ -312,6 +315,7 @@ export class MessagingService {
       from dm_messages m
       join dm_participants me on me.conversation_id = m.conversation_id and me.user_id = ${userId}
       where m.sender_user_id <> ${userId}
+        and m.deleted_at is null
         and (me.last_read_at is null or m.created_at > me.last_read_at)
     `;
     return Number(rows[0]?.count ?? 0);
@@ -447,10 +451,11 @@ export class MessagingService {
   private async findConversationRow(userId: string, publicId: string) {
     const rows = await this.database.sql<ConversationRow[]>`
       select c.public_id, e.public_id as event_public_id,
-        c.last_message_preview, c.last_message_at, c.created_at,
+        latest.last_message_preview, latest.last_message_at, c.created_at,
         (
           select count(*) from dm_messages m
           where m.conversation_id = c.id
+            and m.deleted_at is null
             and m.sender_user_id <> ${userId}
             and (me.last_read_at is null or m.created_at > me.last_read_at)
         ) as unread_count,
@@ -459,6 +464,7 @@ export class MessagingService {
         up.hide_last_name as peer_hide_last_name, up.avatar_key as peer_avatar_key
       from dm_participants me
       join dm_conversations c on c.id = me.conversation_id
+      ${this.visiblePreviewJoin()}
       left join events e on e.id = c.event_id
       join dm_participants p on p.conversation_id = c.id and p.user_id <> ${userId}
       join user_profiles up on up.user_id = p.user_id
@@ -466,6 +472,21 @@ export class MessagingService {
       limit 1
     `;
     return rows[0] ?? null;
+  }
+
+  // Derive previews at read time: a stored preview can race with moderation or a send.
+  private visiblePreviewJoin() {
+    return this.database.sql`
+      left join lateral (
+        select case when length(m.body) > ${PREVIEW_MAX}
+          then left(m.body, ${PREVIEW_MAX}) || '…' else m.body end as last_message_preview,
+          m.created_at as last_message_at
+        from dm_messages m
+        where m.conversation_id = c.id and m.deleted_at is null
+        order by m.created_at desc, m.public_id desc
+        limit 1
+      ) latest on true
+    `;
   }
 
   private async eventConversationTarget(

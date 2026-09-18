@@ -30,6 +30,7 @@ import {
   moderationSanctionResponseSchema,
   moderationSanctionsResponseSchema,
   resolveModerationReportSchema,
+  removeReportedMessageSchema,
   reviewModerationAppealSchema,
   revokeModerationSanctionSchema,
 } from '@sosyospark/contracts';
@@ -292,6 +293,26 @@ export class AdminModerationController {
         scope,
         publicId,
         dismissModerationReportSchema.parse(body),
+      ),
+    );
+  }
+
+  @Post('reports/:publicId/remove-message')
+  @HttpCode(200)
+  @UseGuards(OriginGuard, SessionGuard)
+  async removeReportedMessage(
+    @Param('publicId', new ZodValidationPipe(z.string().uuid())) publicId: string,
+    @Body(new ZodValidationPipe(removeReportedMessageSchema)) body: unknown,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    return moderationReportResponseSchema.parse(
+      await this.moderation.removeReportedMessage(
+        scope,
+        publicId,
+        removeReportedMessageSchema.parse(body),
       ),
     );
   }
