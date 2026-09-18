@@ -35,6 +35,11 @@ interface CommentResponse {
   viewerCanDelete: boolean;
 }
 
+interface PostMediaLimits {
+  standard_post_media_limit: number;
+  premium_post_media_limit: number;
+}
+
 function unique() {
   const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
   return {
@@ -112,6 +117,7 @@ describe('API posts integration technical acceptance', () => {
   let kepezDistrictId: string;
   let izmirProvinceId: string;
   let konakDistrictId: string;
+  let originalPostMediaLimits: PostMediaLimits;
 
   beforeAll(async () => {
     const env = loadApiEnv({
@@ -129,6 +135,23 @@ describe('API posts integration technical acceptance', () => {
     created = await createApiApp(env);
     await created.app.init();
     await seedTurkiyeLocations(created.db);
+
+    const [postMediaLimits] = await created.db.sql<PostMediaLimits[]>`
+      select standard_post_media_limit, premium_post_media_limit
+      from premium_entitlement_settings
+      where id = true
+    `;
+    if (!postMediaLimits) {
+      throw new Error('Premium entitlement settings must exist');
+    }
+    originalPostMediaLimits = postMediaLimits;
+    await created.db.sql`
+      update premium_entitlement_settings
+      set standard_post_media_limit = 4,
+          premium_post_media_limit = 4,
+          updated_at = now()
+      where id = true
+    `;
 
     const rows = await created.db.sql`
       select
@@ -160,6 +183,15 @@ describe('API posts integration technical acceptance', () => {
   });
 
   afterAll(async () => {
+    if (created && originalPostMediaLimits) {
+      await created.db.sql`
+        update premium_entitlement_settings
+        set standard_post_media_limit = ${originalPostMediaLimits.standard_post_media_limit},
+            premium_post_media_limit = ${originalPostMediaLimits.premium_post_media_limit},
+            updated_at = now()
+        where id = true
+      `;
+    }
     await created.app.close();
     await created.db.close();
   });
@@ -391,13 +423,6 @@ describe('API posts integration technical acceptance', () => {
   });
 
   it('4. accepts four images on a post', async () => {
-    await created.db.sql`
-      update premium_entitlement_settings
-      set standard_post_media_limit = 4,
-          premium_post_media_limit = 4,
-          updated_at = now()
-      where id = true
-    `;
     const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
     const tokens = await Promise.all([0, 1, 2, 3].map(() => uploadImage(user.agent)));
     const response = await user.agent

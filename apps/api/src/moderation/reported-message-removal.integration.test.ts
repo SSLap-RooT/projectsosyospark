@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildDatabaseUrl, loadApiEnv } from '@sosyospark/config';
 import {
   createDatabaseClient,
+  seedTurkiyeLocations,
   type DatabaseClient,
   type TransactionSql,
 } from '@sosyospark/database';
@@ -44,6 +45,7 @@ describe('reported message removal', () => {
     // Fail before writing fixtures if the required forward migration is missing.
     await database.sql`select deleted_at, deleted_by_user_id from dm_messages limit 0`;
     await database.sql`select 'group_chat_message'::moderation_target_type`;
+    await seedTurkiyeLocations(database);
     const locations = await database.sql<{ province_id: string; district_id: string }[]>`
       select p.id as province_id, d.id as district_id
       from provinces p join districts d on d.province_id = p.id
