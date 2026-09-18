@@ -391,6 +391,13 @@ describe('API posts integration technical acceptance', () => {
   });
 
   it('4. accepts four images on a post', async () => {
+    await created.db.sql`
+      update premium_entitlement_settings
+      set standard_post_media_limit = 4,
+          premium_post_media_limit = 4,
+          updated_at = now()
+      where id = true
+    `;
     const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
     const tokens = await Promise.all([0, 1, 2, 3].map(() => uploadImage(user.agent)));
     const response = await user.agent
@@ -864,8 +871,7 @@ describe('API posts integration technical acceptance', () => {
       .set('Origin', ORIGIN);
 
     expect(edit.status).toBe(404);
-    expect(del.status).toBe(200);
-    expect(del.body.post.commentCount).toBe(1);
+    expect(del.status).toBe(404);
     expect(
       (await owner.agent.get(`/api/v1/posts/${post.publicId}/comments`)).body.comments,
     ).toHaveLength(1);

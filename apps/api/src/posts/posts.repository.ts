@@ -1457,17 +1457,6 @@ export class PostsRepository {
       );
   }
 
-  private async findVisiblePostByPublicIdInTx(
-    tx: Tx,
-    scope: ViewerScope,
-    publicId: string,
-  ): Promise<PostRow | null> {
-    const rows = await this.baseVisibleQuery(scope.userId, tx)
-      .where(and(eq(posts.publicId, publicId), this.visibleWhere(scope, 'read')))
-      .limit(1);
-    return (rows[0] as PostRow | undefined) ?? null;
-  }
-
   private async findInteractablePostByPublicIdInTx(
     tx: Tx,
     scope: ViewerScope,
