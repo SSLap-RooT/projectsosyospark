@@ -3,6 +3,7 @@
 import type { Event, Group, OrganizationManage } from '@sosyospark/contracts';
 import { AdminBadgesPage } from './admin-badges-page';
 import { AdminUserManagement } from './admin-user-management';
+import { AdminResourceManagement } from './admin-resource-management';
 import { AdminChatRulesPage } from './admin-chat-rules-page';
 import { AdminCommunityApplicationsPage } from '../governance/governance-pages';
 import { AdminSurveyPage } from '../survey/survey-pages';
@@ -368,9 +369,19 @@ export function AdminPage({ locale, view }: { locale: Locale; view: View }) {
       {view === 'communityDistrict' ? (
         <AdminCommunityApplicationsPage locale={locale} role="district_representative" />
       ) : null}
-      {view === 'groups' ? <GroupQueue locale={locale} /> : null}
+      {view === 'groups' ? (
+        <>
+          <AdminResourceManagement key="groups" kind="groups" locale={locale} />
+          <GroupQueue locale={locale} />
+        </>
+      ) : null}
       {view === 'groupCategories' ? <GroupCategoriesView locale={locale} /> : null}
-      {view === 'events' ? <EventQueue locale={locale} /> : null}
+      {view === 'events' ? (
+        <>
+          <AdminResourceManagement key="events" kind="events" locale={locale} />
+          <EventQueue locale={locale} />
+        </>
+      ) : null}
       {view === 'eventCategories' ? <EventCategoriesView locale={locale} /> : null}
       {view === 'premium' ? <PremiumAdminView locale={locale} /> : null}
       {view === 'badges' ? <AdminBadgesPage locale={locale} /> : null}

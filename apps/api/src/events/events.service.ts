@@ -3,6 +3,8 @@ import { PassportAchievementService } from '../passport/passport-achievement.ser
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import type {
   CalendarFilter,
+  AdminEventsQuery,
+  AdminEventUpdate,
   CreateEventCategoryRequest,
   CreateEventRequest,
   Event,
@@ -16,6 +18,7 @@ import type {
   UpdateEventCategoryRequest,
 } from '@sosyospark/contracts';
 import { slugifyLocationName } from '@sosyospark/database';
+import type { TransactionSql } from '@sosyospark/database';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { EventHostingService } from '../event-hosting/event-hosting.service.js';
 import { ModerationService } from '../moderation/moderation.service.js';
@@ -391,6 +394,45 @@ export class EventsService {
     };
   }
 
+  async adminList(scope: ViewerScope, query: AdminEventsQuery) {
+    this.assertPlatformAdmin(scope);
+    const rows = await this.events.listForAdmin(scope, query);
+    const page = rows.slice(0, query.limit);
+    return {
+      events: page.map((row) => toEvent(row, scope)),
+      nextCursor: rows.length > query.limit ? page.at(-1)!.publicId : null,
+    };
+  }
+
+  private async requireAdminEvent(scope: ViewerScope, publicId: string) {
+    this.assertPlatformAdmin(scope);
+    const event = await this.events.findByPublicIdForAdmin(publicId, scope.userId);
+    if (!event) throw eventNotFound();
+    if (!canAdminModerateEvent(scope, event))
+      throw eventError('ADMIN_FORBIDDEN', HttpStatus.FORBIDDEN, 'Outside admin scope');
+    return event;
+  }
+
+  async adminGet(scope: ViewerScope, publicId: string) {
+    return toEvent(await this.requireAdminEvent(scope, publicId), scope);
+  }
+
+  async adminUpdate(scope: ViewerScope, publicId: string, input: AdminEventUpdate) {
+    const event = await this.requireAdminEvent(scope, publicId);
+    this.assertEventEditable(event);
+    if (['cancelled', 'suspended'].includes(event.status))
+      throw eventError('EVENT_READ_ONLY', HttpStatus.CONFLICT, 'Event is read only');
+    const result = await this.events.updateEvent(event.slug, input, scope, new Date(), true);
+    if (result === 'event_ended') throw endedEventError();
+    if (!result)
+      throw eventError(
+        'EVENT_CATEGORY_NOT_FOUND',
+        HttpStatus.BAD_REQUEST,
+        'Event category not found',
+      );
+    return this.adminGet(scope, publicId);
+  }
+
   async update(scope: ViewerScope, slug: string, input: UpdateEventRequest): Promise<Event> {
     const current = await this.requireEvent(scope, slug);
     const admin = canAdminModerateEvent(scope, current);
@@ -466,8 +508,14 @@ export class EventsService {
     action: 'approve' | 'reject' | 'request-changes' | 'cancel' | 'complete',
     input: EventDecisionRequest,
   ): Promise<Event> {
-    const event = await this.events.findByPublicIdForAdmin(publicId, scope.userId);
-    if (!event || !canAdminModerateEvent(scope, event)) throw eventNotFound();
+    const event = await this.requireAdminEvent(scope, publicId);
+    if (action === 'cancel' && !input.reason?.trim()) {
+      throw eventError(
+        'EVENT_CANCELLATION_REASON_REQUIRED',
+        HttpStatus.BAD_REQUEST,
+        'A cancellation reason is required',
+      );
+    }
     const toStatus =
       action === 'approve'
         ? 'published'
@@ -478,7 +526,7 @@ export class EventsService {
             : action === 'cancel'
               ? 'cancelled'
               : 'completed';
-    await this.transition(scope, event, toStatus, input.reason);
+    await this.transition(scope, event, toStatus, input.reason?.trim());
     const updated = await this.events.findByPublicIdForAdmin(publicId, scope.userId);
     if (!updated) throw eventNotFound();
     return toEvent(updated, scope);
@@ -947,6 +995,7 @@ export class EventsService {
     toStatus: EventRow['status'],
     reason?: string,
   ) {
+    if (toStatus !== 'completed') this.assertEventEditable(event);
     if (
       !assertEventTransitionAllowed({
         from: event.status,
@@ -956,20 +1005,28 @@ export class EventsService {
     ) {
       throw eventError('EVENT_INVALID_TRANSITION', HttpStatus.CONFLICT, 'Invalid event transition');
     }
-    if (toStatus === 'cancelled' && event.organizerType !== 'user') {
-      await this.eventHosting.cancelAssignmentsForEvent(
-        scope,
-        event.publicId,
-        reason ?? 'event_cancelled',
-      );
-    }
-    await this.events.transitionEvent({
+    const transitioned = await this.events.transitionEvent({
       eventId: event.id,
       actorUserId: scope.userId,
       toStatus,
       ...(reason ? { reason } : {}),
       now: new Date(),
+      fromStatus: event.status,
+      directPublish: canDirectPublishAsPlatformAdmin(scope, event),
+      ...(canAdminModerateEvent(scope, event) ? { adminScope: scope } : {}),
+      ...(toStatus === 'cancelled' && event.organizerType !== 'user'
+        ? {
+            sideEffects: (sql: TransactionSql) =>
+              this.eventHosting.cancelAssignmentsForEvent(
+                scope,
+                event.publicId,
+                reason ?? 'event_cancelled',
+                sql,
+              ),
+          }
+        : {}),
     });
+    if (!transitioned) throw eventNotFound();
     if (toStatus === 'completed' && event.organizerUserId) {
       await this.passport.syncSafely(event.organizerUserId);
     }

@@ -3,6 +3,8 @@ import { PassportAchievementService } from '../passport/passport-achievement.ser
 import { randomUUID } from 'node:crypto';
 import type {
   BanGroupMemberRequest,
+  AdminGroupUpdate,
+  AdminGroupsQuery,
   CreateGroupRequest,
   CreateGroupPostRequest,
   CreateGroupCategoryRequest,
@@ -154,12 +156,55 @@ export class GroupsService {
   }
 
   async pending(scope: ViewerScope, limit: number, cursor?: string) {
+    this.assertPlatformAdmin(scope);
     const rows = await this.groups.listPendingForAdmin(scope, limit + 1, cursor);
     const page = rows.slice(0, limit);
     return {
       groups: page.map((row) => toGroup(row, scope.userId)),
       nextCursor: rows.length > limit ? (page.at(-1)?.publicId ?? null) : null,
     };
+  }
+
+  async adminList(scope: ViewerScope, query: AdminGroupsQuery) {
+    this.assertPlatformAdmin(scope);
+    const rows = await this.groups.listForAdmin(scope, query);
+    const page = rows.slice(0, query.limit);
+    return {
+      groups: page.map((row) => toGroup(row, scope.userId)),
+      nextCursor: rows.length > query.limit ? page.at(-1)!.publicId : null,
+    };
+  }
+
+  private async requireAdminGroup(scope: ViewerScope, publicId: string) {
+    this.assertPlatformAdmin(scope);
+    const group = await this.groups.findByPublicIdForAdmin(publicId, scope.userId);
+    if (!group) throw groupNotFound();
+    if (!canAdminModerateGroup(scope, group))
+      throw groupError('ADMIN_FORBIDDEN', HttpStatus.FORBIDDEN, 'Outside admin scope');
+    return group;
+  }
+
+  async adminGet(scope: ViewerScope, publicId: string) {
+    return toGroup(await this.requireAdminGroup(scope, publicId), scope.userId);
+  }
+
+  async adminUpdate(scope: ViewerScope, publicId: string, input: AdminGroupUpdate) {
+    await this.requireAdminGroup(scope, publicId);
+    await this.groups.adminUpdate(scope, publicId, input);
+    return this.adminGet(scope, publicId);
+  }
+
+  async adminRemove(scope: ViewerScope, publicId: string, reason: string) {
+    const group = await this.requireAdminGroup(scope, publicId);
+    await this.groups.transitionGroup({
+      groupId: group.id,
+      actorUserId: scope.userId,
+      toStatus: 'archived',
+      reason,
+      now: new Date(),
+      adminScope: scope,
+    });
+    return this.adminGet(scope, publicId);
   }
 
   async get(scope: ViewerScope, slug: string): Promise<Group | null> {
@@ -228,8 +273,8 @@ export class GroupsService {
     action: 'approve' | 'reject' | 'request-changes',
     input: GroupDecisionRequest,
   ): Promise<Group> {
-    const group = await this.groups.findByPublicIdForAdmin(publicId, scope.userId);
-    if (!group || !canAdminModerateGroup(scope, group) || group.status !== 'pending_approval') {
+    const group = await this.requireAdminGroup(scope, publicId);
+    if (group.status !== 'pending_approval') {
       throw groupNotFound();
     }
     const toStatus =
@@ -240,11 +285,13 @@ export class GroupsService {
       toStatus: 'active' | 'rejected' | 'changes_requested';
       reason?: string;
       now: Date;
+      adminScope: ViewerScope;
     } = {
       groupId: group.id,
       actorUserId: scope.userId,
       toStatus,
       now: new Date(),
+      adminScope: scope,
     };
     if (input.reason) transition.reason = input.reason;
     await this.groups.transitionGroup(transition);

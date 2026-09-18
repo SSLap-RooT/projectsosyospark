@@ -103,6 +103,22 @@ export const createGroupRequestSchema = z
 
 export const updateGroupRequestSchema = createGroupRequestSchema.partial().strict();
 
+// Platform management must not move a resource or change its owner/roles.
+export const adminGroupUpdateSchema = updateGroupRequestSchema
+  .pick({ name: true, description: true, categorySlug: true })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, 'EMPTY_UPDATE');
+export const adminGroupsQuerySchema = z.object({
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(30).default(20),
+  status: groupStatusSchema.optional(),
+});
+export const adminGroupRemoveSchema = z
+  .object({ reason: z.string().trim().min(1).max(1000) })
+  .strict();
+export type AdminGroupUpdate = z.infer<typeof adminGroupUpdateSchema>;
+export type AdminGroupsQuery = z.infer<typeof adminGroupsQuerySchema>;
+
 export const groupDecisionRequestSchema = z
   .object({
     reason: z.string().trim().min(1).max(GROUP_DESCRIPTION_MAX_LENGTH).optional(),

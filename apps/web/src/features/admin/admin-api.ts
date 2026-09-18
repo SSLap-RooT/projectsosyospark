@@ -1,6 +1,15 @@
 'use client';
 
 import {
+  adminGroupsQuerySchema,
+  adminEventsQuerySchema,
+  adminGroupUpdateSchema,
+  adminEventUpdateSchema,
+  adminGroupRemoveSchema,
+  type AdminGroupsQuery,
+  type AdminEventsQuery,
+  type AdminGroupUpdate,
+  type AdminEventUpdate,
   adminActionOkResponseSchema,
   adminUserBadgesResponseSchema,
   adminUserManagementResponseSchema,
@@ -404,6 +413,53 @@ export async function updateAdminEventCategory(
 export async function fetchPendingGroups(limit = 20) {
   return groupsResponseSchema.parse(await json(url('/api/v1/admin/groups/pending', { limit })))
     .groups;
+}
+
+export async function fetchAdminGroups(query: Partial<AdminGroupsQuery> = {}) {
+  return groupsResponseSchema.parse(
+    await json(url('/api/v1/admin/groups', adminGroupsQuerySchema.parse(query))),
+  );
+}
+
+export async function fetchAdminGroup(publicId: string) {
+  return groupResponseSchema.parse(await json(`/api/v1/admin/groups/${publicId}`)).group;
+}
+
+export async function updateAdminGroup(publicId: string, input: AdminGroupUpdate) {
+  return groupResponseSchema.parse(
+    await json(`/api/v1/admin/groups/${publicId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(adminGroupUpdateSchema.parse(input)),
+    }),
+  ).group;
+}
+
+export async function removeAdminGroup(publicId: string, reason: string) {
+  return groupResponseSchema.parse(
+    await json(`/api/v1/admin/groups/${publicId}`, {
+      method: 'DELETE',
+      body: JSON.stringify(adminGroupRemoveSchema.parse({ reason })),
+    }),
+  ).group;
+}
+
+export async function fetchAdminEvents(query: Partial<AdminEventsQuery> = {}) {
+  return eventsResponseSchema.parse(
+    await json(url('/api/v1/admin/events', adminEventsQuerySchema.parse(query))),
+  );
+}
+
+export async function fetchAdminEvent(publicId: string) {
+  return eventResponseSchema.parse(await json(`/api/v1/admin/events/${publicId}`)).event;
+}
+
+export async function updateAdminEvent(publicId: string, input: AdminEventUpdate) {
+  return eventResponseSchema.parse(
+    await json(`/api/v1/admin/events/${publicId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(adminEventUpdateSchema.parse(input)),
+    }),
+  ).event;
 }
 
 export async function decideGroup(publicId: string, decision: ApprovalDecision, reason?: string) {

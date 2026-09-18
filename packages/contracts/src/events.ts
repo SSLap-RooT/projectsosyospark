@@ -481,6 +481,27 @@ export const eventDecisionRequestSchema = z
   })
   .strict();
 
+// No ownership, geo, schedule, hosting, payment or verification changes here.
+export const adminEventUpdateSchema = eventRequestBaseSchema
+  .pick({
+    title: true,
+    description: true,
+    categorySlug: true,
+    summary: true,
+    agendaText: true,
+    participantNotes: true,
+  })
+  .partial()
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, 'EMPTY_UPDATE');
+export const adminEventsQuerySchema = z.object({
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(30).default(20),
+  status: eventStatusSchema.optional(),
+});
+export type AdminEventUpdate = z.infer<typeof adminEventUpdateSchema>;
+export type AdminEventsQuery = z.infer<typeof adminEventsQuerySchema>;
+
 export const eventCheckInRequestSchema = z
   .object({
     token: z.string().min(32).max(512),

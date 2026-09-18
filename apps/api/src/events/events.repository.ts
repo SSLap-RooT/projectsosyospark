@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { HttpException, Inject, Injectable } from '@nestjs/common';
 import type {
   EventOrganizerType,
   EventHostingMode,
@@ -8,11 +8,17 @@ import type {
   EventType,
   GroupMembershipRole,
   UpdateEventCategoryRequest,
+  AdminEventsQuery,
 } from '@sosyospark/contracts';
 import type { DatabaseClient, Sql, TransactionSql } from '@sosyospark/database';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { DATABASE_CLIENT } from '../tokens.js';
-import { ATTENDANCE_WINDOW } from './event-policy.js';
+import {
+  ATTENDANCE_WINDOW,
+  assertEventTransitionAllowed,
+  canAdminModerateEvent,
+  hasEventEnded,
+} from './event-policy.js';
 import { isMaterialHostingEventChange } from '../event-hosting/event-hosting.policy.js';
 
 type AttendanceSql = Sql | TransactionSql;
@@ -519,6 +525,20 @@ export class EventsRepository {
     `;
   }
 
+  async listForAdmin(scope: ViewerScope, query: AdminEventsQuery) {
+    return this.database.sql<EventRow[]>`
+      ${this.baseSelect(scope.userId)}
+      where (
+        ${scope.platformRole} = 'super_admin'
+        or (${scope.platformRole} = 'province_admin' and e.province_id = ${scope.adminProvinceId})
+        or (${scope.platformRole} = 'district_admin' and e.scope = 'district' and e.province_id = ${scope.adminProvinceId} and e.district_id = ${scope.adminDistrictId})
+      )
+      and (${query.status ?? null}::text is null or e.status::text = ${query.status ?? null})
+      and (${query.cursor ?? null}::uuid is null or e.public_id < ${query.cursor ?? null}::uuid)
+      order by e.public_id desc limit ${query.limit + 1}
+    `;
+  }
+
   async findBySlugForViewer(scope: ViewerScope, slug: string, includeManaged = false) {
     const rows = await this.database.sql<EventRow[]>`
       ${this.baseSelect(scope.userId)}
@@ -562,7 +582,13 @@ export class EventsRepository {
     return rows[0] ?? null;
   }
 
-  async updateEvent(slug: string, values: Record<string, unknown>, scope: ViewerScope, now: Date) {
+  async updateEvent(
+    slug: string,
+    values: Record<string, unknown>,
+    scope: ViewerScope,
+    now: Date,
+    adminManaged = false,
+  ) {
     const timestamp = now.toISOString();
     return this.database.sql.begin(async (sql) => {
       const category = values.categorySlug
@@ -573,8 +599,21 @@ export class EventsRepository {
           )[0]
         : null;
       if (values.categorySlug && !category) return null;
-      const current = (await this.findBySlugForViewer(scope, slug, true)) as EventRow | null;
+      const current = adminManaged
+        ? (
+            await sql<
+              EventRow[]
+            >`${this.baseSelect(scope.userId)} where e.slug = ${slug} for update of e`
+          )[0]
+        : await this.findBySlugForViewer(scope, slug, true);
       if (!current) return null;
+      if (adminManaged) {
+        if (!canAdminModerateEvent(scope, current))
+          throw new HttpException({ code: 'ADMIN_FORBIDDEN' }, 403);
+        if (hasEventEnded(current)) return 'event_ended';
+        if (['cancelled', 'suspended'].includes(current.status))
+          throw new HttpException({ code: 'EVENT_READ_ONLY' }, 409);
+      }
       const districtId =
         values.scope === 'district'
           ? scope.districtId
@@ -640,6 +679,13 @@ export class EventsRepository {
         returning public_id
       `;
       if (!rows[0]) return 'event_ended';
+      if (adminManaged) {
+        await sql`
+          insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
+          values (${scope.userId}, 'event.update', 'event', ${current.publicId},
+            ${JSON.stringify({ fields: Object.keys(values), provinceId: current.provinceId, districtId: current.districtId })}::jsonb)
+        `;
+      }
       for (const assignment of affectedAssignments) {
         const venue = assignment.official_venue ?? {};
         const metadata = {
@@ -731,16 +777,38 @@ export class EventsRepository {
     toStatus: EventStatus;
     reason?: string;
     now: Date;
+    fromStatus: EventStatus;
+    directPublish: boolean;
+    adminScope?: ViewerScope;
+    sideEffects?: (sql: TransactionSql) => Promise<void>;
   }) {
     const timestamp = params.now.toISOString();
     return this.database.sql.begin(async (sql) => {
       const current = (
         await sql<
-          { status: EventStatus }[]
-        >`select status from events where id = ${params.eventId} for update`
+          EventRow[]
+        >`${this.baseSelect(params.actorUserId)} where e.id = ${params.eventId} for update of e`
       )[0];
       if (!current) return false;
-      await sql`
+      if (params.adminScope && !canAdminModerateEvent(params.adminScope, current)) {
+        throw new HttpException({ code: 'ADMIN_FORBIDDEN' }, 403);
+      }
+      if (params.toStatus !== 'completed' && hasEventEnded(current)) {
+        throw new HttpException({ code: 'EVENT_ENDED_READ_ONLY' }, 409);
+      }
+      if (
+        current.status !== params.fromStatus ||
+        !assertEventTransitionAllowed({
+          from: current.status,
+          to: params.toStatus,
+          isDirectPlatformAdminPublish: params.directPublish,
+        })
+      ) {
+        throw new HttpException({ code: 'EVENT_INVALID_TRANSITION' }, 409);
+      }
+      // Hosting, ledger reversals, status, tickets, history and audit share this transaction.
+      await params.sideEffects?.(sql);
+      const changed = await sql<{ id: string }[]>`
         update events
         set status = ${params.toStatus},
             rejection_reason = case when ${params.toStatus} in ('rejected', 'changes_requested') then ${params.reason ?? null} else rejection_reason end,
@@ -752,7 +820,11 @@ export class EventsRepository {
             completed_at = case when ${params.toStatus} = 'completed' then ${timestamp} else completed_at end,
             updated_at = ${timestamp}
         where id = ${params.eventId}
+          and (${params.toStatus === 'completed'} or ends_at > clock_timestamp())
+        returning id
       `;
+      // If refund processing crosses the end boundary, roll it back as well.
+      if (!changed[0]) throw new HttpException({ code: 'EVENT_ENDED_READ_ONLY' }, 409);
       if (params.toStatus === 'cancelled') {
         await sql`
           update event_tickets
@@ -764,6 +836,13 @@ export class EventsRepository {
         insert into event_status_history (event_id, from_status, to_status, actor_user_id, reason, created_at)
         values (${params.eventId}, ${current.status}, ${params.toStatus}, ${params.actorUserId}, ${params.reason ?? null}, ${timestamp})
       `;
+      if (params.adminScope) {
+        await sql`
+          insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
+          values (${params.actorUserId}, ${params.toStatus === 'cancelled' ? 'event.cancel' : 'event.moderate'}, 'event', ${current.publicId},
+            ${JSON.stringify({ reason: params.reason, fromStatus: current.status, toStatus: params.toStatus, provinceId: current.provinceId, districtId: current.districtId })}::jsonb)
+        `;
+      }
       return true;
     });
   }

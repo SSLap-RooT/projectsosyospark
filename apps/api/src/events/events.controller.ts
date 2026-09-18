@@ -8,6 +8,7 @@ import {
   HttpStatus,
   Inject,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -17,6 +18,8 @@ import {
 } from '@nestjs/common';
 import {
   calendarQuerySchema,
+  adminEventUpdateSchema,
+  adminEventsQuerySchema,
   calendarResponseSchema,
   adminEventCategoriesResponseSchema,
   createEventCategoryRequestSchema,
@@ -524,6 +527,20 @@ export class AdminEventsController {
     @Inject(LocationsService) private readonly locations: LocationsService,
   ) {}
 
+  @Get()
+  @UseGuards(SessionGuard)
+  async list(
+    @Query(new ZodValidationPipe(adminEventsQuerySchema)) query: unknown,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    return eventsResponseSchema.parse(
+      await this.events.adminList(scope, adminEventsQuerySchema.parse(query)),
+    );
+  }
+
   @Get('pending')
   @UseGuards(SessionGuard)
   async pending(
@@ -535,6 +552,33 @@ export class AdminEventsController {
     const input = eventsCursorQuerySchema.parse(query);
     const scope = await this.locations.buildViewerScope(auth.user.id);
     return eventsResponseSchema.parse(await this.events.pending(scope, input.limit, input.cursor));
+  }
+
+  @Get(':publicId')
+  @UseGuards(SessionGuard)
+  async detail(
+    @Param('publicId', ParseUUIDPipe) publicId: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    return eventResponseSchema.parse({ event: await this.events.adminGet(scope, publicId) });
+  }
+
+  @Patch(':publicId')
+  @UseGuards(OriginGuard, SessionGuard)
+  async update(
+    @Param('publicId', ParseUUIDPipe) publicId: string,
+    @Body(new ZodValidationPipe(adminEventUpdateSchema)) body: unknown,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    return eventResponseSchema.parse({
+      event: await this.events.adminUpdate(scope, publicId, adminEventUpdateSchema.parse(body)),
+    });
   }
 
   @Post(':publicId/approve')
