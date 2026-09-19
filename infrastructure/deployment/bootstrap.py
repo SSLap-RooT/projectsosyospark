@@ -20,6 +20,7 @@ REPOSITORY = 'SSLap-RooT/projectsosyospark'
 GIT_SSH_KEY = Path('/opt/sosyospark/.ssh/sosyospark-projectsosyospark-github')
 GIT_KNOWN_HOSTS = Path('/opt/sosyospark/.ssh/known_hosts')
 AUTHORIZATION_POLICY = 'canonical-main-exact-ci-operator-v1'
+PREFLIGHT_SCOPE = 'canonical-main-host-preflight-v1'
 # Installed as part of this single-file trust boundary. Never import candidate
 # code to decide authorization. Workflow literals are regression-tested against it.
 CI_CONTRACT = {
@@ -405,6 +406,12 @@ def validate_approval(content, candidate, commit, action):
     if ((not machine and data.get('compatibility') != expected) or
             data.get('smoke_policy') != 'read-only-required-designated-message-optional'):
         raise ValueError('Compatibility/smoke review required')
+    validate_manifest(data, commit)
+    return data
+
+
+def validate_manifest(data, commit):
+    """Content identity only; neither provenance nor deployment authorization."""
     files = data['files']
     if not isinstance(files, dict) or not files:
         raise ValueError('Empty approved manifest')
@@ -423,7 +430,88 @@ def validate_approval(content, candidate, commit, action):
     raw = data['commit_object'].encode()
     if git_object('commit', raw) != commit:
         raise ValueError('Commit object mismatch')
+
+
+def validate_preflight(content, candidate, commit):
+    data = json.loads(content)
+    canonical(candidate)
+    root = Path(data['candidate_root'])
+    canonical(root)
+    if candidate != Path(data['candidate']) or candidate.parent != root:
+        raise ValueError('Preflight candidate binding mismatch')
+    if (data.get('schema_version') != 1 or data.get('scope') != PREFLIGHT_SCOPE or
+            data.get('actions') != ['--preflight-only'] or
+            data.get('repository') != REPOSITORY or data.get('main_commit') != commit or
+            data.get('commit') != commit or not re.fullmatch('[a-f0-9]{40}', commit) or
+            not time.time() < data.get('expires_unix', 0) <= time.time() + 3600 or
+            any(k in data for k in ('authorization_policy', 'operator_confirmed',
+                                   'compatibility', 'smoke_policy'))):
+        raise ValueError('Preflight scope, identity or expiry mismatch')
+    ci = data['ci']
+    if (type(ci.get('run_id')) is not int or ci['run_id'] <= 0 or
+            ci.get('head_sha') != commit or ci.get('conclusion') != 'success' or
+            ci.get('contract_version') != CI_CONTRACT['version'] or
+            ci.get('required_check') != CI_CONTRACT['required_check']):
+        raise ValueError('Preflight CI evidence mismatch')
+    validate_manifest(data, commit)
     return data
+
+
+def immutable_preflight_copy(app, data):
+    """Reject mutable paths, mode drift and extra files, not just changed bytes."""
+    protected(app)
+    paths = list(app.rglob('*'))
+    for path in paths:
+        protected(path)
+    actual = {str(p.relative_to(app)) for p in paths if not p.is_dir()}
+    if actual != set(data['files']):
+        raise ValueError('Preflight file inventory mismatch')
+    for name, entry in data['files'].items():
+        mode = 0o755 if entry['mode'] == '100755' else 0o644
+        if stat.S_IMODE((app / name).lstat().st_mode) != mode:
+            raise ValueError('Preflight file mode mismatch')
+    verify_copy(app, data)
+
+
+def preflight_command(candidate, commit):
+    """Fresh canonical provenance; never reads, manufactures or renews approval."""
+    readable_stage(STATE)
+    protected(candidate)
+    if not re.fullmatch('[a-f0-9]{40}', commit):
+        raise ReleaseBlocked('SOURCE_TARGET_INVALID')
+    try:
+        token = private_bytes(STATE / 'github-token')[0].decode().strip()
+    except Exception:
+        raise ReleaseBlocked('GITHUB_CREDENTIAL_MISSING') from None
+    if not token or any(ch.isspace() for ch in token):
+        raise ReleaseBlocked('GITHUB_CREDENTIAL_INVALID')
+    if resolve_target(token) != commit:
+        raise ReleaseBlocked('PREFLIGHT_EXACT_MAIN_MISMATCH')
+    ci = verify_ci(commit, token)
+    # Only disposable control-plane directories; no production release workspace.
+    # 0711 allows the existing unprivileged SSH fetch helper to traverse.
+    with tempfile.TemporaryDirectory(prefix='host-source-', dir=STATE / 'staging') as temporary:
+        directory = Path(temporary)
+        directory.chmod(0o711)
+        fetched, source = fetch_candidate(commit, directory)
+        data = {k: source[k] for k in ('commit', 'commit_object', 'files',
+                                      'source_fingerprint', 'tooling_fingerprint')}
+        data.update(schema_version=1, scope=PREFLIGHT_SCOPE, actions=['--preflight-only'],
+                    candidate=str(candidate), candidate_root=str(candidate.parent),
+                    repository=REPOSITORY, main_commit=commit, ci=ci,
+                    expires_unix=int(time.time()) + 3600)
+        validate_preflight(json.dumps(data), candidate, commit)
+        immutable_preflight_copy(fetched, data)
+        immutable_preflight_copy(candidate, data)
+        if read_at(candidate, 'infrastructure/deployment/bootstrap.py') != INSTALLED.read_bytes():
+            raise ReleaseBlocked('CONTROL_PLANE_UPDATE_REQUIRED')
+        with tempfile.TemporaryDirectory(prefix='host-verified-', dir=STATE / 'staging') as staged:
+            app = stage(STATE, candidate, data, directory=Path(staged), proof_name='provenance.json')
+            # Reject a main/CI change during fetch/copy; there is no stale fallback.
+            if resolve_target(token) != commit or verify_ci(commit, token) != ci:
+                raise ReleaseBlocked('PREFLIGHT_CANONICAL_EVIDENCE_CHANGED')
+            immutable_preflight_copy(candidate, data)
+            launch(app, data, '--preflight-only')
 
 
 def verify_copy(app, data):
@@ -573,10 +661,18 @@ def install_approval(state, candidate, commit, reviewed, reviewed_sha, expected_
                 temporary.unlink()
 
 
-def stage(state, candidate, data):
+def stage(state, candidate, data, *, directory=None, proof_name='approval.json'):
     root = state / 'staging'
     protected(root)
-    directory = Path(tempfile.mkdtemp(prefix='verified-', dir=root))
+    if proof_name == 'provenance.json':
+        validate_preflight(json.dumps(data), candidate, data['commit'])
+        if directory is None or directory.parent != root:
+            raise ValueError('Disposable preflight stage required')
+        protected(directory)
+    elif proof_name != 'approval.json' or directory is not None:
+        raise ValueError('Invalid stage proof')
+    if directory is None:
+        directory = Path(tempfile.mkdtemp(prefix='verified-', dir=root))
     directory.chmod(0o755)
     app = directory / 'app'
     app.mkdir(mode=0o755)
@@ -595,10 +691,10 @@ def stage(state, candidate, data):
             stream.write(content)
         target.chmod(0o755 if entry['mode'] == '100755' else 0o644)
     verify_copy(app, data)
-    fd = os.open(directory / 'approval.json', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    fd = os.open(directory / proof_name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, 'w') as stream:
         json.dump(data, stream)
-    (directory / 'approval.json').chmod(0o600)
+    (directory / proof_name).chmod(0o600)
     return app
 
 
@@ -611,6 +707,13 @@ def command(app, action):
 
 
 def launch(app, data, action):
+    if action == '--preflight-only' or data.get('scope') == PREFLIGHT_SCOPE:
+        if action != '--preflight-only':
+            raise ValueError('Preflight evidence cannot authorize release')
+        validate_preflight(json.dumps(data), Path(data['candidate']), data['commit'])
+        if json.loads(private_bytes(app.parent / 'provenance.json')[0]) != data:
+            raise ValueError('Preflight staged evidence mismatch')
+        immutable_preflight_copy(app, data)
     if action not in data['actions'] or time.time() >= data['expires_unix']:
         raise ValueError('Approval expired before execution')
     protected(app)
@@ -659,7 +762,9 @@ def main():
     if any(value is not None for value in (args.reviewed_approval,
             args.reviewed_approval_sha256, args.expected_current_sha256)):
         raise ValueError('Approval arguments require explicit approval action')
-    action = '--start' if args.start else '--preflight-only'
+    if args.preflight_only:
+        return preflight_command(args.candidate, args.commit)
+    action = '--start'
     data = approval(STATE, args.candidate, args.commit, action)
     app = stage(STATE, args.candidate, data)
     launch(app, data, action)

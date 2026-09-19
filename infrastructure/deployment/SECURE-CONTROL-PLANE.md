@@ -23,7 +23,8 @@ group-write bitinde görünür; bootstrap bu biti de reddeder.
   kullanır; alt shell `/usr/bin/bash`, Python `/usr/bin/python3` ile seçilir.
   Bu, tüm host executable'ları için yeni bir bütünlük doğrulaması değildir;
   canonical host kurulumunun güvenilirliği mevcut operasyonel önkoşuldur.
-- `/var/lib/sosyospark-deploy/approval.json` root:root 0600 trust anchor'dır.
+- `/var/lib/sosyospark-deploy/approval.json` release authorization için root:root
+  0600 trust anchor'dır; HOST preflight bu dosyayı okumaz veya yazmaz.
   Parent root:root 0711: listeleme/yazma yok; unprivileged build/DB yardımcılarına
   yalnız bilinen staging yollarına traversal sağlar. `logs` 0700, `staging` 0755.
 - Approval tam dosya SHA256 manifest'i, Git commit nesnesi ve yeniden oluşturulan
@@ -47,6 +48,60 @@ group-write bitinde görünür; bootstrap bu biti de reddeder.
 - Eski mutable launcher her kullanıcı için exit 1 verir. Bu guard, kötü niyetli
   değiştirilmiş script'i sudo ile çalıştırmayı güvenli yapmaz: eski komut ve varsa
   sudoers yetkisi operasyonel olarak tamamen emekli edilmelidir.
+
+## HOST preflight / release authorization ayrımı
+
+Eski launcher `main()` içinde hem `--start` hem `--preflight-only` için
+`approval()` çağırıyordu. `validate_approval()` aynı kayıtta manifest/commit
+kimliği ve deployment authorization doğruluyordu. `controlled.check()` ayrıca
+`--start` approval'ını ve güncel approval eşitliğini zorunlu tutuyordu;
+`FirstProduction.immutable_preflight()` de aynı callback'i kullanıyordu. Böylece
+non-mutating readiness, eski commit'e ait release approval yüzünden host gövdesine
+girmeden engelleniyordu. Bu, alternatif komutla çözülebilen bir sözdizimi sorunu
+değildi. Manifest/tree tutarlılığı tek başına canonical provenance değildir;
+approval çağrısını koşulsuz atlamak güvenli değildir.
+
+Yeni `bootstrap.preflight_command()` yalnız kurulu root-controlled girişten çağrılır:
+
+1. İstenen exact SHA, GitHub canonical repository'nin güncel main SHA'sı olmalıdır.
+   Mevcut `verify_ci()` ile exact-main push `ci.yml` ve `Quality gates` başarısı
+   doğrulanır; API/credential/CI hatasında offline veya eski approval fallback'i yoktur.
+2. Mevcut explicit SSH/fresh unprivileged bare-fetch yolu canonical SHA'yı veri
+   olarak alır. Tam SHA256 manifest, commit nesnesi, Git tree ve source/tooling
+   fingerprint'leri istenen candidate bytes ile karşılaştırılır. Candidate Git
+   checkout'u çalıştırılmaz; root-owned, symlink/hardlink/special-file içermeyen,
+   group/other-write kapalı exact inventory ve dosya modları zorunludur. `.git`,
+   ekstra dosya veya mutable development checkout kabul edilmez.
+3. Root-controlled disposable staging içinde **`provenance.json`** oluşturulur:
+   scope `canonical-main-host-preflight-v1`, actions yalnız `--preflight-only`,
+   expiry en fazla bir saat. Operator/compatibility/release authorization alanları
+   reddedilir. Bu kayıt bir release approval değildir. `approval.json`, history ve
+   launch-pending değiştirilmez. Staging sonrası main/CI ve candidate tekrar
+   doğrulanır; staged bytes execution öncesinde tekrar kontrol edilir.
+4. Adapter yalnız tam `--preflight-only` argv'si için ayrı dala girer; production
+   `--start`/`--service` dispatcher'ını veya prepare/service callback'lerini kurmaz.
+   Mevcut read-only deployment lock ve non-mutating `FirstProduction.preflight`
+   gövdesi korunur. Approval callback'i bu dalda yalnız provenance doğrular;
+   tarihsel `compatibility_coherence_approval` event adı release yetkisi vermez.
+   Resources, runtime/seal/snapshot, env, read-only migration plan, credentials,
+   browser, runner ve offline-install kontrolleri korunur. Backup/migration apply,
+   cutover/restart veya authenticated smoke çalıştırılmaz. Geçici source/stage
+   dizinleri normal çıkışta ve exception'da temizlenir; crash kalıntısı release
+   yetkisi veya tekrar kullanılabilir HOST_READY kanıtı değildir.
+
+`validate_approval()` yeni scope'u reddeder; dosyayı `approval.json` diye yeniden
+adlandırmak yetki vermez. Legacy `--start` ve approval install/renew CAS politikası
+değişmedi. Canonical **`release`** için mevcut politika exact-main + exact CI +
+interaktif **DEPLOY** authorization'dır (`DAILY-RELEASE.md`). Önceden mevcut bağımsız
+reviewed approval, bu günlük release yolunun şartı değildir; yeni reviewer veya
+no-self-approval politikası eklenmemiştir. Bu yolun authorization acceptance kümesi
+genişletilmemiştir. HOST preflight PASS bir deploy onayı veya deploy başarısı değildir.
+
+Source değişikliği normal commit → push → PR CI → normal merge → yeni exact-main
+CI zincirinden geçmelidir. Launcher bytes değiştiğinde kurulu artifact ile eşitlik
+kontrolü `CONTROL_PLANE_UPDATE_REQUIRED` verir. Yeni exact-main'deki launcher hash'i
+ayrı review ve kontrollü installation gerektirir; kaynak geliştirme/preflight bunu
+otomatik kurmaz. Eski SHA yeni main yerine kullanılamaz.
 
 ## Post-merge: bootstrap DATA kurulumu (çalıştırılmadı)
 
@@ -219,12 +274,19 @@ Designated smoke oturumu ayrı güvenli operatör kanalından
 olarak sağlanır. Değerler komut satırına/log/commit'e yazılmaz. Eski private input
 ve approval bu task'ta okunmaz/taşınmaz. Token gerekli değilse üretildiğini varsayma.
 
-## Gerçek deployment sırası (çalıştırılmadı)
+## HOST preflight komutu (deployment yetkisi değildir)
 
 ```sh
 sudo /usr/local/sbin/sosyospark-deploy \
-  --candidate /opt/sosyospark/workspace/projectsosyospark --commit "$MERGED_SHA" --preflight-only
-# Exit 0 zorunlu; kaynak/approval değişirse yeniden review gerekir.
+  --candidate "$IMMUTABLE_CANDIDATE" --commit "$MERGED_SHA" --preflight-only
+```
+
+`IMMUTABLE_CANDIDATE`, yukarıdaki exact inventory koşullarını sağlayan canonical
+source export olmalıdır; writable checkout değildir. Exit 0 yalnız HOST readiness
+anlamına gelir. Release ayrı yetkilendirilir; canonical günlük giriş `release`
+komutudur. Mevcut bağımsız reviewed artifact kullanan legacy exact-candidate yol:
+
+```sh
 sudo /usr/local/sbin/sosyospark-deploy \
   --candidate /opt/sosyospark/workspace/projectsosyospark --commit "$MERGED_SHA" --start
 ```

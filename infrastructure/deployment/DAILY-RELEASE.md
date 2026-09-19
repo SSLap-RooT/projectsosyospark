@@ -46,6 +46,23 @@ exact-SHA main push ci.yml run'ı ve Quality gates işi başarılı olmalıdır.
 unprivileged bare Git fetch pinned SHA'yı alır; candidate kodu doğrulamadan çalışmaz.
 Manifest otomatik üretilir; mevcut immutable stage/controlled/detached kullanılır.
 
+### Non-mutating HOST preflight
+
+`--candidate PATH --commit EXACT_SHA --preflight-only` ayrı bir provenance yoludur;
+`DEPLOY` authorization veya önceden mevcut matching `approval.json` istemez.
+Canonical main/CI fresh doğrulanır; canonical SSH source export'u ile candidate'ın
+tam manifest/tree/fingerprint/bytes/modları eşleştirilir. Root-owned immutable
+candidate zorunludur; mutable checkout veya ek dosyalar reddedilir. Ayrı disposable
+`provenance.json` yalnız host-preflight scope'u taşır ve release için kullanılamaz.
+Host readiness kontrolleri ve read-only deployment lock korunur. Ayrıntılar:
+`SECURE-CONTROL-PLANE.md`, “HOST preflight / release authorization ayrımı”.
+
+Bu ayrım mevcut `release_command()` politikasını değiştirmez: exact-main, canonical
+CI ve gerçek interaktif `DEPLOY` onayı zorunludur. Önceden mevcut bağımsız reviewed
+exact approval günlük canonical release politikasının parçası değildir; yeni
+governance şartı eklenmemiştir. Legacy `--start` ve approval renewal şartları aynen
+kalır. Preflight sonucundan otomatik release/approval üretimi yapılmaz.
+
 Source credential: mevcut `/opt/sosyospark/.ssh/sosyospark-projectsosyospark-github`,
 owner sosyospark, mode 0600; fingerprint `SHA256:tiQ5imEjvxlgTLedVp5Lw1H/t+Kll/GAZc7sJRRm6tI`.
 Varsayılan SSH identity listesi bu özel dosya adını seçmediği için önceki erişim
