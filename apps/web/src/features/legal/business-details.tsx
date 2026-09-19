@@ -16,13 +16,8 @@ const businessFields: { label: string; value: string; href?: string }[] = [
     href: 'mailto:destek@sosyospark.com',
   },
   {
-    label: 'MERSİS / ticaret sicili',
-    value: 'TODO: Uygulanabilir kayıt bilgileri işletmeci tarafından doldurulacak.',
-  },
-  {
     label: 'Başvuru kanalları',
-    value:
-      'TODO: İptal, iade ve KVKK başvurusu adresi; varsa KEP adresi işletmeci tarafından doldurulacak.',
+    value: 'destek@sosyospark.com',
   },
 ];
 
@@ -42,10 +37,7 @@ export function BusinessDetails() {
 export function LegalDraftNotice() {
   return (
     <p className={styles.pending}>
-      <strong>Taslak — hukuki inceleme ve eksik işletme bilgileri bekleniyor.</strong> Bu metin
-      mevcut platform işleyişini açıklar. TODO alanları tamamlanmadan ve hukuki inceleme yapılmadan
-      nihai sözleşme veya eksiksiz aydınlatma metni olarak kullanılmamalıdır. Emredici mevzuattan
-      doğan haklar saklıdır.
+      <strong>Bu metin mevcut platform işleyişini açıklar.</strong>
     </p>
   );
 }

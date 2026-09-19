@@ -37,13 +37,14 @@ function expectBusinessDetails(container: HTMLElement) {
     'href',
     'tel:+905402673527',
   );
-  expect(details.getByText('destek@sosyospark.com').closest('a')).toHaveAttribute(
+  expect(details.getByRole('link', { name: 'destek@sosyospark.com' })).toHaveAttribute(
     'href',
     'mailto:destek@sosyospark.com',
   );
   expect(details.queryByText(/TODO: Destek e-posta adresi/)).not.toBeInTheDocument();
-  expect(details.getByText(/TODO: Uygulanabilir kayıt bilgileri/)).toBeInTheDocument();
-  expect(details.getByText(/TODO: İptal, iade ve KVKK başvurusu adresi/)).toBeInTheDocument();
+  expect(details.getByText('Başvuru kanalları').nextElementSibling).toHaveTextContent(
+    'destek@sosyospark.com',
+  );
   expect(container.querySelectorAll('a[href^="mailto:"]')).toHaveLength(1);
 }
 
@@ -54,7 +55,7 @@ describe('Public legal pages', () => {
     ['Gizlilik', PrivacyPage, '/gizlilik'],
     ['Mesafeli Satış Sözleşmesi', AgreementPage, '/mesafeli-satis-sozlesmesi'],
   ] as const)(
-    'renders %s independently of session state without redirecting and leaves unknown operator data explicit',
+    'renders %s independently of session state without redirecting and includes operator contact details',
     (title, Page, path) => {
       // A synthetic cookie checks middleware pass-through, not real authentication.
       // Rendering must not consult session state at all, so logged-in users use the same document.
@@ -90,7 +91,7 @@ describe('Public legal pages', () => {
       /SosyoSpark üzerindeki bakiye yükleme ve dijital üyelik/,
     ).textContent;
     const cancellation = screen.getByText(/İptal, cayma ve iade talepleri;/).textContent;
-    expect(screen.getByText(/Taslak — hukuki inceleme/)).toBeInTheDocument();
+    expect(screen.getByText('Bu metin mevcut platform işleyişini açıklar.')).toBeInTheDocument();
     unmount();
 
     render(<AgreementPage />);
@@ -103,7 +104,7 @@ describe('Public legal pages', () => {
     expect(screen.queryByText(/\d+,\d{2} ₺/)).not.toBeInTheDocument();
   });
 
-  it('covers payment provider, cookies, data rights and incomplete legal bases without claiming final approval', () => {
+  it('covers payment provider, private-cache exclusions, data retention and application rights', () => {
     render(<PrivacyPage />);
     expect(
       screen.getByText(/üçüncü taraf ödeme sağlayıcısı iyzico kullanılır/),
@@ -111,9 +112,17 @@ describe('Public legal pages', () => {
     expect(
       screen.getByRole('heading', { name: 'Çerezler ve tarayıcı depolaması' }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/TODO: Veri kategorisi bazında toplama yöntemi/)).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Hukuki sebepler, saklama ve güvenlik' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/authenticated API yanıtları, finansal işlemler ve özel ödeme verileri/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/saklanması yasal olarak gerekli finansal veya güvenlik kayıtlarının/),
+    ).toBeInTheDocument();
     expect(screen.getByText(/KVKK kapsamında kişisel verilerinizin/)).toBeInTheDocument();
-    expect(screen.getByText(/Taslak — hukuki inceleme/)).toBeInTheDocument();
+    expect(screen.getByText('Bu metin mevcut platform işleyişini açıklar.')).toBeInTheDocument();
   });
 });
 

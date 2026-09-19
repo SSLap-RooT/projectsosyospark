@@ -20,6 +20,7 @@ from release import BASE, bootstrap, release, switch, validate
 from resources import check as resource_check
 from candidate import validate_candidate
 from smoke import SmokeFailure
+import diagnostics
 from rollback_state import DeploymentState, ActivationFailure, authorize
 
 HERE = Path(__file__).resolve().parent
@@ -46,10 +47,14 @@ def deployment_lock(base, read_only=False):
 
 def run(args, cwd=None, timeout=120, output=None, input_file=None):
     # Suppress child output, which may contain credentials on errors.
-    p = subprocess.run(args, cwd=cwd, stdout=output or subprocess.PIPE,
-                       stderr=subprocess.PIPE, stdin=input_file, timeout=timeout)
+    try:
+        p = subprocess.run(args, cwd=cwd, stdout=output or subprocess.PIPE,
+                           stderr=subprocess.PIPE, stdin=input_file, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise diagnostics.from_exception(error) from None
     if p.returncode:
-        raise RuntimeError('Command failed (output suppressed): ' + Path(args[0]).name)
+        raw = (p.stdout if isinstance(p.stdout, bytes) else b'') + getattr(p, 'stderr', b'')
+        raise diagnostics.Failure(diagnostics.classify(raw), p.returncode)
     return p.stdout.decode() if p.stdout else ''
 
 

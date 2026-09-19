@@ -21,6 +21,7 @@
     "test:unit": "turbo run test:unit",
     "test:integration": "bash infrastructure/scripts/run-with-env.sh turbo run test:integration",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test:unit && NODE_ENV=production pnpm build",
+    "release:ready": "bash infrastructure/scripts/release-ready.sh",
     "deps:up": "bash infrastructure/scripts/deps-up.sh",
     "deps:down": "bash infrastructure/scripts/deps-down.sh",
     "deps:status": "bash infrastructure/scripts/deps-status.sh",

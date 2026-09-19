@@ -115,6 +115,7 @@ class RollbackTests(test_deploy.DeployTests):
                 patch.object(ops, 'capture_rollback_evidence'), \
                 patch.object(detached.snapshot, 'capture', return_value=('fixture',)), \
                 patch.object(smoke, 'production_check'), patch.object(smoke, 'browser_readiness_check'), \
+                patch.object(detached, 'host_prerequisites'), \
                 patch.object(baseline, 'select') as legacy:
             self.assertEqual(ops.preflight(True), self.a)
             candidate.assert_called_once_with(self.a)

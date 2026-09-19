@@ -87,6 +87,7 @@ class BaselineReuseTests(ReleaseTests):
         with patch.object(detached, 'BASE', self.base), \
                 patch.object(detached, 'SYSTEMD', self.base / 'systemd'), \
                 patch.object(detached.smoke, 'production_check'), \
+                patch.object(detached.smoke, 'browser_readiness_check'), \
                 patch.object(detached, 'APP', self.base / 'app'), \
                 patch.object(detached, 'resource_gate', side_effect=RuntimeError('RAM')), \
                 patch.object(deploy.shutil, 'disk_usage', return_value=deploy.shutil._ntuple_diskusage(

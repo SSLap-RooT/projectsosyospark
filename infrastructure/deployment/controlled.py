@@ -9,6 +9,7 @@ import time
 import bootstrap
 import detached
 import deploy
+import host_preflight
 
 APP = Path(__file__).resolve().parents[2]
 STATE = bootstrap.STATE
@@ -47,9 +48,7 @@ def prepare(self):
     app = parent / 'app'
     shutil.copytree(APP, app)
     bootstrap.verify_copy(app, check())
-    (app / '.npmrc').write_text('auto-install-peers=true\nstrict-peer-dependencies=false\n'
-                              'shamefully-hoist=false\nfund=false\naudit=false\n'
-                              'prefer-workspace-packages=true\nlink-workspace-packages=true\n')
+    (app / '.npmrc').write_text(host_preflight.NPMRC)
     # Build runs unprivileged; orchestration continues exclusively from APP.
     import pwd
     account = pwd.getpwnam('sosyospark')
@@ -85,6 +84,7 @@ def main():
     bootstrap.protected(detached.LOGS, private=True)
     detached.approval_check = check
     detached.service_command = service_command
+    detached.host_prerequisites = lambda event: host_preflight.check(APP, event)
     deploy.Production.prepare = prepare
     detached.main()
 

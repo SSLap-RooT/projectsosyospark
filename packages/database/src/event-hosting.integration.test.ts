@@ -168,9 +168,30 @@ describe('event hosting database foundation', () => {
   });
 
   it('rejects duplicate offers from the same business in one hosting round', async () => {
-    const bid = await firstBid();
     await expect(
       client.sql.begin(async (sql) => {
+        // A completed API fixture may have a closed round. Create an open round
+        // here so lifecycle validation cannot mask the uniqueness constraint.
+        const event = await createHostingEvent(sql, { mode: 'hosting_offers' });
+        const [round] = await sql<{ id: string }[]>`
+          insert into event_auctions (
+            event_id, mode, province_id, district_id, scope, minimum_capacity,
+            minimum_registration_count, opens_at, closes_at, created_by_user_id, status
+          ) values (
+            ${event.id}, 'hosting_offers', ${event.province_id}, ${event.district_id},
+            'district', 20, 0, now() - interval '1 hour', now() + interval '1 hour',
+            ${event.actor_id}, 'open'
+          ) returning id
+        `;
+        if (!round) throw new Error('EVENT_HOSTING_TEST_ROUND_CREATE_FAILED');
+        const [bid] = await sql<{ id: string }[]>`
+          insert into auction_bids (
+            auction_id, organization_profile_id, submitted_by_user_id,
+            amount_kurus, capacity_snapshot, amenity_snapshot_json
+          ) values (${round.id}, ${event.profile_id}, ${event.actor_id}, null, 30, '{}'::jsonb)
+          returning id
+        `;
+        if (!bid) throw new Error('EVENT_HOSTING_TEST_BID_CREATE_FAILED');
         await sql`
           insert into auction_bids (
             auction_id,
@@ -186,7 +207,7 @@ describe('event hosting database foundation', () => {
           where id = ${bid.id}
         `;
       }),
-    ).rejects.toMatchObject({ code: '23505' });
+    ).rejects.toMatchObject({ code: '23505', constraint_name: 'auction_bids_round_profile_uidx' });
   });
 
   it('rejects negative offer amounts and non-positive reserved capacity', async () => {

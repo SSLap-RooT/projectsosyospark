@@ -1,6 +1,7 @@
 """Forward migration fixtures only. No production DB, build or activation."""
 from contextlib import ExitStack
 import ast
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -15,7 +16,9 @@ import detached
 import migration
 
 
-class MigrationTests(unittest.TestCase):
+class MigrationFixtures:
+    historical = True
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix='sosyospark-migration-test-')
         self.addCleanup(tmp.cleanup)
@@ -24,11 +27,16 @@ class MigrationTests(unittest.TestCase):
         for app in (self.new, self.old):
             shutil.copytree(detached.APP / 'packages/database/drizzle',
                             app / 'packages/database/drizzle')
-        data = self.journal(self.old)
-        data['entries'] = data['entries'][:55]
-        self.write_journal(self.old, data)
-        (self.old / 'packages/database/drizzle/0056_social_passport.sql').unlink()
-        (self.old / 'packages/database/drizzle/0057_passport_anonymous_share.sql').unlink()
+        # Fixed historical fixture: future suffixes are not part of this contract.
+        # Pin both journal metadata and every SQL hash, not just the terminal tag.
+        fixed = migration.chain(self.new)[:59]
+        identity = hashlib.sha256(json.dumps(fixed, sort_keys=True,
+                                            separators=(',', ':')).encode()).hexdigest()
+        self.assertEqual(identity, '960487f08a581feeb387544188a0f52f29b20d2e0c5a21fdad27c20faa244489',
+                         'Historical 0059 fixture changed; history must not be rewritten')
+        if self.historical:
+            self.truncate(self.new, 59)
+        self.truncate(self.old, 55)
         self.rows = [{'id': i + 1, 'hash': digest, 'created_at': entry['when']}
                      for i, (entry, digest) in enumerate(migration.chain(self.old))
                      if digest not in migration.HISTORICAL_GAPS]
@@ -40,6 +48,13 @@ class MigrationTests(unittest.TestCase):
 
     def journal(self, app):
         return json.loads((app / 'packages/database/drizzle/meta/_journal.json').read_text())
+
+    def truncate(self, app, count):
+        data = self.journal(app)
+        for entry in data['entries'][count:]:
+            (app / f"packages/database/drizzle/{entry['tag']}.sql").unlink()
+        data['entries'] = data['entries'][:count]
+        self.write_journal(app, data)
 
     def write_journal(self, app, data):
         (app / 'packages/database/drizzle/meta/_journal.json').write_text(json.dumps(data))
@@ -68,7 +83,9 @@ class MigrationTests(unittest.TestCase):
         return self.rows + [{'id': 100 + i, 'hash': digest, 'created_at': entry['when']}
                             for i, (entry, digest) in enumerate(self.plan()[2])]
 
-    def test_0055_to_application_head_old_current_does_not_know_new_migrations(self):
+
+class MigrationTests(MigrationFixtures, unittest.TestCase):
+    def test_fixed_0055_to_0059_old_current_does_not_know_new_migrations(self):
         self.assertEqual([entry['tag'] for entry, _ in self.plan()[2]],
                          ['0056_social_passport', '0057_passport_anonymous_share',
                           '0058_reported_message_removal', '0059_reconcile_0058_collision'])
