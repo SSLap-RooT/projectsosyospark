@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import secrets
 import shutil
+import sys
 import time
 
 import bootstrap
@@ -34,6 +35,35 @@ def check():
         bootstrap.protected(APP / name)
     bootstrap.verify_copy(APP, data)
     return data
+
+
+def preflight_check():
+    """Root-staged provenance only; deliberately unusable by check()/release."""
+    content = bootstrap.private_bytes(APP.parent / 'provenance.json')[0]
+    data = json.loads(content)
+    bootstrap.validate_preflight(content, Path(data['candidate']), data['commit'])
+    bootstrap.immutable_preflight_copy(APP, data)
+    return data
+
+
+def preflight_only():
+    # Do not pass provenance to the --start/--service dispatcher or install
+    # production prepare/service callbacks. This path has no release authority.
+    preflight_check()
+    if not (deploy.BASE / 'current').is_symlink():
+        raise ValueError('Established immutable current required')
+    detached.APP = APP
+    detached.SMOKE_INPUT = STATE / 'admin-users-smoke-input.json'
+    bootstrap.protected(detached.SMOKE_INPUT, private=True)
+    detached.approval_check = preflight_check
+    detached.host_prerequisites = lambda event: host_preflight.check(APP, event)
+    os.umask(0o077)
+    event = detached.Events(sys.stdout)
+    with deploy.deployment_lock(deploy.BASE, read_only=True):
+        event('lock', 'PASS')
+        preflight_check()
+        detached.FirstProduction(event).preflight(preflight_only=True)
+        preflight_check()
 
 
 def prepare(self):
@@ -72,6 +102,8 @@ def service_command(unit, log):
 def main():
     if os.geteuid() != 0 or APP.parent.parent != STATE / 'staging':
         raise ValueError('Verified control-plane stage required')
+    if sys.argv[1:] == ['--preflight-only']:
+        return preflight_only()
     check()
     # This adapter intentionally cannot enter the retired first-release path.
     if not (deploy.BASE / 'current').is_symlink():

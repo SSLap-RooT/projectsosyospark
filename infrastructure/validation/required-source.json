@@ -74,6 +74,7 @@
   "infrastructure/deployment/test_offline_preflight_runtime.py",
   "infrastructure/deployment/test_outcome.py",
   "infrastructure/deployment/test_postmortem.py",
+  "infrastructure/deployment/test_preflight_provenance.py",
   "infrastructure/deployment/test_public_browser_smoke.py",
   "infrastructure/deployment/test_readiness.py",
   "infrastructure/deployment/test_release.py",
