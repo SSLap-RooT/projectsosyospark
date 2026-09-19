@@ -32,7 +32,8 @@ class DailyReleaseTests(unittest.TestCase):
 
     def test_ci_exact_pass(self):
         with patch.object(b, 'github', side_effect=[{'workflow_runs': [self.run_data()]},
-                {'jobs': [{'name': 'Quality gates', 'conclusion': 'success'}]}]):
+                {'jobs': [{'name': 'Quality gates', 'conclusion': 'success',
+                           'status': 'completed', 'head_sha': self.sha}]}]):
             self.assertEqual(b.verify_ci(self.sha, 'secret')['head_sha'], self.sha)
 
     def test_canonical_repository_and_old_repository_rejected(self):

@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { BusinessDetails, LegalDraftNotice } from '../../features/legal/business-details';
 import { LegalPage } from '../../features/legal/legal-page';
-import styles from '../../features/legal/legal.module.css';
 
 export const metadata: Metadata = {
   title: 'Gizlilik',
@@ -20,8 +19,7 @@ export default function Page() {
       <p>
         Bu metin, SosyoSpark hesabı oluşturulması ve platform hizmetlerinin kullanılması sırasında
         işlenen kişisel verilere ilişkin genel çerçeveyi açıklar. SosyoSpark marka adıdır; veri
-        sorumlusunun kimlik ve iletişim bilgileri aşağıda yer alır. Henüz kesinleşmeyen alanlar TODO
-        olarak belirtilmiştir.
+        sorumlusunun kimlik ve iletişim bilgileri aşağıda yer alır.
       </p>
       <BusinessDetails />
       <h2>İşlenen veri kategorileri ve kullanım amaçları</h2>
@@ -74,22 +72,12 @@ export default function Page() {
         kapsamına alınmaz. Tarayıcıdan çerezlerin kaldırılması oturumu veya tercihleri
         etkileyebilir.
       </p>
-      <p className={styles.pending}>
-        TODO: Çerez/depolama envanteri; adları, amaçları, sağlayıcıları ve saklama süreleriyle
-        doğrulanarak tamamlanacak. Analitik veya reklam amaçlı zorunlu olmayan çerezler kullanılırsa
-        uygulanabilir onay ve tercih yönetimi ayrıca sağlanacak.
-      </p>
       <h2>Hukuki sebepler, saklama ve güvenlik</h2>
       <p>
         Verilerin işlenmesinde amaçla sınırlılık, veri minimizasyonu ve yetkili erişim esastır.
         Saklama ve silme süreçleri, hizmetin gereksinimleri ile uygulanabilir yasal yükümlülükler
         birlikte değerlendirilerek belirlenmelidir. Hesap kullanımının sona ermesi, saklanması yasal
         olarak gerekli finansal veya güvenlik kayıtlarının derhal silineceği anlamına gelmez.
-      </p>
-      <p className={styles.pending}>
-        TODO: Veri kategorisi bazında toplama yöntemi ve KVKK kapsamındaki hukuki sebepler,
-        saklama/imha süreleri, alıcı grupları, hizmet sağlayıcıları, varsa yurt dışı aktarım
-        mekanizmaları ve teknik/idari tedbirler hukuk danışmanı ile doğrulanacak.
       </p>
       <h2>Haklarınız ve başvuru</h2>
       <p>
@@ -99,11 +87,6 @@ export default function Page() {
         etme ve bu işlemlerin verilerin aktarıldığı üçüncü kişilere bildirilmesini isteme haklarınız
         bulunur. Münhasıran otomatik sistemlerle analiz sonucu aleyhinize çıkan sonuca itiraz
         edebilir ve kanuna aykırı işleme nedeniyle zararın giderilmesini talep edebilirsiniz.
-      </p>
-      <p className={styles.pending}>
-        TODO: Veri sorumlusuna başvuru kanalı, kimlik doğrulama yöntemi ve uygulanabilir yanıt
-        prosedürü doldurulacak. Metnin yürürlük tarihi ve sürümü nihai hukuki incelemeden sonra
-        belirlenecek. Bu taslak hakların kullanılmasına ilişkin ek bir sınırlama getirmez.
       </p>
     </LegalPage>
   );

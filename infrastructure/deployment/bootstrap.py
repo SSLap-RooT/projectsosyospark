@@ -20,6 +20,17 @@ REPOSITORY = 'SSLap-RooT/projectsosyospark'
 GIT_SSH_KEY = Path('/opt/sosyospark/.ssh/sosyospark-projectsosyospark-github')
 GIT_KNOWN_HOSTS = Path('/opt/sosyospark/.ssh/known_hosts')
 AUTHORIZATION_POLICY = 'canonical-main-exact-ci-operator-v1'
+# Installed as part of this single-file trust boundary. Never import candidate
+# code to decide authorization. Workflow literals are regression-tested against it.
+CI_CONTRACT = {
+    'version': 'portable-release-v1',
+    'workflow': '.github/workflows/ci.yml',
+    'job_id': 'quality',
+    'required_check': 'Quality gates',
+    'branch': 'main',
+    'event': 'push',
+    'approval_schema': 1,
+}
 
 
 class ReleaseBlocked(ValueError):
@@ -45,10 +56,12 @@ def resolve_target(token):
 
 
 def verify_ci(sha, token):
+    if not re.fullmatch('[a-f0-9]{40}', sha):
+        raise ReleaseBlocked('TARGET_INVALID')
     runs = github('/actions/workflows/ci.yml/runs?event=push&head_sha=' + sha + '&per_page=100', token)
     matches = [run for run in runs.get('workflow_runs', [])
-               if run.get('head_sha') == sha and run.get('head_branch') == 'main'
-               and run.get('event') == 'push' and run.get('path') == '.github/workflows/ci.yml'
+               if run.get('head_sha') == sha and run.get('head_branch') == CI_CONTRACT['branch']
+               and run.get('event') == CI_CONTRACT['event'] and run.get('path') == CI_CONTRACT['workflow']
                and run.get('repository', {}).get('full_name') == REPOSITORY]
     if not matches:
         raise ReleaseBlocked('CI_MISSING: pinned exact main için CI push run yok.')
@@ -56,10 +69,14 @@ def verify_ci(sha, token):
     if latest.get('status') != 'completed' or latest.get('conclusion') != 'success':
         raise ReleaseBlocked('CI_NOT_GREEN: pinned exact commit CI tamamlanmış ve başarılı olmalı.')
     jobs = github('/actions/runs/' + str(latest['id']) + '/jobs?per_page=100', token)
-    quality = [job for job in jobs.get('jobs', []) if job.get('name') == 'Quality gates']
-    if len(quality) != 1 or quality[0].get('conclusion') != 'success':
+    quality = [job for job in jobs.get('jobs', []) if job.get('name') == CI_CONTRACT['required_check']]
+    if (len(quality) != 1 or quality[0].get('conclusion') != 'success'
+            or quality[0].get('status') != 'completed'
+            or quality[0].get('head_sha') != sha):
         raise ReleaseBlocked('CI_REQUIRED_JOB_FAILED: Quality gates başarılı değil.')
-    return {'run_id': latest['id'], 'head_sha': sha, 'conclusion': 'success'}
+    return {'run_id': latest['id'], 'head_sha': sha, 'conclusion': 'success',
+            'contract_version': CI_CONTRACT['version'],
+            'required_check': CI_CONTRACT['required_check']}
 
 
 def source_git_environment():

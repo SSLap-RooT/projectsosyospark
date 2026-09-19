@@ -22,6 +22,8 @@ import migration
 import smoke
 import snapshot
 import outcome
+import diagnostics
+import build_config
 from candidate import validate_candidate, runtime_environment
 from release import BASE, atomic_link, validate
 
@@ -75,12 +77,14 @@ class Events:
         if not phase.replace('_', '').isalnum() or status not in {'START', 'PASS', 'FAIL', 'CRITICAL', 'RUNNING'}:
             raise ValueError('Invalid event')
         safe = {'endpoint': smoke.ENDPOINTS, 'classification': smoke.CLASSIFICATIONS,
+                'reason_code': diagnostics.REASONS,
                 'evidence': smoke.BROWSER_EVIDENCE,
                 'readiness_reason': smoke.BROWSER_READINESS_REASONS,
                 'validation_reason': WEB_VALIDATION_REASONS,
                 'last_validation_reason': WEB_VALIDATION_REASONS}
         if any(not ((k in allowed and type(v) in (int, float)) or
                     (k == 'http_status' and type(v) is int and 0 <= v <= 599) or
+                    (k == 'exit_code' and type(v) is int and -255 <= v <= 255) or
                     (k in safe and isinstance(v, str) and v in safe[k]))
                for k, v in values.items()):
             raise ValueError('Unsafe log metadata')
@@ -385,9 +389,7 @@ def release_prerequisites():
     for name in ('pnpm-lock.yaml', 'pnpm-workspace.yaml'):
         if not (APP / name).is_file():
             raise ValueError('Missing workspace prerequisite')
-    config = (APP / 'apps/web/next.config.ts').read_text()
-    if config.count('const nextConfig: NextConfig = {') != 1 or 'experimental:' in config:
-        raise ValueError('Next single-worker injection prerequisite changed')
+    build_config.transformed((APP / 'apps/web/next.config.ts').read_text())
     for service in deploy.SERVICES.values():
         path = Path('/etc/systemd/system') / (service + '.d')
         if path.is_symlink():
@@ -396,6 +398,11 @@ def release_prerequisites():
                 str(HERE.parent / 'scripts/prepare-release.sh'), '--dry-run'])
     deploy.run([deploy.EXECUTABLES['docker'], 'exec', 'sosyospark-postgres', 'sh', '-ec',
                 'command -v pg_dump >/dev/null; command -v pg_restore >/dev/null'])
+
+
+def host_prerequisites(event):
+    # The verified adapter installs the host gate; retired legacy path has none.
+    raise diagnostics.Failure('CONTROL_PLANE_INCOMPATIBLE')
 
 
 class FirstProduction(deploy.Production):
@@ -432,8 +439,13 @@ class FirstProduction(deploy.Production):
                 self.outcome['failure_reason'] = (reason if reason in WEB_VALIDATION_REASONS else
                     'interrupted' if isinstance(error, (InterruptedError, KeyboardInterrupt)) else
                     'resource_blocked_mem2816_load_cpu_disk8GiB' if name == 'resource_gate' else 'phase_failed')
+                if isinstance(error, diagnostics.Failure):
+                    self.outcome['failure_reason'] = error.reason_code
+                    self.outcome['exit_code'] = error.exit_code
             try:
                 metadata = {}
+                if isinstance(error, diagnostics.Failure):
+                    metadata.update(reason_code=error.reason_code, exit_code=error.exit_code)
                 if name in ('validate_web', 'validate_worker'):
                     reason = getattr(error, 'validation_reason', None)
                     metadata['validation_reason'] = (reason if isinstance(reason, str)
@@ -531,6 +543,8 @@ class FirstProduction(deploy.Production):
         if values is not None:
             gate('smoke_credentials', smoke.production_check, values, self.event)
         gate('browser_harness_readiness', smoke.browser_readiness_check, self.event)
+        if not failures:
+            gate('host_build_prerequisites', host_prerequisites, self.event)
         if (BASE / 'current').resolve() != old:
             failures.append('current_changed')
         gate('deployment_snapshot_unchanged', self.assert_snapshot)

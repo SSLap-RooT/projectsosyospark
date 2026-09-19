@@ -43,9 +43,8 @@ export default function Page() {
       </p>
       <h2>İşletmeci ve iletişim bilgileri</h2>
       <p>
-        SosyoSpark platformun marka adıdır. İşletmeci ve iletişim bilgileri aşağıda yer alır; henüz
-        kesinleşmeyen alanlar TODO olarak belirtilmiştir. Marka adı bir şirket unvanı yerine
-        kullanılmamıştır.
+        SosyoSpark platformun marka adıdır. İşletmeci ve iletişim bilgileri aşağıda yer alır. Marka
+        adı bir şirket unvanı yerine kullanılmamıştır.
       </p>
       <BusinessDetails />
     </LegalPage>

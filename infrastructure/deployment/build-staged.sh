@@ -9,21 +9,9 @@ for pointer in /opt/sosyospark/current /opt/sosyospark/previous; do
 done
 grep -q '/sosyospark-build-' /proc/self/cgroup || exit 1
 cd -- "$1"
-[[ $(/usr/local/bin/pnpm --version) == 9.15.9 ]] || { echo 'Pinned pnpm 9.15.9 required' >&2; exit 1; }
-/usr/local/bin/pnpm install --offline --frozen-lockfile --ignore-scripts \
-  --package-import-method=copy --child-concurrency=1 --network-concurrency=1 \
-  --store-dir=/opt/sosyospark/.local/share/pnpm/store \
-  --filter '@sosyospark/api...' --filter '@sosyospark/worker...' --filter '@sosyospark/web...'
-# Staging-only config edit; original/live config is never written.
-python3 - <<'PY'
-from pathlib import Path
-p = Path('apps/web/next.config.ts')
-s = p.read_text()
-needle = 'const nextConfig: NextConfig = {'
-if s.count(needle) != 1 or 'experimental:' in s:
-    raise SystemExit('Next config changed; review single-worker injection')
-p.write_text(s.replace(needle, needle + '\n  experimental: { cpus: 1, workerThreads: false },'))
-PY
+/usr/bin/bash infrastructure/deployment/offline-install.sh
+# Validated first, then atomically replaced in staging only.
+/usr/bin/python3 -B infrastructure/deployment/build_config.py
 for package in config contracts database ui; do
   /usr/local/bin/pnpm --dir "packages/$package" build
 done

@@ -24,9 +24,7 @@ export function DigitalDeliveryTerms() {
         hizmet ekranında incelenmelidir.
       </p>
       <p className={styles.pending}>
-        TODO: Her hizmet için ifa başlangıcı, erişim süresi, aktivasyon koşulları ve erişim sorunu
-        halinde kullanılacak doğrulanmış destek kanalı işletmeci/hukuk danışmanı tarafından
-        tamamlanacak. Doğrulanmamış bir teslim veya aktivasyon süresi taahhüt edilmez.
+        Bakiye ve Premium Üyelik satın alımlarının iptali, cayma ve iadesi mümkün değildir.
       </p>
     </>
   );
@@ -46,13 +44,6 @@ export function CancellationTerms() {
         kart numarası, kart güvenlik kodu veya hesap parolası gönderilmemelidir. Ödeme itirazı,
         kullanılmamış bakiye talebi, üyelik iptali ve etkinlik iptali farklı süreçlerdir;
         birbirlerinin yerine geçmez.
-      </p>
-      <p className={styles.pending}>
-        TODO: İptal/iade başvuru kanalı, hizmet bazında cayma hakkı ve varsa istisnaları, gerekli ön
-        bilgilendirme ve açık onaylar, başvuru ve geri ödeme süreleri, iade yöntemi ve etkinlik
-        iptal koşulları hukuken doğrulanarak doldurulacak. Bu taslak belirli bir gün sayısı,
-        koşulsuz iade, otomatik iptal veya karta otomatik geri ödeme taahhüdü içermez; kanuni
-        yükümlülükler saklıdır.
       </p>
     </>
   );

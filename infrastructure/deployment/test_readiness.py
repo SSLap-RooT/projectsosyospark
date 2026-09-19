@@ -149,13 +149,16 @@ class BuildIsolationTests(unittest.TestCase):
         here = Path(__file__).resolve().parent
         launcher = (here.parent / 'scripts/build-release.sh').read_text()
         helper = (here / 'build-staged.sh').read_text()
+        install = (here / 'offline-install.sh').read_text()
         for token in ('CPUQuota=100%', 'MemoryHigh=1536M', 'MemoryMax=2048M',
                       'MemorySwapMax=0', 'ProtectSystem=strict', 'ProtectHome=true',
                       'NODE_OPTIONS=--max-old-space-size=1280',
                       'ReadWritePaths=$APP /opt/sosyospark/.local/share/pnpm/store'):
             self.assertIn(token, launcher)
-        for token in ('--offline --frozen-lockfile --ignore-scripts', '--package-import-method=copy',
-                      'cpus: 1, workerThreads: false', 'for package in config contracts database ui'):
+        for token in ('--offline --frozen-lockfile --ignore-scripts', '--package-import-method=copy'):
+            self.assertIn(token, install)
+        self.assertIn('cpus: 1, workerThreads: false', (here / 'build_config.py').read_text())
+        for token in ('offline-install.sh', 'build_config.py', 'for package in config contracts database ui'):
             self.assertIn(token, helper)
         self.assertLess(helper.index('--dir apps/api build'), helper.index('--dir apps/worker build'))
         self.assertLess(helper.index('--dir apps/worker build'), helper.index('--dir apps/web build'))

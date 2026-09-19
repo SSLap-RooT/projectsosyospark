@@ -121,7 +121,47 @@ pnpm test:unit
 pnpm test:integration
 pnpm build
 pnpm check
+pnpm release:ready
 ```
+
+### Portable release-ready (local ve CI)
+
+`pnpm release:ready`, CI ile aynı zorunlu zinciri çalıştırır: format, lint,
+typecheck, unit, production build, mocked browser Node testleri, deployment
+regresyonları, temiz PostgreSQL migration + hash/timestamp ledger + tekrar
+migration no-op kontrolü, API (opt-in pasaport dahil), database, worker ve
+test-utils integration testleri ve Compose config doğrulaması.
+
+Google Fonts build girdileri kurulum sırasında yalnız izinli HTTPS adreslerinden
+alınır; gerçek CSS/WOFF2 dosyaları Next font transport hook'u üzerinden sandbox'a
+salt okunur sağlanır. Font hash'leri rapora yazılır; sahte font/fallback kullanılmaz.
+Testlerin dış ağı kapalıdır; kurulum için Docker image ve Google Fonts erişimi gerekir.
+
+Linux, Docker, bubblewrap, util-linux, Python 3, Node 22 ve Corepack cache'inde
+pnpm 9.15.9 gerekir. Önce `pnpm install --frozen-lockfile` çalıştırılır.
+Namespace kurulumunda root veya non-interactive `sudo` gerekir. Komut bypass
+parametresi almaz. `pnpm check` daha dar bir geliştirici kontrolüdür; release-ready
+yerine geçmez.
+
+Yalnız Git index candidate'ı kabul edilir: untracked dosya veya index ile çalışma
+kopyası arasında fark varsa FAIL olur. Index tree OID, temel HEAD commit SHA ve
+manifest SHA-256 ayrı raporlanır; staged değişiklikler HEAD commit'i gibi gösterilmez.
+Candidate ve kurulu bağımlılıklar geçici alana kopyalanır.
+`.env.local`, build çıktıları ve production dosyaları taşınmaz.
+Testler yalnız kendilerine ait, port publish etmeyen, dış ağı olmayan disposable
+PostgreSQL/Redis/MinIO container'larını kullanır. Docker volume oluşturulmaz veya
+silinmez; mevcut container/service restart edilmez. Build/config dönüşümü yalnız
+kopyada yapılır. Container'lar ve workspace çıkışta temizlenir. Private rapor
+dizini terminalde belirtilir; ham loglar secret-safe kabul edilip yayımlanmamalıdır.
+
+Bu PASS production deploy yetkisi değildir: kurulu control-plane/runner, offline
+store, kaynak/lock, immutable rollback, approval, env, migration ve smoke host
+preflight'leri production mutation öncesinde ayrıca zorunludur. Gerçek host runtime
+offline/browser probları portable suite'e dahil değildir; portable testler bu
+host kanıtlarının yerine geçmez.
+
+Versiyonlu sözleşme, kimlikler ve commit oluşturmadan clean candidate kanıtı:
+[`infrastructure/validation/RELEASE-CONTRACT.md`](infrastructure/validation/RELEASE-CONTRACT.md).
 
 ## Portlar (varsayılan, 127.0.0.1)
 
