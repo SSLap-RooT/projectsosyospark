@@ -8,6 +8,7 @@ sys.dont_write_bytecode = True
 from test_release import ReleaseTests, module
 import deploy
 import baseline
+import bootstrap
 import change_detection
 from unittest.mock import patch
 
@@ -68,6 +69,9 @@ class DeployTests(ReleaseTests):
             change_detection.INFRA_OR_CONTROL_PLANE:
                 ['preflight', 'backup', 'prepare', 'build', 'migrate', 'activate',
                  'configure', 'api', 'worker', 'web', 'public'],
+            change_detection.LEGACY_BASELINE:
+                ['preflight', 'backup', 'prepare', 'build', 'migrate', 'activate',
+                 'configure', 'api', 'worker', 'web', 'public'],
         }
         for release_path, calls in expected.items():
             with self.subTest(release_path=release_path):
@@ -80,6 +84,36 @@ class DeployTests(ReleaseTests):
                     return Path('/tmp/fake.dump')
                 deploy.workflow(fake, backup)
                 self.assertEqual(fake.calls, calls)
+
+    def test_legacy_transition_writes_provenance_and_next_release_is_not_legacy(self):
+        fake = self.fake()
+        manifest = {'apps/web/src/page.tsx': {
+            'sha256': 'a' * 64, 'mode': '100644'}}
+        fake.change_detection_required = True
+        fake.outcome = {'release_path': change_detection.LEGACY_BASELINE}
+        fake.release_manifest = manifest
+        fake.source_fingerprint = bootstrap.fingerprint(manifest)
+        fake.release_policy = lambda _old: change_detection.policy(change_detection.LEGACY_BASELINE)
+        deploy.workflow(fake, lambda: Path('/tmp/fake.dump'))
+        proof = json.loads((self.b.parent / 'successful.json').read_text())
+        self.assertEqual(proof['release_path'], change_detection.LEGACY_BASELINE)
+        self.assertEqual(proof['source_manifest'], manifest)
+        self.assertEqual(proof['source_fingerprint'], fake.source_fingerprint)
+        candidate = dict(manifest, **{'apps/web/src/new.css': {
+            'sha256': 'b' * 64, 'mode': '100644'}})
+        self.assertEqual(change_detection.classify(proof['source_manifest'], candidate)[0],
+                         change_detection.WEB_ONLY)
+
+    def test_legacy_transition_failure_preserves_existing_recovery_semantics(self):
+        fake = self.fake('worker')
+        fake.change_detection_required = True
+        fake.release_policy = lambda _old: change_detection.policy(change_detection.LEGACY_BASELINE)
+        with self.assertRaises(RuntimeError):
+            deploy.workflow(fake, lambda: Path('/tmp/fake.dump'))
+        self.assertEqual((self.base / 'current').resolve(), self.a)
+        self.assertEqual(fake.history, [('api', self.b), ('worker', self.b),
+                                       ('api', self.a), ('worker', self.a), ('web', self.a)])
+        self.assertFalse((self.b.parent / 'successful.json').exists())
 
     def test_classification_failure_precedes_backup_prepare_and_mutation(self):
         fake = self.fake()

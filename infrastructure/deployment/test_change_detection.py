@@ -112,7 +112,25 @@ class ChangeDetectionTests(unittest.TestCase):
                 self.assertEqual(ops.outcome['release_path'], changes.WEB_ONLY)
                 self.assertEqual(ops.release_manifest, candidate)
 
-    def test_controller_rejects_missing_or_mismatched_deployed_identity(self):
+    def test_legacy_current_without_provenance_selects_full_safe_baseline(self):
+        candidate = {'apps/web/src/page.tsx': entry('b')}
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(detached, 'release_manifest', candidate), \
+                patch.object(detached, 'release_source_fingerprint',
+                             bootstrap.fingerprint(candidate)):
+            old = Path(directory) / 'releases/old/app'
+            old.mkdir(parents=True)
+            (old.parent / 'validated.json').write_text('{}')
+            (old.parent / 'production-gate.json').write_text(json.dumps({
+                'release': str(old), 'backup': '/backup', 'backup_verified': True,
+                'migration_verified': True, 'old_code_schema_compatible': True,
+            }))
+            ops = detached.FirstProduction(lambda *_args, **_values: None)
+            self.assertEqual(ops.release_policy(old), changes.policy(changes.LEGACY_BASELINE))
+            self.assertEqual(ops.outcome['release_path'], changes.LEGACY_BASELINE)
+            self.assertEqual(ops.outcome['changed_files'], 'UNKNOWN')
+
+    def test_missing_legacy_evidence_and_existing_bad_provenance_fail_closed(self):
         candidate = {'apps/web/src/page.tsx': entry('b')}
         with tempfile.TemporaryDirectory() as directory, \
                 patch.object(detached, 'release_manifest', candidate), \
@@ -121,6 +139,20 @@ class ChangeDetectionTests(unittest.TestCase):
             old = Path(directory) / 'releases/old/app'
             old.mkdir(parents=True)
             ops = detached.FirstProduction(lambda *_args, **_values: None)
+            with self.assertRaisesRegex(ValueError, 'UNKNOWN'):
+                ops.release_policy(old)
+            (old.parent / 'validated.json').write_text('{}')
+            (old.parent / 'production-gate.json').write_text('{}')
+            with self.assertRaisesRegex(ValueError, 'UNKNOWN'):
+                ops.release_policy(old)
+            for content in ('not-json', json.dumps({
+                    'source_manifest': {'apps/web/src/page.tsx': entry('a')},
+                    'source_fingerprint': '0' * 64})):
+                (old.parent / 'successful.json').write_text(content)
+                with self.assertRaisesRegex(ValueError, 'UNKNOWN'):
+                    ops.release_policy(old)
+            (old.parent / 'successful.json').unlink()
+            (old.parent / 'successful.json').symlink_to(old.parent / 'validated.json')
             with self.assertRaisesRegex(ValueError, 'UNKNOWN'):
                 ops.release_policy(old)
 
