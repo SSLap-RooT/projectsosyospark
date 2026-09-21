@@ -425,15 +425,39 @@ class FirstProduction(deploy.Production):
                 release_source_fingerprint != bootstrap.fingerprint(release_manifest)):
             raise ValueError('CHANGE_CLASSIFICATION_UNKNOWN: candidate manifest missing')
         proof = old.parent / 'successful.json'
-        if proof.is_symlink() or not proof.is_file():
-            raise ValueError('CHANGE_CLASSIFICATION_UNKNOWN: deployed manifest missing')
-        data = json.loads(proof.read_text())
-        deployed = data.get('source_manifest')
-        if (not isinstance(deployed, dict) or
-                data.get('source_fingerprint') != bootstrap.fingerprint(deployed)):
-            raise ValueError('CHANGE_CLASSIFICATION_UNKNOWN: deployed fingerprint mismatch')
-        release_path, changed = change_detection.classify(deployed, release_manifest)
-        self.outcome.update(release_path=release_path, changed_files=len(changed))
+        if os.path.lexists(proof):
+            if proof.is_symlink() or not proof.is_file():
+                raise ValueError('CHANGE_CLASSIFICATION_UNKNOWN: deployed manifest invalid')
+            try:
+                data = json.loads(proof.read_text())
+            except (OSError, ValueError):
+                raise ValueError('CHANGE_CLASSIFICATION_UNKNOWN: deployed manifest invalid') from None
+            deployed = data.get('source_manifest')
+            if (not isinstance(deployed, dict) or
+                    data.get('source_fingerprint') != bootstrap.fingerprint(deployed)):
+                raise ValueError('CHANGE_CLASSIFICATION_UNKNOWN: deployed fingerprint mismatch')
+            release_path, changed = change_detection.classify(deployed, release_manifest)
+            self.outcome.update(release_path=release_path, changed_files=len(changed))
+        else:
+            gate = old.parent / 'production-gate.json'
+            seal = old.parent / 'validated.json'
+            try:
+                production = json.loads(gate.read_text())
+            except (OSError, ValueError):
+                raise ValueError('CHANGE_CLASSIFICATION_UNKNOWN: legacy evidence missing') from None
+            legacy_keys = {'release', 'backup', 'backup_verified', 'migration_verified',
+                           'old_code_schema_compatible'}
+            if (gate.is_symlink() or seal.is_symlink() or not seal.is_file()
+                    or set(production) != legacy_keys
+                    or production.get('release') != str(old)
+                    or not all(production.get(name) is True for name in
+                               ('backup_verified', 'migration_verified',
+                                'old_code_schema_compatible'))):
+                raise ValueError('CHANGE_CLASSIFICATION_UNKNOWN: legacy evidence invalid')
+            # The old source delta is unknowable. Use the existing most complete
+            # release policy once; never manufacture provenance for the old release.
+            release_path = change_detection.LEGACY_BASELINE
+            self.outcome.update(release_path=release_path, changed_files='UNKNOWN')
         self.release_manifest = release_manifest
         self.source_fingerprint = release_source_fingerprint
         return change_detection.policy(release_path)

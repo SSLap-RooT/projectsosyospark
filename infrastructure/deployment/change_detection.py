@@ -6,9 +6,10 @@ WEB_ONLY = 'WEB_ONLY'
 DB_CHANGE = 'DB_CHANGE'
 DEPENDENCY_CHANGE = 'DEPENDENCY_CHANGE'
 INFRA_OR_CONTROL_PLANE = 'INFRA_OR_CONTROL_PLANE'
+LEGACY_BASELINE = 'LEGACY_BASELINE'
 NO_CHANGE = 'NO_CHANGE'
 PATHS = frozenset({NO_CHANGE, WEB_ONLY, DB_CHANGE, DEPENDENCY_CHANGE,
-                   INFRA_OR_CONTROL_PLANE})
+                   INFRA_OR_CONTROL_PLANE, LEGACY_BASELINE})
 
 DEPENDENCY_FILES = frozenset({'package.json', 'pnpm-lock.yaml'})
 DEPENDENCY_SUFFIXES = ('/package.json',)
@@ -78,7 +79,7 @@ def policy(release_path):
     if release_path == DEPENDENCY_CHANGE:
         return {'backup': False, 'migrate': False, 'configure': False,
                 'services': ('api', 'worker', 'web')}
-    if release_path == INFRA_OR_CONTROL_PLANE:
+    if release_path in (INFRA_OR_CONTROL_PLANE, LEGACY_BASELINE):
         return {'backup': True, 'migrate': True, 'configure': True,
                 'services': ('api', 'worker', 'web')}
     raise ValueError('CHANGE_CLASSIFICATION_UNKNOWN: invalid release path')
