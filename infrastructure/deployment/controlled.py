@@ -8,6 +8,7 @@ import sys
 import time
 
 import bootstrap
+import change_detection
 import detached
 import deploy
 import host_preflight
@@ -99,6 +100,13 @@ def service_command(unit, log):
             *bootstrap.command(APP, '--service'), str(log)]
 
 
+def production_init(original):
+    def initialize(self, event):
+        original(self, event)
+        self.change_detection_required = True
+    return initialize
+
+
 def main():
     if os.geteuid() != 0 or APP.parent.parent != STATE / 'staging':
         raise ValueError('Verified control-plane stage required')
@@ -117,6 +125,10 @@ def main():
     detached.approval_check = check
     detached.service_command = service_command
     detached.host_prerequisites = lambda event: host_preflight.check(APP, event)
+    data = check()
+    detached.release_manifest = data['files']
+    detached.release_source_fingerprint = data['source_fingerprint']
+    detached.FirstProduction.__init__ = production_init(detached.FirstProduction.__init__)
     deploy.Production.prepare = prepare
     detached.main()
 
