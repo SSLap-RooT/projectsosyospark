@@ -8,6 +8,7 @@ sys.dont_write_bytecode = True
 from test_release import ReleaseTests, module
 import deploy
 import baseline
+import change_detection
 from unittest.mock import patch
 
 
@@ -55,6 +56,56 @@ class DeployTests(ReleaseTests):
         self.assertEqual(fake.versions, {kind: self.b for kind in deploy.SERVICES})
         self.assertTrue((self.b.parent / 'successful.json').exists())
 
+    def test_classified_release_paths_run_only_required_steps(self):
+        expected = {
+            change_detection.WEB_ONLY:
+                ['preflight', 'prepare', 'build', 'activate', 'web', 'public'],
+            change_detection.DB_CHANGE:
+                ['preflight', 'backup', 'prepare', 'build', 'migrate', 'activate',
+                 'api', 'worker', 'web', 'public'],
+            change_detection.DEPENDENCY_CHANGE:
+                ['preflight', 'prepare', 'build', 'activate', 'api', 'worker', 'web', 'public'],
+            change_detection.INFRA_OR_CONTROL_PLANE:
+                ['preflight', 'backup', 'prepare', 'build', 'migrate', 'activate',
+                 'configure', 'api', 'worker', 'web', 'public'],
+        }
+        for release_path, calls in expected.items():
+            with self.subTest(release_path=release_path):
+                self.setUp()
+                fake = self.fake()
+                fake.change_detection_required = True
+                fake.release_policy = lambda _old, value=release_path: change_detection.policy(value)
+                def backup():
+                    fake.step('backup')
+                    return Path('/tmp/fake.dump')
+                deploy.workflow(fake, backup)
+                self.assertEqual(fake.calls, calls)
+
+    def test_classification_failure_precedes_backup_prepare_and_mutation(self):
+        fake = self.fake()
+        fake.change_detection_required = True
+        fake.release_policy = lambda _old: (_ for _ in ()).throw(
+            ValueError('CHANGE_CLASSIFICATION_UNKNOWN'))
+        backup = unittest.mock.Mock()
+        with self.assertRaisesRegex(ValueError, 'CHANGE_CLASSIFICATION_UNKNOWN'):
+            deploy.workflow(fake, backup)
+        backup.assert_not_called()
+        self.assertEqual(fake.calls, ['preflight'])
+        self.assertEqual((self.base / 'current').resolve(), self.a)
+
+    def test_no_change_returns_before_release_mutation(self):
+        fake = self.fake()
+        fake.change_detection_required = True
+        fake.release_policy = lambda _old: change_detection.policy(change_detection.NO_CHANGE)
+        backup = unittest.mock.Mock()
+        result = deploy.workflow(fake, backup)
+        backup.assert_not_called()
+        self.assertEqual(result, self.a)
+        self.assertEqual(fake.calls, ['preflight'])
+        self.assertEqual((self.base / 'current').resolve(), self.a)
+        self.assertFalse((self.b.parent / 'production-gate.json').exists())
+        self.assertFalse((self.b.parent / 'successful.json').exists())
+
     def test_web_failure_rolls_back(self):
         fake = self.fake('web')
         with self.assertRaises(RuntimeError): deploy.workflow(fake, lambda: Path('/tmp/fake.dump'))
@@ -75,6 +126,24 @@ class DeployTests(ReleaseTests):
                                               ('api', self.a), ('worker', self.a), ('web', self.a)])
                 self.assertEqual(fake.versions, {kind: self.a for kind in deploy.SERVICES})
                 self.assertFalse((self.b.parent / 'successful.json').exists())
+
+    def test_failed_attempt_outcome_records_pre_and_post_cutover_state(self):
+        pre = self.fake('build')
+        pre.outcome = {'rollback': 'NOT_ATTEMPTED', 'cutover': False}
+        with self.assertRaises(RuntimeError):
+            deploy.workflow(pre, lambda: Path('/tmp/fake.dump'))
+        self.assertEqual(pre.outcome, {
+            'rollback': 'NOT_ATTEMPTED', 'recovery': 'NOT_REQUIRED', 'cutover': False})
+
+        self.setUp()
+        post = self.fake('worker')
+        post.outcome = {'rollback': 'NOT_ATTEMPTED', 'cutover': False}
+        with self.assertRaises(RuntimeError):
+            deploy.workflow(post, lambda: Path('/tmp/fake.dump'))
+        self.assertEqual(post.outcome, {
+            'rollback': 'SUCCEEDED', 'recovery': 'ROLLED_BACK', 'cutover': True,
+            'current_release': str(self.a)})
+        self.assertFalse((self.b.parent / 'successful.json').exists())
 
     def test_rollback_attempts_remaining_components_after_api_failure(self):
         fake = self.fake('worker')

@@ -262,8 +262,82 @@ class DailyReleaseTests(unittest.TestCase):
             with patch.object(b, 'STATE', state), patch.object(b, 'protected'), \
                     patch.object(b.subprocess, 'run', return_value=response), contextlib.redirect_stdout(output):
                 b.status_command()
-            self.assertEqual(json.loads(output.getvalue())['result']['status'], 'UNKNOWN')
+            self.assertEqual(json.loads(output.getvalue())['state'], 'UNKNOWN')
             self.assertEqual(json.loads(result.read_text())['status'], 'RUNNING')
+
+    def test_status_latest_and_exact_attempt_operator_summary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory)
+            logs = state / 'logs'
+            logs.mkdir(mode=0o700)
+            attempts = {
+                'sosyospark-deploy-20260920T100000Z-old': {
+                    'status': 'SUCCESS', 'release_path': 'NO_CHANGE',
+                    'failure_phase': None, 'failure_reason': None, 'cutover': False,
+                    'rollback': 'NOT_ATTEMPTED', 'recovery': 'NOT_REQUIRED',
+                    'current_release': '/opt/sosyospark/releases/old/app'},
+                'sosyospark-deploy-20260920T110000Z-new': {
+                    'status': 'FAIL', 'classification': 'WORKER_ONLY',
+                    'failure_phase': 'worker_readiness', 'failure_reason': 'worker_failed',
+                    'cutover': True, 'rollback': 'FAILED_OR_REJECTED',
+                    'recovery': 'OPERATOR_REQUIRED',
+                    'current_release': '/opt/sosyospark/releases/new/app'},
+            }
+            for attempt, data in attempts.items():
+                log = logs / (attempt + '.jsonl')
+                log.write_text(json.dumps({'phase': 'deployment', 'status': data['status']}) + '\n')
+                log.chmod(0o600)
+                result = log.with_suffix('.result.json')
+                result.write_text(json.dumps(data))
+                result.chmod(0o600)
+            response = type('Response', (), {'returncode': 0, 'stdout': b'inactive\n'})()
+            with patch.object(b, 'STATE', state), patch.object(b, 'protected'), \
+                    patch.object(b.subprocess, 'run', return_value=response):
+                latest = io.StringIO()
+                with contextlib.redirect_stdout(latest):
+                    b.status_command()
+                historical = io.StringIO()
+                with contextlib.redirect_stdout(historical):
+                    b.status_command('sosyospark-deploy-20260920T100000Z-old')
+            latest = json.loads(latest.getvalue())
+            historical = json.loads(historical.getvalue())
+            self.assertEqual(latest['attempt'], 'sosyospark-deploy-20260920T110000Z-new')
+            self.assertEqual(latest['state'], 'FAIL')
+            self.assertEqual(latest['classification'], 'WORKER_ONLY')
+            self.assertEqual(latest['failure_phase'], 'worker_readiness')
+            self.assertEqual(latest['failure_reason'], 'worker_failed')
+            self.assertTrue(latest['cutover'])
+            self.assertEqual(latest['rollback'], 'FAILED_OR_REJECTED')
+            self.assertEqual(latest['recovery'], 'OPERATOR_REQUIRED')
+            self.assertEqual(latest['current_release'], '/opt/sosyospark/releases/new/app')
+            self.assertEqual(historical['attempt'], 'sosyospark-deploy-20260920T100000Z-old')
+            self.assertEqual(historical['state'], 'SUCCESS')
+            self.assertEqual(historical['classification'], 'NO_CHANGE')
+            self.assertFalse(historical['cutover'])
+            self.assertEqual(historical['recovery'], 'NOT_REQUIRED')
+
+    def test_status_uses_event_classification_and_rejects_missing_attempt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory)
+            logs = state / 'logs'
+            logs.mkdir(mode=0o700)
+            attempt = 'sosyospark-deploy-fixture'
+            log = logs / (attempt + '.jsonl')
+            log.write_text('{"phase":"change_detection","status":"PASS","classification":"WEB_ONLY"}\n')
+            log.chmod(0o600)
+            result = log.with_suffix('.result.json')
+            result.write_text(json.dumps({'status': 'RUNNING', 'cutover': False,
+                'rollback': 'NOT_ATTEMPTED', 'recovery': 'NOT_REQUIRED'}))
+            result.chmod(0o600)
+            response = type('Response', (), {'returncode': 0, 'stdout': b'active\n'})()
+            output = io.StringIO()
+            with patch.object(b, 'STATE', state), patch.object(b, 'protected'), \
+                    patch.object(b.subprocess, 'run', return_value=response), \
+                    contextlib.redirect_stdout(output):
+                b.status_command(attempt)
+                with self.assertRaisesRegex(b.ReleaseBlocked, 'ATTEMPT_NOT_FOUND'):
+                    b.status_command('sosyospark-deploy-missing')
+            self.assertEqual(json.loads(output.getvalue())['classification'], 'WEB_ONLY')
 
     def test_status_rejects_path_traversal(self):
         with patch.object(b, 'protected'):

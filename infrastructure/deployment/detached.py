@@ -17,6 +17,7 @@ import threading
 
 sys.dont_write_bytecode = True
 import baseline
+import bootstrap
 import deploy
 import migration
 import smoke
@@ -24,11 +25,14 @@ import snapshot
 import outcome
 import diagnostics
 import build_config
+import change_detection
 from candidate import validate_candidate, runtime_environment
 from release import BASE, atomic_link, validate
 
 HERE = Path(__file__).resolve().parent
 APP = HERE.parents[1]
+release_manifest = None
+release_source_fingerprint = None
 APPROVAL = BASE / 'first-deploy-approval.json'
 SMOKE = BASE / 'admin-users-smoke.py'
 SMOKE_INPUT = BASE / 'admin-users-smoke-input.json'
@@ -412,8 +416,27 @@ class FirstProduction(deploy.Production):
         self.approval = None
         self.outcome = dict(status='RUNNING', failure_phase=None, failure_reason=None,
                             migration_applied='NO', migration_verified=False,
-                            cutover=False, rollback='NOT_ATTEMPTED')
+                            cutover=False, rollback='NOT_ATTEMPTED',
+                            recovery='NOT_REQUIRED')
         self.result_log = None
+
+    def release_policy(self, old):
+        if (release_manifest is None or
+                release_source_fingerprint != bootstrap.fingerprint(release_manifest)):
+            raise ValueError('CHANGE_CLASSIFICATION_UNKNOWN: candidate manifest missing')
+        proof = old.parent / 'successful.json'
+        if proof.is_symlink() or not proof.is_file():
+            raise ValueError('CHANGE_CLASSIFICATION_UNKNOWN: deployed manifest missing')
+        data = json.loads(proof.read_text())
+        deployed = data.get('source_manifest')
+        if (not isinstance(deployed, dict) or
+                data.get('source_fingerprint') != bootstrap.fingerprint(deployed)):
+            raise ValueError('CHANGE_CLASSIFICATION_UNKNOWN: deployed fingerprint mismatch')
+        release_path, changed = change_detection.classify(deployed, release_manifest)
+        self.outcome.update(release_path=release_path, changed_files=len(changed))
+        self.release_manifest = release_manifest
+        self.source_fingerprint = release_source_fingerprint
+        return change_detection.policy(release_path)
 
     def phase(self, name, fn, *args):
         self.outcome['phase'] = name
@@ -822,14 +845,15 @@ def main():
         with log.open('x'):
             pass
         outcome.publish(log, dict(status='STARTING', failure_phase=None,
-            migration_applied='NO', cutover=False, rollback='NOT_ATTEMPTED'))
+            migration_applied='NO', cutover=False, rollback='NOT_ATTEMPTED',
+            recovery='NOT_REQUIRED'))
         try:
             subprocess.run(service_command(unit, log), check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
         except Exception:
             # Timeout does not prove systemd refused the start. Status checks the unit.
             outcome.publish(log, dict(status='UNKNOWN', failure_phase='detached_start',
                 failure_reason='start_not_acknowledged', migration_applied='UNKNOWN',
-                cutover='UNKNOWN', rollback='UNKNOWN'))
+                cutover='UNKNOWN', rollback='UNKNOWN', recovery='UNKNOWN'))
             raise
         print('ATTEMPT STARTED:', unit)
         print('Detached unit:', unit + '.service')

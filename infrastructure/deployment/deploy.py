@@ -416,9 +416,16 @@ def workflow(ops, backup_fn=backup):
     old = ops.preflight()
     state = DeploymentState()
     ops.deployment_state = state
+    if hasattr(ops, 'outcome'):
+        ops.outcome['recovery'] = 'NOT_REQUIRED'
+    policy = (ops.release_policy(old) if getattr(ops, 'change_detection_required', False) else
+              {'backup': True, 'migrate': True, 'configure': True,
+               'services': tuple(SERVICES)})
+    if policy.get('no_change') is True:
+        return old
     if hasattr(ops, 'assert_snapshot'):
         ops.assert_snapshot()
-    saved = backup_fn()
+    saved = backup_fn() if policy['backup'] else None
     if hasattr(ops, 'assert_snapshot'):
         ops.assert_snapshot()
     app = ops.prepare()
@@ -427,13 +434,17 @@ def workflow(ops, backup_fn=backup):
     ops.build(app)
     migration_started = False
     try:
-        migration_started = True
-        if hasattr(ops, 'assert_snapshot'):
-            ops.assert_snapshot()
-        ops.migrate(app)
+        if policy['migrate']:
+            migration_started = True
+            if hasattr(ops, 'assert_snapshot'):
+                ops.assert_snapshot()
+            ops.migrate(app)
         with (app.parent / 'production-gate.json').open('x') as stream:
-            json.dump({'release': str(app), 'backup': str(saved), 'backup_verified': True,
-                       'migration_verified': True, 'old_code_schema_compatible': True}, stream)
+            json.dump({'release': str(app), 'backup': str(saved),
+                       'backup_verified': saved is not None or not policy['backup'],
+                       'migration_verified': True,
+                       'migration_required': policy['migrate'],
+                       'old_code_schema_compatible': True}, stream)
         if hasattr(ops, 'assert_snapshot'):
             ops.assert_snapshot()
         try:
@@ -441,10 +452,10 @@ def workflow(ops, backup_fn=backup):
         finally:
             state.cutover = ((ops.base / 'current').is_symlink() and
                              (ops.base / 'current').resolve() == app)
-        ops.configure()
-        ops.restart('api')
-        ops.restart('worker')
-        ops.restart('web')
+        if policy['configure']:
+            ops.configure()
+        for kind in policy['services']:
+            ops.restart(kind)
         ops.public()
         state.activation_complete = True
         if hasattr(ops, 'admin_smoke'):
@@ -458,9 +469,16 @@ def workflow(ops, backup_fn=backup):
         if hasattr(ops, 'final_runtime'):
             ops.final_runtime(app)
         with (app.parent / 'successful.json').open('x') as stream:
-            json.dump({'time': time.time(), 'previous': str(old), 'backup': str(saved)}, stream)
+            result = {'time': time.time(), 'previous': str(old), 'backup': str(saved)}
+            if hasattr(ops, 'release_manifest'):
+                result.update(release_path=ops.outcome['release_path'],
+                              source_manifest=ops.release_manifest,
+                              source_fingerprint=ops.source_fingerprint)
+            json.dump(result, stream)
         print('Deployment successful:', app)
     except BaseException as failure:
+        if hasattr(ops, 'outcome'):
+            ops.outcome['cutover'] = state.cutover
         if state.cutover and not state.activation_complete and isinstance(failure, ActivationFailure):
             state.reason = 'RELEASE_ACTIVATION_FAILURE'
         if hasattr(ops, 'event'):
@@ -471,6 +489,8 @@ def workflow(ops, backup_fn=backup):
         if migration_started:
             print('WARNING: DB migrations may remain applied; NEVER automatically rolled back.', file=sys.stderr)
         if state.decision() is not None:
+            if hasattr(ops, 'outcome'):
+                ops.outcome['recovery'] = 'ROLLBACK_REQUIRED'
             try:
                 try:
                     if (ops.base / 'current').resolve() != app:
@@ -503,12 +523,15 @@ def workflow(ops, backup_fn=backup):
                 ops.public()
                 if hasattr(ops, 'outcome'):
                     ops.outcome['rollback'] = 'SUCCEEDED'
+                    ops.outcome['recovery'] = 'ROLLED_BACK'
+                    ops.outcome['current_release'] = str(old)
                 print('APPLICATION ROLLBACK PASS; DB MIGRATIONS REMAIN APPLIED', file=sys.stderr)
                 if hasattr(ops, 'event'):
                     ops.event('rollback', 'PASS')
             except BaseException:
                 if hasattr(ops, 'outcome'):
                     ops.outcome['rollback'] = 'FAILED_OR_REJECTED'
+                    ops.outcome['recovery'] = 'OPERATOR_REQUIRED'
                 if hasattr(ops, 'event'):
                     ops.event('rollback', 'CRITICAL')
                 print('CRITICAL: APPLICATION ROLLBACK FAILED; operator intervention required', file=sys.stderr)

@@ -236,6 +236,8 @@ def status_command(identifier=None):
     if log is None:
         print('NO_ATTEMPT')
         return
+    if not log.exists():
+        raise ReleaseBlocked('ATTEMPT_NOT_FOUND: ' + identifier)
     protected(log, private=True)
     result = log.with_suffix('.result.json')
     data = json.loads(private_bytes(result)[0]) if result.exists() else {'status': 'UNKNOWN'}
@@ -270,8 +272,33 @@ def status_command(identifier=None):
             runtime['services'][kind] = sorted(releases) or 'UNKNOWN'
         except OSError:
             runtime['services'][kind] = 'UNKNOWN'
-    print(json.dumps({'attempt': log.stem, 'controller_active': active,
-        'result': data, 'last_event': last, 'runtime_now': runtime}, sort_keys=True, ensure_ascii=False))
+    classification = data.get('classification', data.get('release_path'))
+    if classification is None:
+        for raw in reversed(events):
+            try:
+                classification = json.loads(raw).get('classification')
+            except ValueError:
+                continue
+            if classification is not None:
+                break
+    current_release = data.get('current_release')
+    if current_release is None and data.get('status') in ('SUCCESS', 'NO_CHANGE'):
+        current_release = runtime['current']
+    summary = {
+        'attempt': log.stem,
+        'state': data.get('status', 'UNKNOWN'),
+        'classification': classification or 'UNKNOWN',
+        'failure_phase': data.get('failure_phase'),
+        'failure_reason': data.get('failure_reason'),
+        'cutover': data.get('cutover', 'UNKNOWN'),
+        'rollback': data.get('rollback', 'UNKNOWN'),
+        'recovery': data.get('recovery', 'UNKNOWN'),
+        'current_release': current_release or 'UNKNOWN',
+        'controller_active': active,
+        'last_event': last,
+        'runtime_now': runtime,
+    }
+    print(json.dumps(summary, sort_keys=True, ensure_ascii=False))
 
 INSTALLED = Path('/usr/local/sbin/sosyospark-deploy')
 STATE = Path('/var/lib/sosyospark-deploy')
