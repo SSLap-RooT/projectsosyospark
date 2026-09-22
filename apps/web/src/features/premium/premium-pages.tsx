@@ -1,4 +1,5 @@
 'use client';
+import { DirectPurchaseForm } from '../finance/direct-purchases';
 
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
@@ -18,12 +19,7 @@ import {
 } from '../../components/ui';
 import { authPath } from '../auth/routes';
 import { getMessages, type Locale } from '../locale';
-import {
-  fetchPremiumHistory,
-  fetchPremiumPlans,
-  fetchPremiumStatus,
-  purchasePremium,
-} from './premium-api';
+import { fetchPremiumHistory, fetchPremiumPlans, fetchPremiumStatus } from './premium-api';
 
 type Status = Awaited<ReturnType<typeof fetchPremiumStatus>>;
 type HistoryEntry = Awaited<ReturnType<typeof fetchPremiumHistory>>[number];
@@ -32,7 +28,7 @@ type PremiumPlan = Awaited<ReturnType<typeof fetchPremiumPlans>>[number];
 const copy = {
   tr: {
     title: 'Premium',
-    lead: 'Premium üyelik cüzdan bakiyenle satın alınır ve hesabına anında tanımlanır.',
+    lead: 'Premium üyelik doğrulanmış iyzico ödemesinden sonra etkinleştirilir.',
     active: 'Premium aktif',
     standard: 'Standart üyelik',
     expires: 'Bitiş tarihi',
@@ -40,7 +36,7 @@ const copy = {
     monthly: 'Aylık',
     yearly: 'Yıllık',
     days: 'gün',
-    buy: 'Cüzdan ile satın al',
+    buy: 'iyzico ile satın al',
     renew: 'Süreyi uzat',
     benefits: 'Premium avantajları',
     groupLimit: 'Grup oluşturma limiti',
@@ -49,7 +45,7 @@ const copy = {
     premiumLimit: 'Premium',
     history: 'Premium geçmişi',
     emptyHistory: 'Henüz premium işlemin yok.',
-    walletNote: 'Bakiyen yetersizse önce cüzdanına yükleme yap.',
+    walletNote: 'Premium doğrudan iyzico ile satın alınır.',
     wallet: 'Cüzdan',
     error: 'Satın alma tamamlanamadı.',
     success: 'Premium üyeliğin aktif.',
@@ -63,7 +59,7 @@ const copy = {
   },
   en: {
     title: 'Premium',
-    lead: 'Premium is purchased with your wallet balance and applied to your account instantly.',
+    lead: 'Premium is activated after verified iyzico payment.',
     active: 'Premium active',
     standard: 'Standard membership',
     expires: 'Expires',
@@ -71,7 +67,7 @@ const copy = {
     monthly: 'Monthly',
     yearly: 'Yearly',
     days: 'days',
-    buy: 'Buy with wallet',
+    buy: 'Buy with iyzico',
     renew: 'Extend',
     benefits: 'Premium benefits',
     groupLimit: 'Group creation limit',
@@ -80,7 +76,7 @@ const copy = {
     premiumLimit: 'Premium',
     history: 'Premium history',
     emptyHistory: 'You have no premium activity yet.',
-    walletNote: 'If your balance is not enough, top up your wallet first.',
+    walletNote: 'Premium is purchased directly through iyzico.',
     wallet: 'Wallet',
     error: 'Purchase could not be completed.',
     success: 'Your premium membership is active.',
@@ -94,7 +90,7 @@ const copy = {
   },
   de: {
     title: 'Premium',
-    lead: 'Premium wird mit dem Wallet-Guthaben gekauft und sofort aktiviert.',
+    lead: 'Premium wird nach bestätigter iyzico-Zahlung aktiviert.',
     active: 'Premium aktiv',
     standard: 'Standard-Mitgliedschaft',
     expires: 'Läuft ab',
@@ -102,7 +98,7 @@ const copy = {
     monthly: 'Monatlich',
     yearly: 'Jährlich',
     days: 'Tage',
-    buy: 'Mit Wallet kaufen',
+    buy: 'Mit iyzico kaufen',
     renew: 'Verlängern',
     benefits: 'Premium-Vorteile',
     groupLimit: 'Limit für Gruppenerstellung',
@@ -111,7 +107,7 @@ const copy = {
     premiumLimit: 'Premium',
     history: 'Premium-Verlauf',
     emptyHistory: 'Noch keine Premium-Aktivität.',
-    walletNote: 'Wenn das Guthaben nicht reicht, lade zuerst die Wallet auf.',
+    walletNote: 'Premium wird direkt über iyzico gekauft.',
     wallet: 'Wallet',
     error: 'Kauf konnte nicht abgeschlossen werden.',
     success: 'Deine Premium-Mitgliedschaft ist aktiv.',
@@ -144,8 +140,8 @@ export function PremiumPage({ locale = 'tr' }: { locale?: Locale }) {
   const [plans, setPlans] = useState<PremiumPlan[] | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [notice] = useState<string | null>(null);
+  const [busy] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -165,20 +161,9 @@ export function PremiumPage({ locale = 'tr' }: { locale?: Locale }) {
     void refresh();
   }, [refresh]);
 
+  const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
   async function buy(planPublicId: string) {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const result = await purchasePremium({ planPublicId, idempotencyKey: crypto.randomUUID() });
-      setStatus({ ...result.status, activeSubscriptionPublicId: result.subscription.publicId });
-      setNotice(t.success);
-    } catch {
-      setError(t.error);
-    } finally {
-      setBusy(false);
-    }
+    setSelectedPlan(planPublicId);
   }
 
   return (
@@ -188,18 +173,16 @@ export function PremiumPage({ locale = 'tr' }: { locale?: Locale }) {
           <h1 className="ss-head__title">{t.title}</h1>
           <p className="ss-head__lead">{t.lead}</p>
         </div>
-        <div className="ss-head__actions">
-          <Link
-            className="ss-button ss-button--secondary ss-button--sm"
-            href={authPath(locale, 'wallet')}
-          >
-            <IconWallet size={16} />
-            {t.wallet}
-          </Link>
-        </div>
       </header>
 
       <TabNav items={premiumTabs(locale, t, 'plans')} label={t.title} />
+      {selectedPlan ? (
+        <DirectPurchaseForm
+          key={selectedPlan}
+          product={{ purpose: 'premium_purchase', planPublicId: selectedPlan }}
+          totalKurus={plans?.find((p) => p.publicId === selectedPlan)?.priceKurus}
+        />
+      ) : null}
 
       <section className={`premium-hero${status?.isPremium ? ' premium-hero--active' : ''}`}>
         <div className="premium-hero__text">

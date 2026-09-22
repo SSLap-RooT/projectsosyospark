@@ -302,6 +302,20 @@ export const eventDiscoverCalendarQuerySchema = z
     }
   });
 
+export const eventCalendarAgendaQuerySchema = eventsCursorQuerySchema
+  .omit({ cursor: true })
+  .required({ from: true, to: true })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (new Date(value.to) <= new Date(value.from)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['to'],
+        message: 'EVENT_CALENDAR_RANGE_INVALID',
+      });
+    }
+  });
+
 export const eventDiscoverCalendarItemSchema = z.object({
   publicId: z.string().uuid(),
   slug: z.string(),

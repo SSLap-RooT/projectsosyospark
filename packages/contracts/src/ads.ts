@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { adPackageSchema } from './participation.js';
 
 export const adScopeSchema = z.enum(['province', 'district']);
 export const adStatusSchema = z.enum([
@@ -14,14 +15,18 @@ export const adStatusSchema = z.enum([
 ]);
 
 export const adPricingRuleSchema = z.object({
-  publicId: z.string().uuid(),
+  publicId: adPackageSchema,
   scope: adScopeSchema,
   durationDays: z.number().int().positive(),
-  priceKurus: z.string().regex(/^[1-9][0-9]*$/),
+  priceKurus: z
+    .string()
+    .regex(/^[1-9][0-9]*$/)
+    .nullable(),
   active: z.boolean(),
 });
 
 export const adCampaignSchema = z.object({
+  purchased: z.boolean().optional(),
   publicId: z.string().uuid(),
   organizationProfilePublicId: z.string().uuid(),
   title: z.string(),
@@ -70,7 +75,7 @@ export const createAdCampaignSchema = z
     organizationProfilePublicId: z.string().uuid(),
     title: z.string().trim().min(3).max(120),
     body: z.string().trim().min(3).max(500),
-    pricingRulePublicId: z.string().uuid(),
+    pricingRulePublicId: adPackageSchema,
     targetScope: adScopeSchema,
     provinceId: z.string().uuid(),
     districtId: z.string().uuid().nullable().optional(),
@@ -94,11 +99,7 @@ export const activateAdCampaignSchema = z
 
 export const updateAdPricingRuleSchema = z
   .object({
-    active: z.boolean().optional(),
-    priceKurus: z
-      .string()
-      .regex(/^[1-9][0-9]*$/)
-      .optional(),
+    priceKurus: z.string().regex(/^[1-9][0-9]*$/),
   })
   .strict();
 

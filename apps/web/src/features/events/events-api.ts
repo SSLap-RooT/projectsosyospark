@@ -11,6 +11,7 @@ import {
   eventAttendanceCodeResponseSchema,
   eventPresentResponseSchema,
   eventDiscoverCalendarQuerySchema,
+  eventCalendarAgendaQuerySchema,
   eventDiscoverCalendarResponseSchema,
   eventOkResponseSchema,
   eventOrganizerGroupsResponseSchema,
@@ -118,6 +119,13 @@ export async function fetchDiscoverCalendar(query: EventDiscoverCalendarQuery) {
 
 export async function fetchMyEvents(query?: EventsCursorQuery) {
   return eventsResponseSchema.parse(await json(url('/api/v1/events/mine', query).toString()));
+}
+
+export async function fetchCalendarAgenda(query: EventsCursorQuery & { from: string; to: string }) {
+  const parsed = eventCalendarAgendaQuerySchema.parse(query);
+  return eventsResponseSchema.parse(
+    await json(url('/api/v1/events/discover-calendar/agenda', parsed).toString()),
+  );
 }
 
 export async function fetchEvent(slug: string): Promise<Event> {

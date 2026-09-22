@@ -78,6 +78,7 @@ import {
   endInstantEvent,
   EventsApiError,
   fetchDiscoverCalendar,
+  fetchCalendarAgenda,
   fetchEvent,
   fetchEventCategories,
   fetchEventOrganizerGroups,
@@ -221,6 +222,7 @@ const copy = {
     enterCode: 'Katılım kodu',
     verifyCode: 'Kodu doğrula',
     confirmAttendance: 'Katılımı doğrula',
+    verifyParticipants: 'Katılımcıları Doğrula',
     attendingLabel: 'Katılıyor',
     hereLabel: 'Buradayım',
     verifiedLabel: 'Doğrulandı',
@@ -398,6 +400,7 @@ const copy = {
     enterCode: 'Attendance code',
     verifyCode: 'Verify code',
     confirmAttendance: 'Confirm attendance',
+    verifyParticipants: 'Verify participants',
     attendingLabel: 'Going',
     hereLabel: 'Here',
     verifiedLabel: 'Verified',
@@ -577,6 +580,7 @@ const copy = {
     enterCode: 'Teilnahmencode',
     verifyCode: 'Code bestätigen',
     confirmAttendance: 'Teilnahme bestätigen',
+    verifyParticipants: 'Teilnehmer bestätigen',
     attendingLabel: 'Nimmt teil',
     hereLabel: 'Ist da',
     verifiedLabel: 'Bestätigt',
@@ -1348,7 +1352,7 @@ export function EventsListPage({ locale }: { locale: Locale }) {
         });
         const nextDays = new Map<string, EventDiscoverCalendarItem[]>();
         for (const item of calendar.items) {
-          const key = item.startsAt.slice(0, 10);
+          const key = isoDay(new Date(item.startsAt));
           const current = nextDays.get(key) ?? [];
           current.push(item);
           nextDays.set(key, current);
@@ -1358,7 +1362,7 @@ export function EventsListPage({ locale }: { locale: Locale }) {
         const [year, month, date] = day.split('-').map(Number);
         const dayStart = new Date(year ?? cursor.year, (month ?? 1) - 1, date ?? 1);
         const dayEnd = new Date(year ?? cursor.year, (month ?? 1) - 1, (date ?? 1) + 1);
-        const result = await fetchEvents({
+        const result = await fetchCalendarAgenda({
           limit: 50,
           from: dayStart.toISOString(),
           to: dayEnd.toISOString(),
@@ -2221,6 +2225,24 @@ export function CreateEventPage({ locale }: { locale: Locale }) {
   );
 }
 
+function participantVerificationLabel(
+  label: string,
+  event: Event,
+  participants: EventParticipant[] | null,
+) {
+  if (!participants || participants.length !== event.confirmedCount) return label;
+  const pending = participants.filter(
+    (item) => item.attendanceLevel !== 'verified' && !item.waitlistPosition,
+  ).length;
+  return `${label} (${pending})`;
+}
+
+function focusParticipantVerification() {
+  const panel = document.getElementById('participant-verification');
+  panel?.focus({ preventScroll: true });
+  panel?.scrollIntoView({ block: 'start' });
+}
+
 export function EventDetailPage({ locale, slug }: { locale: Locale; slug: string }) {
   const t = copy[locale];
   const messages = getMessages(locale);
@@ -2428,11 +2450,13 @@ export function EventDetailPage({ locale, slug }: { locale: Locale; slug: string
             ) : null}
             {event.viewerCanManageParticipants ? (
               <Link
-                className="ss-button ss-button--secondary ss-button--sm"
-                href={eventManagePath(locale, slug)}
+                className={`ss-button ${event.attendanceWindowOpen ? 'ss-button--primary' : 'ss-button--secondary ss-button--sm'}`}
+                href={`${eventManagePath(locale, slug)}${event.attendanceWindowOpen ? '#participant-verification' : ''}`}
               >
                 <IconUsers size={16} />
-                {t.participants}
+                {event.attendanceWindowOpen
+                  ? participantVerificationLabel(t.verifyParticipants, event, participants)
+                  : t.participants}
               </Link>
             ) : null}
             {event.viewerCanCheckIn ? (
@@ -2767,6 +2791,16 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
+  useEffect(() => {
+    if (!event?.viewerCanManageParticipants || forbidden) return;
+    const focusFromHash = () => {
+      if (window.location.hash === '#participant-verification') focusParticipantVerification();
+    };
+    focusFromHash();
+    window.addEventListener('hashchange', focusFromHash);
+    return () => window.removeEventListener('hashchange', focusFromHash);
+  }, [event?.publicId, event?.viewerCanManageParticipants, forbidden]);
+
   async function handleCoverUpload(file: File) {
     if (!event?.viewerCanEdit || uploadingCover) return;
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
@@ -2878,6 +2912,16 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
         {event ? (
           <div className="ss-head__actions">
             <StatusBadge status={event.status} messages={messages} />
+            {event.viewerCanManageParticipants && event.attendanceWindowOpen ? (
+              <button
+                type="button"
+                className="ss-button ss-button--primary"
+                onClick={focusParticipantVerification}
+              >
+                <IconUsers size={16} />
+                {participantVerificationLabel(t.verifyParticipants, event, participants)}
+              </button>
+            ) : null}
             {event.viewerCanCheckIn ? (
               <Link
                 className="ss-button ss-button--secondary ss-button--sm"
@@ -3091,7 +3135,14 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
             </Panel>
           ) : null}
 
-          <Panel>
+          <Panel
+            id="participant-verification"
+            tabIndex={-1}
+            aria-label={t.verifyParticipants}
+            style={{
+              scrollMarginTop: 'calc(var(--ss-shell-topbar-height) + var(--ss-safe-top) + 1rem)',
+            }}
+          >
             <PanelHead title={t.participants} description={`${participants.length}`} />
             <ul className="ss-rows">
               {[...participants, ...waitlist].map((item) => (

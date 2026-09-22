@@ -38,6 +38,7 @@ Mevcut mimari kararlar belgeler okunmadan değiştirilmez.
 - Session için PostgreSQL authoritative kaynaktır; Redis session source of truth değildir.
 - Controller içinde ham coğrafi erişim yapılmaz; geo-scoped erişim merkezi policy/repository ve `ViewerScope` üzerinden korunur.
 - Finansal kayıtlar append-only, çift taraflı ledger yaklaşımını korur; kayıtlar silinmez, düzeltmeler reversal/compensating entry ile yapılır.
+  - Operator-authorized demo/test reset: Production verilerinin tamamının demo/test/mock olduğu operatör tarafından açıkça onaylanmışsa, korunacak hesap(lar) açıkça belirtilmişse ve işlem öncesinde doğrulanmış tam veritabanı backup’ı alınmışsa, yalnız bu kontrollü reset kapsamında kullanıcıya bağlı finansal/payment/ledger test kayıtları dahil demo veriler fiziksel olarak temizlenebilir. Bu istisna gerçek müşteri veya belirsiz finansal kayıtlar için geçerli değildir.
 - Para alanlarında floating point kullanılmaz; kuruş bazlı integer/`BIGINT` yaklaşımı korunur.
 - Authenticated API cevapları, finans, admin, özel belge, QR ve ödeme verileri PWA cache'e alınmaz.
 

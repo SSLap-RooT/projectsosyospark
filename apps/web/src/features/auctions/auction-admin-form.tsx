@@ -47,6 +47,9 @@ export function AuctionAdminForm({
     existing?.organization.description ?? '',
   );
   const [minimumCapacity, setMinimumCapacity] = useState(existing?.minimumCapacity ?? 50);
+  const [requiredParticipationCredits, setRequiredParticipationCredits] = useState(
+    existing?.requiredParticipationCredits ?? 1,
+  );
   const [requiredFacilities, setRequiredFacilities] = useState<AuctionRequiredFacilities>(
     facilitiesFrom(existing?.requiredFacilities),
   );
@@ -84,6 +87,7 @@ export function AuctionAdminForm({
     setBusy(true);
     setError(null);
     const payload = {
+      requiredParticipationCredits,
       scope: scope === 'district' ? ('district' as const) : ('province' as const),
       minimumCapacity,
       opensAt: new Date(opensAt).toISOString(),
@@ -124,6 +128,25 @@ export function AuctionAdminForm({
 
       {step === 0 ? (
         <fieldset className="ss-fieldset">
+          <label className="ss-label">
+            Gerekli Katılım Hakkı
+            <input
+              type="number"
+              min={1}
+              step={1}
+              required
+              value={requiredParticipationCredits}
+              disabled={existing?.participationLocked}
+              onChange={(event) => setRequiredParticipationCredits(Number(event.target.value))}
+            />
+          </label>
+          <p>
+            İhaleye katılan her işletmeden bu kadar Katılım Hakkı geçici olarak ayrılır. Kazananın
+            hakkı kullanılır, diğer işletmelerin hakları geri açılır.
+          </p>
+          {existing?.participationLocked ? (
+            <p>İlk işletme katıldığı için gerekli Katılım Hakkı değiştirilemez.</p>
+          ) : null}
           <legend>{t.stepOrg}</legend>
           <label className="ss-label">
             {t.event}
@@ -361,17 +384,19 @@ export function AuctionAdminForm({
                 onChange={(event) => setClosesAt(event.target.value)}
               />
             </label>
-            <label className="ss-label">
-              {t.paymentHours}
-              <input
-                type="number"
-                min={1}
-                max={168}
-                value={paymentWindowHours}
-                suppressHydrationWarning
-                onChange={(event) => setPaymentWindowHours(Number(event.target.value))}
-              />
-            </label>
+            {existing?.financialModel === 'legacy_money' ? (
+              <label className="ss-label">
+                {t.paymentHours}
+                <input
+                  type="number"
+                  min={1}
+                  max={168}
+                  value={paymentWindowHours}
+                  suppressHydrationWarning
+                  onChange={(event) => setPaymentWindowHours(Number(event.target.value))}
+                />
+              </label>
+            ) : null}
           </div>
         </fieldset>
       ) : null}

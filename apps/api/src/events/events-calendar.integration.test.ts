@@ -190,6 +190,16 @@ describe('API event discover calendar', () => {
     expect(ids).not.toContain(draft.body.event.publicId);
     expect(ids).not.toContain(cancellable.publicId);
 
+    const agenda = await local.agent
+      .get('/api/v1/events/discover-calendar/agenda')
+      .query({ from: FROM, to: TO });
+    expect(agenda.status).toBe(200);
+    const agendaIds = agenda.body.events.map((item: { publicId: string }) => item.publicId);
+    expect(agendaIds).toContain(visible.publicId);
+    expect(agendaIds).not.toContain(later.publicId);
+    expect(agendaIds).not.toContain(draft.body.event.publicId);
+    expect(agendaIds).not.toContain(cancellable.publicId);
+
     const foreign = await izmir.agent.get(
       `/api/v1/events/discover-calendar?from=${encodeURIComponent(FROM)}&to=${encodeURIComponent(TO)}`,
     );
@@ -229,5 +239,117 @@ describe('API event discover calendar', () => {
     const cancelledDetail = await owner.agent.get(`/api/v1/events/${cancellable.slug}`);
     expect(cancelledDetail.status).toBe(200);
     expect(cancelledDetail.body.event.joinCta).toBe('cancelled');
+  });
+
+  it.each(['published', 'completed'] as const)(
+    'keeps ended %s events in the calendar and agenda, readable but not editable',
+    async (status) => {
+      const owner = await signedInAt('pastown');
+      const admin = await signedInAt('pastadm');
+      await makeSuperAdmin(admin.userId);
+      const local = await signedInAt('pastloc');
+      const foreign = await signedInAt('pastfor', izmirProvinceId, konakDistrictId);
+      const event = await createPublishedEvent(owner, admin);
+      expect(
+        (await local.agent.post(`/api/v1/events/${event.slug}/join`).set('Origin', ORIGIN)).status,
+      ).toBe(201);
+      await created.db.sql`
+        update events set starts_at = '2000-05-01T10:00:00Z', ends_at = '2000-05-01T12:00:00Z',
+          registration_deadline = '2000-05-01T09:00:00Z', status = ${status},
+          completed_at = ${status === 'completed' ? '2000-05-01T12:00:00Z' : null}::timestamptz
+        where public_id = ${event.publicId}
+      `;
+      const range = { from: '2000-05-01T00:00:00.000Z', to: '2000-05-02T00:00:00.000Z' };
+      for (const path of [
+        '/api/v1/events/discover-calendar',
+        '/api/v1/events/discover-calendar/agenda',
+      ]) {
+        const response = await local.agent.get(path).query(range);
+        expect(response.status).toBe(200);
+        expect(response.headers['cache-control']).toContain('no-store');
+        expect(response.body.items ?? response.body.events).toEqual(
+          expect.arrayContaining([expect.objectContaining({ publicId: event.publicId, status })]),
+        );
+        const hidden = await foreign.agent.get(path).query(range);
+        expect(hidden.status).toBe(200);
+        expect(hidden.body.items ?? hidden.body.events).not.toEqual(
+          expect.arrayContaining([expect.objectContaining({ publicId: event.publicId })]),
+        );
+      }
+      const upcoming = await local.agent.get('/api/v1/events').query(range);
+      expect(upcoming.status).toBe(200);
+      expect(upcoming.body.events).not.toEqual(
+        expect.arrayContaining([expect.objectContaining({ publicId: event.publicId })]),
+      );
+
+      const joined = await local.agent
+        .get('/api/v1/events/discover-calendar/agenda')
+        .query({ ...range, joined: true, category: 'community' });
+      expect(joined.status).toBe(200);
+      expect(joined.body.events).toEqual(
+        expect.arrayContaining([expect.objectContaining({ publicId: event.publicId })]),
+      );
+      const notJoined = await owner.agent
+        .get('/api/v1/events/discover-calendar/agenda')
+        .query({ ...range, joined: true });
+      expect(notJoined.status).toBe(200);
+      expect(notJoined.body.events).not.toEqual(
+        expect.arrayContaining([expect.objectContaining({ publicId: event.publicId })]),
+      );
+      const wrongCategory = await local.agent
+        .get('/api/v1/events/discover-calendar/agenda')
+        .query({ ...range, category: 'not-this-category' });
+      expect(wrongCategory.status).toBe(200);
+      expect(wrongCategory.body.events).toEqual([]);
+
+      for (const viewer of [owner, admin, local]) {
+        const detail = await viewer.agent.get(`/api/v1/events/${event.slug}`);
+        expect(detail.status).toBe(200);
+        expect(detail.body.event.viewerCanEdit).toBe(false);
+        expect(detail.body.event.viewerCanJoin).toBe(false);
+      }
+      expect((await foreign.agent.get(`/api/v1/events/${event.slug}`)).status).toBe(404);
+      for (const [actor, path] of [
+        [owner, `/api/v1/events/${event.slug}`],
+        [admin, `/api/v1/events/${event.slug}`],
+        [admin, `/api/v1/admin/events/${event.publicId}`],
+      ] as const) {
+        const edit = await actor.agent.patch(path).set('Origin', ORIGIN).send({ title: 'Changed' });
+        expect(edit.status).toBe(409);
+        expect(edit.body.code).toBe('EVENT_ENDED_READ_ONLY');
+      }
+    },
+  );
+
+  it('uses the real end time rather than the start or end of the calendar day for upcoming events', async () => {
+    const owner = await signedInAt('timeown');
+    const admin = await signedInAt('timeadm');
+    await makeSuperAdmin(admin.userId);
+    const ended = await createPublishedEvent(owner, admin);
+    const ongoing = await createPublishedEvent(owner, admin);
+    const now = Date.now();
+    const start = new Date(now - 2 * 60 * 60 * 1000).toISOString();
+    const end = new Date(now - 60 * 1000).toISOString();
+    const futureEnd = new Date(now + 60 * 60 * 1000).toISOString();
+    await created.db.sql`
+      update events set starts_at = ${start}, registration_deadline = ${start},
+        ends_at = case when public_id = ${ended.publicId} then ${end}::timestamptz
+          else ${futureEnd}::timestamptz end
+      where public_id in (${ended.publicId}, ${ongoing.publicId})
+    `;
+    const response = await owner.agent.get('/api/v1/events').query({
+      from: start,
+      to: futureEnd,
+    });
+    expect(response.status).toBe(200);
+    const ids = response.body.events.map((item: { publicId: string }) => item.publicId);
+    expect(ids).toContain(ongoing.publicId);
+    expect(ids).not.toContain(ended.publicId);
+    const editable = await owner.agent
+      .patch(`/api/v1/events/${ongoing.slug}`)
+      .set('Origin', ORIGIN)
+      .send({ title: 'Still running' });
+    expect(editable.status).toBe(200);
+    expect(editable.body.event.viewerCanEdit).toBe(true);
   });
 });

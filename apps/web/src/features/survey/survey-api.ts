@@ -5,6 +5,7 @@ import {
   adminInterestCategoriesResponseSchema,
   adminInterestCategoryRequestSchema,
   adminInterestRequestSchema,
+  adminInterestPatchRequestSchema,
   adminInterestsResponseSchema,
   adminSurveyOptionRequestSchema,
   adminSurveyOptionPatchRequestSchema,
@@ -19,6 +20,7 @@ import {
   surveySubmitResponseSchema,
   type AdminInterestCategoryRequest,
   type AdminInterestRequest,
+  type AdminInterestPatchRequest,
   type AdminSurveyOptionRequest,
   type AdminSurveyOptionPatchRequest,
   type AdminSurveyOptionWeightsRequest,
@@ -34,6 +36,7 @@ export class SurveyApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly code: string = 'UNKNOWN',
   ) {
     super(message);
     this.name = 'SurveyApiError';
@@ -43,7 +46,8 @@ export class SurveyApiError extends Error {
 async function parseError(response: Response) {
   try {
     const parsed = apiErrorResponseSchema.safeParse(await response.json());
-    if (parsed.success) return new SurveyApiError(response.status, parsed.data.message);
+    if (parsed.success)
+      return new SurveyApiError(response.status, parsed.data.message, parsed.data.code);
   } catch {
     // fallback
   }
@@ -130,20 +134,23 @@ export async function createAdminInterest(input: AdminInterestRequest) {
   );
 }
 
-export async function patchAdminInterest(
-  publicId: string,
-  input: { name?: string; active?: boolean; position?: number },
-) {
+export async function patchAdminInterest(publicId: string, input: AdminInterestPatchRequest) {
   return adminInterestsResponseSchema.parse(
     await json(`/api/v1/admin/survey/interests/${publicId}`, {
       method: 'PATCH',
-      body: JSON.stringify(input),
+      body: JSON.stringify(adminInterestPatchRequestSchema.parse(input)),
     }),
   );
 }
 
 export async function fetchAdminSurveyQuestions() {
   return adminSurveyQuestionsResponseSchema.parse(await json('/api/v1/admin/survey/questions'));
+}
+
+export async function deleteAdminInterest(publicId: string) {
+  return adminInterestsResponseSchema.parse(
+    await json(`/api/v1/admin/survey/interests/${publicId}`, { method: 'DELETE' }),
+  );
 }
 
 export async function createAdminSurveyQuestion(input: AdminSurveyQuestionRequest) {

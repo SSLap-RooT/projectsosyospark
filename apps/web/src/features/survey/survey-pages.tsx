@@ -28,7 +28,6 @@ import { authPath } from '../auth/routes';
 import type { Locale } from '../locale';
 import {
   SurveyApiError,
-  createAdminInterest,
   createAdminSurveyCategory,
   createAdminSurveyOption,
   createAdminSurveyQuestion,
@@ -37,13 +36,15 @@ import {
   fetchAdminSurveyOptions,
   fetchAdminSurveyQuestions,
   fetchSurveyQuestions,
-  patchAdminInterest,
   patchAdminSurveyCategory,
   patchAdminSurveyOption,
   patchAdminSurveyQuestion,
   putAdminSurveyOptionWeights,
   submitSurveyAnswers,
 } from './survey-api';
+import { AdminInterestsPanel } from './admin-interests-panel';
+import { interestCopy, interestError, surveyInternalSlug } from './admin-interests-copy';
+import interestStyles from './admin-interests.module.css';
 
 const copy = {
   tr: {
@@ -490,522 +491,495 @@ export function AdminSurveyPage({ locale }: { locale: Locale }) {
     try {
       await task();
       await load();
-    } catch {
-      setError(t.error);
+    } catch (caught) {
+      setError(interestError(locale, caught));
     }
   }
 
   return (
     <div className="ss-stack">
-      <p className="ss-head__lead">{t.lead}</p>
-      {error ? <InlineAlert>{error}</InlineAlert> : null}
-
-      <Panel>
-        <PanelHead title={t.categories} />
-        <PanelBody>
-          <form
-            className="ss-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = new FormData(event.currentTarget);
-              void run(() =>
-                createAdminSurveyCategory({
-                  slug: String(form.get('slug') ?? ''),
-                  name: String(form.get('name') ?? ''),
-                }),
-              );
-              event.currentTarget.reset();
-            }}
-          >
-            <div className="ss-form__grid">
-              <label className="ss-label">
-                {t.slug}
-                <input name="slug" required minLength={2} suppressHydrationWarning />
-              </label>
-              <label className="ss-label">
-                {t.name}
-                <input name="name" required minLength={2} suppressHydrationWarning />
-              </label>
-            </div>
-            <button type="submit" className="ss-button ss-button--primary ss-button--sm">
-              {t.createCategory}
-            </button>
-          </form>
-        </PanelBody>
-        {categories === null ? (
-          <PanelBody>
-            <RowSkeleton />
-          </PanelBody>
-        ) : (
-          <ul className="ss-rows">
-            {categories.map((item) => (
-              <li key={item.publicId} className="ss-row">
-                <div>
-                  <strong>{item.name}</strong>
-                  <p className="ss-head__lead" style={{ margin: 0 }}>
-                    {item.slug} · {item.position}
-                  </p>
+      {error ? (
+        <InlineAlert>
+          {error}
+          <button type="button" className="ss-button ss-button--ghost" onClick={() => void load()}>
+            {interestCopy[locale].retry}
+          </button>
+        </InlineAlert>
+      ) : null}
+      <AdminInterestsPanel
+        locale={locale}
+        items={interests}
+        categories={categories}
+        onChange={(next) => {
+          setInterests(next);
+          setOptions(
+            (current) =>
+              current?.map((option) => ({
+                ...option,
+                weights: option.weights.map((weight) => ({
+                  ...weight,
+                  interestName:
+                    next.find((item) => item.publicId === weight.interestPublicId)?.name ??
+                    weight.interestName,
+                })),
+              })) ?? null,
+          );
+        }}
+      />
+      <details className={interestStyles.advanced}>
+        <summary>{interestCopy[locale].advanced}</summary>
+        <p className="ss-head__lead">{interestCopy[locale].advancedHelp}</p>
+        <div className="ss-stack">
+          <Panel>
+            <PanelHead title={t.categories} />
+            <PanelBody>
+              <form
+                className="ss-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const form = new FormData(event.currentTarget);
+                  void run(() =>
+                    createAdminSurveyCategory({
+                      slug: surveyInternalSlug(String(form.get('name') ?? '')),
+                      name: String(form.get('name') ?? ''),
+                    }),
+                  );
+                  event.currentTarget.reset();
+                }}
+              >
+                <div className="ss-form__grid">
+                  <label className="ss-label">
+                    {t.name}
+                    <input name="name" required minLength={2} suppressHydrationWarning />
+                  </label>
                 </div>
-                <StatusTag tone={item.active ? 'success' : 'neutral'}>
-                  {item.active ? t.active : t.inactive}
-                </StatusTag>
-                <button
-                  type="button"
-                  className="ss-button ss-button--ghost ss-button--sm"
-                  onClick={() =>
-                    void run(() =>
-                      patchAdminSurveyCategory(item.publicId, { active: !item.active }),
-                    )
-                  }
-                >
-                  {item.active ? t.deactivate : t.activate}
+                <button type="submit" className="ss-button ss-button--primary ss-button--sm">
+                  {t.createCategory}
                 </button>
-                <button
-                  type="button"
-                  className="ss-button ss-button--ghost ss-button--sm"
-                  onClick={() =>
-                    void run(() =>
-                      patchAdminSurveyCategory(item.publicId, {
-                        position: Math.max(0, item.position - 1),
-                      }),
-                    )
-                  }
-                >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  className="ss-button ss-button--ghost ss-button--sm"
-                  onClick={() =>
-                    void run(() =>
-                      patchAdminSurveyCategory(item.publicId, { position: item.position + 1 }),
-                    )
-                  }
-                >
-                  ↓
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
-
-      <Panel>
-        <PanelHead title={t.interests} />
-        <PanelBody>
-          <form
-            className="ss-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = new FormData(event.currentTarget);
-              void run(() =>
-                createAdminInterest({
-                  categoryPublicId: String(form.get('categoryPublicId') ?? ''),
-                  slug: String(form.get('slug') ?? ''),
-                  name: String(form.get('name') ?? ''),
-                }),
-              );
-              event.currentTarget.reset();
-            }}
-          >
-            <div className="ss-form__grid">
-              <label className="ss-label">
-                {t.category}
-                <select name="categoryPublicId" required suppressHydrationWarning>
-                  {(categories ?? []).map((item) => (
-                    <option key={item.publicId} value={item.publicId}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="ss-label">
-                {t.slug}
-                <input name="slug" required minLength={2} suppressHydrationWarning />
-              </label>
-              <label className="ss-label">
-                {t.name}
-                <input name="name" required minLength={2} suppressHydrationWarning />
-              </label>
-            </div>
-            <button type="submit" className="ss-button ss-button--primary ss-button--sm">
-              {t.createInterest}
-            </button>
-          </form>
-        </PanelBody>
-        {interests === null ? (
-          <PanelBody>
-            <RowSkeleton />
-          </PanelBody>
-        ) : (
-          <ul className="ss-rows">
-            {interests.map((item) => (
-              <li key={item.publicId} className="ss-row">
-                <div>
-                  <strong>{item.name}</strong>
-                  <p className="ss-head__lead" style={{ margin: 0 }}>
-                    {item.slug} · {item.position}
-                  </p>
-                </div>
-                <StatusTag tone={item.active ? 'success' : 'neutral'}>
-                  {item.active ? t.active : t.inactive}
-                </StatusTag>
-                <button
-                  type="button"
-                  className="ss-button ss-button--ghost ss-button--sm"
-                  onClick={() =>
-                    void run(() => patchAdminInterest(item.publicId, { active: !item.active }))
-                  }
-                >
-                  {item.active ? t.deactivate : t.activate}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
-
-      <Panel>
-        <PanelHead title={t.questions} />
-        <PanelBody>
-          <form
-            className="ss-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = new FormData(event.currentTarget);
-              void run(() =>
-                createAdminSurveyQuestion({
-                  slug: String(form.get('slug') ?? ''),
-                  prompt: String(form.get('prompt') ?? ''),
-                  helpText: String(form.get('helpText') ?? '').trim() || null,
-                  kind: String(form.get('kind') ?? 'multi_select') as SurveyQuestionKind,
-                  required: form.get('required') === 'on',
-                  position: Number(form.get('position') ?? 0),
-                }),
-              );
-              event.currentTarget.reset();
-            }}
-          >
-            <div className="ss-form__grid">
-              <label className="ss-label">
-                {t.slug}
-                <input name="slug" required minLength={2} suppressHydrationWarning />
-              </label>
-              <label className="ss-label">
-                {t.prompt}
-                <input name="prompt" required minLength={8} suppressHydrationWarning />
-              </label>
-              <label className="ss-label">
-                {t.helpText}
-                <input name="helpText" maxLength={500} suppressHydrationWarning />
-              </label>
-              <label className="ss-label">
-                {t.kind}
-                <select name="kind" defaultValue="multi_select" suppressHydrationWarning>
-                  <option value="multi_select">{t.multi}</option>
-                  <option value="single_select">{t.single}</option>
-                </select>
-              </label>
-              <label className="ss-label">
-                <input name="required" type="checkbox" defaultChecked suppressHydrationWarning />{' '}
-                {t.required}
-              </label>
-              <label className="ss-label">
-                {t.position}
-                <input
-                  name="position"
-                  type="number"
-                  min={0}
-                  max={10000}
-                  defaultValue={0}
-                  required
-                  suppressHydrationWarning
-                />
-              </label>
-            </div>
-            <button type="submit" className="ss-button ss-button--primary ss-button--sm">
-              {t.createQuestion}
-            </button>
-          </form>
-        </PanelBody>
-        {questions === null ? (
-          <PanelBody>
-            <RowSkeleton />
-          </PanelBody>
-        ) : (
-          <ul className="ss-rows">
-            {questions.map((question) => (
-              <li key={question.publicId}>
-                <form
-                  className="ss-form admin-social-profile-editor"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const form = new FormData(event.currentTarget);
-                    void run(() =>
-                      patchAdminSurveyQuestion(question.publicId, {
-                        prompt: String(form.get('prompt') ?? ''),
-                        helpText: String(form.get('helpText') ?? '').trim() || null,
-                        kind: String(form.get('kind') ?? 'multi_select') as SurveyQuestionKind,
-                        required: form.get('required') === 'on',
-                        position: Number(form.get('position') ?? 0),
-                      }),
-                    );
-                  }}
-                >
-                  <div className="ss-form__grid">
-                    <label className="ss-label">
-                      {t.prompt}
-                      <input name="prompt" defaultValue={question.prompt} minLength={8} required />
-                    </label>
-                    <label className="ss-label">
-                      {t.helpText}
-                      <input name="helpText" defaultValue={question.helpText ?? ''} />
-                    </label>
-                    <label className="ss-label">
-                      {t.kind}
-                      <select name="kind" defaultValue={question.kind}>
-                        <option value="multi_select">{t.multi}</option>
-                        <option value="single_select">{t.single}</option>
-                      </select>
-                    </label>
-                    <label className="ss-label">
-                      {t.position}
-                      <input
-                        name="position"
-                        type="number"
-                        min={0}
-                        max={10000}
-                        defaultValue={question.position}
-                        required
-                      />
-                    </label>
-                    <label className="ss-check">
-                      <input name="required" type="checkbox" defaultChecked={question.required} />
-                      {t.required}
-                    </label>
-                  </div>
-                  <div className="ss-btn-row">
-                    <StatusTag tone={question.active ? 'success' : 'neutral'}>
-                      {question.active ? t.active : t.inactive}
+              </form>
+            </PanelBody>
+            {categories === null ? (
+              <PanelBody>
+                <RowSkeleton />
+              </PanelBody>
+            ) : (
+              <ul className="ss-rows">
+                {categories.map((item) => (
+                  <li key={item.publicId} className="ss-row">
+                    <div>
+                      <strong>{item.name}</strong>
+                      <p className="ss-head__lead" style={{ margin: 0 }}>
+                        {t.position}: {item.position}
+                      </p>
+                    </div>
+                    <StatusTag tone={item.active ? 'success' : 'neutral'}>
+                      {item.active ? t.active : t.inactive}
                     </StatusTag>
-                    <button type="submit" className="ss-button ss-button--secondary ss-button--sm">
-                      {t.save}
+                    <button
+                      type="button"
+                      className="ss-button ss-button--ghost ss-button--sm"
+                      onClick={() =>
+                        void run(() =>
+                          patchAdminSurveyCategory(item.publicId, { active: !item.active }),
+                        )
+                      }
+                    >
+                      {item.active ? t.deactivate : t.activate}
                     </button>
                     <button
                       type="button"
                       className="ss-button ss-button--ghost ss-button--sm"
                       onClick={() =>
                         void run(() =>
-                          patchAdminSurveyQuestion(question.publicId, { active: !question.active }),
+                          patchAdminSurveyCategory(item.publicId, {
+                            position: Math.max(0, item.position - 1),
+                          }),
                         )
                       }
                     >
-                      {question.active ? t.deactivate : t.activate}
-                    </button>
-                  </div>
-                </form>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
-
-      <Panel>
-        <PanelHead title={t.options} />
-        <PanelBody>
-          <form
-            className="ss-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = new FormData(event.currentTarget);
-              void run(() =>
-                createAdminSurveyOption({
-                  questionPublicId: String(form.get('questionPublicId') ?? ''),
-                  label: String(form.get('label') ?? ''),
-                  position: Number(form.get('position') ?? 0),
-                }),
-              );
-              event.currentTarget.reset();
-            }}
-          >
-            <div className="ss-form__grid">
-              <label className="ss-label">
-                {t.question}
-                <select name="questionPublicId" required suppressHydrationWarning>
-                  {(questions ?? []).map((item) => (
-                    <option key={item.publicId} value={item.publicId}>
-                      {item.prompt}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="ss-label">
-                {t.label}
-                <input name="label" required minLength={2} suppressHydrationWarning />
-              </label>
-              <label className="ss-label">
-                {t.position}
-                <input
-                  name="position"
-                  type="number"
-                  min={0}
-                  max={10000}
-                  defaultValue={0}
-                  required
-                  suppressHydrationWarning
-                />
-              </label>
-            </div>
-            <button type="submit" className="ss-button ss-button--primary ss-button--sm">
-              {t.create}
-            </button>
-          </form>
-        </PanelBody>
-        {options === null ? (
-          <PanelBody>
-            <RowSkeleton />
-          </PanelBody>
-        ) : (
-          <ul className="ss-rows">
-            {options.map((option) => (
-              <li key={option.publicId}>
-                <form
-                  className="ss-form admin-social-profile-editor"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const form = new FormData(event.currentTarget);
-                    void run(() =>
-                      patchAdminSurveyOption(option.publicId, {
-                        label: String(form.get('label') ?? ''),
-                        position: Number(form.get('position') ?? 0),
-                      }),
-                    );
-                  }}
-                >
-                  <div className="ss-form__grid">
-                    <label className="ss-label">
-                      {t.label}
-                      <input name="label" defaultValue={option.label} minLength={2} required />
-                    </label>
-                    <label className="ss-label">
-                      {t.position}
-                      <input
-                        name="position"
-                        type="number"
-                        min={0}
-                        max={10000}
-                        defaultValue={option.position}
-                        required
-                      />
-                    </label>
-                  </div>
-                  <div className="ss-btn-row">
-                    <StatusTag tone={option.active ? 'success' : 'neutral'}>
-                      {option.active ? t.active : t.inactive}
-                    </StatusTag>
-                    <button type="submit" className="ss-button ss-button--secondary ss-button--sm">
-                      {t.save}
+                      ↑
                     </button>
                     <button
                       type="button"
                       className="ss-button ss-button--ghost ss-button--sm"
                       onClick={() =>
                         void run(() =>
-                          patchAdminSurveyOption(option.publicId, { active: !option.active }),
+                          patchAdminSurveyCategory(item.publicId, { position: item.position + 1 }),
                         )
                       }
                     >
-                      {option.active ? t.deactivate : t.activate}
+                      ↓
                     </button>
-                  </div>
-                </form>
-                <div className="admin-social-profile-weights">
-                  <strong>{t.weights}</strong>
-                  {option.weights.length > 0 ? (
-                    <ul>
-                      {option.weights.map((weight) => (
-                        <li key={weight.interestPublicId}>
-                          <span>
-                            {weight.interestName} · {weight.weight}/5
-                          </span>
-                          <button
-                            type="button"
-                            className="ss-button ss-button--ghost ss-button--sm"
-                            onClick={() =>
-                              void run(() =>
-                                putAdminSurveyOptionWeights(option.publicId, {
-                                  weights: option.weights.filter(
-                                    (item) => item.interestPublicId !== weight.interestPublicId,
-                                  ),
-                                }),
-                              )
-                            }
-                          >
-                            {t.remove}
-                          </button>
-                        </li>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+
+          <Panel>
+            <PanelHead title={t.questions} />
+            <PanelBody>
+              <form
+                className="ss-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const form = new FormData(event.currentTarget);
+                  void run(() =>
+                    createAdminSurveyQuestion({
+                      slug: surveyInternalSlug(String(form.get('prompt') ?? '')),
+                      prompt: String(form.get('prompt') ?? ''),
+                      helpText: String(form.get('helpText') ?? '').trim() || null,
+                      kind: String(form.get('kind') ?? 'multi_select') as SurveyQuestionKind,
+                      required: form.get('required') === 'on',
+                      position: Number(form.get('position') ?? 0),
+                    }),
+                  );
+                  event.currentTarget.reset();
+                }}
+              >
+                <div className="ss-form__grid">
+                  <label className="ss-label">
+                    {t.prompt}
+                    <input name="prompt" required minLength={8} suppressHydrationWarning />
+                  </label>
+                  <label className="ss-label">
+                    {t.helpText}
+                    <input name="helpText" maxLength={500} suppressHydrationWarning />
+                  </label>
+                  <label className="ss-label">
+                    {t.kind}
+                    <select name="kind" defaultValue="multi_select" suppressHydrationWarning>
+                      <option value="multi_select">{t.multi}</option>
+                      <option value="single_select">{t.single}</option>
+                    </select>
+                  </label>
+                  <label className="ss-label">
+                    <input
+                      name="required"
+                      type="checkbox"
+                      defaultChecked
+                      suppressHydrationWarning
+                    />{' '}
+                    {t.required}
+                  </label>
+                  <label className="ss-label">
+                    {t.position}
+                    <input
+                      name="position"
+                      type="number"
+                      min={0}
+                      max={10000}
+                      defaultValue={0}
+                      required
+                      suppressHydrationWarning
+                    />
+                  </label>
+                </div>
+                <button type="submit" className="ss-button ss-button--primary ss-button--sm">
+                  {t.createQuestion}
+                </button>
+              </form>
+            </PanelBody>
+            {questions === null ? (
+              <PanelBody>
+                <RowSkeleton />
+              </PanelBody>
+            ) : (
+              <ul className="ss-rows">
+                {questions.map((question) => (
+                  <li key={question.publicId}>
+                    <form
+                      className="ss-form admin-social-profile-editor"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const form = new FormData(event.currentTarget);
+                        void run(() =>
+                          patchAdminSurveyQuestion(question.publicId, {
+                            prompt: String(form.get('prompt') ?? ''),
+                            helpText: String(form.get('helpText') ?? '').trim() || null,
+                            kind: String(form.get('kind') ?? 'multi_select') as SurveyQuestionKind,
+                            required: form.get('required') === 'on',
+                            position: Number(form.get('position') ?? 0),
+                          }),
+                        );
+                      }}
+                    >
+                      <div className="ss-form__grid">
+                        <label className="ss-label">
+                          {t.prompt}
+                          <input
+                            name="prompt"
+                            defaultValue={question.prompt}
+                            minLength={8}
+                            required
+                          />
+                        </label>
+                        <label className="ss-label">
+                          {t.helpText}
+                          <input name="helpText" defaultValue={question.helpText ?? ''} />
+                        </label>
+                        <label className="ss-label">
+                          {t.kind}
+                          <select name="kind" defaultValue={question.kind}>
+                            <option value="multi_select">{t.multi}</option>
+                            <option value="single_select">{t.single}</option>
+                          </select>
+                        </label>
+                        <label className="ss-label">
+                          {t.position}
+                          <input
+                            name="position"
+                            type="number"
+                            min={0}
+                            max={10000}
+                            defaultValue={question.position}
+                            required
+                          />
+                        </label>
+                        <label className="ss-check">
+                          <input
+                            name="required"
+                            type="checkbox"
+                            defaultChecked={question.required}
+                          />
+                          {t.required}
+                        </label>
+                      </div>
+                      <div className="ss-btn-row">
+                        <StatusTag tone={question.active ? 'success' : 'neutral'}>
+                          {question.active ? t.active : t.inactive}
+                        </StatusTag>
+                        <button
+                          type="submit"
+                          className="ss-button ss-button--secondary ss-button--sm"
+                        >
+                          {t.save}
+                        </button>
+                        <button
+                          type="button"
+                          className="ss-button ss-button--ghost ss-button--sm"
+                          onClick={() =>
+                            void run(() =>
+                              patchAdminSurveyQuestion(question.publicId, {
+                                active: !question.active,
+                              }),
+                            )
+                          }
+                        >
+                          {question.active ? t.deactivate : t.activate}
+                        </button>
+                      </div>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+
+          <Panel>
+            <PanelHead title={t.options} />
+            <PanelBody>
+              <form
+                className="ss-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const form = new FormData(event.currentTarget);
+                  void run(() =>
+                    createAdminSurveyOption({
+                      questionPublicId: String(form.get('questionPublicId') ?? ''),
+                      label: String(form.get('label') ?? ''),
+                      position: Number(form.get('position') ?? 0),
+                    }),
+                  );
+                  event.currentTarget.reset();
+                }}
+              >
+                <div className="ss-form__grid">
+                  <label className="ss-label">
+                    {t.question}
+                    <select name="questionPublicId" required suppressHydrationWarning>
+                      {(questions ?? []).map((item) => (
+                        <option key={item.publicId} value={item.publicId}>
+                          {item.prompt}
+                        </option>
                       ))}
-                    </ul>
-                  ) : null}
+                    </select>
+                  </label>
+                  <label className="ss-label">
+                    {t.label}
+                    <input name="label" required minLength={2} suppressHydrationWarning />
+                  </label>
+                  <label className="ss-label">
+                    {t.position}
+                    <input
+                      name="position"
+                      type="number"
+                      min={0}
+                      max={10000}
+                      defaultValue={0}
+                      required
+                      suppressHydrationWarning
+                    />
+                  </label>
                 </div>
-                <form
-                  className="ss-form admin-social-profile-weight-form"
-                  onSubmit={(event: FormEvent<HTMLFormElement>) => {
-                    event.preventDefault();
-                    const form = new FormData(event.currentTarget);
-                    const interestPublicId = String(form.get('interestPublicId') ?? '');
-                    const weight = Number(form.get('weight') ?? 3);
-                    const nextWeights = [
-                      ...option.weights.filter(
-                        (item) => item.interestPublicId !== interestPublicId,
-                      ),
-                      { interestPublicId, weight },
-                    ];
-                    void run(() =>
-                      putAdminSurveyOptionWeights(option.publicId, { weights: nextWeights }),
-                    );
-                    event.currentTarget.reset();
-                  }}
-                >
-                  <div className="ss-form__grid">
-                    <label className="ss-label">
-                      {t.interest}
-                      <select name="interestPublicId" required suppressHydrationWarning>
-                        {(interests ?? [])
-                          .filter(
-                            (item) =>
-                              item.active &&
-                              !option.weights.some(
-                                (weight) => weight.interestPublicId === item.publicId,
-                              ),
-                          )
-                          .map((item) => (
-                            <option key={item.publicId} value={item.publicId}>
-                              {item.name}
-                            </option>
+                <button type="submit" className="ss-button ss-button--primary ss-button--sm">
+                  {t.create}
+                </button>
+              </form>
+            </PanelBody>
+            {options === null ? (
+              <PanelBody>
+                <RowSkeleton />
+              </PanelBody>
+            ) : (
+              <ul className="ss-rows">
+                {options.map((option) => (
+                  <li key={option.publicId}>
+                    <form
+                      className="ss-form admin-social-profile-editor"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const form = new FormData(event.currentTarget);
+                        void run(() =>
+                          patchAdminSurveyOption(option.publicId, {
+                            label: String(form.get('label') ?? ''),
+                            position: Number(form.get('position') ?? 0),
+                          }),
+                        );
+                      }}
+                    >
+                      <div className="ss-form__grid">
+                        <label className="ss-label">
+                          {t.label}
+                          <input name="label" defaultValue={option.label} minLength={2} required />
+                        </label>
+                        <label className="ss-label">
+                          {t.position}
+                          <input
+                            name="position"
+                            type="number"
+                            min={0}
+                            max={10000}
+                            defaultValue={option.position}
+                            required
+                          />
+                        </label>
+                      </div>
+                      <div className="ss-btn-row">
+                        <StatusTag tone={option.active ? 'success' : 'neutral'}>
+                          {option.active ? t.active : t.inactive}
+                        </StatusTag>
+                        <button
+                          type="submit"
+                          className="ss-button ss-button--secondary ss-button--sm"
+                        >
+                          {t.save}
+                        </button>
+                        <button
+                          type="button"
+                          className="ss-button ss-button--ghost ss-button--sm"
+                          onClick={() =>
+                            void run(() =>
+                              patchAdminSurveyOption(option.publicId, { active: !option.active }),
+                            )
+                          }
+                        >
+                          {option.active ? t.deactivate : t.activate}
+                        </button>
+                      </div>
+                    </form>
+                    <div className="admin-social-profile-weights">
+                      <strong>{t.weights}</strong>
+                      {option.weights.length > 0 ? (
+                        <ul>
+                          {option.weights.map((weight) => (
+                            <li key={weight.interestPublicId}>
+                              <span>
+                                {weight.interestName} · {weight.weight}/5
+                              </span>
+                              <button
+                                type="button"
+                                className="ss-button ss-button--ghost ss-button--sm"
+                                onClick={() =>
+                                  void run(() =>
+                                    putAdminSurveyOptionWeights(option.publicId, {
+                                      weights: option.weights.filter(
+                                        (item) => item.interestPublicId !== weight.interestPublicId,
+                                      ),
+                                    }),
+                                  )
+                                }
+                              >
+                                {t.remove}
+                              </button>
+                            </li>
                           ))}
-                      </select>
-                    </label>
-                    <label className="ss-label">
-                      {t.weight}
-                      <select name="weight" defaultValue="3" required suppressHydrationWarning>
-                        <option value="1">1 · {t.lowImpact}</option>
-                        <option value="2">2</option>
-                        <option value="3">3 · {t.mediumImpact}</option>
-                        <option value="4">4</option>
-                        <option value="5">5 · {t.strongImpact}</option>
-                      </select>
-                    </label>
-                  </div>
-                  <button type="submit" className="ss-button ss-button--secondary ss-button--sm">
-                    {t.save}
-                  </button>
-                </form>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
+                        </ul>
+                      ) : null}
+                    </div>
+                    <form
+                      className="ss-form admin-social-profile-weight-form"
+                      onSubmit={(event: FormEvent<HTMLFormElement>) => {
+                        event.preventDefault();
+                        const form = new FormData(event.currentTarget);
+                        const interestPublicId = String(form.get('interestPublicId') ?? '');
+                        const weight = Number(form.get('weight') ?? 3);
+                        const nextWeights = [
+                          ...option.weights.filter(
+                            (item) => item.interestPublicId !== interestPublicId,
+                          ),
+                          { interestPublicId, weight },
+                        ];
+                        void run(() =>
+                          putAdminSurveyOptionWeights(option.publicId, { weights: nextWeights }),
+                        );
+                        event.currentTarget.reset();
+                      }}
+                    >
+                      <div className="ss-form__grid">
+                        <label className="ss-label">
+                          {t.interest}
+                          <select name="interestPublicId" required suppressHydrationWarning>
+                            {(interests ?? [])
+                              .filter(
+                                (item) =>
+                                  item.active &&
+                                  !option.weights.some(
+                                    (weight) => weight.interestPublicId === item.publicId,
+                                  ),
+                              )
+                              .map((item) => (
+                                <option key={item.publicId} value={item.publicId}>
+                                  {item.name}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                        <label className="ss-label">
+                          {t.weight}
+                          <select name="weight" defaultValue="3" required suppressHydrationWarning>
+                            <option value="1">1 · {t.lowImpact}</option>
+                            <option value="2">2</option>
+                            <option value="3">3 · {t.mediumImpact}</option>
+                            <option value="4">4</option>
+                            <option value="5">5 · {t.strongImpact}</option>
+                          </select>
+                        </label>
+                      </div>
+                      <button
+                        type="submit"
+                        className="ss-button ss-button--secondary ss-button--sm"
+                      >
+                        {t.save}
+                      </button>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+      </details>
     </div>
   );
 }

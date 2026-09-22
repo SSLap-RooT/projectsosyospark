@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { participationPackageSchema } from './participation.js';
 
 export const financeCursorQuerySchema = z.object({
   cursor: z.string().min(1).max(512).optional(),
@@ -10,7 +11,13 @@ export const amountKurusSchema = z.union([
   z.number().int().positive(),
 ]);
 export const paymentProviderSchema = z.enum(['paytr', 'shopier', 'iyzico']);
-export const paymentPurposeSchema = z.enum(['wallet_topup', 'auction_obligation']);
+export const paymentPurposeSchema = z.enum([
+  'wallet_topup',
+  'auction_obligation',
+  'participation_purchase',
+  'premium_purchase',
+  'ad_purchase',
+]);
 
 export const walletSchema = z.object({
   currency: z.literal('TRY'),
@@ -109,6 +116,35 @@ export const iyzicoBuyerSupplementSchema = z
     registrationAddress: z.string().trim().min(10).max(500),
   })
   .strict();
+
+export const directPurchaseSchema = z.discriminatedUnion('purpose', [
+  z
+    .object({
+      purpose: z.literal('participation_purchase'),
+      organizationProfilePublicId: z.string().uuid(),
+      quantity: participationPackageSchema,
+      idempotencyKey: z.string().min(8).max(180),
+      iyzicoBuyer: iyzicoBuyerSupplementSchema,
+    })
+    .strict(),
+  z
+    .object({
+      purpose: z.literal('premium_purchase'),
+      planPublicId: z.string().uuid(),
+      idempotencyKey: z.string().min(8).max(180),
+      iyzicoBuyer: iyzicoBuyerSupplementSchema,
+    })
+    .strict(),
+  z
+    .object({
+      purpose: z.literal('ad_purchase'),
+      campaignPublicId: z.string().uuid(),
+      idempotencyKey: z.string().min(8).max(180),
+      iyzicoBuyer: iyzicoBuyerSupplementSchema,
+    })
+    .strict(),
+]);
+export type DirectPurchase = z.infer<typeof directPurchaseSchema>;
 
 export const createPaymentIntentSchema = z
   .object({

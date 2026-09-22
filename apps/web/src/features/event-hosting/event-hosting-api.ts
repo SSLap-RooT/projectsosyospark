@@ -93,11 +93,11 @@ export async function createHostingRound(input: CreateEventHostingRoundRequest) 
   ).round;
 }
 
-export async function openHostingRound(publicId: string, reason?: string) {
+export async function openHostingRound(publicId: string, reason?: string, closesAt?: string) {
   return eventHostingRoundResponseSchema.parse(
     await request(`/api/v1/event-hosting/rounds/${publicId}/open`, {
       method: 'POST',
-      body: JSON.stringify({ reason, adminOverride: false }),
+      body: JSON.stringify({ reason, adminOverride: false, closesAt }),
     }),
   ).round;
 }

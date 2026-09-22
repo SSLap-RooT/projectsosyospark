@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FinanceService } from './finance.service.js';
-import { IyzicoProviderError, type IyzicoVerifiedPayment } from './iyzico-provider.js';
+import { type IyzicoVerifiedPayment } from './iyzico-provider.js';
 
 const INTENT_ID = 'f00ce8b0-b9f7-4e4f-96f6-a18b2da57ddb';
 const OWNER_ID = '76a6d95d-b54c-47bf-9f4c-e5425bfce3da';
@@ -115,260 +115,27 @@ function fixture(result: IyzicoVerifiedPayment = verified()) {
   };
 }
 
-function initializationFixture(
-  initialize: () => Promise<{ token: string; paymentPageUrl: string }> = async () => ({
-    token: TOKEN,
-    paymentPageUrl: 'https://sandbox-cpp.iyzipay.com/pay/token',
-  }),
-) {
-  const databaseValues: unknown[] = [];
-  const query = async (strings: TemplateStringsArray, ...values: unknown[]) => {
-    const statement = strings.join(' ').replace(/\s+/g, ' ').trim();
-    databaseValues.push(...values);
-    if (statement.startsWith('insert into payment_provider_configs')) return [];
-    if (statement.includes('select enabled, environment, encrypted_credentials')) {
-      return [{ enabled: true, environment: 'test', encrypted_credentials: '' }];
-    }
-    if (statement.includes('select u.email, up.first_name')) {
-      return [
-        {
-          email: 'owner@example.com',
-          first_name: 'Ada',
-          last_name: 'Lovelace',
-          created_at: '2026-01-01T00:00:00.000Z',
-          last_login_at: null,
-          city: 'Antalya',
-        },
-      ];
-    }
-    if (statement.startsWith('select public_id, provider_reference, redirect_url')) return [];
-    if (statement.startsWith('insert into payment_intents')) {
-      return [
-        {
-          public_id: INTENT_ID,
-          provider_reference: null,
-          redirect_url: null,
-          amount_kurus: '1500',
-          status: 'created',
-          created_at: '2026-01-01T00:00:00.000Z',
-          is_new: true,
-        },
-      ];
-    }
-    if (statement.startsWith('update payment_intents')) {
-      return [
-        {
-          public_id: INTENT_ID,
-          provider_reference: TOKEN,
-          redirect_url: 'https://sandbox-cpp.iyzipay.com/pay/token',
-          amount_kurus: '1500',
-          status: 'pending',
-          created_at: '2026-01-01T00:00:00.000Z',
-        },
-      ];
-    }
-    throw new Error(`Unexpected SQL in initialization test: ${statement}`);
-  };
-  const sql = Object.assign(query, {
-    begin: async <T>(callback: (transaction: typeof query) => Promise<T>) => callback(query),
-  });
-  const iyzico = { initialize: vi.fn(initialize) };
-  const service = new FinanceService(
-    { sql } as never,
-    {
-      APP_ORIGIN: 'https://sosyospark.example',
-      FINANCE_ENCRYPTION_KEY: 'test-finance-encryption-key-32-chars',
-    } as never,
-    {} as never,
-    iyzico as never,
-  );
-  return { service, iyzico, databaseValues };
-}
-
-const buyerSupplement = {
-  identityNumber: '11111111110',
-  gsmNumber: '+905551112233',
-  registrationAddress: 'Muratpaşa Antalya',
-};
-
-const createIntentInput = {
-  provider: 'iyzico' as const,
-  purpose: 'wallet_topup' as const,
-  amountKurus: '1500',
-  idempotencyKey: 'new-iyzico-request-key',
-  iyzicoBuyer: buyerSupplement,
-};
-
-describe('iyzico wallet settlement orchestration', () => {
-  it('reuses an initialized intent for duplicate requests and rejects amount manipulation', async () => {
-    const query = async (strings: TemplateStringsArray) => {
-      const statement = strings.join(' ').replace(/\s+/g, ' ').trim();
-      if (statement.startsWith('insert into payment_provider_configs')) return [];
-      if (statement.includes('select enabled, environment, encrypted_credentials')) {
-        return [{ enabled: true, environment: 'test', encrypted_credentials: '' }];
-      }
-      if (statement.includes('select u.email, up.first_name')) {
-        return [
-          {
-            email: 'owner@example.com',
-            first_name: 'Ada',
-            last_name: 'Lovelace',
-            created_at: '2026-01-01T00:00:00.000Z',
-            last_login_at: null,
-            city: 'Antalya',
-          },
-        ];
-      }
-      if (statement.includes('select public_id, provider_reference, redirect_url')) {
-        return [
-          {
-            public_id: INTENT_ID,
-            provider_reference: TOKEN,
-            redirect_url: 'https://sandbox-cpp.iyzipay.com/pay/token',
-            amount_kurus: '1500',
-            status: 'pending',
-            created_at: '2026-01-01T00:00:00.000Z',
-            is_new: false,
-          },
-        ];
-      }
-      throw new Error(`Unexpected SQL in duplicate request test: ${statement}`);
-    };
-    const sql = Object.assign(query, {
-      begin: async <T>(callback: (transaction: typeof query) => Promise<T>) => callback(query),
-    });
-    const iyzico = {
-      initialize: vi.fn(),
-    };
+describe('Retired wallet payment entry points', () => {
+  it('rejects wallet top-ups before provider calls or persistence', async () => {
+    const sql = vi.fn();
+    const initialize = vi.fn();
     const service = new FinanceService(
       { sql } as never,
-      {
-        APP_ORIGIN: 'https://sosyospark.example',
-        FINANCE_ENCRYPTION_KEY: 'test-finance-encryption-key-32-chars',
-      } as never,
       {} as never,
-      iyzico as never,
+      {} as never,
+      { initialize } as never,
     );
-    const request = {
-      provider: 'iyzico' as const,
-      purpose: 'wallet_topup' as const,
-      amountKurus: '1500',
-      idempotencyKey: 'duplicate-request-key',
-      iyzicoBuyer: buyerSupplement,
-    };
-    await expect(service.createPaymentIntent(OWNER_ID, request, '203.0.113.10')).resolves.toEqual(
-      expect.objectContaining({
-        publicId: INTENT_ID,
-        providerReference: TOKEN,
-        redirectUrl: 'https://sandbox-cpp.iyzipay.com/pay/token',
-        amountKurus: '1500',
+    await expect(
+      service.createPaymentIntent(OWNER_ID, {
+        provider: 'iyzico',
+        purpose: 'wallet_topup',
+        amountKurus: '10000',
+        idempotencyKey: 'retired-request',
       }),
-    );
-    expect(iyzico.initialize).not.toHaveBeenCalled();
-    await expect(
-      service.createPaymentIntent(OWNER_ID, { ...request, amountKurus: '1501' }, '203.0.113.10'),
-    ).rejects.toThrow('Idempotency key reused with different amount');
+    ).rejects.toMatchObject({ status: 410 });
+    expect(sql).not.toHaveBeenCalled();
+    expect(initialize).not.toHaveBeenCalled();
   });
-
-  it('credits the intent owner once across callback, webhook and retries', async () => {
-    const test = fixture();
-    await expect(test.service.handleIyzicoCallback(TOKEN)).resolves.toEqual({
-      publicId: INTENT_ID,
-      status: 'succeeded',
-    });
-    await expect(test.service.handleIyzicoCallback(TOKEN)).resolves.toEqual({
-      publicId: INTENT_ID,
-      status: 'duplicate',
-    });
-    const body = { token: TOKEN, paymentConversationId: INTENT_ID };
-    await expect(
-      test.service.handleIyzicoWebhook(body, 'valid-signature'),
-    ).resolves.toBeUndefined();
-    await expect(
-      test.service.handleIyzicoWebhook(body, 'valid-signature'),
-    ).resolves.toBeUndefined();
-    expect(test.getLedgerCredits()).toBe(1);
-    expect(test.ledger.ensureUserWalletAccount).toHaveBeenCalledWith(expect.anything(), OWNER_ID);
-  });
-
-  it('does not credit failed, amount-mismatched or currency-mismatched results', async () => {
-    const failed = fixture(verified({ status: 'failed', paymentId: '', amountKurus: '0' }));
-    await expect(failed.service.handleIyzicoCallback(TOKEN)).resolves.toEqual({
-      publicId: INTENT_ID,
-      status: 'failed',
-    });
-    expect(failed.getIntentStatus()).toBe('failed');
-    expect(failed.getLedgerCredits()).toBe(0);
-
-    const amountMismatch = fixture(verified({ amountKurus: '1' }));
-    await expect(amountMismatch.service.handleIyzicoCallback(TOKEN)).rejects.toThrow(
-      'Payment amount mismatch',
-    );
-    expect(amountMismatch.getLedgerCredits()).toBe(0);
-
-    const currencyMismatch = fixture(
-      verified({ currency: 'USD' as IyzicoVerifiedPayment['currency'] }),
-    );
-    await expect(currencyMismatch.service.handleIyzicoCallback(TOKEN)).rejects.toThrow(
-      'Payment currency mismatch',
-    );
-    expect(currencyMismatch.getLedgerCredits()).toBe(0);
-  });
-
-  it('rejects an invalid webhook signature before retrieval or wallet mutation', async () => {
-    const test = fixture();
-    await expect(
-      test.service.handleIyzicoWebhook({ token: TOKEN }, 'invalid-signature'),
-    ).rejects.toThrow();
-    expect(test.iyzico.retrieve).not.toHaveBeenCalled();
-    expect(test.getLedgerCredits()).toBe(0);
-  });
-
-  it('passes buyer data only to iyzico initialize and never to persistence queries', async () => {
-    const test = initializationFixture();
-    await expect(
-      test.service.createPaymentIntent(OWNER_ID, createIntentInput, '::ffff:203.0.113.10'),
-    ).resolves.toEqual(
-      expect.objectContaining({ publicId: INTENT_ID, status: 'pending', amountKurus: '1500' }),
-    );
-    expect(test.iyzico.initialize).toHaveBeenCalledWith(
-      expect.objectContaining({
-        amountKurus: '1500',
-        buyer: expect.objectContaining({ ...buyerSupplement, ip: '203.0.113.10' }),
-      }),
-    );
-    expect(test.databaseValues).not.toContain(buyerSupplement.identityNumber);
-    expect(test.databaseValues).not.toContain(buyerSupplement.gsmNumber);
-    expect(test.databaseValues).not.toContain(buyerSupplement.registrationAddress);
-    expect(test.databaseValues).not.toContain('203.0.113.10');
-  });
-
-  it('maps missing iyzico credentials to a controlled unavailable response', async () => {
-    const test = initializationFixture(async () => {
-      throw new IyzicoProviderError('IYZICO_CONFIG_MISSING');
-    });
-    await expect(
-      test.service.createPaymentIntent(OWNER_ID, createIntentInput, '203.0.113.10'),
-    ).rejects.toMatchObject({
-      status: 503,
-      response: {
-        code: 'IYZICO_CONFIG_MISSING',
-        message: 'iyzico payment service is not configured or available',
-      },
-    });
-  });
-
-  it('rejects iyzico initialization when a trusted request IP is unavailable', async () => {
-    const test = initializationFixture();
-    await expect(
-      test.service.createPaymentIntent(OWNER_ID, createIntentInput),
-    ).rejects.toMatchObject({
-      status: 400,
-      response: { code: 'IYZICO_BUYER_IP_MISSING' },
-    });
-    expect(test.iyzico.initialize).not.toHaveBeenCalled();
-  });
-
   it('rejects new wallet bank-transfer requests without touching persistence', async () => {
     const sql = vi.fn();
     const service = new FinanceService({ sql } as never, {} as never, {} as never, {} as never);
@@ -384,7 +151,7 @@ describe('iyzico wallet settlement orchestration', () => {
   it('builds a same-origin callback return URL with only the owned intent identifier', () => {
     const test = fixture();
     expect(test.service.iyzicoReturnUrl(INTENT_ID)).toBe(
-      `https://sosyospark.example/cuzdan/bakiye-yukle?paymentIntent=${INTENT_ID}`,
+      `https://sosyospark.example/satin-al/sonuc?paymentIntent=${INTENT_ID}`,
     );
   });
 

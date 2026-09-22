@@ -30,10 +30,10 @@ export default function Page() {
         göre farklılık gösterebilir.
       </p>
       <p>
-        Ücretli hizmetler arasında Premium üyelik, ücretli etkinlik katılımı ve işletmelere yönelik
-        reklam olanakları bulunur. Sunulan seçenekler, fiyatlar ve kapsam ilgili hizmet ekranında
-        gösterilir. Cüzdana bakiye yüklenmesi, bir hizmetin ayrıca satın alınmasından farklı bir
-        işlemdir. Kart ödemeleri üçüncü taraf ödeme sağlayıcısının altyapısında yürütülür.
+        Satın alınabilen hizmetler arasında Premium üyelik, işletmelere yönelik Katılım Hakkı
+        paketleri ve reklam olanakları bulunur. Seçenekler, fiyatlar ve kapsam ilgili hizmet
+        ekranında gösterilir. Ödemeler iyzico üzerinden doğrudan satın alma içindir; harcanabilir TL
+        bakiye oluşmaz.
       </p>
       <h2>Güvenlik ve topluluk yaklaşımı</h2>
       <p>

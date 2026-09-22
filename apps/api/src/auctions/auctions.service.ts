@@ -29,6 +29,9 @@ type Query = any;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 interface AuctionRow {
+  financialModel: 'legacy_money' | 'participation_credits';
+  requiredParticipationCredits: number | null;
+  participationLocked: boolean;
   id: string;
   publicId: string;
   eventPublicId: string;
@@ -104,7 +107,7 @@ interface BidRow {
   organizationProfileId: string;
   organizationProfilePublicId: string | null;
   organizationDisplayName: string | null;
-  amountKurus: string | number;
+  amountKurus: string | number | null;
   status: AdminAuctionBid['status'];
   revisionNumber: number;
   capacitySnapshot: number;
@@ -151,14 +154,14 @@ export class AuctionsService {
         await sql<{ public_id: string }[]>`
           insert into event_auctions (
             event_id, province_id, district_id, scope, minimum_capacity, opens_at, closes_at,
-            payment_window_hours, organization_description, required_facilities, created_by_user_id
+            payment_window_hours, organization_description, required_facilities, created_by_user_id, required_participation_credits
           )
           values (
             ${event.id}, ${event.province_id}, ${districtId}, ${input.scope}, ${input.minimumCapacity},
             ${input.opensAt}, ${input.closesAt}, ${input.paymentWindowHours},
             ${input.organizationDescription ?? null},
             ${JSON.stringify(input.requiredFacilities ?? {})}::jsonb,
-            ${scope.userId}
+            ${scope.userId}, ${input.requiredParticipationCredits}
           )
           returning public_id
         `
@@ -188,7 +191,10 @@ export class AuctionsService {
   ): Promise<AdminAuction> {
     this.assertSuperAdmin(scope);
     const auction = await this.requireAuction(publicId);
-    if (auction.status !== 'draft')
+    if (
+      auction.status !== 'draft' &&
+      !Object.keys(input).every((key) => key === 'requiredParticipationCredits')
+    )
       this.fail('AUCTION_NOT_EDITABLE', 'Only draft auctions can be edited');
     await this.database.sql.begin(async (sql) => {
       await sql`
@@ -199,6 +205,7 @@ export class AuctionsService {
               else district_id
             end,
             minimum_capacity = coalesce(${input.minimumCapacity ?? null}, minimum_capacity),
+            required_participation_credits = coalesce(${input.requiredParticipationCredits ?? null}, required_participation_credits),
             opens_at = coalesce(${input.opensAt ?? null}::timestamptz, opens_at),
             closes_at = coalesce(${input.closesAt ?? null}::timestamptz, closes_at),
             payment_window_hours = coalesce(${input.paymentWindowHours ?? null}, payment_window_hours),
@@ -304,6 +311,10 @@ export class AuctionsService {
   async cancel(scope: ViewerScope, publicId: string, reason: string) {
     this.assertSuperAdmin(scope);
     const auction = await this.requireAuction(publicId);
+    if (auction.financialModel === 'participation_credits') {
+      await this.eventHosting.cancelRound(scope, publicId, reason);
+      return this.getAdmin(scope, publicId);
+    }
     if (!['open', 'closed'].includes(auction.status))
       this.fail('AUCTION_INVALID_TRANSITION', 'Cannot cancel auction');
     await this.database.sql.begin(async (sql) => {
@@ -334,7 +345,45 @@ export class AuctionsService {
     updateOnly: boolean,
   ): Promise<MyAuctionBid> {
     await this.assertBusinessAuctionAccess(scope.userId);
-    const amount = normalizeAmount(input.amountKurus);
+    const creditAuction = await this.requireAuction(publicId);
+    if (
+      creditAuction.requiredParticipationCredits !== null &&
+      creditAuction.requiredParticipationCredits !== undefined
+    ) {
+      if (input.amountKurus !== undefined)
+        this.fail('PARTICIPATION_MONEY_BID_FORBIDDEN', 'Money bids are not accepted');
+      const profile = await this.profileForPublicId(
+        this.database.sql,
+        scope.userId,
+        input.organizationProfilePublicId,
+      );
+      const eligibility = await this.evaluateEligibility(
+        creditAuction,
+        profile,
+        new Date(),
+        this.database.sql,
+      );
+      if (!eligibility.eligible || !profile)
+        this.fail('AUCTION_NOT_ELIGIBLE', eligibility.reasons.join(', '));
+      const creditInput = {
+        businessProfilePublicId: input.organizationProfilePublicId,
+        committedCapacity: Math.max(creditAuction.minimumCapacity, creditAuction.eventCapacity),
+        participantBenefit: input.participantBenefit,
+        facilityCommitments: input.facilityCommitments,
+        ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
+      };
+      if (updateOnly) {
+        const [existing] = await this.database.sql<
+          { public_id: string }[]
+        >`select public_id from auction_bids where auction_id = ${creditAuction.id} and organization_profile_id = ${profile.id} and status = 'submitted'`;
+        if (!existing) this.fail('AUCTION_BID_NOT_FOUND', 'Bid not found', 404);
+        await this.eventHosting.updateBid(scope, publicId, existing.public_id, creditInput);
+      } else {
+        await this.eventHosting.submitBid(scope, publicId, creditInput);
+      }
+      return (await this.myBid(scope, publicId))!;
+    }
+    const amount = normalizeAmount(input.amountKurus ?? '');
     const payloadHash = createHash('sha256')
       .update(
         JSON.stringify({
@@ -454,6 +503,7 @@ export class AuctionsService {
         from organization_profiles op
         join organization_memberships om on om.organization_id = op.organization_id
         where b.auction_id = ${auction.id}
+          and (om.profile_id is null or om.profile_id = op.id)
           and b.organization_profile_id = op.id
           and om.user_id = ${scope.userId}
           and om.status = 'active'
@@ -563,6 +613,7 @@ export class AuctionsService {
     await this.database.sql.begin(async (sql) => {
       const auction = await this.requireAuctionForUpdate(sql, publicId);
       const bid = await this.requireBid(sql, auction.id, bidPublicId);
+      if (auction.financialModel === 'participation_credits' && bid.status !== 'submitted') return;
       await sql`
         update auction_bids
         set status = 'disqualified', disqualified_at = now(), disqualification_reason = ${input.reason}, updated_at = now()
@@ -703,6 +754,8 @@ export class AuctionsService {
       select ea.id, ea.public_id as "publicId", e.public_id as "eventPublicId", e.slug as "eventSlug",
         e.title as "eventTitle", e.status as "eventStatus", ea.status, ea.province_id as "provinceId",
         ea.district_id as "districtId", ea.scope, ea.minimum_capacity as "minimumCapacity",
+        ea.financial_model as "financialModel", ea.required_participation_credits as "requiredParticipationCredits",
+        (ea.participation_locked_at is not null) as "participationLocked",
         ea.opens_at as "opensAt", ea.closes_at as "closesAt", ea.payment_window_hours as "paymentWindowHours",
         ea.organization_description as "organizationDescription", ea.required_facilities as "requiredFacilities",
         e.starts_at as "eventStartsAt", e.ends_at as "eventEndsAt", e.venue_name as "venueName",
@@ -975,6 +1028,9 @@ export class AuctionsService {
       this.codeHolderBenefits(row.id),
     ]);
     return {
+      financialModel: row.financialModel,
+      requiredParticipationCredits: row.requiredParticipationCredits,
+      participationLocked: row.participationLocked,
       publicId: row.publicId,
       eventPublicId: row.eventPublicId,
       eventSlug: row.eventSlug,
@@ -1019,6 +1075,9 @@ export class AuctionsService {
         )
       : null;
     return {
+      financialModel: row.financialModel,
+      requiredParticipationCredits: row.requiredParticipationCredits,
+      participationLocked: row.participationLocked,
       publicId: row.publicId,
       eventPublicId: row.eventPublicId,
       eventSlug: row.eventSlug,
@@ -1070,7 +1129,7 @@ export class AuctionsService {
       : [];
     return {
       publicId: row.publicId,
-      amountKurus: String(row.amountKurus),
+      amountKurus: row.amountKurus === null ? null : String(row.amountKurus),
       status: row.status,
       revisionNumber: row.revisionNumber,
       capacitySnapshot: row.capacitySnapshot,
@@ -1081,7 +1140,7 @@ export class AuctionsService {
       disqualificationReason: row.disqualificationReason,
       revisions: revisions.map((revision) => ({
         revisionNumber: revision.revisionNumber,
-        amountKurus: String(revision.amountKurus),
+        amountKurus: revision.amountKurus === null ? null : String(revision.amountKurus),
         capacitySnapshot: revision.capacitySnapshot,
         amenitySnapshot: amenities(revision.amenitySnapshotJson),
         createdAt: iso(revision.createdAt),
@@ -1096,7 +1155,7 @@ export class AuctionsService {
       organizationDisplayName: reveal ? row.organizationDisplayName : null,
       status: row.status,
       revisionNumber: row.revisionNumber,
-      amountKurus: reveal ? String(row.amountKurus) : null,
+      amountKurus: reveal && row.amountKurus !== null ? String(row.amountKurus) : null,
       capacitySnapshot: reveal ? row.capacitySnapshot : null,
       amenitySnapshot: reveal ? amenities(row.amenitySnapshotJson) : null,
       submittedAt: iso(row.submittedAt),

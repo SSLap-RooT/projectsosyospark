@@ -1,0 +1,138 @@
+import {
+  adminSealedHostingBidSchema,
+  eventHostAssignmentSchema,
+  eventHostingOfferSchema,
+  managedEventHostingRoundSchema,
+} from '@sosyospark/contracts';
+
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const timestamp = '2026-10-01T10:00:00.000Z';
+const facilities = {
+  hasInternet: true,
+  serviceType: 'WAITER_SERVICE',
+  smokingAllowed: false,
+  hasKidsArea: false,
+  hasAlcoholService: false,
+  hasAirConditioning: true,
+  hasMusic: false,
+};
+const venue = {
+  businessProfilePublicId: id(4),
+  businessPublicId: id(5),
+  displayName: 'Park Kafe',
+  venueName: 'Park Kafe',
+  addressText: 'Muratpaşa, Antalya',
+  mapsUrl: null,
+  provinceName: 'Antalya',
+  districtName: 'Muratpaşa',
+};
+
+export const hostingOffer = eventHostingOfferSchema.parse({
+  publicId: id(3),
+  eventPublicId: id(2),
+  businessProfilePublicId: id(4),
+  hostingRoundPublicId: id(1),
+  participantBenefit: 'Katılımcılara çay ikramı',
+  reservedCapacity: 40,
+  availableFacilities: facilities,
+  venueIdentity: venue,
+  message: 'Grubunuz için ayrı bir alan hazırlayabiliriz.',
+  relevantOfferTerms: {},
+  status: 'submitted',
+  submittedAt: timestamp,
+  updatedAt: timestamp,
+});
+
+export const hostingRound = managedEventHostingRoundSchema.parse({
+  publicId: id(1),
+  eventPublicId: id(2),
+  mode: 'hosting_offers',
+  status: 'closed',
+  opensAt: '2026-09-25T10:00:00.000Z',
+  closesAt: timestamp,
+  minimumRegistrationCount: 10,
+  minimumCapacity: 30,
+  requiredFacilities: { hasInternet: true },
+  event: {
+    publicId: id(2),
+    title: 'Mahalle kitap buluşması',
+    summary: 'Birlikte kitap konuşuyoruz.',
+    description: 'Mahalle sakinleriyle kitap üzerine sohbet.',
+    categorySlug: 'community',
+    scope: 'district',
+    startsAt: '2026-10-08T10:00:00.000Z',
+    endsAt: '2026-10-08T12:00:00.000Z',
+    expectedDurationMinutes: 120,
+    province: { name: 'Antalya', slug: 'antalya' },
+    district: { name: 'Muratpaşa', slug: 'muratpasa' },
+    registeredParticipantCount: 24,
+    capacityRequirement: 30,
+    requiredFacilities: { hasInternet: true },
+  },
+  createdByUserId: id(6),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+  offers: [hostingOffer],
+  assignment: null,
+});
+
+export const hostingBid = adminSealedHostingBidSchema.parse({
+  publicId: id(8),
+  eventPublicId: id(2),
+  businessProfilePublicId: id(4),
+  hostingRoundPublicId: id(7),
+  hostingFeeOfferKurus: '125000',
+  participantBenefit: 'Katılımcılara yüzde 10 indirim',
+  committedCapacity: 40,
+  facilityCommitments: ['Grup için sessiz salon ayrılır.'],
+  availableFacilities: facilities,
+  venueIdentity: venue,
+  message: null,
+  status: 'submitted',
+  submittedAt: timestamp,
+  updatedAt: timestamp,
+  facilityMatch: false,
+  businessVerification: { verified: true, organizationStatus: 'active', profileStatus: 'active' },
+  eligibility: {
+    eligible: false,
+    reasons: ['EVENT_HOSTING_FACILITY_MISSING'],
+    requiredCapacity: 30,
+    currentMaxCapacity: 40,
+    missingFacilityKeys: ['hasKidsArea', 'serviceType'],
+    hasScheduleConflict: false,
+  },
+  hostingHistory: { completedHostingCount: 2, paymentDefaultCount: 0 },
+});
+
+export const sealedRound = managedEventHostingRoundSchema.parse({
+  ...hostingRound,
+  publicId: id(7),
+  mode: 'sealed_hosting_bid',
+  event: { ...hostingRound.event, title: 'Şehir kültür buluşması' },
+  offers: undefined,
+  bids: [hostingBid],
+});
+
+export const hostingAssignment = eventHostAssignmentSchema.parse({
+  publicId: id(9),
+  eventPublicId: id(2),
+  businessProfilePublicId: id(4),
+  hostingRoundPublicId: id(1),
+  sourceOfferPublicId: id(3),
+  status: 'active',
+  financialBidAmountKurus: null,
+  participantBenefit: hostingOffer.participantBenefit,
+  reservedCapacity: 40,
+  requiredFacilities: { hasInternet: true },
+  officialVenue: venue,
+  relevantOfferTerms: {},
+  paymentState: 'not_required',
+  assignedAt: timestamp,
+  assignedByUserId: id(6),
+  cancellationReason: null,
+  cancelledAt: null,
+  cancelledByUserId: null,
+  auditMetadata: {},
+  createdAt: timestamp,
+  updatedAt: timestamp,
+});

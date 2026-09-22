@@ -1,5 +1,5 @@
 import { registerMember } from '../auth/test-register-member.js';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
 import request from 'supertest';
@@ -71,6 +71,226 @@ describe('API survey and recommendations', () => {
     expect(located.status).toBeLessThan(400);
     return { agent, userId: registered.body.user.id };
   }
+
+  async function interestFixture() {
+    const admin = await signIn();
+    await created.db.sql`
+      insert into platform_role_assignments (user_id, role)
+      values (${admin.userId}, 'super_admin')
+    `;
+    const categories = await admin.agent.get('/api/v1/admin/survey/categories');
+    const slug = `test-${randomUUID()}`;
+    const response = await admin.agent
+      .post('/api/v1/admin/survey/interests')
+      .set('Origin', ORIGIN)
+      .send({
+        categoryPublicId: categories.body.categories[0].publicId,
+        slug,
+        name: 'Doğa Yürüyüşü',
+      });
+    expect(response.status).toBe(201);
+    const [interest] = await created.db.sql<
+      { id: string; public_id: string; category_id: string; slug: string }[]
+    >`
+      select id, public_id, category_id, slug from interests where slug = ${slug}
+    `;
+    expect(interest).toBeDefined();
+    return {
+      ...admin,
+      interest: interest!,
+      path: `/api/v1/admin/survey/interests/${interest!.public_id}`,
+    };
+  }
+
+  async function references(id: string) {
+    return Promise.all([
+      created.db.sql`select * from survey_option_interest_weights where interest_id = ${id}`,
+      created.db.sql`select * from user_interest_scores where interest_id = ${id}`,
+      created.db.sql`select * from recommendation_interest_links where interest_id = ${id}`,
+    ]);
+  }
+
+  it('edits only mutable interest fields and audits create, update and unused deletion', async () => {
+    const { agent, userId, interest, path } = await interestFixture();
+    const changed = await agent
+      .patch(path)
+      .set('Origin', ORIGIN)
+      .send({ name: '  Açık Hava  ', position: 12, active: false });
+    expect(changed.status).toBe(200);
+    expect(changed.headers['cache-control']).toContain('no-store');
+    expect(
+      changed.body.interests.find(
+        (item: { publicId: string }) => item.publicId === interest.public_id,
+      ),
+    ).toMatchObject({
+      name: 'Açık Hava',
+      position: 12,
+      active: false,
+      slug: interest.slug,
+      usage: { surveyOptions: 0, userScores: 0, recommendationLinks: 0 },
+    });
+    const [stored] = await created.db
+      .sql`select id, public_id, category_id, slug from interests where id = ${interest.id}`;
+    expect(stored).toEqual(interest);
+    const deleted = await agent.delete(path).set('Origin', ORIGIN);
+    expect(deleted.status).toBe(200);
+    expect(
+      deleted.body.interests.some(
+        (item: { publicId: string }) => item.publicId === interest.public_id,
+      ),
+    ).toBe(false);
+    expect(await created.db.sql`select id from interests where id = ${interest.id}`).toHaveLength(
+      0,
+    );
+    const audits = await created.db.sql`
+      select action, actor_user_id from admin_audit_events where target_public_id = ${interest.public_id} order by created_at
+    `;
+    expect(audits.map((row) => row.action)).toEqual([
+      'interest.create',
+      'interest.update',
+      'interest.delete',
+    ]);
+    expect(audits.every((row) => row.actor_user_id === userId)).toBe(true);
+    expect((await agent.delete(path).set('Origin', ORIGIN)).status).toBe(404);
+    expect((await agent.patch(path).set('Origin', ORIGIN).send({ name: 'Yeni Ad' })).status).toBe(
+      404,
+    );
+  });
+
+  it('rejects invalid interest patches, identifiers, non-admin access and unsafe origins', async () => {
+    const { agent, interest, path } = await interestFixture();
+    for (const body of [
+      { name: ' ' },
+      { name: 'x'.repeat(121) },
+      { name: null },
+      { active: 'false' },
+      { position: -1 },
+      { position: 1.5 },
+      { position: 10001 },
+      { slug: 'replacement' },
+      { publicId: randomUUID() },
+      { categoryPublicId: randomUUID() },
+    ])
+      expect((await agent.patch(path).set('Origin', ORIGIN).send(body)).status).toBe(400);
+    const member = await signIn();
+    for (const client of [member.agent, request.agent(created.app.getHttpServer())]) {
+      const expected = client === member.agent ? 403 : 401;
+      expect((await client.patch(path).set('Origin', ORIGIN).send({ name: 'Denied' })).status).toBe(
+        expected,
+      );
+      expect((await client.delete(path).set('Origin', ORIGIN)).status).toBe(expected);
+      expect((await client.get('/api/v1/admin/survey/interests')).status).toBe(expected);
+    }
+    for (const origin of ['', 'https://untrusted.example']) {
+      expect((await agent.patch(path).set('Origin', origin).send({ name: 'Denied' })).status).toBe(
+        403,
+      );
+      expect((await agent.delete(path).set('Origin', origin)).status).toBe(403);
+    }
+    expect(
+      (await agent.delete('/api/v1/admin/survey/interests/not-a-uuid').set('Origin', ORIGIN))
+        .status,
+    ).toBe(400);
+    expect(
+      (
+        await agent
+          .patch('/api/v1/admin/survey/interests/not-a-uuid')
+          .set('Origin', ORIGIN)
+          .send({ active: false })
+      ).status,
+    ).toBe(400);
+    const [stored] = await created.db
+      .sql`select name, active from interests where id = ${interest.id}`;
+    expect(stored).toEqual({ name: 'Doğa Yürüyüşü', active: true });
+  });
+
+  it.each(['surveyOptions', 'userScores', 'recommendationLinks'] as const)(
+    'protects %s from cascading loss on edit, deactivation and deletion',
+    async (kind) => {
+      const { agent, userId, interest, path } = await interestFixture();
+      if (kind === 'surveyOptions')
+        await created.db.sql`
+        insert into survey_option_interest_weights (option_id, interest_id, weight_millis)
+        select id, ${interest.id}, 600 from survey_options limit 1
+      `;
+      if (kind === 'userScores')
+        await created.db.sql`
+        insert into user_interest_scores (user_id, interest_id, score_millis) values (${userId}, ${interest.id}, 600)
+      `;
+      if (kind === 'recommendationLinks')
+        await created.db.sql`
+        insert into recommendation_interest_links (interest_id, event_category_id)
+        select ${interest.id}, id from event_categories limit 1
+      `;
+      const before = await references(interest.id);
+      expect(before.flat()).toHaveLength(1);
+      const changed = await agent
+        .patch(path)
+        .set('Origin', ORIGIN)
+        .send({ name: 'Yeni Ad', active: false });
+      expect(changed.status).toBe(200);
+      expect(
+        changed.body.interests.find(
+          (item: { publicId: string }) => item.publicId === interest.public_id,
+        ).usage[kind],
+      ).toBe(1);
+      const denied = await agent.delete(path).set('Origin', ORIGIN);
+      expect(denied.status).toBe(409);
+      expect(denied.body.code).toBe('SURVEY_INTEREST_IN_USE');
+      expect(await references(interest.id)).toEqual(before);
+      const [stored] = await created.db
+        .sql`select id, public_id, category_id, slug from interests where id = ${interest.id}`;
+      expect(stored).toEqual(interest);
+      expect(
+        await created.db
+          .sql`select id from admin_audit_events where target_public_id = ${interest.public_id} and action = 'interest.delete'`,
+      ).toHaveLength(0);
+      expect((await agent.patch(path).set('Origin', ORIGIN).send({ active: true })).status).toBe(
+        200,
+      );
+      expect(await references(interest.id)).toEqual(before);
+    },
+  );
+
+  it('sees a concurrent reference committed while DELETE waits for the parent lock', async () => {
+    const { agent, userId, interest, path } = await interestFixture();
+    let deletion: Promise<request.Response> | undefined;
+    await created.db.sql.begin(async (sql) => {
+      const [writer] = await sql<{ pid: number }[]>`select pg_backend_pid() as pid`;
+      await sql`insert into user_interest_scores (user_id, interest_id, score_millis) values (${userId}, ${interest.id}, 600)`;
+      deletion = agent
+        .delete(path)
+        .set('Origin', ORIGIN)
+        .then((result) => result);
+      await vi.waitFor(
+        async () => {
+          const rows = await created.db.sql`
+          select pid from pg_stat_activity where ${writer!.pid} = any(pg_blocking_pids(pid))
+          and query like '%select id, name, slug from interests%'
+        `;
+          expect(rows.length).toBeGreaterThan(0);
+        },
+        { timeout: 5000 },
+      );
+    });
+    const result = await deletion;
+    expect(result?.status).toBe(409);
+    expect(result?.body.code).toBe('SURVEY_INTEREST_IN_USE');
+    expect((await references(interest.id))[1]).toHaveLength(1);
+  });
+
+  it('serializes concurrent deletes: only one deletion succeeds and is audited', async () => {
+    const { agent, interest, path } = await interestFixture();
+    const results = await Promise.all([
+      agent.delete(path).set('Origin', ORIGIN),
+      agent.delete(path).set('Origin', ORIGIN),
+    ]);
+    expect(results.map((result) => result.status).sort()).toEqual([200, 404]);
+    expect(
+      await created.db
+        .sql`select id from admin_audit_events where target_public_id = ${interest.public_id} and action = 'interest.delete'`,
+    ).toHaveLength(1);
+  });
 
   it('persists answers, computes scores, and completes onboarding', async () => {
     const { agent } = await signIn();

@@ -325,6 +325,20 @@ export class EventsService {
     };
   }
 
+  async calendarAgenda(
+    scope: ViewerScope,
+    input: { from: string; to: string; limit: number; category?: string; joined?: boolean },
+  ) {
+    const rows = await this.events.listDiscoverCalendar(scope, input);
+    return {
+      events: await this.withFriendsAttending(
+        scope.userId,
+        rows.map((row) => toEvent(row, scope)),
+      ),
+      nextCursor: null,
+    };
+  }
+
   async getVisibleByPublicIds(scope: ViewerScope, publicIds: readonly string[]): Promise<Event[]> {
     const rows = await this.events.findVisibleByPublicIds(scope, publicIds);
     return this.withFriendsAttending(

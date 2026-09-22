@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { requiredParticipationCreditsSchema } from './participation.js';
 import { businessServiceTypeSchema } from './business-profile.js';
 import { eventAttendanceModeSchema } from './events.js';
 
@@ -110,7 +111,7 @@ export const auctionEligibilitySchema = z.object({
 
 export const auctionBidRevisionSchema = z.object({
   revisionNumber: z.number().int().positive(),
-  amountKurus: z.string(),
+  amountKurus: z.string().nullable(),
   capacitySnapshot: z.number().int().positive(),
   amenitySnapshot: z.array(auctionAmenitySchema),
   createdAt: z.string().datetime(),
@@ -118,7 +119,7 @@ export const auctionBidRevisionSchema = z.object({
 
 export const myAuctionBidSchema = z.object({
   publicId: z.string().uuid(),
-  amountKurus: z.string(),
+  amountKurus: z.string().nullable(),
   status: auctionBidStatusSchema,
   revisionNumber: z.number().int().positive(),
   capacitySnapshot: z.number().int().positive(),
@@ -140,6 +141,9 @@ export const auctionPaymentObligationSchema = z.object({
 });
 
 export const businessAuctionSchema = z.object({
+  financialModel: z.enum(['legacy_money', 'participation_credits']).optional(),
+  requiredParticipationCredits: requiredParticipationCreditsSchema.nullable().optional(),
+  participationLocked: z.boolean().optional(),
   publicId: z.string().uuid(),
   eventPublicId: z.string().uuid(),
   eventSlug: z.string(),
@@ -207,6 +211,7 @@ export const auctionPenaltySchema = z.object({
 
 const createAuctionRequestBaseSchema = z
   .object({
+    requiredParticipationCredits: requiredParticipationCreditsSchema,
     eventPublicId: z.string().uuid(),
     scope: auctionScopeSchema,
     minimumCapacity: z.number().int().positive().max(1000000),
@@ -246,7 +251,9 @@ export const auctionReasonRequestSchema = z
 export const auctionBidRequestSchema = z
   .object({
     organizationProfilePublicId: z.string().uuid(),
-    amountKurus: z.union([z.string().regex(/^[1-9][0-9]*$/), z.number().int().positive()]),
+    amountKurus: z
+      .union([z.string().regex(/^[1-9][0-9]*$/), z.number().int().positive()])
+      .optional(),
     participantBenefit: z.string().trim().min(1).max(4000),
     facilityCommitments: z.array(z.string().trim().min(1).max(500)).min(1).max(30),
     idempotencyKey: z.string().trim().min(8).max(160).optional(),
