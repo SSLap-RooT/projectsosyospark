@@ -69,6 +69,9 @@ class DeployTests(ReleaseTests):
             change_detection.INFRA_OR_CONTROL_PLANE:
                 ['preflight', 'backup', 'prepare', 'build', 'migrate', 'activate',
                  'configure', 'api', 'worker', 'web', 'public'],
+            change_detection.APPLICATION_CHANGE:
+                ['preflight', 'backup', 'prepare', 'build', 'migrate', 'activate',
+                 'configure', 'api', 'worker', 'web', 'public'],
             change_detection.LEGACY_BASELINE:
                 ['preflight', 'backup', 'prepare', 'build', 'migrate', 'activate',
                  'configure', 'api', 'worker', 'web', 'public'],

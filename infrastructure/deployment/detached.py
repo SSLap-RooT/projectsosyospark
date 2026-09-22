@@ -421,21 +421,24 @@ class FirstProduction(deploy.Production):
         self.result_log = None
 
     def release_policy(self, old):
+        return self.phase('release_classification', self._release_policy, old)
+
+    def _release_policy(self, old):
         if (release_manifest is None or
                 release_source_fingerprint != bootstrap.fingerprint(release_manifest)):
-            raise ValueError('CHANGE_CLASSIFICATION_UNKNOWN: candidate manifest missing')
+            raise change_detection.ClassificationFailure('CHANGE_CLASSIFICATION_UNKNOWN: candidate manifest missing')
         proof = old.parent / 'successful.json'
         if os.path.lexists(proof):
             if proof.is_symlink() or not proof.is_file():
-                raise ValueError('CHANGE_CLASSIFICATION_UNKNOWN: deployed manifest invalid')
+                raise change_detection.ClassificationFailure('CHANGE_CLASSIFICATION_UNKNOWN: deployed manifest invalid')
             try:
                 data = json.loads(proof.read_text())
             except (OSError, ValueError):
-                raise ValueError('CHANGE_CLASSIFICATION_UNKNOWN: deployed manifest invalid') from None
+                raise change_detection.ClassificationFailure('CHANGE_CLASSIFICATION_UNKNOWN: deployed manifest invalid') from None
             deployed = data.get('source_manifest')
             if (not isinstance(deployed, dict) or
                     data.get('source_fingerprint') != bootstrap.fingerprint(deployed)):
-                raise ValueError('CHANGE_CLASSIFICATION_UNKNOWN: deployed fingerprint mismatch')
+                raise change_detection.ClassificationFailure('CHANGE_CLASSIFICATION_UNKNOWN: deployed fingerprint mismatch')
             release_path, changed = change_detection.classify(deployed, release_manifest)
             self.outcome.update(release_path=release_path, changed_files=len(changed))
         else:
@@ -444,7 +447,7 @@ class FirstProduction(deploy.Production):
             try:
                 production = json.loads(gate.read_text())
             except (OSError, ValueError):
-                raise ValueError('CHANGE_CLASSIFICATION_UNKNOWN: legacy evidence missing') from None
+                raise change_detection.ClassificationFailure('CHANGE_CLASSIFICATION_UNKNOWN: legacy evidence missing') from None
             legacy_keys = {'release', 'backup', 'backup_verified', 'migration_verified',
                            'old_code_schema_compatible'}
             if (gate.is_symlink() or seal.is_symlink() or not seal.is_file()
@@ -453,7 +456,7 @@ class FirstProduction(deploy.Production):
                     or not all(production.get(name) is True for name in
                                ('backup_verified', 'migration_verified',
                                 'old_code_schema_compatible'))):
-                raise ValueError('CHANGE_CLASSIFICATION_UNKNOWN: legacy evidence invalid')
+                raise change_detection.ClassificationFailure('CHANGE_CLASSIFICATION_UNKNOWN: legacy evidence invalid')
             # The old source delta is unknowable. Use the existing most complete
             # release policy once; never manufacture provenance for the old release.
             release_path = change_detection.LEGACY_BASELINE
@@ -486,12 +489,12 @@ class FirstProduction(deploy.Production):
                 self.outcome['failure_reason'] = (reason if reason in WEB_VALIDATION_REASONS else
                     'interrupted' if isinstance(error, (InterruptedError, KeyboardInterrupt)) else
                     'resource_blocked_mem2816_load_cpu_disk8GiB' if name == 'resource_gate' else 'phase_failed')
-                if isinstance(error, diagnostics.Failure):
+                if isinstance(error, (diagnostics.Failure, change_detection.ClassificationFailure)):
                     self.outcome['failure_reason'] = error.reason_code
                     self.outcome['exit_code'] = error.exit_code
             try:
                 metadata = {}
-                if isinstance(error, diagnostics.Failure):
+                if isinstance(error, (diagnostics.Failure, change_detection.ClassificationFailure)):
                     metadata.update(reason_code=error.reason_code, exit_code=error.exit_code)
                 if name in ('validate_web', 'validate_worker'):
                     reason = getattr(error, 'validation_reason', None)
