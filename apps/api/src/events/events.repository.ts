@@ -406,16 +406,17 @@ export class EventsRepository {
 
   async listDiscoverCalendar(
     scope: ViewerScope,
-    params: { from: string; to: string; limit: number; category?: string },
+    params: { from: string; to: string; limit: number; category?: string; joined?: boolean },
   ) {
     return this.database.sql<EventRow[]>`
       ${this.baseSelect(scope.userId)}
-      where e.status = 'published'
+      where e.status in ('published', 'completed')
         and e.province_id = ${scope.provinceId}
         and (e.scope = 'province' or (e.scope = 'district' and e.district_id = ${scope.districtId}))
         and (${params.category ?? null}::text is null or ec.slug = ${params.category ?? null})
         and e.starts_at >= ${params.from}::timestamptz
         and e.starts_at < ${params.to}::timestamptz
+        and (${params.joined ?? false} = false or ep.status in ('confirmed', 'waitlisted', 'checked_in'))
       order by e.starts_at asc, e.public_id desc
       limit ${params.limit}
     `;
@@ -544,7 +545,7 @@ export class EventsRepository {
       ${this.baseSelect(scope.userId)}
       where e.slug = ${slug}
         and (
-          (e.status = 'published' and e.province_id = ${scope.provinceId}
+          (e.status in ('published', 'completed') and e.province_id = ${scope.provinceId}
             and (e.scope = 'province' or (e.scope = 'district' and e.district_id = ${scope.districtId})))
           or (${includeManaged} and (
             e.organizer_user_id = ${scope.userId}

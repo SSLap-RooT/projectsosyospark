@@ -3,12 +3,11 @@
 import type { OrganizationStatus, SessionUser } from '@sosyospark/contracts';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { formatMoney } from '../../components/format';
 import { Note, StatusTag } from '../../components/ui';
 import { fetchMyAds } from '../ads/ads-api';
 import { fetchAuctions } from '../auctions/auctions-api';
 import { fetchManagedCampaigns } from '../campaigns/campaigns-api';
-import { fetchOrganizationWallet } from '../finance/finance-api';
+import { purchaseJson } from '../finance/direct-purchases';
 import type { Locale } from '../locale';
 import { fetchManagedAnnouncements } from '../organizations/organizations-api';
 import { operatorSectionLabels } from './operator-frame';
@@ -34,7 +33,7 @@ const copy = {
     institutionModules: 'Kurum araçları',
     campaigns: 'Aktif kampanya',
     ads: 'Aktif reklam',
-    wallet: 'Cüzdan bakiyesi',
+    wallet: 'Katılım Haklarım',
     announcements: 'Duyuru',
     auctions: 'Açık ihale',
     events: 'Etkinlikler',
@@ -51,7 +50,7 @@ const copy = {
     institutionModules: 'Institution tools',
     campaigns: 'Active campaigns',
     ads: 'Active ads',
-    wallet: 'Wallet balance',
+    wallet: 'Participation Rights',
     announcements: 'Announcements',
     auctions: 'Open auctions',
     events: 'Events',
@@ -68,7 +67,7 @@ const copy = {
     institutionModules: 'Institutionswerkzeuge',
     campaigns: 'Aktive Kampagnen',
     ads: 'Aktive Anzeigen',
-    wallet: 'Wallet-Saldo',
+    wallet: 'Teilnahmerechte',
     announcements: 'Mitteilungen',
     auctions: 'Offene Ausschreibungen',
     events: 'Veranstaltungen',
@@ -80,7 +79,8 @@ type HomeStats = {
   activeAds: number;
   announcements: number;
   openAuctions: number;
-  balanceKurus: string | null;
+  availableCredits: number | null;
+  reservedCredits: number | null;
 };
 
 export function OperatorHome({
@@ -106,8 +106,10 @@ export function OperatorHome({
       fetchMyAds().catch(() => []),
       fetchManagedAnnouncements(org.publicId).catch(() => []),
       fetchAuctions({ limit: 20 }).catch(() => ({ auctions: [] })),
-      fetchOrganizationWallet(org.profilePublicId).catch(() => null),
-    ]).then(([campaigns, ads, announcements, auctions, wallet]) => {
+      purchaseJson(`/api/v1/organizations/${org.profilePublicId}/participation-rights`).catch(
+        () => null,
+      ),
+    ]).then(([campaigns, ads, announcements, auctions, rights]) => {
       if (cancelled) return;
       setStats({
         activeCampaigns: campaigns.filter((item) => item.status === 'active').length,
@@ -118,7 +120,8 @@ export function OperatorHome({
         ).length,
         announcements: announcements.filter((item) => item.status === 'published').length,
         openAuctions: auctions.auctions.length,
-        balanceKurus: wallet?.availableBalanceKurus ?? null,
+        availableCredits: rights?.account.availableCredits ?? null,
+        reservedCredits: rights?.account.reservedCredits ?? null,
       });
     });
     return () => {
@@ -165,10 +168,12 @@ export function OperatorHome({
             <span>{t.ads}</span>
           </div>
           <div className="operator-home__stat">
-            <strong>
-              {stats.balanceKurus == null ? '—' : formatMoney(stats.balanceKurus, locale)}
-            </strong>
+            <strong>{stats.availableCredits ?? '—'}</strong>
             <span>{t.wallet}</span>
+            <span>
+              Kullanılabilir: {stats.availableCredits ?? '—'} · Blokede:{' '}
+              {stats.reservedCredits ?? '—'}
+            </span>
           </div>
           <div className="operator-home__stat">
             <strong>{stats.openAuctions}</strong>
@@ -210,13 +215,14 @@ export function OperatorHome({
 }
 
 function sectionHint(locale: Locale, section: OperatorSection, stats: HomeStats | null): string {
+  void locale;
   if (!stats) return '';
   if (section === 'campaigns') return String(stats.activeCampaigns);
   if (section === 'ads') return String(stats.activeAds);
   if (section === 'announcements') return String(stats.announcements);
   if (section === 'auctions') return String(stats.openAuctions);
-  if (section === 'wallet' && stats.balanceKurus != null) {
-    return formatMoney(stats.balanceKurus, locale);
+  if (section === 'wallet' && stats.availableCredits != null) {
+    return `${stats.availableCredits} Hak`;
   }
   return '';
 }

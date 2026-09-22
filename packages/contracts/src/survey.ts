@@ -18,6 +18,13 @@ export const interestSchema = z.object({
   categoryPublicId: z.string().uuid(),
   active: z.boolean(),
   position: z.number().int(),
+  usage: z
+    .object({
+      surveyOptions: z.number().int().nonnegative(),
+      userScores: z.number().int().nonnegative(),
+      recommendationLinks: z.number().int().nonnegative(),
+    })
+    .optional(),
 });
 
 export const surveyOptionSchema = z.object({
@@ -99,6 +106,11 @@ export const adminInterestRequestSchema = z
     active: z.boolean().optional(),
     position: z.number().int().min(0).max(10000).optional(),
   })
+  .strict();
+
+export const adminInterestPatchRequestSchema = adminInterestRequestSchema
+  .pick({ name: true, active: true, position: true })
+  .partial()
   .strict();
 
 export const adminSurveyQuestionRequestSchema = z
@@ -184,6 +196,7 @@ export type InterestCategory = z.infer<typeof interestCategorySchema>;
 export type Interest = z.infer<typeof interestSchema>;
 export type AdminInterestCategoryRequest = z.infer<typeof adminInterestCategoryRequestSchema>;
 export type AdminInterestRequest = z.infer<typeof adminInterestRequestSchema>;
+export type AdminInterestPatchRequest = z.infer<typeof adminInterestPatchRequestSchema>;
 export type AdminSurveyQuestionRequest = z.infer<typeof adminSurveyQuestionRequestSchema>;
 export type AdminSurveyQuestionPatchRequest = z.infer<typeof adminSurveyQuestionPatchRequestSchema>;
 export type AdminSurveyOptionRequest = z.infer<typeof adminSurveyOptionRequestSchema>;

@@ -6,6 +6,7 @@ import { seedTurkiyeLocations } from '@sosyospark/database';
 import request from 'supertest';
 import { createApiApp, type CreatedApi } from '../create-app.js';
 import { AuctionsService } from './auctions.service.js';
+import { directPurchaseFixture } from '../finance/test-direct-purchase.js';
 
 const ORIGIN = 'http://127.0.0.1:3000';
 const RUN_ID = `p12${randomUUID().slice(0, 8)}`;
@@ -62,6 +63,7 @@ function eventBody(overrides: Partial<Record<string, unknown>> = {}) {
 describe('API auctions integration technical acceptance', () => {
   let created: CreatedApi;
   let auctions: AuctionsService;
+  let purchases: ReturnType<typeof directPurchaseFixture>;
   let antalyaProvinceId: string;
   let muratpasaDistrictId: string;
 
@@ -78,6 +80,8 @@ describe('API auctions integration technical acceptance', () => {
     created = await createApiApp(env);
     await created.app.init();
     auctions = created.app.get(AuctionsService);
+    purchases = directPurchaseFixture(created.db);
+    await purchases.setup();
     await seedTurkiyeLocations(created.db);
     const rows = await created.db.sql<
       { province_id: string; province_slug: string; district_id: string; district_slug: string }[]
@@ -94,6 +98,7 @@ describe('API auctions integration technical acceptance', () => {
   });
 
   afterAll(async () => {
+    await purchases.restore();
     await created.app.close();
     await created.db.close();
   });
@@ -159,6 +164,7 @@ describe('API auctions integration technical acceptance', () => {
         eventPublicId: event.publicId,
         scope: 'district',
         minimumCapacity: 50,
+        requiredParticipationCredits: 3,
         opensAt: OPEN_AT,
         closesAt: CLOSE_AT,
         paymentWindowHours: 24,
@@ -198,7 +204,8 @@ describe('API auctions integration technical acceptance', () => {
     await created.db.sql`update organizations set status = 'active' where public_id = ${publicId}`;
     await created.db.sql`
       update organization_profiles
-      set status = 'active', verified = true, max_capacity = ${params.maxCapacity ?? 100}
+      set status = 'active', verified = true, max_capacity = ${params.maxCapacity ?? 100},
+          address_text = 'Auction test venue', facilities_updated_at = now(), has_internet = true
       where public_id = ${profilePublicId}
     `;
     if (params.amenity ?? true) {
@@ -211,6 +218,7 @@ describe('API auctions integration technical acceptance', () => {
         on conflict do nothing
       `;
     }
+    await purchases.credits(owner.userId, profilePublicId);
     return { publicId, profilePublicId };
   }
 
@@ -234,7 +242,7 @@ describe('API auctions integration technical acceptance', () => {
     actor: SignedInUser,
     auctionPublicId: string,
     profilePublicId: string,
-    amountKurus = '10000',
+    participantBenefit = BID_TERMS.participantBenefit,
     key: string = randomUUID(),
   ) {
     return actor.agent
@@ -242,8 +250,8 @@ describe('API auctions integration technical acceptance', () => {
       .set('Origin', ORIGIN)
       .send({
         organizationProfilePublicId: profilePublicId,
-        amountKurus,
         ...BID_TERMS,
+        participantBenefit,
         idempotencyKey: key,
       });
   }
@@ -266,6 +274,7 @@ describe('API auctions integration technical acceptance', () => {
           eventPublicId: event.publicId,
           scope: 'district',
           minimumCapacity: 50,
+          requiredParticipationCredits: 3,
           opensAt: OPEN_AT,
           closesAt: CLOSE_AT,
           paymentWindowHours: 24,
@@ -281,6 +290,7 @@ describe('API auctions integration technical acceptance', () => {
         eventPublicId: event.publicId,
         scope: 'district',
         minimumCapacity: 50,
+        requiredParticipationCredits: 3,
         opensAt: CLOSE_AT,
         closesAt: OPEN_AT,
         paymentWindowHours: 24,
@@ -293,6 +303,7 @@ describe('API auctions integration technical acceptance', () => {
       eventPublicId: event.publicId,
       scope: 'district',
       minimumCapacity: 50,
+      requiredParticipationCredits: 3,
       opensAt: OPEN_AT,
       closesAt: CLOSE_AT,
       paymentWindowHours: 24,
@@ -316,7 +327,7 @@ describe('API auctions integration technical acceptance', () => {
     expect(history.map((row) => row.to_status)).toEqual(['draft', 'open', 'closed']);
   });
 
-  it('enforces eligibility, sealed-bid privacy, revision idempotency and concurrency', async () => {
+  it('enforces eligibility, sealed-bid privacy, revisions and idempotent concurrent participation', async () => {
     const admin = await signedInAt('privacyadmin');
     await makePlatformRole(admin.userId, 'super_admin');
     const owner = await signedInAt('ownerbid');
@@ -339,53 +350,51 @@ describe('API auctions integration technical acceptance', () => {
     expect(staffBid.body.code).toBe('AUCTION_FORBIDDEN');
 
     const parallel = await Promise.all([
-      bid(owner, auction.publicId, org.profilePublicId, '10000', 'same-first-bid'),
-      bid(owner, auction.publicId, org.profilePublicId, '10000', 'same-first-bid'),
+      bid(
+        owner,
+        auction.publicId,
+        org.profilePublicId,
+        BID_TERMS.participantBenefit,
+        'same-first-bid',
+      ),
+      bid(
+        owner,
+        auction.publicId,
+        org.profilePublicId,
+        BID_TERMS.participantBenefit,
+        'same-first-bid',
+      ),
     ]);
-    expect(parallel.filter((response) => response.status === 201)).toHaveLength(1);
-    expect(parallel.filter((response) => response.status === 409)).toHaveLength(1);
+    expect(parallel.every((response) => response.status === 201)).toBe(true);
+    expect(parallel[0]!.body.bid.publicId).toBe(parallel[1]!.body.bid.publicId);
+    expect(
+      (await purchases.service.account(owner.userId, org.profilePublicId)).account,
+    ).toMatchObject({ availableCredits: 7, reservedCredits: 3 });
 
     const updateOne = await owner.agent
       .patch(`/api/v1/auctions/${auction.publicId}/bids/mine`)
       .set('Origin', ORIGIN)
       .send({
         organizationProfilePublicId: org.profilePublicId,
-        amountKurus: '12000',
         ...BID_TERMS,
         idempotencyKey: 'rev-key-1',
       });
     expect(updateOne.status).toBe(200);
-    const updateRepeat = await owner.agent
+    expect(updateOne.body.bid.amountKurus).toBeNull();
+    const moneyUpdate = await owner.agent
       .patch(`/api/v1/auctions/${auction.publicId}/bids/mine`)
       .set('Origin', ORIGIN)
       .send({
         organizationProfilePublicId: org.profilePublicId,
+        ...BID_TERMS,
         amountKurus: '12000',
-        ...BID_TERMS,
-        idempotencyKey: 'rev-key-1',
+        idempotencyKey: 'money-rejected',
       });
-    expect(updateRepeat.status).toBe(200);
-    const updateConflict = await owner.agent
-      .patch(`/api/v1/auctions/${auction.publicId}/bids/mine`)
-      .set('Origin', ORIGIN)
-      .send({
-        organizationProfilePublicId: org.profilePublicId,
-        amountKurus: '13000',
-        ...BID_TERMS,
-        idempotencyKey: 'rev-key-1',
-      });
-    expect(updateConflict.status).toBe(409);
-    const termsConflict = await owner.agent
-      .patch(`/api/v1/auctions/${auction.publicId}/bids/mine`)
-      .set('Origin', ORIGIN)
-      .send({
-        organizationProfilePublicId: org.profilePublicId,
-        amountKurus: '12000',
-        ...BID_TERMS,
-        participantBenefit: 'A different participant benefit',
-        idempotencyKey: 'rev-key-1',
-      });
-    expect(termsConflict.status).toBe(409);
+    expect(moneyUpdate.status).toBe(400);
+    expect(moneyUpdate.body.code).toBe('PARTICIPATION_MONEY_BID_FORBIDDEN');
+    expect(
+      (await purchases.service.account(owner.userId, org.profilePublicId)).account,
+    ).toMatchObject({ availableCredits: 7, reservedCredits: 3 });
     const revisions = await created.db.sql<
       { participant_benefit: string; offer_terms_json: { facilityCommitments: string[] } }[]
     >`
@@ -401,7 +410,12 @@ describe('API auctions integration technical acceptance', () => {
       expect(revision.participant_benefit).toBe(BID_TERMS.participantBenefit);
       expect(revision.offer_terms_json.facilityCommitments).toEqual(BID_TERMS.facilityCommitments);
     }
-    await bid(otherOwner, auction.publicId, otherOrg.profilePublicId, '9000');
+    await bid(
+      otherOwner,
+      auction.publicId,
+      otherOrg.profilePublicId,
+      'Other business participant benefit',
+    );
 
     const mine = await owner.agent.get(`/api/v1/auctions/${auction.publicId}/bids/mine`);
     expect(mine.status).toBe(200);
@@ -428,7 +442,6 @@ describe('API auctions integration technical acceptance', () => {
       .set('Origin', ORIGIN)
       .send({
         organizationProfilePublicId: org.profilePublicId,
-        amountKurus: '14000',
         ...BID_TERMS,
         idempotencyKey: 'closed-update',
       });
@@ -437,123 +450,104 @@ describe('API auctions integration technical acceptance', () => {
       `/api/v1/admin/auctions/${auction.publicId}/bids`,
     );
     expect(
-      adminClosedBids.body.bids.some(
-        (item: { amountKurus: string }) => item.amountKurus === '12000',
-      ),
+      adminClosedBids.body.bids.every((item: { amountKurus: null }) => item.amountKurus === null),
     ).toBe(true);
   });
 
-  it('creates manual winner payment obligations, handles default and allows remaining bid selection', async () => {
+  it('awards the winner by consuming reserved rights and releases losers without payment obligations', async () => {
     const admin = await signedInAt('winneradmin');
     await makePlatformRole(admin.userId, 'super_admin');
     const firstOwner = await signedInAt('winnerone');
     const secondOwner = await signedInAt('winnertwo');
-    const firstOrg = await activeBusiness(firstOwner);
-    const secondOrg = await activeBusiness(secondOwner);
+    const first = await activeBusiness(firstOwner);
+    const second = await activeBusiness(secondOwner);
     const auction = await createAuction(admin);
     await openAuction(admin, auction.publicId);
-    const firstBid = await bid(firstOwner, auction.publicId, firstOrg.profilePublicId, '10000');
-    const secondBid = await bid(secondOwner, auction.publicId, secondOrg.profilePublicId, '20000');
+    const firstBid = await bid(firstOwner, auction.publicId, first.profilePublicId);
+    const secondBid = await bid(secondOwner, auction.publicId, second.profilePublicId);
     expect(firstBid.status).toBe(201);
     expect(secondBid.status).toBe(201);
-
-    const earlyWinner = await admin.agent
-      .post(`/api/v1/admin/auctions/${auction.publicId}/select-winner`)
-      .set('Origin', ORIGIN)
-      .send({ bidPublicId: firstBid.body.bid.publicId, reason: 'manual lower bid' });
-    expect(earlyWinner.status).toBe(400);
+    const select = (id: string) =>
+      admin.agent
+        .post(`/api/v1/admin/auctions/${auction.publicId}/select-winner`)
+        .set('Origin', ORIGIN)
+        .send({ bidPublicId: id, reason: 'Best participant package' });
+    expect((await select(firstBid.body.bid.publicId)).status).toBe(400);
     await closeAuction(admin, auction.publicId);
-    const missingReason = await admin.agent
-      .post(`/api/v1/admin/auctions/${auction.publicId}/select-winner`)
-      .set('Origin', ORIGIN)
-      .send({ bidPublicId: firstBid.body.bid.publicId });
-    expect(missingReason.status).toBe(400);
-    const selected = await admin.agent
-      .post(`/api/v1/admin/auctions/${auction.publicId}/select-winner`)
-      .set('Origin', ORIGIN)
-      .send({ bidPublicId: firstBid.body.bid.publicId, reason: 'manual lower bid' });
-    expect(selected.status, JSON.stringify(selected.body)).toBe(201);
-    expect(selected.body.auction.status).toBe('payment_pending');
-    expect(selected.body.auction.selectedBidPublicId).toBe(firstBid.body.bid.publicId);
-    expect(selected.body.auction.paymentObligation.amountDueKurus).toBe('10000');
-
-    const defaulted = await admin.agent
-      .post(`/api/v1/admin/auctions/${auction.publicId}/payment/mark-default`)
-      .set('Origin', ORIGIN);
-    expect(defaulted.status).toBe(201);
-    expect(defaulted.body.auction.status).toBe('payment_defaulted');
-    const reselectDefaulted = await admin.agent
-      .post(`/api/v1/admin/auctions/${auction.publicId}/select-winner`)
-      .set('Origin', ORIGIN)
-      .send({ bidPublicId: firstBid.body.bid.publicId, reason: 'try defaulted again' });
-    expect(reselectDefaulted.status).toBe(400);
-    const selectedSecond = await admin.agent
-      .post(`/api/v1/admin/auctions/${auction.publicId}/select-winner`)
-      .set('Origin', ORIGIN)
-      .send({ bidPublicId: secondBid.body.bid.publicId, reason: 'remaining eligible' });
-    expect(selectedSecond.status, JSON.stringify(selectedSecond.body)).toBe(201);
-    const confirmed = await admin.agent
-      .post(`/api/v1/admin/auctions/${auction.publicId}/payment/confirm-manual`)
-      .set('Origin', ORIGIN);
-    expect(confirmed.status).toBe(201);
-    expect(confirmed.body.auction.status).toBe('awarded');
-
-    const history = await created.db.sql<{ to_status: string }[]>`
-      select h.to_status
-      from auction_status_history h
-      join event_auctions a on a.id = h.auction_id
-      where a.public_id = ${auction.publicId}
-      order by h.created_at asc, h.id asc
-    `;
-    expect(history.map((row) => row.to_status)).toContain('payment_pending');
-    expect(history.map((row) => row.to_status)).toContain('payment_defaulted');
-    expect(history.map((row) => row.to_status)).toContain('awarded');
+    expect(
+      (
+        await admin.agent
+          .post(`/api/v1/admin/auctions/${auction.publicId}/select-winner`)
+          .set('Origin', ORIGIN)
+          .send({ bidPublicId: firstBid.body.bid.publicId, reason: '' })
+      ).status,
+    ).toBe(400);
+    const selected = await select(firstBid.body.bid.publicId);
+    expect(selected.status).toBe(201);
+    expect(selected.body.auction).toMatchObject({
+      status: 'awarded',
+      selectedBidPublicId: firstBid.body.bid.publicId,
+      paymentObligation: null,
+      paymentDueAt: null,
+    });
+    expect((await select(firstBid.body.bid.publicId)).status).toBe(201);
+    expect((await select(secondBid.body.bid.publicId)).status).toBe(400);
+    expect(
+      (await purchases.service.account(firstOwner.userId, first.profilePublicId)).account,
+    ).toMatchObject({ availableCredits: 7, reservedCredits: 0 });
+    expect(
+      (await purchases.service.account(secondOwner.userId, second.profilePublicId)).account,
+    ).toMatchObject({ availableCredits: 10, reservedCredits: 0 });
+    const [counts] = await created.db.sql`select
+      (select count(*)::int from auction_payment_obligations where auction_id = a.id) as payments,
+      (select count(*)::int from auction_penalties where auction_id = a.id) as penalties,
+      (select count(*)::int from participation_movements where auction_id = a.id and type = 'CONSUME') as consumed,
+      (select count(*)::int from participation_movements where auction_id = a.id and type = 'RELEASE') as released
+      from event_auctions a where public_id = ${auction.publicId}`;
+    expect(counts).toEqual({ payments: 0, penalties: 0, consumed: 1, released: 1 });
+    const history = await created.db
+      .sql`select h.to_status from auction_status_history h join event_auctions a on a.id = h.auction_id where a.public_id = ${auction.publicId}`;
+    expect(history.map((r) => r.to_status)).toContain('awarded');
+    expect(history.map((r) => r.to_status)).not.toContain('payment_pending');
   });
 
-  it('runs close/default reconciliation idempotently from database source of truth', async () => {
+  it('closes due credit auctions idempotently without manufacturing payment defaults or penalties', async () => {
     const admin = await signedInAt('workeradmin');
     await makePlatformRole(admin.userId, 'super_admin');
     const owner = await signedInAt('workerowner');
     const org = await activeBusiness(owner);
-    const auction = await createAuction(admin);
+    // Hosting cancellation supports group/platform events, not personal events.
+    const event = await admin.agent
+      .post('/api/v1/events')
+      .set('Origin', ORIGIN)
+      .send(eventBody({ organizerType: 'platform_admin' }));
+    expect(event.status).toBe(201);
+    expect(event.body.event.organizer.type).toBe('platform_admin');
+    const auction = await createAuction(admin, event.body.event.publicId);
     await openAuction(admin, auction.publicId);
+    expect((await bid(owner, auction.publicId, org.profilePublicId)).status).toBe(201);
     await created.db
       .sql`update event_auctions set closes_at = '2000-01-02T00:00:00.000Z' where public_id = ${auction.publicId}`;
     expect(await auctions.closeDueAuctions()).toBe(1);
     expect(await auctions.closeDueAuctions()).toBe(0);
-    const submitted = await owner.agent
-      .post(`/api/v1/auctions/${auction.publicId}/bids`)
-      .set('Origin', ORIGIN)
-      .send({
-        organizationProfilePublicId: org.profilePublicId,
-        amountKurus: '10000',
-        ...BID_TERMS,
-      });
-    expect(submitted.status).toBe(400);
-
-    await created.db
-      .sql`update event_auctions set status = 'open', closes_at = ${CLOSE_AT} where public_id = ${auction.publicId}`;
-    const liveBid = await bid(owner, auction.publicId, org.profilePublicId, '10000');
-    expect(liveBid.status).toBe(201);
-    await closeAuction(admin, auction.publicId);
-    const selected = await admin.agent
-      .post(`/api/v1/admin/auctions/${auction.publicId}/select-winner`)
-      .set('Origin', ORIGIN)
-      .send({ bidPublicId: liveBid.body.bid.publicId, reason: 'deadline test' });
-    expect(selected.status, JSON.stringify(selected.body)).toBe(201);
-    await created.db.sql`
-      update auction_payment_obligations
-      set due_at = '2000-01-03T00:00:00.000Z'
-      where public_id = ${selected.body.auction.paymentObligation.publicId}
-    `;
-    expect(await auctions.defaultDuePayments()).toBe(1);
+    expect((await bid(owner, auction.publicId, org.profilePublicId)).status).toBe(400);
     expect(await auctions.defaultDuePayments()).toBe(0);
-    const penalties = await created.db.sql<{ count: string }[]>`
-      select count(*) from auction_penalties ap
-      join event_auctions a on a.id = ap.auction_id
-      where a.public_id = ${auction.publicId} and ap.status = 'active'
-    `;
-    expect(Number(penalties[0]?.count ?? 0)).toBe(1);
+    expect(await auctions.defaultDuePayments()).toBe(0);
+    const [row] = await created.db
+      .sql`select status, payment_due_at from event_auctions where public_id = ${auction.publicId}`;
+    expect(row).toMatchObject({ status: 'closed', payment_due_at: null });
+    expect(
+      await created.db
+        .sql`select id from auction_penalties where auction_id = (select id from event_auctions where public_id = ${auction.publicId})`,
+    ).toHaveLength(0);
+    const cancel = await admin.agent
+      .post(`/api/v1/admin/auctions/${auction.publicId}/cancel`)
+      .set('Origin', ORIGIN)
+      .send({ reason: 'No suitable date' });
+    expect(cancel.status, JSON.stringify(cancel.body)).toBe(201);
+    expect(
+      (await purchases.service.account(owner.userId, org.profilePublicId)).account,
+    ).toMatchObject({ availableCredits: 10, reservedCredits: 0 });
   });
 
   it('persists organization brief, required facilities and code-holder benefits and enforces facility eligibility', async () => {
@@ -567,6 +561,7 @@ describe('API auctions integration technical acceptance', () => {
         eventPublicId: event.publicId,
         scope: 'district',
         minimumCapacity: 120,
+        requiredParticipationCredits: 3,
         opensAt: OPEN_AT,
         closesAt: CLOSE_AT,
         paymentWindowHours: 24,
@@ -633,7 +628,7 @@ describe('API auctions integration technical acceptance', () => {
       where public_id = ${fit.profilePublicId}
     `;
 
-    const blocked = await bid(owner, publicId, low.profilePublicId, '11000');
+    const blocked = await bid(owner, publicId, low.profilePublicId, 'Participant refreshments');
     expect(blocked.status).toBeGreaterThanOrEqual(400);
     expect(blocked.body.code).toBe('AUCTION_NOT_ELIGIBLE');
 
@@ -649,7 +644,12 @@ describe('API auctions integration technical acceptance', () => {
       ),
     ).toBe(true);
 
-    const allowed = await bid(otherOwner, publicId, fit.profilePublicId, '15000');
+    const allowed = await bid(
+      otherOwner,
+      publicId,
+      fit.profilePublicId,
+      'Participant refreshments',
+    );
     expect(allowed.status).toBe(201);
 
     const businessView = await otherOwner.agent.get(`/api/v1/auctions/${publicId}`);

@@ -7,6 +7,7 @@ import { InlineAlert } from './ui';
 export interface ConfirmDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus?: (event: Event) => void;
   title: string;
   description?: string;
   /** Optional free-text reason, required by moderation and rejection flows. */
@@ -28,6 +29,7 @@ export interface ConfirmDialogProps {
 export function ConfirmDialog({
   open,
   onOpenChange,
+  onCloseAutoFocus,
   title,
   description,
   reason,
@@ -51,6 +53,7 @@ export function ConfirmDialog({
         onOpenChange(next);
       }}
       title={title}
+      {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
       {...(description ? { description } : {})}
       {...(closeLabel ? { closeLabel } : {})}
     >

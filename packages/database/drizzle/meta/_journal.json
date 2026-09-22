@@ -414,6 +414,20 @@
       "when": 1790326800000,
       "tag": "0059_reconcile_0058_collision",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1790413200000,
+      "tag": "0060_participation_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1790499600000,
+      "tag": "0061_participation_integrity",
+      "breakpoints": true
     }
   ]
 }

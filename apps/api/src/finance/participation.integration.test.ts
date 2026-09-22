@@ -1,0 +1,563 @@
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createDatabaseClient, seedTurkiyeLocations } from '@sosyospark/database';
+import { FinancialLedgerService, FinanceService } from './finance.service.js';
+import { DirectPurchasesService } from './direct-purchases.service.js';
+import { EventHostingService } from '../event-hosting/event-hosting.service.js';
+import { AuctionsService } from '../auctions/auctions.service.js';
+import { PremiumService } from '../premium/premium.service.js';
+import { AdsService } from '../ads/ads.service.js';
+import type { ViewerScope } from '../locations/viewer-scope.js';
+import type { IyzicoBuyer, IyzicoVerifiedPayment } from './iyzico-provider.js';
+
+// Explicit opt-in: never run this transition fixture against the application DB.
+const url = process.env.PARTICIPATION_TEST_DATABASE_URL;
+if (!url || !['127.0.0.1', 'localhost'].includes(new URL(url).hostname))
+  throw new Error('ISOLATED_PARTICIPATION_TEST_DATABASE_REQUIRED');
+const db = createDatabaseClient({ connectionString: url, max: 10 });
+const ledger = new FinancialLedgerService(db);
+const hosting = new EventHostingService(db, ledger);
+const auctions = new AuctionsService(db, ledger, hosting);
+const initialized: { intentPublicId: string; amountKurus: string }[] = [];
+const iyzico = {
+  initialize: vi.fn(async (input: { intentPublicId: string; amountKurus: string }) => {
+    initialized.push(input);
+    return {
+      token: `test:${input.intentPublicId}`,
+      paymentPageUrl: `https://sandbox-cpp.iyzipay.com/pay/${input.intentPublicId}`,
+    };
+  }),
+};
+const env = { APP_ORIGIN: 'http://127.0.0.1:3000' };
+const purchases = new DirectPurchasesService(db, env as never, ledger, iyzico as never);
+const buyer = {
+  id: randomUUID(),
+  name: 'Test',
+  surname: 'Buyer',
+  identityNumber: '11111111111',
+  email: 'test@example.test',
+  gsmNumber: '+905551112233',
+  registrationAddress: 'Test billing address',
+  city: 'Antalya',
+  country: 'Turkey',
+  ip: '127.0.0.1',
+  registrationDate: '2026-01-01 00:00:00',
+} satisfies IyzicoBuyer;
+const supplement = {
+  identityNumber: buyer.identityNumber,
+  gsmNumber: buyer.gsmNumber,
+  registrationAddress: buyer.registrationAddress,
+};
+type Profile = { id: string; publicId: string; owner: string; organizationId: string };
+let base: {
+  provinceId: string;
+  districtId: string;
+  provinceSlug: string;
+  districtSlug: string;
+  categoryId: string;
+};
+let admin: ViewerScope;
+
+function scope(userId: string): ViewerScope {
+  return {
+    ...base,
+    userId,
+    platformRole: 'standard_user',
+    adminProvinceId: null,
+    adminDistrictId: null,
+    locationChangedAt: new Date(),
+    nextLocationChangeAt: new Date(),
+  };
+}
+async function user() {
+  const email = `${randomUUID()}@example.test`;
+  const [row] =
+    await db.sql`insert into users(email, normalized_email, status) values (${email}, ${email}, 'active') returning id`;
+  return row!.id as string;
+}
+async function business(): Promise<Profile> {
+  const owner = await user();
+  const [organization] =
+    await db.sql`insert into organizations(type, legal_name, status, owner_user_id, approved_at) values ('business', 'Rights test', 'active', ${owner}, now()) returning id`;
+  const [profile] =
+    await db.sql`insert into organization_profiles(organization_id, slug, display_name, description, province_id, district_id, address_text, status, approved_at, verified, max_capacity, has_internet, facilities_updated_at)
+    values (${organization!.id}, ${randomUUID()}, 'Rights venue', 'Rights test venue', ${base.provinceId}, ${base.districtId}, 'Test address', 'active', now(), true, 80, true, now()) returning id, public_id`;
+  await db.sql`insert into organization_memberships(organization_id, user_id, role, status, approved_at) values (${organization!.id}, ${owner}, 'owner', 'active', now())`;
+  return { id: profile!.id, publicId: profile!.public_id, organizationId: organization!.id, owner };
+}
+async function buy(profile: Profile, quantity: 1 | 3 | 5 | 10, settle = true) {
+  const intent = await purchases.create(
+    profile.owner,
+    {
+      purpose: 'participation_purchase',
+      organizationProfilePublicId: profile.publicId,
+      quantity,
+      idempotencyKey: randomUUID(),
+      iyzicoBuyer: supplement,
+    },
+    buyer,
+  );
+  const verified: IyzicoVerifiedPayment = {
+    providerEventId: randomUUID(),
+    providerReference: `test:${intent.publicId}`,
+    paymentId: randomUUID(),
+    status: 'succeeded',
+    amountKurus: String(quantity * 10000),
+    currency: 'TRY',
+    conversationId: intent.publicId,
+    basketId: `purchase:${intent.publicId}`,
+  };
+  if (settle) await db.sql.begin((sql) => purchases.settle(sql, verified));
+  return { intent, verified };
+}
+async function round(credits = 3) {
+  const starts = new Date(Date.now() + 86400000 * 100);
+  const [event] =
+    await db.sql`insert into events(slug, title, description, category_id, organizer_type, organizer_user_id, province_id, district_id, scope, status, hosting_mode, is_free, capacity, starts_at, ends_at, registration_deadline)
+    values (${randomUUID()}, 'Rights event', 'Rights event description', ${base.categoryId}, 'platform_admin', ${admin.userId}, ${base.provinceId}, ${base.districtId}, 'district', 'published', 'sealed_hosting_bid', true, 30,
+      ${starts.toISOString()}, ${new Date(starts.getTime() + 3600000).toISOString()}, ${new Date(starts.getTime() - 3600000).toISOString()}) returning id, public_id`;
+  const result = await hosting.createRound(admin, {
+    eventPublicId: event!.public_id,
+    mode: 'sealed_hosting_bid',
+    opensAt: new Date(Date.now() - 10000).toISOString(),
+    closesAt: new Date(Date.now() + 3600000).toISOString(),
+    minimumCapacity: 30,
+    requiredParticipationCredits: credits,
+  });
+  // Registration threshold is an unrelated fixture policy; keep eligibility checks active.
+  await db.sql`update event_hosting_settings set sealed_bid_min_registrations = 0`;
+  await db.sql`update event_auctions set minimum_registration_count = 0 where public_id = ${result.publicId}`;
+  await hosting.openRound(admin, result.publicId, {});
+  return result;
+}
+async function participate(profile: Profile, publicId: string) {
+  return hosting.submitBid(scope(profile.owner), publicId, {
+    businessProfilePublicId: profile.publicId,
+    committedCapacity: 30,
+    participantBenefit: 'Free refreshments',
+    facilityCommitments: ['Internet'],
+    idempotencyKey: randomUUID(),
+  });
+}
+async function balance(profile: Profile) {
+  return (await purchases.account(profile.owner, profile.publicId)).account;
+}
+
+beforeAll(async () => {
+  await seedTurkiyeLocations(db);
+  const [row] =
+    await db.sql`select p.id as "provinceId", d.id as "districtId", p.slug as "provinceSlug", d.slug as "districtSlug", c.id as "categoryId"
+    from provinces p join districts d on d.province_id = p.id cross join event_categories c where c.active = true limit 1`;
+  base = row as typeof base;
+  const adminId = await user();
+  await db.sql`insert into platform_role_assignments(user_id, role, active) values (${adminId}, 'super_admin', true)`;
+  admin = { ...scope(adminId), platformRole: 'super_admin' };
+  await db.sql`insert into payment_provider_configs(provider, enabled, environment) values ('iyzico', true, 'test') on conflict (provider) do update set enabled = true`;
+});
+afterAll(async () => db.close());
+
+describe('Participation rights: real PostgreSQL transactions', () => {
+  it('has no personal credit account and rejects unauthorized business access', async () => {
+    const profile = await business();
+    const outsider = await user();
+    await expect(purchases.account(outsider, profile.publicId)).rejects.toThrow();
+    await expect(
+      purchases.create(
+        outsider,
+        {
+          purpose: 'participation_purchase',
+          organizationProfilePublicId: profile.publicId,
+          quantity: 1,
+          idempotencyKey: randomUUID(),
+          iyzicoBuyer: supplement,
+        },
+        buyer,
+      ),
+    ).rejects.toThrow();
+    expect(
+      (
+        await db.sql`select * from participation_accounts where organization_profile_id = ${outsider}`
+      ).length,
+    ).toBe(0);
+  });
+  it.each([1, 3, 5, 10] as const)(
+    'purchases %s rights at backend price, once under parallel settlement',
+    async (quantity) => {
+      const profile = await business();
+      const { verified } = await buy(profile, quantity);
+      await Promise.all(
+        Array.from({ length: 5 }, () => db.sql.begin((sql) => purchases.settle(sql, verified))),
+      );
+      expect((await balance(profile)).availableCredits).toBe(quantity);
+      expect(initialized.at(-1)?.amountKurus).toBe(String(quantity * 10000));
+      const manager = await user();
+      await db.sql`insert into organization_memberships(organization_id, user_id, role, status, approved_at) values (${profile.organizationId}, ${manager}, 'admin', 'active', now())`;
+      expect((await purchases.account(manager, profile.publicId)).account.availableCredits).toBe(
+        quantity,
+      );
+      expect(
+        (
+          await db.sql`select id from participation_movements where organization_profile_id = ${profile.id} and type = 'PURCHASE'`
+        ).length,
+      ).toBe(1);
+    },
+  );
+  it('rejects invalid amounts, packages and unverified credit creation', async () => {
+    const profile = await business();
+    await expect(
+      purchases.create(
+        profile.owner,
+        {
+          purpose: 'participation_purchase',
+          organizationProfilePublicId: profile.publicId,
+          quantity: 2,
+          idempotencyKey: randomUUID(),
+          iyzicoBuyer: supplement,
+        } as never,
+        buyer,
+      ),
+    ).rejects.toThrow();
+    const intent = await purchases.create(
+      profile.owner,
+      {
+        purpose: 'participation_purchase',
+        organizationProfilePublicId: profile.publicId,
+        quantity: 1,
+        idempotencyKey: randomUUID(),
+        iyzicoBuyer: supplement,
+      },
+      buyer,
+    );
+    await expect(
+      db.sql.begin((sql) =>
+        purchases.settle(sql, {
+          providerReference: `test:${intent.publicId}`,
+          conversationId: intent.publicId,
+          basketId: `purchase:${intent.publicId}`,
+          paymentId: randomUUID(),
+          status: 'succeeded',
+          amountKurus: '1',
+          currency: 'TRY',
+        } as never),
+      ),
+    ).rejects.toThrow();
+    expect((await balance(profile)).availableCredits).toBe(0);
+  });
+  it('reserves once, locks required credits and consumes winner/releases losers once', async () => {
+    const a = await business();
+    const b = await business();
+    await buy(a, 5);
+    await buy(b, 5);
+    const auction = await round(3);
+    const bids = await Promise.all(
+      Array.from({ length: 3 }, () => participate(a, auction.publicId)),
+    );
+    const loser = await participate(b, auction.publicId);
+    expect(new Set(bids.map((bid) => bid.publicId)).size).toBe(1);
+    expect(await balance(a)).toMatchObject({ availableCredits: 2, reservedCredits: 3 });
+    await expect(
+      auctions.update(admin, auction.publicId, { requiredParticipationCredits: 4 }),
+    ).rejects.toThrow('AUCTION_REQUIRED_CREDITS_LOCKED');
+    await hosting.closeRound(admin, auction.publicId);
+    await Promise.all(
+      Array.from({ length: 3 }, () =>
+        hosting.selectHost(admin, auction.publicId, bids[0]!.publicId, 'Manual selection'),
+      ),
+    );
+    expect(await balance(a)).toMatchObject({ availableCredits: 2, reservedCredits: 0 });
+    expect(await balance(b)).toMatchObject({ availableCredits: 5, reservedCredits: 0 });
+    await expect(
+      hosting.selectHost(admin, auction.publicId, loser.publicId, 'Different winner'),
+    ).rejects.toThrow();
+    const detail = await hosting.getRound(admin, auction.publicId, true);
+    expect(detail.status).toBe('awarded');
+    expect(
+      (
+        await db.sql`select id from auction_payment_obligations where auction_id = (select id from event_auctions where public_id = ${auction.publicId})`
+      ).length,
+    ).toBe(0);
+  });
+  it('prevents spending the same credits concurrently across auctions', async () => {
+    const profile = await business();
+    await buy(profile, 3);
+    const a = await round();
+    const b = await round();
+    const results = await Promise.allSettled([
+      participate(profile, a.publicId),
+      participate(profile, b.publicId),
+    ]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(await balance(profile)).toMatchObject({ availableCredits: 0, reservedCredits: 3 });
+    await expect(
+      db.sql`update participation_accounts set available_credits = -1 where organization_profile_id = ${profile.id}`,
+    ).rejects.toThrow();
+    await expect(
+      db.sql`update participation_accounts set reserved_credits = -1 where organization_profile_id = ${profile.id}`,
+    ).rejects.toThrow();
+  });
+  it('releases on allowed withdrawal, disqualification and cancellation without double release', async () => {
+    for (const action of ['withdraw', 'disqualify', 'cancel']) {
+      const profile = await business();
+      await buy(profile, 3);
+      const auction = await round();
+      const bid = await participate(profile, auction.publicId);
+      if (action === 'withdraw')
+        await hosting.withdrawBid(scope(profile.owner), auction.publicId, bid.publicId);
+      if (action === 'disqualify') {
+        await auctions.disqualify(admin, auction.publicId, bid.publicId, {
+          reason: 'False declaration',
+          penalty: true,
+        });
+        await auctions.disqualify(admin, auction.publicId, bid.publicId, {
+          reason: 'False declaration',
+          penalty: true,
+        });
+      }
+      if (action === 'cancel') {
+        await hosting.cancelRound(admin, auction.publicId, 'Admin cancellation');
+        await hosting.cancelRound(admin, auction.publicId, 'Admin cancellation retry');
+      }
+      const [reservation] =
+        await db.sql`select id from participation_reservations where bid_id = (select id from auction_bids where public_id = ${bid.publicId})`;
+      await db.sql`select participation_resolve(${reservation!.id}, 'RELEASE', 'retry')`;
+      expect(await balance(profile)).toMatchObject({ availableCredits: 3, reservedCredits: 0 });
+      expect(
+        (
+          await db.sql`select id from participation_movements where reservation_id = ${reservation!.id} and type = 'RELEASE'`
+        ).length,
+      ).toBe(1);
+    }
+  });
+  it('blocks old wallet purchase services', async () => {
+    const profile = await business();
+    const finance = new FinanceService(db, env as never, ledger, iyzico as never);
+    await expect(
+      finance.createPaymentIntent(profile.owner, { purpose: 'wallet_topup' } as never),
+    ).rejects.toThrow();
+    await expect(
+      new PremiumService(db, ledger).purchase(profile.owner, {} as never),
+    ).rejects.toThrow();
+    await expect(
+      new AdsService(db, ledger, {} as never, env as never).activate(
+        profile.owner,
+        randomUUID(),
+        {} as never,
+      ),
+    ).rejects.toThrow();
+  });
+  it('protects paid snapshots, rights history and canonical ad durations', async () => {
+    const profile = await business();
+    const { intent } = await buy(profile, 3);
+    await expect(
+      db.sql`update payment_intents set amount_kurus = 10000 where public_id = ${intent.publicId}`,
+    ).rejects.toThrow('PURCHASE_SNAPSHOT_IMMUTABLE');
+    await expect(
+      db.sql`update participation_movements set quantity = 10 where organization_profile_id = ${profile.id}`,
+    ).rejects.toThrow('PARTICIPATION_HISTORY_IMMUTABLE');
+    await expect(
+      db.sql`update ad_packages set duration_days = 31 where code = 'monthly'`,
+    ).rejects.toThrow();
+    const auction = await round(3);
+    await auctions.update(admin, auction.publicId, { requiredParticipationCredits: 1 });
+    const bid = await participate(profile, auction.publicId);
+    expect(await balance(profile)).toMatchObject({ availableCredits: 2, reservedCredits: 1 });
+    await hosting.closeRound(admin, auction.publicId);
+    await expect(
+      hosting.withdrawBid(scope(profile.owner), auction.publicId, bid.publicId),
+    ).rejects.toThrow();
+    await hosting.cancelRound(admin, auction.publicId, 'End fixture');
+    const [reservation] =
+      await db.sql`select r.id from participation_reservations r join auction_bids b on b.id = r.bid_id where b.public_id = ${bid.publicId}`;
+    await expect(
+      db.sql`update participation_reservations set state = 'RESERVED' where id = ${reservation!.id}`,
+    ).rejects.toThrow('PARTICIPATION_RESERVATION_IMMUTABLE');
+    const rows = await db.sql`select a.organization_profile_id from participation_accounts a
+      where a.available_credits <> coalesce((select sum(case when m.type in ('PURCHASE','RELEASE') then m.quantity when m.type = 'RESERVE' then -m.quantity else 0 end) from participation_movements m where m.organization_profile_id = a.organization_profile_id),0)
+      or a.reserved_credits <> coalesce((select sum(case when m.type = 'RESERVE' then m.quantity when m.type in ('RELEASE','CONSUME') then -m.quantity else 0 end) from participation_movements m where m.organization_profile_id = a.organization_profile_id),0)`;
+    expect(rows).toHaveLength(0);
+  });
+  it('verified callback and duplicate webhook settle the business purchase only once', async () => {
+    const profile = await business();
+    const { intent, verified } = await buy(profile, 3, false);
+    const provider = {
+      ...iyzico,
+      retrieve: vi.fn(async () => verified),
+      verifyWebhookSignatureV3: vi.fn((_body: unknown, signature?: string) => {
+        if (signature !== 'valid') throw new Error('INVALID_WEBHOOK_SIGNATURE');
+      }),
+      webhookReference: () => ({
+        eventId: `event:${intent.publicId}`,
+        token: verified.providerReference,
+        conversationId: intent.publicId,
+      }),
+    };
+    const finance = new FinanceService(db, env as never, ledger, provider as never);
+    await finance.handleIyzicoCallback(verified.providerReference);
+    await finance.handleIyzicoWebhook({}, 'valid');
+    await finance.handleIyzicoWebhook({}, 'valid');
+    await expect(finance.handleIyzicoWebhook({}, 'invalid')).rejects.toThrow();
+    expect(await balance(profile)).toMatchObject({ availableCredits: 3, reservedCredits: 0 });
+    expect(
+      await db.sql`select id from participation_movements where organization_profile_id = ${profile.id} and type = 'PURCHASE'`,
+    ).toHaveLength(1);
+  });
+  it('transition preflight preserves historical amounts and fails closed on every live legacy state', async () => {
+    const migration = readFileSync(
+      new URL(
+        '../../../../packages/database/drizzle/0060_participation_accounts.sql',
+        import.meta.url,
+      ),
+      'utf8',
+    );
+    const preflight = migration.slice(0, migration.indexOf('ALTER TABLE event_auctions'));
+    for (const status of [
+      'draft',
+      'open',
+      'closed',
+      'winner_selected',
+      'payment_pending',
+      'payment_defaulted',
+    ]) {
+      await expect(
+        db.sql.begin(async (sql) => {
+          await sql`create temporary table event_auctions(mode text, status text, amount_kurus bigint) on commit drop`;
+          await sql`insert into event_auctions values ('sealed_hosting_bid', ${status}, 12345)`;
+          await sql.unsafe(preflight);
+        }),
+      ).rejects.toThrow('ACTIVE_LEGACY_AUCTION_TRANSITION_BLOCKED');
+    }
+    await db.sql.begin(async (sql) => {
+      await sql`create temporary table event_auctions(mode text, status text, amount_kurus bigint) on commit drop`;
+      await sql`insert into event_auctions values ('sealed_hosting_bid', 'awarded', 12345), ('sealed_hosting_bid', 'cancelled', 67890)`;
+      await sql.unsafe(preflight);
+      expect(
+        (await sql`select amount_kurus::text from event_auctions order by amount_kurus`).map(
+          (r) => r.amount_kurus,
+        ),
+      ).toEqual(['12345', '67890']);
+    });
+    expect(migration).not.toMatch(/(?:DELETE FROM|TRUNCATE)\s+(?:ledger_|payment_|auction_)/i);
+  });
+  it('activates premium directly without a personal balance and extends only once per payment', async () => {
+    const owner = await user();
+    const [plan] =
+      await db.sql`select public_id, price_kurus::text from premium_plans where code = 'monthly'`;
+    const intent = await purchases.create(
+      owner,
+      {
+        purpose: 'premium_purchase',
+        planPublicId: plan!.public_id,
+        idempotencyKey: randomUUID(),
+        iyzicoBuyer: supplement,
+      },
+      buyer,
+    );
+    const verified = {
+      providerReference: `test:${intent.publicId}`,
+      conversationId: intent.publicId,
+      basketId: `purchase:${intent.publicId}`,
+      paymentId: randomUUID(),
+      status: 'succeeded',
+      amountKurus: plan!.price_kurus,
+      currency: 'TRY',
+    } as IyzicoVerifiedPayment;
+    await Promise.all(
+      Array.from({ length: 4 }, () => db.sql.begin((sql) => purchases.settle(sql, verified))),
+    );
+    const subscriptions =
+      await db.sql`select id, starts_at, expires_at from user_premium_subscriptions where user_id = ${owner}`;
+    expect(subscriptions).toHaveLength(1);
+    expect(
+      new Date(subscriptions[0]!.expires_at).getTime() -
+        new Date(subscriptions[0]!.starts_at).getTime(),
+    ).toBe(30 * 86400000);
+    expect((await db.sql`select id from ledger_accounts where owner_id = ${owner}`).length).toBe(0);
+  });
+  it.each(['weekly', 'monthly'] as const)(
+    'purchases %s ad at current admin price, without cancellation or rights spending',
+    async (code) => {
+      const profile = await business();
+      await buy(profile, 3);
+      const ads = new AdsService(db, ledger, {} as never, env as never);
+      await ads.updatePricing(admin.userId, code, { priceKurus: '12000' });
+      await expect(ads.updatePricing(profile.owner, code, { priceKurus: '1' })).rejects.toThrow();
+      await expect(ads.updatePricing(admin.userId, code, { priceKurus: '0' })).rejects.toThrow();
+      const { campaign } = await ads.create(profile.owner, {
+        organizationProfilePublicId: profile.publicId,
+        title: 'Test advertisement',
+        body: 'Test campaign content',
+        pricingRulePublicId: code,
+        targetScope: 'district',
+        provinceId: base.provinceId,
+        districtId: base.districtId,
+        startsAt: new Date(Date.now() + 3600000).toISOString(),
+      });
+      await ads.submit(profile.owner, campaign.publicId);
+      await ads.approve(admin, campaign.publicId);
+      await ads.updatePricing(admin.userId, code, { priceKurus: '15000' });
+      const input = {
+        purpose: 'ad_purchase' as const,
+        campaignPublicId: campaign.publicId,
+        idempotencyKey: randomUUID(),
+        iyzicoBuyer: supplement,
+      };
+      const intent = await purchases.create(profile.owner, input, buyer);
+      expect(intent.amountKurus).toBe('15000');
+      const verified = {
+        providerReference: `test:${intent.publicId}`,
+        conversationId: intent.publicId,
+        basketId: `purchase:${intent.publicId}`,
+        paymentId: randomUUID(),
+        status: 'succeeded',
+        amountKurus: '15000',
+        currency: 'TRY',
+      } as IyzicoVerifiedPayment;
+      await Promise.all(
+        Array.from({ length: 4 }, () => db.sql.begin((sql) => purchases.settle(sql, verified))),
+      );
+      expect((await purchases.create(profile.owner, input, buyer)).publicId).toBe(intent.publicId);
+      await ads.updatePricing(admin.userId, code, { priceKurus: '18000' });
+      const result = await ads.get(profile.owner, campaign.publicId);
+      expect(result.priceKurus).toBe('15000');
+      expect(result.status).toBe('scheduled');
+      expect(new Date(result.endsAt).getTime() - new Date(result.startsAt).getTime()).toBe(
+        (code === 'weekly' ? 7 : 30) * 86400000,
+      );
+      await expect(ads.cancel(profile.owner, campaign.publicId)).rejects.toThrow(
+        'Satın alınan reklam',
+      );
+      expect(await balance(profile)).toMatchObject({ availableCredits: 3, reservedCredits: 0 });
+    },
+  );
+  it('does not refund a consumed winner; reopening requires fresh participation', async () => {
+    const a = await business();
+    const b = await business();
+    await buy(a, 5);
+    await buy(b, 5);
+    const auction = await round(3);
+    const winner = await participate(a, auction.publicId);
+    const loser = await participate(b, auction.publicId);
+    await hosting.closeRound(admin, auction.publicId);
+    const assignment = await hosting.selectHost(
+      admin,
+      auction.publicId,
+      winner.publicId,
+      'Select winner',
+    );
+    await hosting.withdrawSelectedHost(scope(a.owner), assignment.publicId, 'Cannot host');
+    expect(await balance(a)).toMatchObject({ availableCredits: 2, reservedCredits: 0 });
+    expect(await balance(b)).toMatchObject({ availableCredits: 5, reservedCredits: 0 });
+    await expect(
+      hosting.selectHost(admin, auction.publicId, loser.publicId, 'No new reservation'),
+    ).rejects.toThrow();
+    await hosting.openRound(admin, auction.publicId, {
+      closesAt: new Date(Date.now() + 7200000).toISOString(),
+    });
+    const fresh = await participate(b, auction.publicId);
+    expect(await balance(b)).toMatchObject({ availableCredits: 2, reservedCredits: 3 });
+    await hosting.closeRound(admin, auction.publicId);
+    await hosting.selectHost(admin, auction.publicId, fresh.publicId, 'New participation');
+    expect(await balance(b)).toMatchObject({ availableCredits: 2, reservedCredits: 0 });
+  });
+});

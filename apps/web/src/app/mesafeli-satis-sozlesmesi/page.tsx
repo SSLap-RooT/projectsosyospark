@@ -32,15 +32,14 @@ export default function Page() {
         Bu taslak, SosyoSpark üzerinden seçilen dijital hizmetin elektronik ortamda satın alınması
         ve sunulmasına ilişkin esasları kapsar. Hizmetin adı, kapsamı, süresi, toplam bedeli,
         vergileri, varsa ek ücretleri ve alıcı bilgileri satın alma sırasında işleme özel olarak
-        belirlenmelidir. Cüzdan yüklemesi, Premium üyelik veya etkinlik bileti satın alımıyla aynı
-        işlem değildir.
+        belirlenmelidir. Katılım Hakları yalnız işletmelere aittir; Premium ve reklam ayrı satın
+        alımlardır.
       </p>
       <PurchaseSummary />
       <h2>3. Ödeme ve hizmetin sunulması</h2>
       <p>
-        Satın alma bedeli ilgili işlem ekranında gösterilir. Platform içi bakiye kullanılan
-        hizmetlerde tutar cüzdan üzerinden karşılanır; kartla bakiye yükleme üçüncü taraf ödeme
-        sağlayıcısı iyzico üzerinden yürütülür. İşlem ve ödeme durumu platform kayıtlarından
+        Satın alma bedeli ilgili işlem ekranında gösterilir. Ödeme doğrudan iyzico üzerinden
+        yürütülür; harcanabilir TL bakiye oluşmaz. İşlem ve ödeme durumu platform kayıtlarından
         doğrulanır. Kullanıcı ödeme öncesinde sunulan hizmet bilgilerini ve işlem tutarını kontrol
         etmelidir.
       </p>

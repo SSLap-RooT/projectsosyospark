@@ -36,10 +36,10 @@ export class AdsService {
         active: boolean;
       }[]
     >`
-      select public_id, scope, duration_days, price_kurus::text, active
-      from ad_pricing_rules
-      where (${includeInactive} or active = true)
-      order by scope asc, duration_days asc
+      select code as public_id, 'district' as scope, duration_days, price_kurus::text, (price_kurus is not null) as active
+      from ad_packages
+      where (${includeInactive} or price_kurus is not null)
+      order by duration_days asc
     `;
     return rows.map(ruleDto);
   }
@@ -98,44 +98,11 @@ export class AdsService {
     return this.get(userId, publicId);
   }
 
-  async activate(userId: string, publicId: string, input: ActivateAdCampaign) {
-    await this.database.sql.begin(async (sql) => {
-      const campaign = await this.requireManageableInTx(sql, userId, publicId, [
-        'approved',
-        'scheduled',
-        'active',
-      ]);
-      if (campaign.status === 'active' || campaign.status === 'scheduled') return;
-      const wallet = await this.ledger.ensureBusinessWalletAccount(
-        sql,
-        campaign.organization_profile_id,
-      );
-      const revenue = await this.ledger.ensurePlatformAccount(sql, 'platform_revenue');
-      const ledgerTx = await this.ledger.postInTransaction(sql, {
-        transactionType: 'ad_campaign_payment',
-        correlationId: publicId,
-        idempotencyActorId: userId,
-        idempotencyOperation: 'ads.activate',
-        idempotencyKey: input.idempotencyKey,
-        descriptionCode: 'ad_campaign_payment',
-        createdByUserId: userId,
-        entries: [
-          { accountId: wallet, direction: 'debit', amountKurus: campaign.price_kurus },
-          { accountId: revenue, direction: 'credit', amountKurus: campaign.price_kurus },
-        ],
-      });
-      const next = new Date(campaign.starts_at) <= new Date() ? 'active' : 'scheduled';
-      await sql`
-        update ad_campaigns
-        set status = ${next}, payment_ledger_transaction_id = ${ledgerTx.id}, updated_at = now()
-        where id = ${campaign.id} and status = 'approved'
-      `;
-      await sql`
-        insert into ad_status_history (campaign_id, from_status, to_status, actor_user_id, reason)
-        values (${campaign.id}, 'approved', ${next}, ${userId}, 'business_wallet_paid')
-      `;
-    });
-    return this.get(userId, publicId);
+  async activate(userId: string, publicId: string, input: ActivateAdCampaign): Promise<never> {
+    void userId;
+    void publicId;
+    void input;
+    throwAd('DIRECT_IYZICO_PURCHASE_REQUIRED', 'Use direct iyzico checkout', 410);
   }
 
   async cancel(userId: string, publicId: string) {
@@ -150,6 +117,14 @@ export class AdsService {
         'cancelled',
       ]);
       if (campaign.status === 'cancelled') return;
+      const [direct] = await sql`select id from payment_intents where purpose = 'ad_purchase'
+        and product_snapshot->>'campaignId' = ${campaign.id} and status in ('created','pending','succeeded')`;
+      if (direct)
+        throwAd(
+          'AD_PURCHASE_NOT_CANCELLABLE',
+          'Satın alınan reklam iptal edilemez; para iadesi yoktur.',
+          409,
+        );
       if (campaign.status === 'draft') draftKeys.push(...storageKeys(campaign));
       if (campaign.status === 'active' || new Date(campaign.starts_at) <= new Date()) {
         await this.transitionInTx(
@@ -441,12 +416,17 @@ export class AdsService {
 
   async updatePricing(actorUserId: string, publicId: string, input: UpdateAdPricingRule) {
     await this.assertSuperAdmin(actorUserId);
+    if (
+      !['weekly', 'monthly'].includes(publicId) ||
+      !input.priceKurus ||
+      !/^[1-9][0-9]*$/.test(input.priceKurus)
+    )
+      throwAd('AD_PACKAGE_PRICE_INVALID', 'Pozitif paket fiyatı gerekli.', 400);
     await this.database.sql`
-      update ad_pricing_rules
-      set active = coalesce(${input.active ?? null}, active),
-          price_kurus = coalesce(${input.priceKurus ?? null}, price_kurus),
-          updated_at = now()
-      where public_id = ${publicId}
+      update ad_packages
+      set price_kurus = coalesce(${input.priceKurus ?? null}, price_kurus),
+          updated_by_user_id = ${actorUserId}, updated_at = now()
+      where code = ${publicId}
     `;
     return this.pricing(true);
   }
@@ -479,9 +459,9 @@ export class AdsService {
       await sql<
         { id: string; scope: 'province' | 'district'; duration_days: number; price_kurus: string }[]
       >`
-        select id, scope, duration_days, price_kurus::text
-        from ad_pricing_rules
-        where public_id = ${input.pricingRulePublicId} and active = true
+        select code as id, ${input.targetScope} as scope, duration_days, price_kurus::text
+        from ad_packages
+        where code = ${input.pricingRulePublicId} and price_kurus is not null
         limit 1
       `
     )[0];
@@ -495,12 +475,12 @@ export class AdsService {
       await sql<AdRow[]>`
         insert into ad_campaigns (
           organization_profile_id, created_by_user_id, title, body, target_scope,
-          province_id, district_id, starts_at, ends_at, price_kurus
+          province_id, district_id, starts_at, ends_at, price_kurus, package_code, package_duration_days
         )
         values (
           ${profile.id}, ${userId}, ${input.title}, ${input.body}, ${input.targetScope},
           ${input.provinceId}, ${input.targetScope === 'district' ? (input.districtId ?? null) : null},
-          ${startsAt.toISOString()}, ${endsAt.toISOString()}, ${rule.price_kurus}
+          ${startsAt.toISOString()}, ${endsAt.toISOString()}, ${rule.price_kurus}, ${rule.id}, ${rule.duration_days}
         )
         returning id, public_id, organization_profile_id, ${input.organizationProfilePublicId}::uuid as organization_profile_public_id,
           title, body, target_scope, province_id, district_id, starts_at, ends_at, status,
@@ -753,6 +733,7 @@ function ruleDto(row: {
 
 function campaignDto(row: AdRow) {
   return {
+    purchased: Boolean(row.payment_ledger_transaction_public_id),
     publicId: row.public_id,
     organizationProfilePublicId: row.organization_profile_public_id,
     title: row.title,

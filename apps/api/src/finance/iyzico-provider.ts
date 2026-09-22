@@ -29,6 +29,8 @@ export interface IyzicoBuyer {
 }
 
 export interface IyzicoInitializeInput {
+  basketId?: string;
+  productName?: string;
   intentPublicId: string;
   amountKurus: string;
   callbackUrl: string;
@@ -74,7 +76,7 @@ export class IyzicoProvider {
 
   async initialize(input: IyzicoInitializeInput): Promise<IyzicoInitializedCheckout> {
     const amount = kurusToPrice(input.amountKurus);
-    const basketId = basketReference(input.intentPublicId);
+    const basketId = input.basketId ?? basketReference(input.intentPublicId);
     const body = {
       locale: 'tr',
       conversationId: input.intentPublicId,
@@ -96,7 +98,7 @@ export class IyzicoProvider {
         {
           id: input.intentPublicId,
           price: amount,
-          name: 'SosyoSpark Cüzdan Bakiye Yükleme',
+          name: input.productName ?? 'SosyoSpark Dijital Hizmet',
           category1: 'Dijital Hizmet',
           itemType: 'VIRTUAL',
         },
@@ -136,6 +138,7 @@ export class IyzicoProvider {
   async retrieve(input: {
     token: string;
     intentPublicId: string;
+    basketId?: string;
     environment: 'test' | 'live';
   }): Promise<IyzicoVerifiedPayment> {
     const { body: response } = await this.request(
@@ -171,7 +174,9 @@ export class IyzicoProvider {
     );
     if (
       conversationId !== input.intentPublicId ||
-      basketId !== basketReference(input.intentPublicId)
+      ![basketReference(input.intentPublicId), `purchase:${input.intentPublicId}`].includes(
+        basketId,
+      )
     ) {
       throw new IyzicoProviderError('IYZICO_PAYMENT_REFERENCE_MISMATCH');
     }
@@ -436,7 +441,11 @@ function assertHostedPageUrl(value: string, environment: 'test' | 'live'): void 
   }
 }
 
-function failedPayment(input: { token: string; intentPublicId: string }): IyzicoVerifiedPayment {
+function failedPayment(input: {
+  token: string;
+  intentPublicId: string;
+  basketId?: string;
+}): IyzicoVerifiedPayment {
   return {
     providerEventId: `iyzico-failed:${input.token}`,
     providerReference: input.token,
@@ -445,6 +454,6 @@ function failedPayment(input: { token: string; intentPublicId: string }): Iyzico
     amountKurus: '0',
     currency: 'TRY',
     conversationId: input.intentPublicId,
-    basketId: basketReference(input.intentPublicId),
+    basketId: input.basketId ?? basketReference(input.intentPublicId),
   };
 }

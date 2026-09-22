@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { requiredParticipationCreditsSchema } from './participation.js';
 import {
   auctionBidStatusSchema,
   auctionRequiredFacilitiesSchema,
@@ -65,6 +66,7 @@ export const updateEventHostingSettingsRequestSchema = z
 
 export const createEventHostingRoundRequestSchema = z
   .object({
+    requiredParticipationCredits: requiredParticipationCreditsSchema.optional(),
     eventPublicId: z.string().uuid(),
     mode: eventHostingRoundModeSchema,
     opensAt: z.string().datetime(),
@@ -75,6 +77,13 @@ export const createEventHostingRoundRequestSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
+    if (value.mode === 'sealed_hosting_bid' && !value.requiredParticipationCredits) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['requiredParticipationCredits'],
+        message: 'REQUIRED_PARTICIPATION_CREDITS_REQUIRED',
+      });
+    }
     if (new Date(value.closesAt) <= new Date(value.opensAt)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -190,7 +199,9 @@ export const eventHostingFacilityCommitmentsSchema = z
 export const submitSealedHostingBidRequestSchema = z
   .object({
     businessProfilePublicId: z.string().uuid(),
-    hostingFeeOfferKurus: z.union([z.string().regex(/^[1-9][0-9]*$/), z.number().int().positive()]),
+    hostingFeeOfferKurus: z
+      .union([z.string().regex(/^[1-9][0-9]*$/), z.number().int().positive()])
+      .optional(),
     committedCapacity: z.number().int().positive().max(1_000_000),
     participantBenefit: z.string().trim().min(1).max(4000),
     facilityCommitments: eventHostingFacilityCommitmentsSchema,
@@ -214,7 +225,7 @@ export const sealedHostingBidSchema = z
     eventPublicId: z.string().uuid(),
     businessProfilePublicId: z.string().uuid(),
     hostingRoundPublicId: z.string().uuid(),
-    hostingFeeOfferKurus: nonnegativeKurusSchema.refine((value) => BigInt(value) > 0n),
+    hostingFeeOfferKurus: nonnegativeKurusSchema.refine((value) => BigInt(value) > 0n).nullable(),
     participantBenefit: z.string().min(1),
     committedCapacity: z.number().int().positive(),
     facilityCommitments: eventHostingFacilityCommitmentsSchema,
@@ -284,6 +295,10 @@ export const eventHostingPublicEventSchema = z
 
 export const eventHostingRoundSchema = z
   .object({
+    financialModel: z.enum(['legacy_money', 'participation_credits']).optional(),
+    participationRound: z.number().int().positive().optional(),
+    requiredParticipationCredits: requiredParticipationCreditsSchema.nullable().optional(),
+    participationLocked: z.boolean().optional(),
     publicId: z.string().uuid(),
     eventPublicId: z.string().uuid(),
     mode: eventHostingRoundModeSchema,
@@ -382,6 +397,7 @@ export const cancelEventHostAssignmentRequestSchema = z
 
 export const eventHostingRoundActionRequestSchema = z
   .object({
+    closesAt: z.string().datetime().optional(),
     reason: z.string().trim().min(1).max(1000).optional(),
     adminOverride: z.boolean().default(false),
   })

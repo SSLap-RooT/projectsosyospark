@@ -88,7 +88,7 @@ describe('Public legal pages', () => {
   it('keeps delivery and cancellation wording shared between the two legal documents', () => {
     const { unmount } = render(<DeliveryPage />);
     const delivery = screen.getByText(
-      /SosyoSpark üzerindeki bakiye yükleme ve dijital üyelik/,
+      /SosyoSpark üzerindeki Katılım Hakkı, reklam ve dijital üyelik/,
     ).textContent;
     const cancellation = screen.getByText(/İptal, cayma ve iade talepleri;/).textContent;
     expect(screen.getByText('Bu metin mevcut platform işleyişini açıklar.')).toBeInTheDocument();
@@ -96,7 +96,7 @@ describe('Public legal pages', () => {
 
     render(<AgreementPage />);
     expect(
-      screen.getByText(/SosyoSpark üzerindeki bakiye yükleme ve dijital üyelik/).textContent,
+      screen.getByText(/SosyoSpark üzerindeki Katılım Hakkı, reklam ve dijital üyelik/).textContent,
     ).toBe(delivery);
     expect(screen.getByText(/İptal, cayma ve iade talepleri;/).textContent).toBe(cancellation);
     expect(screen.getByText(/TODO: Geçerli işlem tutarı/)).toBeInTheDocument();
@@ -106,9 +106,7 @@ describe('Public legal pages', () => {
 
   it('covers payment provider, private-cache exclusions, data retention and application rights', () => {
     render(<PrivacyPage />);
-    expect(
-      screen.getByText(/üçüncü taraf ödeme sağlayıcısı iyzico kullanılır/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/ödeme sağlayıcısı iyzico kullanılır/)).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { name: 'Çerezler ve tarayıcı depolaması' }),
     ).toBeInTheDocument();

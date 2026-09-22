@@ -1,4 +1,6 @@
 'use client';
+import { DirectPurchaseForm } from '../finance/direct-purchases';
+import { AdminAdPackages } from './admin-ad-packages';
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -31,7 +33,6 @@ import { fetchClientSession } from '../auth/client-session';
 import { getMessages, type Locale } from '../locale';
 import { usePanelLinks } from '../operator/operator-links';
 import {
-  activateAd,
   approveAd,
   cancelAd,
   createAd,
@@ -79,7 +80,7 @@ const copy = {
     starts: 'Başlangıç',
     ends: 'Bitiş',
     submitReview: 'Onaya gönder',
-    activate: 'Cüzdan ile öde ve yayına al',
+    activate: 'iyzico ile satın al',
     cancel: 'Kampanyayı iptal et',
     approve: 'Onayla',
     reject: 'Reddet',
@@ -88,7 +89,8 @@ const copy = {
     adminLead: 'Onaylanan kampanyalar ödeme sonrası yayına alınır.',
     status: 'Durum',
     save: 'Kampanyayı oluştur',
-    walletNote: 'Kampanya ücreti kuruluş cüzdanından tahsil edilir.',
+    walletNote:
+      'Reklam doğrudan iyzico ile satın alınır. Satın alınan reklam iptal edilemez; para iadesi yoktur.',
     wallet: 'İşletme cüzdanı',
     sponsored: 'Sponsorlu',
     error: 'İşlem tamamlanamadı.',
@@ -132,7 +134,7 @@ const copy = {
     adminLead: 'Approved campaigns go live after payment.',
     status: 'Status',
     save: 'Create campaign',
-    walletNote: 'The campaign fee is charged to the organization wallet.',
+    walletNote: 'Ads are purchased with iyzico. Purchased ads cannot be cancelled or refunded.',
     wallet: 'Organization wallet',
     sponsored: 'Sponsored',
     error: 'Action could not be completed.',
@@ -176,7 +178,8 @@ const copy = {
     adminLead: 'Freigegebene Kampagnen starten nach Zahlung.',
     status: 'Status',
     save: 'Kampagne erstellen',
-    walletNote: 'Die Kampagnengebühr wird vom Organisations-Wallet abgebucht.',
+    walletNote:
+      'Direkt mit iyzico bezahlen. Gekaufte Werbung kann nicht storniert oder erstattet werden.',
     wallet: 'Organisations-Wallet',
     sponsored: 'Gesponsert',
     error: 'Aktion konnte nicht abgeschlossen werden.',
@@ -441,6 +444,7 @@ export function CreateAdPage({
   const [provinceId, setProvinceId] = useState('');
   const [districtId, setDistrictId] = useState('');
   const [rule, setRule] = useState<PricingRule | null>(null);
+  const [targetScope, setTargetScope] = useState<'province' | 'district'>('district');
   const [banner, setBanner] = useState<File | null>(null);
   const [startsAt, setStartsAt] = useState(() =>
     toLocalInput(new Date(Date.now() + 60 * 60 * 1000)),
@@ -496,9 +500,9 @@ export function CreateAdPage({
         title: String(form.get('title') ?? ''),
         body: String(form.get('body') ?? ''),
         pricingRulePublicId: rule.publicId,
-        targetScope: rule.scope,
+        targetScope,
         provinceId,
-        districtId: rule.scope === 'district' ? districtId : null,
+        districtId: targetScope === 'district' ? districtId : null,
         startsAt: new Date(startsAt).toISOString(),
       });
       if (banner) await uploadAdImage(campaign.publicId, banner);
@@ -556,6 +560,18 @@ export function CreateAdPage({
 
             <fieldset className="ss-fieldset">
               <legend>{t.pricing}</legend>
+              <label className="ss-label">
+                Kapsam
+                <select
+                  value={targetScope}
+                  onChange={(event) =>
+                    setTargetScope(event.target.value as 'province' | 'district')
+                  }
+                >
+                  <option value="province">İl</option>
+                  <option value="district">İlçe</option>
+                </select>
+              </label>
               <div className="ss-radio-row">
                 {pricing.map((item) => (
                   <label key={item.publicId} className="ss-radio">
@@ -567,8 +583,8 @@ export function CreateAdPage({
                       onChange={() => setRule(item)}
                     />
                     <span>
-                      {item.scope === 'province' ? t.province : t.district} · {item.durationDays}{' '}
-                      {t.days} · {formatMoney(item.priceKurus, locale)}
+                      {item.publicId === 'weekly' ? '1 Haftalık' : '1 Aylık'} ·{' '}
+                      {formatMoney(item.priceKurus, locale)}
                     </span>
                   </label>
                 ))}
@@ -591,7 +607,7 @@ export function CreateAdPage({
                   ))}
                 </select>
               </label>
-              {rule?.scope === 'district' ? (
+              {targetScope === 'district' ? (
                 <label className="ss-label">
                   {t.district}
                   <select
@@ -794,22 +810,13 @@ export function AdDetailPage({
                 </button>
               ) : null}
               {campaign.status === 'approved' ? (
-                <button
-                  type="button"
-                  className="ss-button ss-button--primary ss-button--sm"
-                  disabled={busy}
-                  onClick={() =>
-                    void run(() => activateAd(publicId, { idempotencyKey: crypto.randomUUID() }))
-                  }
-                >
-                  <IconWallet size={16} />
-                  {t.activate}
-                </button>
+                <DirectPurchaseForm
+                  product={{ purpose: 'ad_purchase', campaignPublicId: publicId }}
+                />
               ) : null}
               {campaign.status === 'draft' ||
               campaign.status === 'pending_approval' ||
-              campaign.status === 'approved' ||
-              campaign.status === 'active' ? (
+              campaign.status === 'approved' ? (
                 <button
                   type="button"
                   className="ss-button ss-button--ghost ss-button--sm"
@@ -819,13 +826,6 @@ export function AdDetailPage({
                   {t.cancel}
                 </button>
               ) : null}
-              <Link
-                className="ss-button ss-button--secondary ss-button--sm"
-                href={links.wallet(profileId)}
-              >
-                <IconWallet size={16} />
-                {t.wallet}
-              </Link>
             </div>
           </Panel>
         </div>
@@ -868,6 +868,7 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
 
   return (
     <div className="ss-page">
+      <AdminAdPackages />
       <header className="ss-head">
         <div className="ss-head__text">
           <h1 className="ss-head__title">{t.adminTitle}</h1>

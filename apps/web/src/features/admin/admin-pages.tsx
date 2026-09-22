@@ -328,7 +328,10 @@ function metricLabel(t: AdminCopy, key: string): string {
 export function AdminPage({ locale, view }: { locale: Locale; view: View }) {
   const t = copy[locale];
   const labels = adminLabels(locale);
-  const title = labels.nav[view];
+  const title =
+    view === 'survey'
+      ? { tr: 'İlgi Alanları', en: 'Interests', de: 'Interessen' }[locale]
+      : labels.nav[view];
 
   return (
     <div className="ss-page">

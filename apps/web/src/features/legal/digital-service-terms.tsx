@@ -5,26 +5,24 @@ export function DigitalDeliveryTerms() {
   return (
     <>
       <p>
-        SosyoSpark üzerindeki bakiye yükleme ve dijital üyelik işlemleri için fiziksel ürün, kargo
-        veya posta teslimatı yapılmaz. Dijital hizmetlere ilgili kullanıcı hesabı üzerinden
+        SosyoSpark üzerindeki Katılım Hakkı, reklam ve dijital üyelik işlemleri için fiziksel ürün,
+        kargo veya posta teslimatı yapılmaz. Dijital hizmetlere ilgili kullanıcı hesabı üzerinden
         erişilir. Bir etkinliğe katılım hakkı, etkinliğin kendi açıklaması ve katılım koşullarıyla
         birlikte değerlendirilir; dijital bilet fiziksel ürün sevkiyatı değildir.
       </p>
       <p>
-        Kartla bakiye yükleme iyzico ödeme sayfasında tamamlanır. Bakiyenin hesaba yansıması, ödeme
-        sonucunun platform tarafından doğrulanmasına bağlıdır; yalnızca ödeme sayfasından geri
-        dönülmesi işlemin başarılı olduğunu göstermez. Bakiye yüklemek tek başına Premium üyelik
-        veya etkinlik bileti satın almak değildir. Bu hizmetler ayrıca seçilir ve ilgili işlem
-        ekranındaki koşullara göre edinilir.
+        Satın alma iyzico ödeme sayfasında tamamlanır. Hizmetin etkinleştirilmesi, ödeme sonucunun
+        platform tarafından doğrulanmasına bağlıdır; yalnızca ödeme sayfasından geri dönülmesi
+        işlemin başarılı olduğunu göstermez. Katılım Hakları yalnız işletme profiline aittir. Normal
+        kullanıcının etkinlik katılımı Katılım Hakkı gerektirmez.
       </p>
       <p>
-        Cüzdan platform içi ödemeler içindir; kullanıcılar arası bakiye transferi ve normal bakiye
-        çekme işlevi bulunmaz. Bu teknik sınırlar, mevzuattan doğabilecek iade haklarını ortadan
-        kaldırmaz. Hizmetin kapsamı, varsa süresi ve kullanım koşulları işlem öncesinde ilgili
-        hizmet ekranında incelenmelidir.
+        Katılım Haklarının son kullanma tarihi yoktur; hak transferi ve otomatik paket iadesi
+        sunulmaz. Premium ve reklam doğrudan ödenir; Katılım Hakkı harcanmaz. Hizmetin kapsamı ve
+        kullanım koşulları işlem öncesinde ilgili hizmet ekranında incelenmelidir.
       </p>
       <p className={styles.pending}>
-        Bakiye ve Premium Üyelik satın alımlarının iptali, cayma ve iadesi mümkün değildir.
+        Satın alınan reklam iptal edilemez; reklam için para iadesi sunulmaz.
       </p>
     </>
   );
@@ -42,7 +40,7 @@ export function CancellationTerms() {
       <p>
         Başvuru için işlem referansı, işlem tarihi, tutar ve talebin konusu kullanılmalıdır. Tam
         kart numarası, kart güvenlik kodu veya hesap parolası gönderilmemelidir. Ödeme itirazı,
-        kullanılmamış bakiye talebi, üyelik iptali ve etkinlik iptali farklı süreçlerdir;
+        Katılım Hakkı satın alımı, üyelik iptali ve etkinlik iptali farklı süreçlerdir;
         birbirlerinin yerine geçmez.
       </p>
     </>

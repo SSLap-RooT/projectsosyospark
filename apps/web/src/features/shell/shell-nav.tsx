@@ -14,7 +14,6 @@ import {
   IconTag,
   IconUser,
   IconUsers,
-  IconWallet,
   type IconProps,
 } from '../../components/icons';
 import type { ReactElement } from 'react';
@@ -94,7 +93,6 @@ export const secondaryNav: ShellNavItem[] = [
     label: (m) => m.showcase.myShowcase,
     routeKey: 'myShowcase',
   },
-  { key: 'wallet', Icon: IconWallet, label: (m) => m.desktopNav.wallet, routeKey: 'wallet' },
   { key: 'premium', Icon: IconSparkle, label: (m) => m.desktopNav.premium, routeKey: 'premium' },
   { key: 'profile', Icon: IconUser, label: (m) => m.desktopNav.profile, routeKey: 'profile' },
   {

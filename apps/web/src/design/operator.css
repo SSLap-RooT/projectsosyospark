@@ -24,6 +24,7 @@
 
 .operator-shell__menu-btn {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   width: 2.75rem;
@@ -84,8 +85,34 @@
 
 .operator-shell__top-actions {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 0.35rem;
+}
+
+.operator-shell__top-actions button {
+  flex-shrink: 0;
+  min-width: var(--ss-touch-min);
+  min-height: var(--ss-touch-min);
+}
+
+@media (max-width: 599px) {
+  .operator-shell__top {
+    display: grid;
+    grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+    gap: 0.25rem 0.5rem;
+    padding-bottom: 0.375rem;
+  }
+
+  .operator-shell__top .app-brand__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .operator-shell__top-copy {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
 }
 
 .operator-shell__body {

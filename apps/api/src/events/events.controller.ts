@@ -18,6 +18,7 @@ import {
 } from '@nestjs/common';
 import {
   calendarQuerySchema,
+  eventCalendarAgendaQuerySchema,
   adminEventUpdateSchema,
   adminEventsQuerySchema,
   calendarResponseSchema,
@@ -135,6 +136,27 @@ export class EventsController {
         to: input.to,
         limit: input.limit,
         ...(input.category ? { category: input.category } : {}),
+      }),
+    );
+  }
+
+  @Get('discover-calendar/agenda')
+  @UseGuards(SessionGuard)
+  async calendarAgenda(
+    @Query(new ZodValidationPipe(eventCalendarAgendaQuerySchema)) query: unknown,
+    @CurrentAuth() auth: { user: SessionUser },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const input = eventCalendarAgendaQuerySchema.parse(query);
+    const scope = await this.locations.buildViewerScopeFromSession(auth.user);
+    return eventsResponseSchema.parse(
+      await this.events.calendarAgenda(scope, {
+        from: input.from,
+        to: input.to,
+        limit: input.limit,
+        ...(input.category ? { category: input.category } : {}),
+        ...(input.joined ? { joined: true } : {}),
       }),
     );
   }

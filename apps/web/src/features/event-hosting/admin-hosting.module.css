@@ -1,0 +1,48 @@
+.details {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  scroll-margin-top: 5rem;
+}
+
+.section {
+  display: grid;
+  gap: 0.875rem;
+  min-width: 0;
+}
+
+.section + .section {
+  padding-top: 1rem;
+  border-top: 1px solid var(--ss-color-border-subtle);
+}
+
+.section h3,
+.section p {
+  margin: 0;
+}
+
+.help {
+  color: var(--ss-color-text-secondary);
+  font-size: var(--ss-font-size-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.decision {
+  display: grid;
+  gap: 0.625rem;
+  padding: 0.875rem;
+  border-radius: var(--ss-radius-md);
+  background: var(--ss-color-bg-muted);
+}
+
+.page :global(.hosting-offer__action .ss-button) {
+  min-height: var(--ss-touch-min);
+  white-space: normal;
+}
+
+@media (max-width: 767px) {
+  .page :global(.hosting-round-list) {
+    max-height: 16rem;
+  }
+}

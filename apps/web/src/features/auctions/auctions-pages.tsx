@@ -47,6 +47,7 @@ import {
   fetchMyAuctionBids,
   AuctionsApiError,
   selectWinner,
+  updateAuction,
 } from './auctions-api';
 import { adminCreatePath, text } from './auction-shared';
 import { AuctionAdminForm } from './auction-admin-form';
@@ -215,13 +216,19 @@ export function MyAuctionBidsPage({ locale }: { locale: Locale }) {
                       <Link href={links.auctionDetail(bid.auctionPublicId)}>{bid.eventTitle}</Link>
                     </span>
                     <span className="ss-row__meta" suppressHydrationWarning>
-                      {formatMoney(bid.amountKurus, locale)} ·{' '}
-                      {formatDateTime(bid.submittedAt, locale)} · {t.closesAt}{' '}
+                      {bid.amountKurus === null
+                        ? 'Katılım Hakkı'
+                        : formatMoney(bid.amountKurus, locale)}{' '}
+                      · {formatDateTime(bid.submittedAt, locale)} · {t.closesAt}{' '}
                       {formatDateTime(bid.auctionClosesAt, locale)}
                     </span>
                   </div>
                   <div className="ss-row__aside">
-                    <span className="ss-money">{formatMoney(bid.amountKurus, locale)}</span>
+                    <span className="ss-money">
+                      {bid.amountKurus === null
+                        ? 'Katılım Hakkı'
+                        : formatMoney(bid.amountKurus, locale)}
+                    </span>
                     <StatusBadge status={bid.status} messages={messages} />
                     <StatusBadge status={bid.auctionStatus} messages={messages} />
                   </div>
@@ -404,6 +411,40 @@ export function AdminAuctionDetailPage({ locale, publicId }: { locale: Locale; p
         <AuctionAdminForm locale={locale} existing={auction} onSaved={() => void load()} />
       ) : (
         <article className="auction-doc">
+          {auction.requiredParticipationCredits ? (
+            <form
+              className="ss-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const quantity = Number(new FormData(event.currentTarget).get('credits'));
+                void run(() => updateAuction(publicId, { requiredParticipationCredits: quantity }));
+              }}
+            >
+              <label className="ss-label">
+                Gerekli Katılım Hakkı
+                <input
+                  name="credits"
+                  type="number"
+                  min={1}
+                  step={1}
+                  defaultValue={auction.requiredParticipationCredits}
+                  disabled={auction.participationLocked}
+                  required
+                />
+              </label>
+              <p>
+                İhaleye katılan her işletmeden bu kadar Katılım Hakkı geçici olarak ayrılır.
+                Kazananın hakkı kullanılır, diğer işletmelerin hakları geri açılır.
+              </p>
+              {auction.participationLocked ? (
+                <p>İlk işletme katıldığı için miktar değiştirilemez.</p>
+              ) : (
+                <button type="submit" className="ss-button ss-button--primary" disabled={busy}>
+                  Kaydet
+                </button>
+              )}
+            </form>
+          ) : null}
           {auction.organization.description ? (
             <section className="auction-doc__section">
               <h2>{t.aboutOrg}</h2>
@@ -503,10 +544,16 @@ export function AdminAuctionDetailPage({ locale, publicId }: { locale: Locale; p
                     </div>
                     <div className="ss-row__aside">
                       <span className="ss-money">
-                        {bid.amountKurus ? formatMoney(bid.amountKurus, locale) : t.hiddenBid}
+                        {auction.requiredParticipationCredits
+                          ? `${auction.requiredParticipationCredits} Katılım Hakkı`
+                          : bid.amountKurus
+                            ? formatMoney(bid.amountKurus, locale)
+                            : t.hiddenBid}
                       </span>
                       <StatusBadge status={bid.status} messages={messages} />
-                      {auction.status === 'closed' && bid.amountKurus ? (
+                      {auction.status === 'closed' &&
+                      bid.status === 'submitted' &&
+                      (auction.requiredParticipationCredits || bid.amountKurus) ? (
                         <button
                           type="button"
                           className="ss-button ss-button--primary ss-button--sm"

@@ -1,11 +1,12 @@
 import { registerMember } from '../auth/test-register-member.js';
-import { createHmac, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
 import request from 'supertest';
 import { createApiApp, type CreatedApi } from '../create-app.js';
 import { FinancialLedgerService, FinanceService } from './finance.service.js';
+import { directPurchaseFixture } from './test-direct-purchase.js';
 
 const ORIGIN = 'http://127.0.0.1:3000';
 const RUN_ID = `p13${randomUUID().slice(0, 8)}`;
@@ -17,12 +18,6 @@ const PAYTR_SALT = `paytr-salt-${RUN_ID}`;
 type Agent = ReturnType<typeof request.agent>;
 type SignedInUser = { agent: Agent; userId: string; username: string };
 type OrganizationFixture = { publicId: string; profilePublicId: string; profileId: string };
-type AuctionFixture = {
-  publicId: string;
-  bidPublicId: string;
-  obligationPublicId: string;
-  obligationId: string;
-};
 
 let userCounter = 0;
 let eventCounter = 0;
@@ -63,16 +58,11 @@ function eventBody(overrides: Partial<Record<string, unknown>> = {}) {
   };
 }
 
-function paytrHash(reference: string, status: string, amountKurus: string) {
-  return createHmac('sha256', PAYTR_KEY)
-    .update(`${reference}${PAYTR_SALT}${status}${amountKurus}`)
-    .digest('base64');
-}
-
 describe('API finance integration technical acceptance', () => {
   let created: CreatedApi;
   let finance: FinanceService;
   let ledger: FinancialLedgerService;
+  let purchases: ReturnType<typeof directPurchaseFixture>;
   let antalyaProvinceId: string;
   let muratpasaDistrictId: string;
 
@@ -91,6 +81,8 @@ describe('API finance integration technical acceptance', () => {
     await created.app.init();
     finance = created.app.get(FinanceService);
     ledger = created.app.get(FinancialLedgerService);
+    purchases = directPurchaseFixture(created.db);
+    await purchases.setup();
     await seedTurkiyeLocations(created.db);
     const rows = await created.db.sql<
       { province_id: string; district_id: string; district_slug: string }[]
@@ -107,6 +99,7 @@ describe('API finance integration technical acceptance', () => {
   });
 
   afterAll(async () => {
+    await purchases.restore();
     await created.app.close();
     await created.db.close();
   });
@@ -136,26 +129,6 @@ describe('API finance integration technical acceptance', () => {
     accountType: Parameters<FinancialLedgerService['ensurePlatformAccount']>[1],
   ) {
     return created.db.sql.begin((sql) => ledger.ensurePlatformAccount(sql, accountType));
-  }
-
-  async function userWalletAccount(userId: string) {
-    return created.db.sql.begin((sql) => ledger.ensureUserWalletAccount(sql, userId));
-  }
-
-  async function businessWalletAccount(profileId: string) {
-    return created.db.sql.begin((sql) => ledger.ensureBusinessWalletAccount(sql, profileId));
-  }
-
-  async function accountBalance(accountId: string) {
-    const row = (
-      await created.db.sql<{ balance_kurus: string }[]>`
-        select coalesce(balance_kurus, 0)::text as balance_kurus
-        from wallet_balance_snapshots
-        where account_id = ${accountId}
-        limit 1
-      `
-    )[0];
-    return BigInt(row?.balance_kurus ?? '0');
   }
 
   async function accountLedgerNet(accountId: string) {
@@ -194,64 +167,6 @@ describe('API finance integration technical acceptance', () => {
     `;
   }
 
-  async function topUpUserWallet(userId: string, amountKurus: string, key: string = randomUUID()) {
-    const platformCash = await platformAccount('platform_cash_eft');
-    const wallet = await userWalletAccount(userId);
-    return ledger.post({
-      transactionType: 'test_user_wallet_topup',
-      correlationId: `fixture:${key}`,
-      idempotencyActorId: userId,
-      idempotencyOperation: 'test.user_wallet_topup',
-      idempotencyKey: key,
-      descriptionCode: 'test_wallet_topup',
-      createdByUserId: userId,
-      entries: [
-        { accountId: platformCash, direction: 'debit', amountKurus },
-        { accountId: wallet, direction: 'credit', amountKurus },
-      ],
-    });
-  }
-
-  async function debitUserWallet(userId: string, amountKurus: string, key: string = randomUUID()) {
-    const wallet = await userWalletAccount(userId);
-    const revenue = await platformAccount('platform_revenue');
-    return ledger.post({
-      transactionType: 'test_user_wallet_debit',
-      correlationId: `fixture:${key}`,
-      idempotencyActorId: userId,
-      idempotencyOperation: 'test.user_wallet_debit',
-      idempotencyKey: key,
-      descriptionCode: 'test_wallet_debit',
-      createdByUserId: userId,
-      entries: [
-        { accountId: wallet, direction: 'debit', amountKurus },
-        { accountId: revenue, direction: 'credit', amountKurus },
-      ],
-    });
-  }
-
-  async function creditBusinessWallet(
-    profileId: string,
-    amountKurus: string,
-    key: string = randomUUID(),
-  ) {
-    const platformCash = await platformAccount('platform_cash_eft');
-    const wallet = await businessWalletAccount(profileId);
-    return ledger.post({
-      transactionType: 'test_business_wallet_topup',
-      correlationId: `fixture:${key}`,
-      idempotencyActorId: profileId,
-      idempotencyOperation: 'test.business_wallet_topup',
-      idempotencyKey: key,
-      descriptionCode: 'test_business_topup',
-      createdByUserId: null,
-      entries: [
-        { accountId: platformCash, direction: 'debit', amountKurus },
-        { accountId: wallet, direction: 'credit', amountKurus },
-      ],
-    });
-  }
-
   async function activeBusiness(owner: SignedInUser): Promise<OrganizationFixture> {
     orgCounter += 1;
     const response = await owner.agent
@@ -273,7 +188,8 @@ describe('API finance integration technical acceptance', () => {
     await created.db.sql`update organizations set status = 'active' where public_id = ${publicId}`;
     await created.db.sql`
       update organization_profiles
-      set status = 'active', verified = true, max_capacity = 100
+      set status = 'active', verified = true, max_capacity = 100,
+          address_text = 'Finance test venue', has_internet = true, facilities_updated_at = now()
       where public_id = ${profilePublicId}
     `;
     await created.db.sql`
@@ -311,12 +227,9 @@ describe('API finance integration technical acceptance', () => {
     return approve.body.event as { publicId: string };
   }
 
-  async function createPaymentAuction(
-    admin: SignedInUser,
-    owner: SignedInUser,
-    amountKurus = '10000',
-  ): Promise<AuctionFixture & { org: OrganizationFixture }> {
+  async function createPaymentAuction(admin: SignedInUser, owner: SignedInUser) {
     const org = await activeBusiness(owner);
+    await purchases.credits(owner.userId, org.profilePublicId, 3);
     const event = await publishedEvent(await signedInAt('eventowner'), admin);
     const createdAuction = await admin.agent
       .post('/api/v1/admin/auctions')
@@ -325,6 +238,7 @@ describe('API finance integration technical acceptance', () => {
         eventPublicId: event.publicId,
         scope: 'district',
         minimumCapacity: 50,
+        requiredParticipationCredits: 3,
         opensAt: OPEN_AT,
         closesAt: CLOSE_AT,
         paymentWindowHours: 24,
@@ -341,7 +255,6 @@ describe('API finance integration technical acceptance', () => {
       .set('Origin', ORIGIN)
       .send({
         organizationProfilePublicId: org.profilePublicId,
-        amountKurus,
         participantBenefit: 'Complimentary beverage for each participant.',
         facilityCommitments: ['Reserved seating and Wi-Fi'],
         idempotencyKey: randomUUID(),
@@ -356,21 +269,9 @@ describe('API finance integration technical acceptance', () => {
       .set('Origin', ORIGIN)
       .send({ bidPublicId: bid.body.bid.publicId, reason: 'finance acceptance' });
     expect(selected.status, JSON.stringify(selected.body)).toBe(201);
-    const obligation = (
-      await created.db.sql<{ id: string }[]>`
-        select id from auction_payment_obligations
-        where public_id = ${selected.body.auction.paymentObligation.publicId}
-        limit 1
-      `
-    )[0];
-    expect(obligation).toBeDefined();
-    return {
-      publicId: auctionPublicId,
-      bidPublicId: bid.body.bid.publicId as string,
-      obligationPublicId: selected.body.auction.paymentObligation.publicId as string,
-      obligationId: obligation?.id ?? '',
-      org,
-    };
+    expect(selected.body.auction.status).toBe('awarded');
+    expect(selected.body.auction.paymentObligation).toBeNull();
+    return { publicId: auctionPublicId, org, bidPublicId: bid.body.bid.publicId as string };
   }
 
   async function setPaytr(enabled: boolean, admin: SignedInUser) {
@@ -393,7 +294,7 @@ describe('API finance integration technical acceptance', () => {
   it('posts balanced double-entry ledger transactions and rejects invalid ledger writes atomically', async () => {
     const user = await signedInAt('ledger');
     const platformCash = await platformAccount('platform_cash_eft');
-    const wallet = await userWalletAccount(user.userId);
+    const revenue = await platformAccount('platform_revenue');
     const key = `balanced-${RUN_ID}`;
 
     const posted = await ledger.post({
@@ -406,7 +307,7 @@ describe('API finance integration technical acceptance', () => {
       createdByUserId: user.userId,
       entries: [
         { accountId: platformCash, direction: 'debit', amountKurus: '12345' },
-        { accountId: wallet, direction: 'credit', amountKurus: '12345' },
+        { accountId: revenue, direction: 'credit', amountKurus: '12345' },
       ],
     });
     expect(await entriesForTransaction(posted.publicId)).toHaveLength(2);
@@ -422,7 +323,7 @@ describe('API finance integration technical acceptance', () => {
         createdByUserId: user.userId,
         entries: [
           { accountId: platformCash, direction: 'debit', amountKurus: '1000' },
-          { accountId: wallet, direction: 'credit', amountKurus: '999' },
+          { accountId: revenue, direction: 'credit', amountKurus: '999' },
         ],
       }),
     ).rejects.toThrow();
@@ -441,7 +342,7 @@ describe('API finance integration technical acceptance', () => {
           createdByUserId: user.userId,
           entries: [
             { accountId: platformCash, direction: 'debit', amountKurus },
-            { accountId: wallet, direction: 'credit', amountKurus },
+            { accountId: revenue, direction: 'credit', amountKurus },
           ],
         }),
       ).rejects.toThrow();
@@ -449,10 +350,11 @@ describe('API finance integration technical acceptance', () => {
     }
   });
 
-  it('enforces ledger idempotency, reversal immutability and projection parity', async () => {
+  it('enforces ledger idempotency and reversal immutability without a wallet projection', async () => {
     const user = await signedInAt('reverse');
     const platformCash = await platformAccount('platform_cash_eft');
-    const wallet = await userWalletAccount(user.userId);
+    const revenue = await platformAccount('platform_revenue');
+    const before = await accountLedgerNet(revenue);
     const key = `idem-${RUN_ID}`;
     const payload = {
       transactionType: 'ledger_acceptance_idempotent',
@@ -464,7 +366,7 @@ describe('API finance integration technical acceptance', () => {
       createdByUserId: user.userId,
       entries: [
         { accountId: platformCash, direction: 'debit' as const, amountKurus: '5000' },
-        { accountId: wallet, direction: 'credit' as const, amountKurus: '5000' },
+        { accountId: revenue, direction: 'credit' as const, amountKurus: '5000' },
       ],
     };
     const first = await ledger.post(payload);
@@ -476,7 +378,7 @@ describe('API finance integration technical acceptance', () => {
         ...payload,
         entries: [
           { accountId: platformCash, direction: 'debit', amountKurus: '5001' },
-          { accountId: wallet, direction: 'credit', amountKurus: '5001' },
+          { accountId: revenue, direction: 'credit', amountKurus: '5001' },
         ],
       }),
     ).rejects.toThrow();
@@ -497,135 +399,105 @@ describe('API finance integration technical acceptance', () => {
         reasonCode: 'acceptance_reversal_again',
       }),
     ).rejects.toThrow();
-    expect(await accountBalance(wallet)).toBe(await accountLedgerNet(wallet));
+    expect(await accountLedgerNet(revenue)).toBe(before);
+    expect(
+      await created.db.sql`select * from wallet_balance_snapshots where account_id = ${revenue}`,
+    ).toHaveLength(0);
   });
 
-  it('keeps user wallets isolated and prevents real concurrent double-spend', async () => {
-    const first = await signedInAt('walleta');
-    const second = await signedInAt('walletb');
-    const [firstA, firstB, secondWallet] = await Promise.all([
-      userWalletAccount(first.userId),
-      userWalletAccount(first.userId),
-      userWalletAccount(second.userId),
-    ]);
-    expect(firstA).toBe(firstB);
-    expect(firstA).not.toBe(secondWallet);
-
-    await topUpUserWallet(first.userId, '5000', `concurrency-topup-${RUN_ID}`);
-    await expect(debitUserWallet(first.userId, '6000', `insufficient-${RUN_ID}`)).rejects.toThrow();
-    expect(await countTransactions('test.user_wallet_debit', `insufficient-${RUN_ID}`)).toBe(0);
-    expect(await accountBalance(firstA)).toBe(5000n);
-
-    const attempts = await Promise.allSettled(
-      Array.from({ length: 10 }, (_, index) =>
-        debitUserWallet(first.userId, '1000', `concurrent-debit-${RUN_ID}-${index}`),
-      ),
-    );
-    const succeeded = attempts.filter((attempt) => attempt.status === 'fulfilled');
-    const failed = attempts.filter((attempt) => attempt.status === 'rejected');
-    expect(succeeded).toHaveLength(5);
-    expect(failed).toHaveLength(5);
-    expect(await accountBalance(firstA)).toBe(0n);
-    expect(await accountBalance(firstA)).toBe(await accountLedgerNet(firstA));
-    expect(await accountBalance(secondWallet)).toBe(0n);
-
+  it('isolates business credits and settles concurrent payments without a personal wallet', async () => {
+    const first = await signedInAt('rightsa');
+    const second = await signedInAt('rightsb');
+    const org = await activeBusiness(first);
+    const other = await activeBusiness(second);
+    const payment = await purchases.prepare(first.userId, {
+      purpose: 'participation_purchase',
+      organizationProfilePublicId: org.profilePublicId,
+      quantity: 3,
+      idempotencyKey: randomUUID(),
+    });
+    const settled = await Promise.all(Array.from({ length: 8 }, () => payment.settle()));
+    expect(settled.filter((x) => x === 'succeeded')).toHaveLength(1);
+    expect(settled.filter((x) => x === 'duplicate')).toHaveLength(7);
+    expect(
+      (await purchases.service.account(first.userId, org.profilePublicId)).account,
+    ).toMatchObject({ availableCredits: 3, reservedCredits: 0 });
+    expect(
+      (await purchases.service.account(second.userId, other.profilePublicId)).account
+        .availableCredits,
+    ).toBe(0);
     await expect(
-      debitUserWallet(first.userId, '1', `post-empty-debit-${RUN_ID}`),
-    ).rejects.toThrow();
-    expect(await accountBalance(firstA)).toBeGreaterThanOrEqual(0n);
-    expect(await countTransactions('test.user_wallet_debit', `post-empty-debit-${RUN_ID}`)).toBe(0);
+      purchases.service.account(second.userId, org.profilePublicId),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      created.db.sql.begin((sql) => ledger.ensureUserWalletAccount(sql, first.userId)),
+    ).rejects.toThrow('TL_WALLET_RETIRED');
+    await expect(
+      created.db.sql.begin((sql) => ledger.ensureBusinessWalletAccount(sql, org.profileId)),
+    ).rejects.toThrow('TL_WALLET_RETIRED');
+    expect(
+      await created.db
+        .sql`select id from ledger_accounts where owner_id in (${first.userId}, ${second.userId}, ${org.profileId})`,
+    ).toHaveLength(0);
   });
 
-  it('rejects new wallet EFT top-ups while preserving historical review flows', async () => {
+  it('rejects wallet EFT approval without changing history or creating spendable balance', async () => {
     const admin = await signedInAt('eftadmin');
     const user = await signedInAt('eftuser');
     await makeSuperAdmin(admin.userId);
-    const wallet = await userWalletAccount(user.userId);
-
-    const createdRequest = await user.agent
-      .post('/api/v1/wallet/bank-transfer-requests')
-      .set('Origin', ORIGIN)
-      .send({ amountKurus: '2100' });
-    expect(createdRequest.status).toBe(400);
-    expect(createdRequest.body.code).toBe('WALLET_BANK_TRANSFER_DISABLED');
-    expect(createdRequest.headers['cache-control']).toContain('no-store');
-    const historical = (
-      await created.db.sql<{ public_id: string }[]>`
-        insert into bank_transfer_requests (user_id, amount_kurus, reference_code)
-        values (${user.userId}, 2100, ${`SSP-HISTORICAL-${RUN_ID}`})
-        returning public_id
-      `
-    )[0];
-    expect(historical).toBeTruthy();
-    const publicId = historical!.public_id;
-
-    const unauthorized = await user.agent
-      .post(`/api/v1/admin/finance/eft-requests/${publicId}/approve`)
-      .set('Origin', ORIGIN);
-    expect(unauthorized.status).toBe(403);
-
+    expect(
+      (
+        await user.agent
+          .post('/api/v1/wallet/bank-transfer-requests')
+          .set('Origin', ORIGIN)
+          .send({ amountKurus: '2100' })
+      ).status,
+    ).toBe(404);
+    const [historical] = await created.db.sql<{ public_id: string }[]>`
+      insert into bank_transfer_requests(user_id, amount_kurus, reference_code)
+      values (${user.userId}, 2100, ${`SSP-${RUN_ID}`}) returning public_id`;
+    const id = historical!.public_id;
+    expect(
+      (
+        await user.agent
+          .post(`/api/v1/admin/finance/eft-requests/${id}/approve`)
+          .set('Origin', ORIGIN)
+      ).status,
+    ).toBe(403);
     const approvals = await Promise.all(
-      Array.from({ length: 10 }, () =>
-        admin.agent
-          .post(`/api/v1/admin/finance/eft-requests/${publicId}/approve`)
-          .set('Origin', ORIGIN),
+      Array.from({ length: 4 }, () =>
+        admin.agent.post(`/api/v1/admin/finance/eft-requests/${id}/approve`).set('Origin', ORIGIN),
       ),
     );
-    expect(approvals.filter((response) => response.status === 201)).toHaveLength(10);
-    const approved = (
-      await created.db.sql<{ ledger_transaction_id: string | null; status: string }[]>`
-        select ledger_transaction_id, status
-        from bank_transfer_requests
-        where public_id = ${publicId}
-        limit 1
-      `
-    )[0];
-    expect(approved?.status).toBe('approved');
-    expect(approved?.ledger_transaction_id).toBeTruthy();
-    const eftLedgerCount = (
-      await created.db.sql<{ count: string }[]>`
-        select count(*)::text as count
-        from ledger_transactions
-        where transaction_type = 'eft_wallet_topup' and correlation_id = ${publicId}
-      `
-    )[0];
-    expect(Number(eftLedgerCount?.count ?? 0)).toBe(1);
-    expect(await accountBalance(wallet)).toBe(2100n);
-
-    const rejectApproved = await admin.agent
-      .post(`/api/v1/admin/finance/eft-requests/${publicId}/reject`)
-      .set('Origin', ORIGIN)
-      .send({ reason: 'too late' });
-    expect(rejectApproved.status).toBe(400);
-    expect(await accountBalance(wallet)).toBe(2100n);
-
-    const rejectedRequest = (
-      await created.db.sql<{ public_id: string }[]>`
-        insert into bank_transfer_requests (user_id, amount_kurus, reference_code)
-        values (${user.userId}, 3100, ${`SSP-REJECT-${RUN_ID}`})
-        returning public_id
-      `
-    )[0];
-    expect(rejectedRequest).toBeTruthy();
-    const rejectUnauthorized = await user.agent
-      .post(`/api/v1/admin/finance/eft-requests/${rejectedRequest!.public_id}/reject`)
-      .set('Origin', ORIGIN)
-      .send({ reason: 'not allowed' });
-    expect(rejectUnauthorized.status).toBe(403);
-    const rejected = await admin.agent
-      .post(`/api/v1/admin/finance/eft-requests/${rejectedRequest!.public_id}/reject`)
-      .set('Origin', ORIGIN)
-      .send({ reason: 'acceptance reject' });
-    expect(rejected.status).toBe(201);
-    const rejectedLedgerCount = (
-      await created.db.sql<{ count: string }[]>`
-        select count(*)::text as count
-        from ledger_transactions
-        where transaction_type = 'eft_wallet_topup'
-          and correlation_id = ${rejectedRequest!.public_id}
-      `
-    )[0];
-    expect(Number(rejectedLedgerCount?.count ?? 0)).toBe(0);
+    expect(approvals.every((r) => r.status === 410 && r.body.code === 'TL_WALLET_RETIRED')).toBe(
+      true,
+    );
+    const [unchanged] = await created.db
+      .sql`select status, ledger_transaction_id from bank_transfer_requests where public_id = ${id}`;
+    expect(unchanged).toMatchObject({ status: 'pending', ledger_transaction_id: null });
+    expect((await admin.agent.get('/api/v1/admin/finance/eft-requests')).status).toBe(200);
+    expect(
+      (
+        await user.agent
+          .post(`/api/v1/admin/finance/eft-requests/${id}/reject`)
+          .set('Origin', ORIGIN)
+          .send({ reason: 'not allowed' })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await admin.agent
+          .post(`/api/v1/admin/finance/eft-requests/${id}/reject`)
+          .set('Origin', ORIGIN)
+          .send({ reason: 'Legacy wallet retired' })
+      ).status,
+    ).toBe(201);
+    expect(
+      await created.db.sql`select id from ledger_accounts where owner_id = ${user.userId}`,
+    ).toHaveLength(0);
+    expect(
+      await created.db.sql`select id from ledger_transactions where correlation_id = ${id}`,
+    ).toHaveLength(0);
   });
 
   it('keeps provider credentials masked, encrypted and disabled providers inert', async () => {
@@ -659,115 +531,69 @@ describe('API finance integration technical acceptance', () => {
         amountKurus: '1100',
         idempotencyKey: `disabled-${RUN_ID}`,
       });
-    expect(paymentIntent.status).toBe(400);
+    expect(paymentIntent.status).toBe(404);
+    await created.db
+      .sql`update payment_provider_configs set enabled = false where provider = 'iyzico'`;
+    try {
+      const [plan] = await created.db
+        .sql`select public_id from premium_plans where active = true limit 1`;
+      await expect(
+        purchases.prepare(user.userId, {
+          purpose: 'premium_purchase',
+          planPublicId: plan!.public_id,
+          idempotencyKey: randomUUID(),
+        }),
+      ).rejects.toMatchObject({ status: 400, response: { code: 'PAYMENT_PROVIDER_DISABLED' } });
+    } finally {
+      await created.db
+        .sql`update payment_provider_configs set enabled = true where provider = 'iyzico'`;
+    }
   });
 
-  it('accepts verified PayTR success once and rejects invalid, duplicate or mismatched callbacks', async () => {
-    const admin = await signedInAt('paytradmin');
-    const user = await signedInAt('paytruser');
-    await makeSuperAdmin(admin.userId);
-    await setPaytr(true, admin);
-    const wallet = await userWalletAccount(user.userId);
-
-    const invalidIntent = await user.agent
-      .post('/api/v1/wallet/payment-intents')
-      .set('Origin', ORIGIN)
-      .send({
-        provider: 'paytr',
-        purpose: 'wallet_topup',
-        amountKurus: '1200',
-        idempotencyKey: `invalid-callback-${RUN_ID}`,
-      });
-    expect(invalidIntent.status).toBe(201);
-    const invalidCallback = await request(created.app.getHttpServer())
-      .post('/api/v1/payments/webhooks/paytr')
-      .send({
-        merchant_oid: invalidIntent.body.paymentIntent.providerReference,
-        status: 'success',
-        total_amount: '1200',
-        hash: 'bad-hash',
-      });
-    expect(invalidCallback.status).toBeGreaterThanOrEqual(400);
-    expect(await accountBalance(wallet)).toBe(0n);
-
-    const successIntent = await user.agent
-      .post('/api/v1/wallet/payment-intents')
-      .set('Origin', ORIGIN)
-      .send({
-        provider: 'paytr',
-        purpose: 'wallet_topup',
-        amountKurus: '1400',
-        idempotencyKey: `success-callback-${RUN_ID}`,
-      });
-    expect(successIntent.status).toBe(201);
-    const reference = successIntent.body.paymentIntent.providerReference as string;
-    const successBody = {
-      merchant_oid: reference,
-      status: 'success',
-      total_amount: '1400',
-      currency: 'TL',
-      hash: paytrHash(reference, 'success', '1400'),
-    };
-    const firstSuccess = await request(created.app.getHttpServer())
-      .post('/api/v1/payments/webhooks/paytr')
-      .send(successBody);
-    expect(firstSuccess.status).toBe(200);
-    const duplicateSuccess = await request(created.app.getHttpServer())
-      .post('/api/v1/payments/webhooks/paytr')
-      .send(successBody);
-    expect(duplicateSuccess.status).toBe(200);
-    expect(await accountBalance(wallet)).toBe(1400n);
-    const successLedgerCount = (
-      await created.db.sql<{ count: string }[]>`
-        select count(*)::text as count
-        from ledger_transactions
-        where transaction_type = 'provider_wallet_topup' and correlation_id = ${reference}
-      `
-    )[0];
-    expect(Number(successLedgerCount?.count ?? 0)).toBe(1);
-
-    const mismatchIntent = await user.agent
-      .post('/api/v1/wallet/payment-intents')
-      .set('Origin', ORIGIN)
-      .send({
-        provider: 'paytr',
-        purpose: 'wallet_topup',
-        amountKurus: '1500',
-        idempotencyKey: `mismatch-callback-${RUN_ID}`,
-      });
-    expect(mismatchIntent.status).toBe(201);
-    const mismatchReference = mismatchIntent.body.paymentIntent.providerReference as string;
-    const amountMismatch = await request(created.app.getHttpServer())
-      .post('/api/v1/payments/webhooks/paytr')
-      .send({
-        merchant_oid: mismatchReference,
-        status: 'success',
-        total_amount: '1600',
-        currency: 'TL',
-        hash: paytrHash(mismatchReference, 'success', '1600'),
-      });
-    expect(amountMismatch.status).toBeGreaterThanOrEqual(400);
-    const referenceMismatch = await request(created.app.getHttpServer())
-      .post('/api/v1/payments/webhooks/paytr')
-      .send({
-        merchant_oid: `missing-${RUN_ID}`,
-        status: 'success',
-        total_amount: '1500',
-        currency: 'TL',
-        hash: paytrHash(`missing-${RUN_ID}`, 'success', '1500'),
-      });
-    expect(referenceMismatch.status).toBeGreaterThanOrEqual(400);
-    const currencyMismatch = await request(created.app.getHttpServer())
-      .post('/api/v1/payments/webhooks/paytr')
-      .send({
-        merchant_oid: mismatchReference,
-        status: 'success',
-        total_amount: '1500',
-        currency: 'USD',
-        hash: paytrHash(mismatchReference, 'success', '1500'),
-      });
-    expect(currencyMismatch.status).toBeGreaterThanOrEqual(400);
-    expect(await accountBalance(wallet)).toBe(1400n);
+  it('accepts verified direct iyzico settlement once and rejects mismatched references and prices', async () => {
+    const owner = await signedInAt('verified');
+    const org = await activeBusiness(owner);
+    const payment = await purchases.prepare(owner.userId, {
+      purpose: 'participation_purchase',
+      organizationProfilePublicId: org.profilePublicId,
+      quantity: 3,
+      idempotencyKey: randomUUID(),
+    });
+    for (const mismatch of [
+      { amountKurus: '1' },
+      { currency: 'USD' as 'TRY' },
+      { conversationId: randomUUID() },
+      { basketId: 'wallet-topup:invalid' },
+    ]) {
+      await expect(
+        created.db.sql.begin((sql) =>
+          purchases.service.settle(sql, { ...payment.verified, ...mismatch }),
+        ),
+      ).rejects.toThrow();
+    }
+    expect(
+      (await purchases.service.account(owner.userId, org.profilePublicId)).account.availableCredits,
+    ).toBe(0);
+    expect(await payment.settle()).toBe('succeeded');
+    expect(await payment.settle()).toBe('duplicate');
+    expect(
+      (await purchases.service.account(owner.userId, org.profilePublicId)).account.availableCredits,
+    ).toBe(3);
+    const failed = await purchases.prepare(owner.userId, {
+      purpose: 'participation_purchase',
+      organizationProfilePublicId: org.profilePublicId,
+      quantity: 1,
+      idempotencyKey: randomUUID(),
+    });
+    expect(
+      await created.db.sql.begin((sql) =>
+        purchases.service.settle(sql, { ...failed.verified, status: 'failed' }),
+      ),
+    ).toBe('failed');
+    expect(
+      (await purchases.service.account(owner.userId, org.profilePublicId)).account.availableCredits,
+    ).toBe(3);
+    expect(await countTransactions('payment.iyzico.purchase', payment.verified.paymentId!)).toBe(1);
   });
 
   it('keeps Shopier webhook verification disabled without synthetic signature logic', async () => {
@@ -783,7 +609,7 @@ describe('API finance integration technical acceptance', () => {
         credentials: { webhookSecret: `shopier-secret-${RUN_ID}` },
       });
     expect(enabled.status).toBe(200);
-    const wallet = await userWalletAccount(user.userId);
+
     const callback = await request(created.app.getHttpServer())
       .post('/api/v1/payments/webhooks/shopier')
       .send({
@@ -793,123 +619,81 @@ describe('API finance integration technical acceptance', () => {
         signature: 'invented',
       });
     expect(callback.status).toBeGreaterThanOrEqual(400);
-    expect(await accountBalance(wallet)).toBe(0n);
+    expect(
+      await created.db.sql`select id from ledger_accounts where owner_id = ${user.userId}`,
+    ).toHaveLength(0);
   });
 
-  it('settles auction payments through business wallet and manual EFT without duplicate ledger movement', async () => {
-    const admin = await signedInAt('auctionpayadmin');
+  it('consumes auction rights once without business-wallet or manual EFT obligations', async () => {
+    const admin = await signedInAt('creditadmin');
     await makeSuperAdmin(admin.userId);
-    const businessOwner = await signedInAt('auctionpaybiz');
-    const businessAuction = await createPaymentAuction(admin, businessOwner, '9000');
-    await creditBusinessWallet(
-      businessAuction.org.profileId,
-      '9000',
-      `business-wallet-credit-${RUN_ID}`,
-    );
-    await ledger.payAuctionFromBusinessBalance(businessAuction.publicId, businessOwner.userId);
-    await ledger.payAuctionFromBusinessBalance(businessAuction.publicId, businessOwner.userId);
-    const businessPaymentCount = (
-      await created.db.sql<{ count: string }[]>`
-        select count(*)::text as count
-        from ledger_transactions
-        where transaction_type = 'auction_business_wallet_payment'
-          and correlation_id = ${businessAuction.publicId}
-      `
-    )[0];
-    expect(Number(businessPaymentCount?.count ?? 0)).toBe(1);
-    const awarded = (
-      await created.db.sql<{ status: string }[]>`
-        select status from event_auctions where public_id = ${businessAuction.publicId}
-      `
-    )[0];
-    expect(awarded?.status).toBe('awarded');
-
-    const insufficientOwner = await signedInAt('auctioninsuff');
-    const insufficientAuction = await createPaymentAuction(admin, insufficientOwner, '9100');
-    await expect(
-      ledger.payAuctionFromBusinessBalance(insufficientAuction.publicId, insufficientOwner.userId),
-    ).rejects.toThrow();
-    const failedAuction = (
-      await created.db.sql<{ status: string }[]>`
-        select status from event_auctions where public_id = ${insufficientAuction.publicId}
-      `
-    )[0];
-    expect(failedAuction?.status).toBe('payment_pending');
-
-    const manualOwner = await signedInAt('auctionmanual');
-    const manualAuction = await createPaymentAuction(admin, manualOwner, '9200');
-    const confirmed = await admin.agent
-      .post(`/api/v1/admin/auctions/${manualAuction.publicId}/payment/confirm-manual`)
-      .set('Origin', ORIGIN);
-    expect(confirmed.status).toBe(201);
-    const confirmedAgain = await admin.agent
-      .post(`/api/v1/admin/auctions/${manualAuction.publicId}/payment/confirm-manual`)
-      .set('Origin', ORIGIN);
-    expect(confirmedAgain.status).toBe(201);
-    const manualPaymentCount = (
-      await created.db.sql<{ count: string }[]>`
-        select count(*)::text as count
-        from ledger_transactions
-        where transaction_type = 'auction_eft_payment'
-          and correlation_id = ${manualAuction.publicId}
-      `
-    )[0];
-    expect(Number(manualPaymentCount?.count ?? 0)).toBe(1);
-
-    const defaultOwner = await signedInAt('auctiondefault');
-    const defaultAuction = await createPaymentAuction(admin, defaultOwner, '9300');
-    const defaulted = await admin.agent
-      .post(`/api/v1/admin/auctions/${defaultAuction.publicId}/payment/mark-default`)
-      .set('Origin', ORIGIN);
-    expect(defaulted.status).toBe(201);
-    const defaultLedgerCount = (
-      await created.db.sql<{ count: string }[]>`
-        select count(*)::text as count
-        from ledger_transactions
-        where correlation_id = ${defaultAuction.publicId}
-      `
-    )[0];
-    expect(Number(defaultLedgerCount?.count ?? 0)).toBe(0);
+    const owner = await signedInAt('creditowner');
+    const auction = await createPaymentAuction(admin, owner);
+    const again = await admin.agent
+      .post(`/api/v1/admin/auctions/${auction.publicId}/select-winner`)
+      .set('Origin', ORIGIN)
+      .send({ bidPublicId: auction.bidPublicId, reason: 'Idempotent selection' });
+    expect(again.status).toBe(201);
+    expect(again.body.auction.status).toBe('awarded');
+    expect(again.body.auction.paymentObligation).toBeNull();
+    expect(
+      (await purchases.service.account(owner.userId, auction.org.profilePublicId)).account,
+    ).toMatchObject({ availableCredits: 0, reservedCredits: 0 });
+    expect(
+      await created.db
+        .sql`select id from participation_movements where organization_profile_id = ${auction.org.profileId} and type = 'CONSUME'`,
+    ).toHaveLength(1);
+    await ledger.payAuctionFromBusinessBalance(auction.publicId, owner.userId);
+    await ledger.confirmAuctionManualEft(auction.publicId, admin.userId);
+    expect(
+      await created.db
+        .sql`select id from ledger_transactions where correlation_id = ${auction.publicId}`,
+    ).toHaveLength(0);
+    expect(
+      await created.db
+        .sql`select id from auction_payment_obligations where auction_id = (select id from event_auctions where public_id = ${auction.publicId})`,
+    ).toHaveLength(0);
   });
 
-  it('sets no-store finance responses, hides internal IDs and exposes no transfer or cash-out route', async () => {
+  it('sets no-store for business rights and purchase results and exposes no personal wallet or transfers', async () => {
     const admin = await signedInAt('securityadmin');
     const user = await signedInAt('securityuser');
     await makeSuperAdmin(admin.userId);
-    await topUpUserWallet(user.userId, '1000', `security-topup-${RUN_ID}`);
-
-    const wallet = await user.agent.get('/api/v1/wallet');
-    expect(wallet.status).toBe(200);
-    expect(wallet.headers['cache-control']).toContain('no-store');
-    const transactions = await user.agent.get('/api/v1/wallet/transactions');
-    expect(transactions.status).toBe(200);
-    expect(transactions.headers['cache-control']).toContain('no-store');
+    const org = await activeBusiness(user);
+    const payment = await purchases.credits(user.userId, org.profilePublicId, 1);
+    const rights = await user.agent.get(
+      `/api/v1/organizations/${org.profilePublicId}/participation-rights`,
+    );
+    expect(rights.status).toBe(200);
+    expect(rights.headers['cache-control']).toContain('no-store');
+    expect(rights.body.account).toMatchObject({ availableCredits: 1, reservedCredits: 0 });
+    const result = await user.agent.get(`/api/v1/purchases/${payment.purchase.publicId}`);
+    expect(result.status).toBe(200);
+    expect(result.headers['cache-control']).toContain('no-store');
+    expect((await admin.agent.get(`/api/v1/purchases/${payment.purchase.publicId}`)).status).toBe(
+      404,
+    );
+    expect(
+      (await admin.agent.get(`/api/v1/organizations/${org.profilePublicId}/participation-rights`))
+        .status,
+    ).toBe(403);
     const providers = await admin.agent.get('/api/v1/admin/finance/providers');
     expect(providers.status).toBe(200);
     expect(providers.headers['cache-control']).toContain('no-store');
-
-    const serializedWallet = JSON.stringify(wallet.body);
-    const serializedTransactions = JSON.stringify(transactions.body);
-    expect(serializedWallet).not.toContain('accountId');
-    expect(serializedWallet).not.toContain('accountPublicId');
-    expect(serializedTransactions).not.toContain('accountId');
-    expect(serializedTransactions).not.toContain('accountPublicId');
-    expect(serializedTransactions).not.toContain(PAYTR_KEY);
-    expect(serializedTransactions).not.toContain(PAYTR_SALT);
-
-    const transfer = await user.agent
-      .post('/api/v1/wallet/transfer')
-      .set('Origin', ORIGIN)
-      .send({ amountKurus: '100', toUserId: admin.userId });
-    const cashOut = await user.agent
-      .post('/api/v1/wallet/cash-out')
-      .set('Origin', ORIGIN)
-      .send({ amountKurus: '100' });
-    expect(transfer.status).toBe(404);
-    expect(cashOut.status).toBe(404);
-    expect(await finance.wallet(user.userId)).toEqual({
-      currency: 'TRY',
-      availableBalanceKurus: '1000',
-    });
+    const serialized = JSON.stringify([rights.body, result.body]);
+    for (const hidden of ['accountId', 'accountPublicId', 'password', PAYTR_KEY, PAYTR_SALT])
+      expect(serialized).not.toContain(hidden);
+    for (const path of ['/wallet', '/wallet/transactions', `/organizations/${org.publicId}/wallet`])
+      expect((await user.agent.get('/api/v1' + path)).status).toBe(404);
+    for (const action of ['transfer', 'cash-out', 'payment-intents'])
+      expect(
+        (
+          await user.agent
+            .post('/api/v1/wallet/' + action)
+            .set('Origin', ORIGIN)
+            .send({ amountKurus: '100' })
+        ).status,
+      ).toBe(404);
+    await expect(finance.wallet(user.userId)).rejects.toThrow('TL_WALLET_RETIRED');
   });
 });

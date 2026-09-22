@@ -1,4 +1,5 @@
 export * from './passport.js';
+export * from './participation.js';
 export {
   adminActionOkResponseSchema,
   adminUserBadgeCatalogResponseSchema,
@@ -377,6 +378,7 @@ export {
   eventDecisionRequestSchema,
   eventDiscoverCalendarItemSchema,
   eventDiscoverCalendarQuerySchema,
+  eventCalendarAgendaQuerySchema,
   eventDiscoverCalendarResponseSchema,
   eventJoinCtaSchema,
   eventAttendanceLevelSchema,
@@ -928,6 +930,7 @@ export {
   adminInterestCategoriesResponseSchema,
   adminInterestCategoryRequestSchema,
   adminInterestRequestSchema,
+  adminInterestPatchRequestSchema,
   adminInterestsResponseSchema,
   adminSurveyOptionRequestSchema,
   adminSurveyOptionPatchRequestSchema,
@@ -954,6 +957,7 @@ export {
   type UserInterestScore,
   type AdminInterestCategoryRequest,
   type AdminInterestRequest,
+  type AdminInterestPatchRequest,
   type AdminSurveyQuestionRequest,
   type AdminSurveyQuestionPatchRequest,
   type AdminSurveyOptionRequest,

@@ -45,14 +45,14 @@ export default function Page() {
           amaçlarıyla işlenebilir.
         </li>
         <li>
-          Finansal işlemler: yükleme veya satın alma tutarı, işlem referansı, ödeme durumu, cüzdan
+          Finansal işlemler: satın alma tutarı, işlem referansı, ödeme durumu, Katılım Hakkı
           hareketleri ve gerekli faturalama bilgileri; ödemelerin doğrulanması, hizmet sunumu,
           muhasebe ve yasal yükümlülükler için kullanılır.
         </li>
       </ul>
       <h2>Ödemeler ve üçüncü taraf sağlayıcılar</h2>
       <p>
-        Mevcut kartla bakiye yükleme akışında üçüncü taraf ödeme sağlayıcısı iyzico kullanılır. Kart
+        Katılım Hakkı, Premium ve reklam satın alımlarında ödeme sağlayıcısı iyzico kullanılır. Kart
         bilgileri sağlayıcının ödeme sayfasında girilir. SosyoSpark ödeme formu, bu işlem için
         kimlik numarası, cep telefonu ve fatura/kayıt adresi ister; gerekli alıcı ve işlem bilgileri
         ödeme başlatılırken sağlayıcıya iletilir. Sağlayıcı kendi hizmetleri kapsamında kişisel veri

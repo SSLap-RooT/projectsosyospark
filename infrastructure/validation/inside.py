@@ -7,6 +7,7 @@ import socket
 import subprocess
 import sys
 import time
+from urllib.parse import quote
 
 ROOT = Path('/workspace')
 FAILURES = []
@@ -66,6 +67,12 @@ def environment():
                MINIO_ACCESS_KEY='portable-fixture', MINIO_SECRET_KEY='portable-fixture-only',
                PASSPORT_DISPOSABLE_TEST='YES', NODE_OPTIONS='--max-old-space-size=1280',
                TURBO_TELEMETRY_DISABLED='1', NEXT_TELEMETRY_DISABLED='1', DO_NOT_TRACK='1')
+    # The same disposable PostgreSQL instance, but a separate migrated database:
+    # participation tests change global settings and must not affect other suites.
+    env['PARTICIPATION_TEST_DATABASE_URL'] = (
+        'postgresql://' + quote(env['POSTGRES_USER'], safe='') + ':' +
+        quote(env['POSTGRES_PASSWORD'], safe='') + '@127.0.0.1:' +
+        env['POSTGRES_PORT'] + '/participation_test')
     return env
 
 

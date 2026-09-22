@@ -5,6 +5,7 @@ import type { ApiEnv } from '@sosyospark/config';
 import type {
   CreateBankTransferRequest,
   CreatePaymentIntent,
+  DirectPurchase,
   FinanceCursorQuery,
   UpdateProviderConfig,
 } from '@sosyospark/contracts/finance';
@@ -18,6 +19,7 @@ import {
   type IyzicoVerifiedPayment,
 } from './iyzico-provider.js';
 import { adapterFor, type PaymentProvider, type ProviderCredentials } from './payment-providers.js';
+import { DirectPurchasesService } from './direct-purchases.service.js';
 
 // postgres-js transaction helper overloads are not exported through the database facade.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -476,6 +478,21 @@ export class FinanceService {
     @Inject(IyzicoProvider) private readonly iyzico: IyzicoProvider,
   ) {}
 
+  async createDirectPurchase(userId: string, input: DirectPurchase, buyerIp?: string) {
+    const buyer = await this.iyzicoBuyer(userId, input, buyerIp);
+    try {
+      return await new DirectPurchasesService(
+        this.database,
+        this.env,
+        this.ledger,
+        this.iyzico,
+      ).create(userId, input, buyer);
+    } catch (error) {
+      if (error instanceof IyzicoProviderError) this.rethrowIyzico(error);
+      throw error;
+    }
+  }
+
   async wallet(userId: string) {
     const accountId = await this.database.sql.begin((sql) =>
       this.ledger.ensureUserWalletAccount(sql, userId),
@@ -503,7 +520,7 @@ export class FinanceService {
       >`
         select public_id, amount_kurus::text, currency, status
         from payment_intents
-        where public_id = ${publicId} and user_id = ${userId} and purpose = 'wallet_topup'
+        where public_id = ${publicId} and user_id = ${userId}
         limit 1
       `
     )[0];
@@ -590,6 +607,8 @@ export class FinanceService {
       )[0];
       if (!request) throwError('EFT_REQUEST_NOT_FOUND', 'EFT request not found', 404);
       if (request.status === 'approved') return;
+      if (request.status === 'pending')
+        throwError('TL_WALLET_RETIRED', 'New wallet credits cannot be approved.', 410);
       if (request.status !== 'pending')
         throwError('EFT_REQUEST_NOT_PENDING', 'EFT request is not pending');
       const platformCash = await this.ledger.ensurePlatformAccount(sql, 'platform_cash_eft');
@@ -703,6 +722,8 @@ export class FinanceService {
   }
 
   async createPaymentIntent(userId: string, input: CreatePaymentIntent, buyerIp?: string) {
+    if (input.purpose === 'wallet_topup')
+      throwError('TL_WALLET_RETIRED', 'TL wallet is no longer available', 410);
     const amount = normalizeKurus(input.amountKurus);
     const config = await this.providerConfig(input.provider);
     if (!config.enabled)
@@ -941,6 +962,8 @@ export class FinanceService {
         sql,
         provider === 'paytr' ? 'platform_cash_paytr' : 'platform_cash_shopier',
       );
+      if (intent.purpose === 'wallet_topup')
+        throwError('TL_WALLET_RETIRED', 'Legacy top-up requires financial review.', 409);
       const targetAccount =
         intent.purpose === 'wallet_topup'
           ? await this.ledger.ensureUserWalletAccount(sql, intent.user_id ?? '')
@@ -1012,6 +1035,7 @@ export class FinanceService {
       verified = await this.iyzico.retrieve({
         token,
         intentPublicId: intent.public_id,
+        ...(intent.purpose !== 'wallet_topup' ? { basketId: `purchase:${intent.public_id}` } : {}),
         environment: config.environment,
       });
     } catch (error) {
@@ -1024,7 +1048,7 @@ export class FinanceService {
   }
 
   iyzicoReturnUrl(publicId: string): string {
-    const returnUrl = new URL('/cuzdan/bakiye-yukle', this.env.APP_ORIGIN);
+    const returnUrl = new URL('/satin-al/sonuc', this.env.APP_ORIGIN);
     returnUrl.searchParams.set('paymentIntent', publicId);
     return returnUrl.toString();
   }
@@ -1052,6 +1076,7 @@ export class FinanceService {
       verified = await this.iyzico.retrieve({
         token: reference.token,
         intentPublicId: intent.public_id,
+        ...(intent.purpose !== 'wallet_topup' ? { basketId: `purchase:${intent.public_id}` } : {}),
         environment: config.environment,
       });
     } catch (error) {
@@ -1203,7 +1228,7 @@ export class FinanceService {
 
   private async iyzicoBuyer(
     userId: string,
-    input: CreatePaymentIntent,
+    input: Pick<CreatePaymentIntent, 'iyzicoBuyer'>,
     buyerIp?: string,
   ): Promise<IyzicoBuyer> {
     const supplement = input.iyzicoBuyer;
@@ -1250,10 +1275,10 @@ export class FinanceService {
     };
   }
 
-  private async iyzicoIntent(token: string): Promise<{ public_id: string }> {
+  private async iyzicoIntent(token: string): Promise<{ public_id: string; purpose: string }> {
     const row = (
-      await this.database.sql<{ public_id: string }[]>`
-        select public_id
+      await this.database.sql<{ public_id: string; purpose: string }[]>`
+        select public_id, purpose
         from payment_intents
         where provider = 'iyzico' and provider_reference = ${token}
         limit 1
@@ -1273,6 +1298,12 @@ export class FinanceService {
     sql: Query,
     verified: IyzicoVerifiedPayment,
   ): Promise<'succeeded' | 'failed' | 'pending' | 'duplicate'> {
+    if (verified.basketId.startsWith('purchase:')) {
+      return new DirectPurchasesService(this.database, this.env, this.ledger, this.iyzico).settle(
+        sql,
+        verified,
+      );
+    }
     const intent = (
       await sql<
         {
@@ -1299,6 +1330,12 @@ export class FinanceService {
       throwError('IYZICO_PAYMENT_REFERENCE_MISMATCH', 'iyzico payment reference mismatch');
     }
     if (intent.status === 'succeeded') return 'duplicate';
+    if (intent.purpose === 'wallet_topup')
+      throwError(
+        'TL_WALLET_RETIRED',
+        'Legacy top-up requires financial review; no spendable balance can be created.',
+        409,
+      );
     if (verified.status === 'pending') return 'pending';
     if (verified.status !== 'succeeded') {
       await sql`

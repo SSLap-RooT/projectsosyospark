@@ -92,7 +92,7 @@ describe('iyzico Checkout Form provider', () => {
           {
             id: INTENT,
             price: '12.34',
-            name: 'SosyoSpark Cüzdan Bakiye Yükleme',
+            name: 'SosyoSpark Dijital Hizmet',
             category1: 'Dijital Hizmet',
             itemType: 'VIRTUAL',
           },

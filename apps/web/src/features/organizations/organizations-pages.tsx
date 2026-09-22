@@ -151,7 +151,7 @@ const copy = {
     branchName: 'Şube adı',
     createBranch: 'Şube oluştur',
     manage: 'Yönet',
-    wallet: 'İşletme cüzdanı',
+    wallet: 'Katılım Haklarım',
     ads: 'Reklamlar',
     campaigns: 'Kampanyalar',
     auctions: 'İhaleler',
@@ -249,7 +249,7 @@ const copy = {
     branchName: 'Branch name',
     createBranch: 'Create branch',
     manage: 'Manage',
-    wallet: 'Organization wallet',
+    wallet: 'Participation Rights',
     ads: 'Ads',
     campaigns: 'Campaigns',
     auctions: 'Auctions',
@@ -347,7 +347,7 @@ const copy = {
     branchName: 'Filialname',
     createBranch: 'Filiale erstellen',
     manage: 'Verwalten',
-    wallet: 'Organisations-Wallet',
+    wallet: 'Teilnahmerechte',
     ads: 'Anzeigen',
     campaigns: 'Kampagnen',
     auctions: 'Ausschreibungen',
@@ -1110,7 +1110,6 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
           <div className="biz-header__top">
             <div className="biz-header__logo-wrap">
               {item.logoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
                 <img className="biz-header__logo" src={item.logoUrl} alt={item.displayName} />
               ) : (
                 <div className="biz-header__avatar-fallback">
@@ -1309,7 +1308,6 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
           <div className="biz-gallery">
             {gallery.map((image) => (
               <a key={image.publicId} href={image.imageUrl} target="_blank" rel="noreferrer">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={image.imageUrl} alt={image.altText ?? item.displayName} />
               </a>
             ))}
@@ -1832,7 +1830,7 @@ export function OrganizationManagePage({
     locale === 'en'
       ? {
           title: 'Business tools',
-          wallet: 'Ledger balance and payments',
+          wallet: 'Available and reserved rights',
           ads: 'Sponsored placements',
           auctions: 'Sealed-bid opportunities',
           campaigns: 'Offers and redemption',
@@ -1840,14 +1838,14 @@ export function OrganizationManagePage({
       : locale === 'de'
         ? {
             title: 'Unternehmenswerkzeuge',
-            wallet: 'Saldo und Zahlungen',
+            wallet: 'Verfügbare und reservierte Rechte',
             ads: 'Gesponserte Platzierungen',
             auctions: 'Verdeckte Ausschreibungen',
             campaigns: 'Angebote und Einlösung',
           }
         : {
             title: 'İşletme araçları',
-            wallet: 'Bakiye ve ödemeler',
+            wallet: 'Kullanılabilir ve blokeli haklar',
             ads: 'Sponsorlu yayınlar',
             auctions: 'Kapalı teklif fırsatları',
             campaigns: 'Teklifler ve kod doğrulama',
@@ -2256,7 +2254,6 @@ export function OrganizationManagePage({
                     void run(() => deleteOrganizationGalleryImage(publicId, image.publicId))
                   }
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={image.imageUrl} alt="" />
                 </button>
               ))}

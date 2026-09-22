@@ -17,6 +17,18 @@ export class SafeHttpExceptionFilter implements ExceptionFilter {
     const request = ctx.getRequest<Request>();
     const requestId = request.header(CORRELATION_HEADER) ?? 'unknown';
 
+    const creditErrors: Record<string, string> = {
+      INSUFFICIENT_PARTICIPATION_CREDITS: 'Bu ihaleye katılmak için yeterli Katılım Hakkınız yok.',
+      AUCTION_REQUIRED_CREDITS_LOCKED: 'İlk katılımdan sonra gerekli Katılım Hakkı değiştirilemez.',
+      PARTICIPATION_RESERVATION_REQUIRED: 'Aktif Katılım Hakkı rezervasyonu gerekli.',
+    };
+    if (exception instanceof Error && creditErrors[exception.message]) {
+      response
+        .status(HttpStatus.CONFLICT)
+        .json({ code: exception.message, message: creditErrors[exception.message], requestId });
+      return;
+    }
+
     if (exception instanceof AuthHttpException) {
       response.status(exception.getStatus()).json({
         code: exception.errorCode,

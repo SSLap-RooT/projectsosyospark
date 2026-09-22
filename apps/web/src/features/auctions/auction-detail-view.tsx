@@ -1,4 +1,5 @@
 'use client';
+import { purchaseJson } from '../finance/direct-purchases';
 
 import type { BusinessAuction } from '@sosyospark/contracts/auctions';
 import Link from 'next/link';
@@ -50,6 +51,7 @@ export function AuctionDetailPage({ locale, publicId }: { locale: Locale; public
   const messages = getMessages(locale);
   const links = usePanelLinks(locale);
   const [auction, setAuction] = useState<BusinessAuction | null>(null);
+  const [availableCredits, setAvailableCredits] = useState<number | null>(null);
   const [amount, setAmount] = useState('');
   const [participantBenefit, setParticipantBenefit] = useState('');
   const [facilityCommitments, setFacilityCommitments] = useState('');
@@ -73,6 +75,14 @@ export function AuctionDetailPage({ locale, publicId }: { locale: Locale; public
 
   useEffect(() => void load(), [load]);
   useEffect(() => {
+    const profile = auction?.myEligibility?.organizationProfilePublicId;
+    if (!profile || !auction?.requiredParticipationCredits) return;
+    setAvailableCredits(null);
+    void purchaseJson(`/api/v1/organizations/${profile}/participation-rights`)
+      .then((result) => setAvailableCredits(result.account.availableCredits))
+      .catch(() => setAvailableCredits(null));
+  }, [auction]);
+  useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30000);
     return () => window.clearInterval(timer);
   }, []);
@@ -82,13 +92,13 @@ export function AuctionDetailPage({ locale, publicId }: { locale: Locale; public
     if (busy || !auction) return;
     const profile = auction.myEligibility?.organizationProfilePublicId;
     const amountKurus = tlToKurus(amount);
-    if (!profile || !amountKurus) return;
+    if (!profile || (!auction.requiredParticipationCredits && !amountKurus)) return;
     setBusy(true);
     setError(null);
     try {
       const input = {
         organizationProfilePublicId: profile,
-        amountKurus,
+        ...(auction.requiredParticipationCredits ? {} : { amountKurus }),
         participantBenefit: participantBenefit.trim(),
         facilityCommitments: facilityCommitments
           .split('\n')
@@ -100,8 +110,8 @@ export function AuctionDetailPage({ locale, publicId }: { locale: Locale; public
       else await submitAuctionBid(publicId, input);
       setAmount('');
       await load();
-    } catch {
-      setError(t.error);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t.error);
     } finally {
       setBusy(false);
     }
@@ -156,7 +166,11 @@ export function AuctionDetailPage({ locale, publicId }: { locale: Locale; public
   }
 
   const eligibility = auction.myEligibility;
-  const canBid = auction.status === 'open' && eligibility?.eligible === true;
+  const creditsSufficient =
+    !auction.requiredParticipationCredits ||
+    (availableCredits !== null && availableCredits >= auction.requiredParticipationCredits) ||
+    auction.myBid?.status === 'submitted';
+  const canBid = auction.status === 'open' && eligibility?.eligible === true && creditsSufficient;
   const org = auction.organization;
   const location = [org.districtName, org.provinceName].filter(Boolean).join(' / ');
   const remaining = formatRemaining(auction.closesAt, locale, t, now);
@@ -349,8 +363,10 @@ export function AuctionDetailPage({ locale, publicId }: { locale: Locale; public
               <dd>{auction.scope === 'province' ? t.province : t.district}</dd>
             </div>
             <div>
-              <dt>{t.paymentHours}</dt>
-              <dd>{auction.paymentWindowHours}</dd>
+              <dt>
+                {auction.requiredParticipationCredits ? 'Gerekli Katılım Hakkı' : t.paymentHours}
+              </dt>
+              <dd>{auction.requiredParticipationCredits ?? auction.paymentWindowHours}</dd>
             </div>
             {auction.winnerOrganizationName ? (
               <div>
@@ -364,7 +380,9 @@ export function AuctionDetailPage({ locale, publicId }: { locale: Locale; public
               <p>
                 {t.myBid}:{' '}
                 <strong className="ss-money">
-                  {formatMoney(auction.myBid.amountKurus, locale)}
+                  {auction.requiredParticipationCredits
+                    ? `${auction.requiredParticipationCredits} Katılım Hakkı`
+                    : formatMoney(auction.myBid.amountKurus, locale)}
                 </strong>
               </p>
               <div className="ss-tags">
@@ -411,21 +429,34 @@ export function AuctionDetailPage({ locale, publicId }: { locale: Locale; public
         </section>
 
         <section className="auction-doc__section" id="auction-bid">
+          {auction.requiredParticipationCredits ? (
+            <p>
+              Bu ihaleye katılmak için {auction.requiredParticipationCredits} Katılım Hakkı gerekir.
+            </p>
+          ) : null}
+          {auction.requiredParticipationCredits && availableCredits !== null ? (
+            <p>Kullanılabilir Katılım Hakkı: {availableCredits}</p>
+          ) : null}
+          {!creditsSufficient && availableCredits !== null ? (
+            <p role="alert">Bu ihaleye katılmak için yeterli Katılım Hakkınız yok.</p>
+          ) : null}
           <h2>{t.bidSection}</h2>
           {canBid ? (
             <>
               {error ? <InlineAlert>{error}</InlineAlert> : null}
               <form className="ss-form" onSubmit={(event) => void sendBid(event)}>
-                <label className="ss-label">
-                  {t.amount}
-                  <input
-                    inputMode="decimal"
-                    value={amount}
-                    required
-                    suppressHydrationWarning
-                    onChange={(event) => setAmount(event.target.value)}
-                  />
-                </label>
+                {!auction.requiredParticipationCredits ? (
+                  <label className="ss-label">
+                    {t.amount}
+                    <input
+                      inputMode="decimal"
+                      value={amount}
+                      required
+                      suppressHydrationWarning
+                      onChange={(event) => setAmount(event.target.value)}
+                    />
+                  </label>
+                ) : null}
                 <label className="ss-label">
                   {t.participantBenefit}
                   <textarea

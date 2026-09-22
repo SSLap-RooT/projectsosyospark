@@ -6,7 +6,7 @@ import { seedTurkiyeLocations } from '@sosyospark/database';
 import request from 'supertest';
 import sharp from 'sharp';
 import { createApiApp, type CreatedApi } from './create-app.js';
-import { FinancialLedgerService } from './finance/finance.service.js';
+import { directPurchaseFixture } from './finance/test-direct-purchase.js';
 import { grantEventPosting } from './posts/test-event-posting.js';
 
 const ORIGIN = 'http://127.0.0.1:3000';
@@ -84,7 +84,8 @@ function pngChunk(type: string, data: Buffer): Buffer {
 
 describe('API Phase 14 premium and ads integration', () => {
   let created: CreatedApi;
-  let ledger: FinancialLedgerService;
+  let purchases: ReturnType<typeof directPurchaseFixture>;
+  let adPrices: { code: string; price_kurus: string | null }[];
   let antalyaProvinceId: string;
   let muratpasaDistrictId: string;
   let kepezDistrictId: string;
@@ -107,7 +108,13 @@ describe('API Phase 14 premium and ads integration', () => {
     });
     created = await createApiApp(env);
     await created.app.init();
-    ledger = created.app.get(FinancialLedgerService);
+    purchases = directPurchaseFixture(created.db);
+    await purchases.setup();
+    adPrices = await created.db.sql<
+      { code: string; price_kurus: string | null }[]
+    >`select code, price_kurus::text from ad_packages`;
+    await created.db
+      .sql`update ad_packages set price_kurus = case code when 'weekly' then 10000 else 30000 end`;
     await seedTurkiyeLocations(created.db);
     await resetPhase14Settings();
 
@@ -134,6 +141,10 @@ describe('API Phase 14 premium and ads integration', () => {
   });
 
   afterAll(async () => {
+    await purchases.restore();
+    for (const price of adPrices)
+      await created.db
+        .sql`update ad_packages set price_kurus = ${price.price_kurus} where code = ${price.code}`;
     await resetPhase14Settings();
     await created.app.close();
     await created.db.close();
@@ -204,81 +215,42 @@ describe('API Phase 14 premium and ads integration', () => {
     `;
   }
 
-  async function platformAccount(
-    accountType: Parameters<FinancialLedgerService['ensurePlatformAccount']>[1],
-  ) {
-    return created.db.sql.begin((sql) => ledger.ensurePlatformAccount(sql, accountType));
-  }
-
-  async function userWalletAccount(userId: string) {
-    return created.db.sql.begin((sql) => ledger.ensureUserWalletAccount(sql, userId));
-  }
-
-  async function businessWalletAccount(profileId: string) {
-    return created.db.sql.begin((sql) => ledger.ensureBusinessWalletAccount(sql, profileId));
-  }
-
-  async function topUpUserWallet(userId: string, amountKurus: string, key: string = randomUUID()) {
-    const platformCash = await platformAccount('platform_cash_eft');
-    const wallet = await userWalletAccount(userId);
-    return ledger.post({
-      transactionType: 'test_phase14_user_topup',
-      correlationId: `phase14-user-topup:${key}`,
-      idempotencyActorId: userId,
-      idempotencyOperation: 'test.phase14.user_topup',
-      idempotencyKey: key,
-      descriptionCode: 'test_phase14_user_topup',
-      createdByUserId: userId,
-      entries: [
-        { accountId: platformCash, direction: 'debit', amountKurus },
-        { accountId: wallet, direction: 'credit', amountKurus },
-      ],
+  async function buyPremium(user: SignedInUser, planPublicId: string, idempotencyKey: string) {
+    const payment = await purchases.prepare(user.userId, {
+      purpose: 'premium_purchase',
+      planPublicId,
+      idempotencyKey,
     });
+    await payment.settle();
+    const response = await user.agent.get('/api/v1/premium/status');
+    expect(response.status).toBe(200);
+    const [subscription] = await created.db.sql<
+      { publicId: string; expiresAt: Date; planCode: string }[]
+    >`
+      select s.public_id as "publicId", s.expires_at as "expiresAt", p.code as "planCode"
+      from user_premium_subscriptions s join premium_plans p on p.id = s.plan_id
+      where s.user_id = ${user.userId} and s.status = 'active'`;
+    expect(subscription).toBeDefined();
+    return { status: response.body.status, subscription: subscription!, payment };
   }
 
-  async function topUpBusinessWallet(
-    profileId: string,
-    amountKurus: string,
-    key: string = randomUUID(),
-  ) {
-    const platformCash = await platformAccount('platform_cash_eft');
-    const wallet = await businessWalletAccount(profileId);
-    return ledger.post({
-      transactionType: 'test_phase14_business_topup',
-      correlationId: `phase14-business-topup:${key}`,
-      idempotencyActorId: profileId,
-      idempotencyOperation: 'test.phase14.business_topup',
-      idempotencyKey: key,
-      descriptionCode: 'test_phase14_business_topup',
-      createdByUserId: null,
-      entries: [
-        { accountId: platformCash, direction: 'debit', amountKurus },
-        { accountId: wallet, direction: 'credit', amountKurus },
-      ],
+  async function buyAd(user: SignedInUser, campaignPublicId: string, idempotencyKey: string) {
+    const payment = await purchases.prepare(user.userId, {
+      purpose: 'ad_purchase',
+      campaignPublicId,
+      idempotencyKey,
     });
+    await payment.settle();
+    const response = await user.agent.get(`/api/v1/ads/${campaignPublicId}`);
+    expect(response.status).toBe(200);
+    return { campaign: response.body.campaign as Campaign, payment };
   }
 
-  async function accountBalance(accountId: string) {
-    const row = (
-      await created.db.sql<{ balance_kurus: string }[]>`
-        select coalesce(balance_kurus, 0)::text as balance_kurus
-        from wallet_balance_snapshots
-        where account_id = ${accountId}
-        limit 1
-      `
-    )[0];
-    return BigInt(row?.balance_kurus ?? '0');
-  }
-
-  async function accountLedgerNet(accountId: string) {
-    const row = (
-      await created.db.sql<{ net: string }[]>`
-        select coalesce(sum(case when direction = 'credit' then amount_kurus else -amount_kurus end), 0)::text as net
-        from ledger_entries
-        where account_id = ${accountId}
-      `
-    )[0];
-    return BigInt(row?.net ?? '0');
+  async function assertNoWallet(userId: string, profileId?: string) {
+    expect(
+      await created.db
+        .sql`select id from ledger_accounts where owner_id = ${userId} or owner_id = ${profileId ?? null}`,
+    ).toHaveLength(0);
   }
 
   async function ledgerCount(operation: string, keyOrCorrelation: string) {
@@ -372,7 +344,10 @@ describe('API Phase 14 premium and ads integration', () => {
     const pricing = await owner.agent.get('/api/v1/ads/pricing');
     expect(pricing.status).toBe(200);
     const scope = params.scope ?? 'district';
-    const rule = pricing.body.pricing.find((item: { scope: string }) => item.scope === scope);
+    const rule = pricing.body.pricing.find(
+      (item: { publicId: string }) =>
+        item.publicId === (scope === 'district' ? 'weekly' : 'monthly'),
+    );
     expect(rule).toBeDefined();
     const response = await owner.agent
       .post('/api/v1/ads')
@@ -421,7 +396,7 @@ describe('API Phase 14 premium and ads integration', () => {
     };
   }
 
-  it('covers premium wallet purchase, entitlement, limits, expiry and concurrency', async () => {
+  it('covers direct iyzico premium purchase, entitlement, limits, expiry and concurrency', async () => {
     await created.db.sql`
       update premium_entitlement_settings
       set standard_group_creation_limit = 1,
@@ -445,56 +420,37 @@ describe('API Phase 14 premium and ads integration', () => {
       .post('/api/v1/premium/purchase')
       .set('Origin', ORIGIN)
       .send({ planPublicId: monthly.publicId, idempotencyKey: `insufficient-${RUN_ID}` });
-    expect(insufficient.status).toBe(400);
+    expect(insufficient.status).toBe(410);
+    expect(insufficient.body.code).toBe('DIRECT_IYZICO_PURCHASE_REQUIRED');
     expect(await ledgerCount('premium.purchase', `insufficient-${RUN_ID}`)).toBe(0);
 
-    await topUpUserWallet(standard.userId, '500000', `premium-topup-${RUN_ID}`);
-    const wallet = await userWalletAccount(standard.userId);
-    const monthlyPurchase = await standard.agent
-      .post('/api/v1/premium/purchase')
-      .set('Origin', ORIGIN)
-      .send({ planPublicId: monthly.publicId, idempotencyKey: `monthly-${RUN_ID}` });
-    expect(monthlyPurchase.status).toBe(201);
-    expect(monthlyPurchase.body.status.isPremium).toBe(true);
-    const firstExpiresAt = new Date(monthlyPurchase.body.subscription.expiresAt).getTime();
-
-    const repeat = await standard.agent
-      .post('/api/v1/premium/purchase')
-      .set('Origin', ORIGIN)
-      .send({ planPublicId: monthly.publicId, idempotencyKey: `monthly-${RUN_ID}` });
-    expect(repeat.status).toBe(201);
-    expect(repeat.body.subscription.publicId).toBe(monthlyPurchase.body.subscription.publicId);
-    expect(await ledgerCount('premium.purchase', `monthly-${RUN_ID}`)).toBe(1);
-
-    const extended = await standard.agent
-      .post('/api/v1/premium/purchase')
-      .set('Origin', ORIGIN)
-      .send({ planPublicId: monthly.publicId, idempotencyKey: `extension-${RUN_ID}` });
-    expect(extended.status).toBe(201);
-    expect(new Date(extended.body.subscription.expiresAt).getTime()).toBeGreaterThan(
-      firstExpiresAt,
+    const monthlyPurchase = await buyPremium(standard, monthly.publicId, `monthly-${RUN_ID}`);
+    expect(monthlyPurchase.status.isPremium).toBe(true);
+    const firstExpiresAt = new Date(monthlyPurchase.subscription.expiresAt).getTime();
+    const repeat = await buyPremium(standard, monthly.publicId, `monthly-${RUN_ID}`);
+    expect(repeat.subscription.publicId).toBe(monthlyPurchase.subscription.publicId);
+    expect(
+      await ledgerCount('payment.iyzico.purchase', monthlyPurchase.payment.verified.paymentId),
+    ).toBe(1);
+    const extended = await buyPremium(standard, monthly.publicId, `extension-${RUN_ID}`);
+    expect(new Date(extended.subscription.expiresAt).getTime()).toBe(
+      firstExpiresAt + monthly.durationDays * 86400000,
     );
-
-    const concurrentKey = `parallel-premium-${RUN_ID}`;
-    const attempts = await Promise.all(
-      Array.from({ length: 8 }, () =>
-        standard.agent
-          .post('/api/v1/premium/purchase')
-          .set('Origin', ORIGIN)
-          .send({ planPublicId: monthly.publicId, idempotencyKey: concurrentKey }),
-      ),
+    const concurrentPayment = await purchases.prepare(standard.userId, {
+      purpose: 'premium_purchase',
+      planPublicId: monthly.publicId,
+      idempotencyKey: `parallel-premium-${RUN_ID}`,
+    });
+    const attempts = await Promise.all(Array.from({ length: 8 }, () => concurrentPayment.settle()));
+    expect(attempts.filter((x) => x === 'succeeded')).toHaveLength(1);
+    expect(attempts.filter((x) => x === 'duplicate')).toHaveLength(7);
+    expect(await ledgerCount('payment.iyzico.purchase', concurrentPayment.verified.paymentId)).toBe(
+      1,
     );
-    expect(attempts.every((response) => response.status === 201)).toBe(true);
-    expect(await ledgerCount('premium.purchase', concurrentKey)).toBe(1);
-
     const yearlyUser = await signedInAt('yearly');
-    await topUpUserWallet(yearlyUser.userId, '200000', `yearly-topup-${RUN_ID}`);
-    const yearlyPurchase = await yearlyUser.agent
-      .post('/api/v1/premium/purchase')
-      .set('Origin', ORIGIN)
-      .send({ planPublicId: yearly.publicId, idempotencyKey: `yearly-${RUN_ID}` });
-    expect(yearlyPurchase.status).toBe(201);
-    expect(yearlyPurchase.body.subscription.planCode).toBe('yearly');
+    const yearlyPurchase = await buyPremium(yearlyUser, yearly.publicId, `yearly-${RUN_ID}`);
+    expect(yearlyPurchase.subscription.planCode).toBe('yearly');
+    await assertNoWallet(yearlyUser.userId);
 
     const firstGroup = await createGroup(standard);
     expect(firstGroup.status).toBe(201);
@@ -504,15 +460,9 @@ describe('API Phase 14 premium and ads integration', () => {
     const limitUser = await signedInAt('limit');
     expect((await createGroup(limitUser)).status).toBe(201);
     expect((await createGroup(limitUser)).status).toBe(403);
-    await topUpUserWallet(limitUser.userId, '50000', `limit-premium-topup-${RUN_ID}`);
     expect(
-      (
-        await limitUser.agent
-          .post('/api/v1/premium/purchase')
-          .set('Origin', ORIGIN)
-          .send({ planPublicId: monthly.publicId, idempotencyKey: `limit-premium-${RUN_ID}` })
-      ).status,
-    ).toBe(201);
+      (await buyPremium(limitUser, monthly.publicId, `limit-premium-${RUN_ID}`)).status.isPremium,
+    ).toBe(true);
     expect((await createGroup(limitUser)).status).toBe(201);
 
     const mediaUser = await signedInAt('media');
@@ -533,15 +483,9 @@ describe('API Phase 14 premium and ads integration', () => {
         premium: true,
       });
     expect(standardMediaPost.status).toBe(400);
-    await topUpUserWallet(mediaUser.userId, '50000', `media-premium-topup-${RUN_ID}`);
     expect(
-      (
-        await mediaUser.agent
-          .post('/api/v1/premium/purchase')
-          .set('Origin', ORIGIN)
-          .send({ planPublicId: monthly.publicId, idempotencyKey: `media-premium-${RUN_ID}` })
-      ).status,
-    ).toBe(201);
+      (await buyPremium(mediaUser, monthly.publicId, `media-premium-${RUN_ID}`)).status.isPremium,
+    ).toBe(true);
     const premiumTokens = await Promise.all([
       uploadPostImage(mediaUser.agent),
       uploadPostImage(mediaUser.agent),
@@ -570,10 +514,10 @@ describe('API Phase 14 premium and ads integration', () => {
     expect(expired.body.status.isPremium).toBe(false);
     expect(expired.body.status.postMediaLimit).toBe(1);
 
-    expect(await accountBalance(wallet)).toBe(await accountLedgerNet(wallet));
+    await assertNoWallet(standard.userId);
   });
 
-  it('covers ads creation, approval, activation, targeting, refund, image cleanup and concurrency', async () => {
+  it('covers direct iyzico ads, approval, targeting, no-refund policy, image cleanup and concurrency', async () => {
     const owner = await signedInAt('adowner');
     const adminUser = await signedInAt('adadmin');
     const wrongDistrictAdmin = await signedInAt('wrongadmin', antalyaProvinceId, kepezDistrictId);
@@ -606,7 +550,7 @@ describe('API Phase 14 premium and ads integration', () => {
     expect(ownerCreate.body.campaign).not.toHaveProperty('imageStorageKey');
 
     await created.db.sql`
-      update ad_pricing_rules set price_kurus = price_kurus + 10000 where public_id = ${rule.publicId}
+      update ad_packages set price_kurus = price_kurus + 10000 where code = ${rule.publicId}
     `;
     const unchanged = await owner.agent.get(`/api/v1/ads/${ownerCreate.body.campaign.publicId}`);
     expect(unchanged.status).toBe(200);
@@ -728,19 +672,21 @@ describe('API Phase 14 premium and ads integration', () => {
       .post(`/api/v1/ads/${ownerCreate.body.campaign.publicId}/activate`)
       .set('Origin', ORIGIN)
       .send({ idempotencyKey: `ad-insufficient-${RUN_ID}` });
-    expect(insufficientActivation.status).toBe(400);
+    expect(insufficientActivation.status).toBe(410);
+    expect(insufficientActivation.body.code).toBe('DIRECT_IYZICO_PURCHASE_REQUIRED');
     expect(await ledgerCount('ads.activate', `ad-insufficient-${RUN_ID}`)).toBe(0);
 
-    await topUpBusinessWallet(org.profileId, '500000', `ad-business-topup-${RUN_ID}`);
-    const activation = await owner.agent
-      .post(`/api/v1/ads/${ownerCreate.body.campaign.publicId}/activate`)
-      .set('Origin', ORIGIN)
-      .send({ idempotencyKey: `ad-activate-${RUN_ID}` });
-    expect(activation.status).toBe(201);
-    expect(['scheduled', 'active']).toContain(activation.body.campaign.status);
-    expect(await ledgerCount('ads.activate', `ad-activate-${RUN_ID}`)).toBe(1);
-    const businessWallet = await businessWalletAccount(org.profileId);
-    expect(await accountBalance(businessWallet)).toBe(await accountLedgerNet(businessWallet));
+    const activation = await buyAd(
+      owner,
+      ownerCreate.body.campaign.publicId,
+      `ad-activate-${RUN_ID}`,
+    );
+    expect(['scheduled', 'active']).toContain(activation.campaign.status);
+    expect(activation.payment.purchase.amountKurus).toBe(String(BigInt(rule.priceKurus) + 10000n));
+    expect(
+      await ledgerCount('payment.iyzico.purchase', activation.payment.verified.paymentId),
+    ).toBe(1);
+    await assertNoWallet(owner.userId, org.profileId);
 
     const concurrentFixture = await createAd(owner, org);
     expect(concurrentFixture.response.status).toBe(201);
@@ -748,17 +694,19 @@ describe('API Phase 14 premium and ads integration', () => {
     expect(
       (await approveAd(adminUser, concurrentFixture.response.body.campaign.publicId)).status,
     ).toBe(201);
-    const concurrentKey = `ad-parallel-${RUN_ID}`;
+    const concurrentPayment = await purchases.prepare(owner.userId, {
+      purpose: 'ad_purchase',
+      campaignPublicId: concurrentFixture.response.body.campaign.publicId,
+      idempotencyKey: `ad-parallel-${RUN_ID}`,
+    });
     const concurrent = await Promise.all(
-      Array.from({ length: 8 }, () =>
-        owner.agent
-          .post(`/api/v1/ads/${concurrentFixture.response.body.campaign.publicId}/activate`)
-          .set('Origin', ORIGIN)
-          .send({ idempotencyKey: concurrentKey }),
-      ),
+      Array.from({ length: 8 }, () => concurrentPayment.settle()),
     );
-    expect(concurrent.every((response) => response.status === 201)).toBe(true);
-    expect(await ledgerCount('ads.activate', concurrentKey)).toBe(1);
+    expect(concurrent.filter((x) => x === 'succeeded')).toHaveLength(1);
+    expect(concurrent.filter((x) => x === 'duplicate')).toHaveLength(7);
+    expect(await ledgerCount('payment.iyzico.purchase', concurrentPayment.verified.paymentId)).toBe(
+      1,
+    );
 
     const refundFixture = await createAd(owner, org);
     expect(refundFixture.response.status).toBe(201);
@@ -766,14 +714,11 @@ describe('API Phase 14 premium and ads integration', () => {
     expect((await approveAd(adminUser, refundFixture.response.body.campaign.publicId)).status).toBe(
       201,
     );
-    expect(
-      (
-        await owner.agent
-          .post(`/api/v1/ads/${refundFixture.response.body.campaign.publicId}/activate`)
-          .set('Origin', ORIGIN)
-          .send({ idempotencyKey: `ad-refund-activate-${RUN_ID}` })
-      ).status,
-    ).toBe(201);
+    await buyAd(
+      owner,
+      refundFixture.response.body.campaign.publicId,
+      `ad-refund-activate-${RUN_ID}`,
+    );
     const refundCancels = await Promise.all(
       Array.from({ length: 5 }, () =>
         owner.agent
@@ -781,10 +726,15 @@ describe('API Phase 14 premium and ads integration', () => {
           .set('Origin', ORIGIN),
       ),
     );
-    expect(refundCancels.every((response) => response.status === 201)).toBe(true);
+    expect(
+      refundCancels.every(
+        (response) =>
+          response.status === 409 && response.body.code === 'AD_PURCHASE_NOT_CANCELLABLE',
+      ),
+    ).toBe(true);
     expect(
       await ledgerCount('ads.cancel_refund', refundFixture.response.body.campaign.publicId),
-    ).toBe(1);
+    ).toBe(0);
 
     const startedFixture = await createAd(owner, org);
     expect(startedFixture.response.status).toBe(201);
@@ -792,14 +742,11 @@ describe('API Phase 14 premium and ads integration', () => {
     expect(
       (await approveAd(adminUser, startedFixture.response.body.campaign.publicId)).status,
     ).toBe(201);
-    expect(
-      (
-        await owner.agent
-          .post(`/api/v1/ads/${startedFixture.response.body.campaign.publicId}/activate`)
-          .set('Origin', ORIGIN)
-          .send({ idempotencyKey: `ad-started-activate-${RUN_ID}` })
-      ).status,
-    ).toBe(201);
+    await buyAd(
+      owner,
+      startedFixture.response.body.campaign.publicId,
+      `ad-started-activate-${RUN_ID}`,
+    );
     await created.db.sql`
       update ad_campaigns
       set status = 'active', starts_at = now() - interval '1 minute', ends_at = now() + interval '1 day'
@@ -808,7 +755,8 @@ describe('API Phase 14 premium and ads integration', () => {
     const startedCancel = await owner.agent
       .post(`/api/v1/ads/${startedFixture.response.body.campaign.publicId}/cancel`)
       .set('Origin', ORIGIN);
-    expect(startedCancel.status).toBe(201);
+    expect(startedCancel.status).toBe(409);
+    expect(startedCancel.body.code).toBe('AD_PURCHASE_NOT_CANCELLABLE');
     expect(
       await ledgerCount('ads.cancel_refund', startedFixture.response.body.campaign.publicId),
     ).toBe(0);
@@ -819,14 +767,11 @@ describe('API Phase 14 premium and ads integration', () => {
     expect(
       (await approveAd(adminUser, sponsoredFixture.response.body.campaign.publicId)).status,
     ).toBe(201);
-    expect(
-      (
-        await owner.agent
-          .post(`/api/v1/ads/${sponsoredFixture.response.body.campaign.publicId}/activate`)
-          .set('Origin', ORIGIN)
-          .send({ idempotencyKey: `ad-sponsored-activate-${RUN_ID}` })
-      ).status,
-    ).toBe(201);
+    await buyAd(
+      owner,
+      sponsoredFixture.response.body.campaign.publicId,
+      `ad-sponsored-activate-${RUN_ID}`,
+    );
     await created.db.sql`
       update ad_campaigns
       set status = 'active', starts_at = now() - interval '1 minute', ends_at = now() + interval '1 day'
@@ -884,14 +829,11 @@ describe('API Phase 14 premium and ads integration', () => {
     expect(
       (await approveAd(adminUser, provinceFixture.response.body.campaign.publicId)).status,
     ).toBe(201);
-    expect(
-      (
-        await owner.agent
-          .post(`/api/v1/ads/${provinceFixture.response.body.campaign.publicId}/activate`)
-          .set('Origin', ORIGIN)
-          .send({ idempotencyKey: `ad-province-activate-${RUN_ID}` })
-      ).status,
-    ).toBe(201);
+    await buyAd(
+      owner,
+      provinceFixture.response.body.campaign.publicId,
+      `ad-province-activate-${RUN_ID}`,
+    );
     await created.db.sql`
       update ad_campaigns
       set status = 'active', starts_at = now() - interval '1 minute', ends_at = now() + interval '1 day'

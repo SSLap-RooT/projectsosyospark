@@ -1,5 +1,4 @@
-import { redirect } from 'next/navigation';
-
-export default async function Page() {
-  redirect('/cuzdan/bakiye-yukle');
+import { notFound } from 'next/navigation';
+export default function Page() {
+  notFound();
 }

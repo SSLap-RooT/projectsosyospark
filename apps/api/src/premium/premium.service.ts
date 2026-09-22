@@ -18,8 +18,10 @@ type Query = any;
 export class PremiumService {
   constructor(
     @Inject(DATABASE_CLIENT) private readonly database: DatabaseClient,
-    @Inject(FinancialLedgerService) private readonly ledger: FinancialLedgerService,
-  ) {}
+    @Inject(FinancialLedgerService) ledger: FinancialLedgerService,
+  ) {
+    void ledger;
+  }
 
   async plans(includeInactive = false) {
     const rows = await this.database.sql<
@@ -64,108 +66,10 @@ export class PremiumService {
     }));
   }
 
-  async purchase(userId: string, input: PurchasePremiumRequest) {
-    await this.expireUser(userId);
-    const subscription = await this.database.sql.begin(async (sql) => {
-      await sql`select id from users where id = ${userId} for update`;
-      const plan = (
-        await sql<
-          {
-            id: string;
-            public_id: string;
-            code: 'monthly' | 'yearly';
-            price_kurus: string;
-            duration_days: number;
-          }[]
-        >`
-          select id, public_id, code, price_kurus::text, duration_days
-          from premium_plans
-          where public_id = ${input.planPublicId} and active = true
-          for update
-        `
-      )[0];
-      if (!plan) throwPremium('PREMIUM_PLAN_NOT_FOUND', 'Premium plan not found', 404);
-      const wallet = await this.ledger.ensureUserWalletAccount(sql, userId);
-      const revenue = await this.ledger.ensurePlatformAccount(sql, 'platform_revenue');
-      const ledgerTx = await this.ledger.postInTransaction(sql, {
-        transactionType: 'premium_purchase',
-        correlationId: plan.public_id,
-        idempotencyActorId: userId,
-        idempotencyOperation: 'premium.purchase',
-        idempotencyKey: input.idempotencyKey,
-        descriptionCode: 'premium_purchase',
-        createdByUserId: userId,
-        entries: [
-          { accountId: wallet, direction: 'debit', amountKurus: plan.price_kurus },
-          { accountId: revenue, direction: 'credit', amountKurus: plan.price_kurus },
-        ],
-      });
-      const existing = (
-        await sql<
-          {
-            id: string;
-            public_id: string;
-            status: 'active' | 'expired' | 'cancelled';
-            starts_at: Date | string;
-            expires_at: Date | string;
-            purchase_ledger_transaction_id: string;
-            plan_code: 'monthly' | 'yearly';
-          }[]
-        >`
-          select ups.id, ups.public_id, ups.status, ups.starts_at, ups.expires_at,
-            ups.purchase_ledger_transaction_id, pp.code as plan_code
-          from user_premium_subscriptions ups
-          join premium_plans pp on pp.id = ups.plan_id
-          where ups.purchase_ledger_transaction_id = ${ledgerTx.id}
-          limit 1
-        `
-      )[0];
-      if (existing) return subscriptionDto(existing);
-      const active = (
-        await sql<{ id: string; expires_at: Date | string; status: 'active' }[]>`
-          select id, expires_at, status
-          from user_premium_subscriptions
-          where user_id = ${userId} and status = 'active'
-          for update
-        `
-      )[0];
-      const base =
-        active && new Date(active.expires_at) > new Date()
-          ? new Date(active.expires_at)
-          : new Date();
-      const startsAt = active ? new Date(active.expires_at) : new Date();
-      const expiresAt = new Date(base.getTime() + plan.duration_days * 24 * 60 * 60 * 1000);
-      if (active) {
-        await sql`update user_premium_subscriptions set status = 'expired', updated_at = now() where id = ${active.id}`;
-      }
-      const row = (
-        await sql<
-          {
-            id: string;
-            public_id: string;
-            status: 'active' | 'expired' | 'cancelled';
-            starts_at: Date | string;
-            expires_at: Date | string;
-            purchase_ledger_transaction_id: string;
-            plan_code: 'monthly' | 'yearly';
-          }[]
-        >`
-          insert into user_premium_subscriptions (
-            user_id, plan_id, status, starts_at, expires_at, purchase_ledger_transaction_id
-          )
-          values (${userId}, ${plan.id}, 'active', ${startsAt.toISOString()}, ${expiresAt.toISOString()}, ${ledgerTx.id})
-          returning id, public_id, status, starts_at, expires_at, purchase_ledger_transaction_id,
-            ${plan.code}::premium_plan_code as plan_code
-        `
-      )[0];
-      if (!row) throwPremium('PREMIUM_PURCHASE_FAILED', 'Premium purchase failed');
-      await sql`
-        insert into premium_subscription_history (subscription_id, event_type, actor_user_id)
-        values (${row.id}, ${active ? 'extended' : 'purchased'}, ${userId})
-      `;
-      return subscriptionDto(row);
-    });
-    return { subscription, status: await this.entitlements(userId) };
+  async purchase(userId: string, input: PurchasePremiumRequest): Promise<never> {
+    void userId;
+    void input;
+    throwPremium('DIRECT_IYZICO_PURCHASE_REQUIRED', 'Use direct iyzico checkout', 410);
   }
 
   async grantByAdmin(actorUserId: string, targetUserId: string, input: GrantAdminPremium) {
@@ -452,22 +356,6 @@ function planDto(row: {
     active: row.active,
     priceKurus: row.price_kurus,
     durationDays: row.duration_days,
-  };
-}
-
-function subscriptionDto(row: {
-  public_id: string;
-  status: 'active' | 'expired' | 'cancelled';
-  starts_at: Date | string;
-  expires_at: Date | string;
-  plan_code: 'monthly' | 'yearly';
-}) {
-  return {
-    publicId: row.public_id,
-    status: row.status,
-    startsAt: iso(row.starts_at),
-    expiresAt: iso(row.expires_at),
-    planCode: row.plan_code,
   };
 }
 

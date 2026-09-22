@@ -1,0 +1,62 @@
+.section {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.section legend {
+  margin-bottom: 0.75rem;
+  font-weight: var(--ss-font-weight-semibold);
+}
+
+.condition {
+  padding: 0.875rem;
+  border: 1px solid var(--ss-color-border-subtle);
+  border-radius: var(--ss-radius-md);
+}
+
+.hint {
+  margin: 0;
+  color: var(--ss-color-text-secondary);
+  font-size: var(--ss-font-size-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.upload {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--ss-color-border-subtle);
+}
+
+.filePicker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.filePicker > button {
+  flex-shrink: 0;
+}
+
+.filePicker > span {
+  min-width: 0;
+}
+
+@media (max-width: 639px) {
+  .actions > button {
+    width: 100%;
+  }
+}

@@ -46,6 +46,9 @@ type EventContext = {
 };
 
 type RoundRow = {
+  financialModel?: string;
+  requiredParticipationCredits?: number | null;
+  participationLocked?: boolean;
   id: string;
   publicId: string;
   eventId: string;
@@ -266,6 +269,7 @@ export class EventHostingService {
       closesAt: string;
       minimumRegistrationCount?: number | undefined;
       minimumCapacity: number;
+      requiredParticipationCredits?: number | undefined;
       requiredFacilities?: Record<string, unknown> | undefined;
     },
   ) {
@@ -273,6 +277,17 @@ export class EventHostingService {
       const event = await this.requireEvent(sql, input.eventPublicId, scope.userId, true);
       this.assertHostingEventSupported(event);
       this.assertRoundManager(scope, event);
+      if (input.mode === 'sealed_hosting_bid') {
+        this.assertSuperAdmin(scope);
+        if (
+          !Number.isInteger(input.requiredParticipationCredits) ||
+          (input.requiredParticipationCredits ?? 0) <= 0
+        )
+          this.fail(
+            'REQUIRED_PARTICIPATION_CREDITS_REQUIRED',
+            'Gerekli Katılım Hakkı pozitif tam sayı olmalı.',
+          );
+      }
       if (event.hostingMode !== input.mode) {
         this.fail('EVENT_HOSTING_MODE_MISMATCH', 'Hosting mode does not match event');
       }
@@ -313,11 +328,11 @@ export class EventHostingService {
         insert into event_auctions (
           event_id, mode, province_id, district_id, scope, minimum_capacity,
           minimum_registration_count, opens_at, closes_at, payment_window_hours,
-          required_facilities, created_by_user_id
+            required_facilities, created_by_user_id, required_participation_credits
         ) values (
           ${event.id}, ${input.mode}, ${event.provinceId}, ${event.districtId}, ${event.scope},
           ${input.minimumCapacity}, ${minimumRegistrationCount}, ${input.opensAt}, ${input.closesAt},
-          24, ${JSON.stringify(input.requiredFacilities ?? {})}::jsonb, ${scope.userId}
+          24, ${JSON.stringify(input.requiredFacilities ?? {})}::jsonb, ${scope.userId}, ${input.mode === 'sealed_hosting_bid' ? (input.requiredParticipationCredits ?? null) : null}
         )
         returning id, public_id
       `;
@@ -346,13 +361,25 @@ export class EventHostingService {
   async openRound(
     scope: ViewerScope,
     roundPublicId: string,
-    input: { adminOverride?: boolean | undefined; reason?: string | undefined },
+    input: {
+      adminOverride?: boolean | undefined;
+      reason?: string | undefined;
+      closesAt?: string | undefined;
+    },
   ) {
     await this.database.sql.begin(async (sql) => {
       const round = await this.requireRound(sql, roundPublicId, scope.userId, true);
       this.assertRoundManager(scope, this.eventFromRound(round));
-      if (round.status !== 'draft') {
+      const [reopening] =
+        await sql`select participation_round from event_auctions where id = ${round.id} and financial_model = 'participation_credits' and participation_round > 1 and selected_bid_id is null`;
+      if (round.status !== 'draft' && !(round.status === 'closed' && reopening)) {
         this.fail('EVENT_HOSTING_ROUND_NOT_DRAFT', 'Only a draft hosting round can be opened');
+      }
+      if (round.status === 'closed' && reopening) {
+        this.assertSuperAdmin(scope);
+        if (!input.closesAt || new Date(input.closesAt) <= new Date())
+          this.fail('AUCTION_REOPEN_DEADLINE_REQUIRED', 'Yeni son katılım zamanı gerekli.');
+        await sql`update event_auctions set opens_at = now(), closes_at = ${input.closesAt} where id = ${round.id}`;
       }
       const registeredCount = await this.registeredCount(sql, round.eventId);
       const openDecision =
@@ -427,6 +454,7 @@ export class EventHostingService {
     await this.database.sql.begin(async (sql) => {
       const round = await this.requireRound(sql, roundPublicId, scope.userId, true);
       this.assertRoundManager(scope, this.eventFromRound(round));
+      if (round.financialModel === 'participation_credits' && round.status === 'cancelled') return;
       if (!['draft', 'open', 'closed'].includes(round.status)) {
         this.fail('EVENT_HOSTING_ROUND_NOT_CANCELLABLE', 'Hosting round cannot be cancelled');
       }
@@ -506,7 +534,13 @@ export class EventHostingService {
           'Free hosting offers cannot contain a financial amount',
         );
       }
-      if (round.mode === 'sealed_hosting_bid' && (amount === null || BigInt(amount) <= 0n)) {
+      if (round.financialModel === 'participation_credits' && amount !== null)
+        this.fail('PARTICIPATION_MONEY_BID_FORBIDDEN', 'Money bids are not accepted');
+      if (
+        round.mode === 'sealed_hosting_bid' &&
+        round.financialModel !== 'participation_credits' &&
+        (amount === null || BigInt(amount) <= 0n)
+      ) {
         this.fail(
           'EVENT_HOSTING_SEALED_BID_AMOUNT_REQUIRED',
           'Sealed hosting bids require a positive financial amount',
@@ -531,6 +565,34 @@ export class EventHostingService {
         this.fail('EVENT_HOSTING_CAPACITY_TOO_LOW', 'Reserved capacity is below round minimum');
       }
       const snapshot = this.facilitySnapshot(profile);
+      if (round.financialModel === 'participation_credits') {
+        const [existing] = await sql<
+          { id: string; public_id: string; status: string }[]
+        >`select id, public_id, status from auction_bids where auction_id = ${round.id} and organization_profile_id = ${profile.id} for update`;
+        if (existing?.status === 'submitted') return existing.public_id;
+        if (existing) {
+          // Only a new participation round may reactivate a previously resolved bid.
+          const [allowed] =
+            await sql`select 1 from event_auctions a where a.id = ${round.id} and not exists
+            (select 1 from participation_reservations r where r.bid_id = ${existing.id} and r.participation_round = a.participation_round)`;
+          if (!allowed)
+            this.fail(
+              'EVENT_HOSTING_OFFER_EXISTS',
+              'Participation already resolved for this round',
+            );
+          await sql`update auction_bids set status = 'submitted', amount_kurus = null, participant_benefit = ${input.participantBenefit.trim()},
+            message = ${input.message?.trim() || null}, offer_terms_json = ${JSON.stringify(input.relevantOfferTerms ?? {})}::jsonb,
+            capacity_snapshot = ${input.reservedCapacity}, amenity_snapshot_json = ${JSON.stringify(snapshot)}::jsonb,
+            revision_number = revision_number + 1, updated_at = now() where id = ${existing.id}`;
+          await sql`insert into auction_bid_revisions(bid_id, revision_number, amount_kurus, capacity_snapshot, amenity_snapshot_json,
+            participant_benefit, message, offer_terms_json, changed_by_user_id, idempotency_key, request_hash)
+            select id, revision_number, amount_kurus, capacity_snapshot, amenity_snapshot_json, participant_benefit, message,
+              offer_terms_json, ${scope.userId}, ${input.idempotencyKey ?? null},
+              ${createHash('sha256').update(JSON.stringify(input)).digest('hex')}
+            from auction_bids where id = ${existing.id}`;
+          return existing.public_id;
+        }
+      }
       const payloadHash = createHash('sha256')
         .update(JSON.stringify({ ...input, financialBidAmountKurus: amount }))
         .digest('hex');
@@ -585,7 +647,7 @@ export class EventHostingService {
     roundPublicId: string,
     input: {
       businessProfilePublicId: string;
-      hostingFeeOfferKurus: string | number;
+      hostingFeeOfferKurus?: string | number | undefined;
       committedCapacity: number;
       participantBenefit: string;
       facilityCommitments: string[];
@@ -610,7 +672,8 @@ export class EventHostingService {
       roundPublicId,
       {
         businessProfilePublicId: input.businessProfilePublicId,
-        financialBidAmountKurus: String(input.hostingFeeOfferKurus),
+        financialBidAmountKurus:
+          input.hostingFeeOfferKurus === undefined ? undefined : String(input.hostingFeeOfferKurus),
         participantBenefit: input.participantBenefit,
         reservedCapacity: input.committedCapacity,
         message: input.message,
@@ -681,7 +744,13 @@ export class EventHostingService {
         this.fail('EVENT_HOSTING_CAPACITY_TOO_LOW', 'Reserved capacity is below round minimum');
       }
       const amount = input.financialBidAmountKurus ?? offer.financialBidAmountKurus;
-      if (round.mode === 'sealed_hosting_bid' && (amount === null || BigInt(amount) <= 0n)) {
+      if (round.financialModel === 'participation_credits' && amount !== null)
+        this.fail('PARTICIPATION_MONEY_BID_FORBIDDEN', 'Money bids are not accepted');
+      if (
+        round.mode === 'sealed_hosting_bid' &&
+        round.financialModel !== 'participation_credits' &&
+        (amount === null || BigInt(amount) <= 0n)
+      ) {
         this.fail(
           'EVENT_HOSTING_SEALED_BID_AMOUNT_REQUIRED',
           'Sealed hosting bids require a positive financial amount',
@@ -857,6 +926,16 @@ export class EventHostingService {
     const assignmentPublicId = await this.database.sql.begin(async (sql) => {
       const round = await this.requireRound(sql, roundPublicId, scope.userId, true);
       this.assertWinnerAuthority(scope, round);
+      if (round.financialModel === 'participation_credits' && round.status === 'awarded') {
+        const current = await this.requireOffer(sql, sourceOfferPublicId, round.id, true);
+        if (current.id !== round.selectedOfferId)
+          this.fail('AUCTION_WINNER_IMMUTABLE', 'Finalized winner cannot be replaced');
+        const [assignment] = await sql<
+          { public_id: string }[]
+        >`select public_id from event_host_assignments where hosting_round_id = ${round.id} and status = 'active' limit 1`;
+        if (assignment) return assignment.public_id;
+        this.fail('AUCTION_WINNER_IMMUTABLE', 'Finalized winner cannot be replaced');
+      }
       if (!['closed', 'payment_defaulted'].includes(round.status)) {
         this.fail(
           'EVENT_HOSTING_ROUND_NOT_CLOSED',
@@ -875,6 +954,7 @@ export class EventHostingService {
       }
       if (
         round.mode === 'sealed_hosting_bid' &&
+        round.financialModel !== 'participation_credits' &&
         (offer.financialBidAmountKurus === null || BigInt(offer.financialBidAmountKurus) <= 0n)
       ) {
         this.fail(
@@ -919,6 +999,12 @@ export class EventHostingService {
       );
       if (!eligibility.eligible || !profile) {
         this.fail('EVENT_HOSTING_BUSINESS_NOT_ELIGIBLE', eligibility.reasons.join(', '));
+      }
+      if (round.financialModel === 'participation_credits') {
+        await sql`select a.organization_profile_id from participation_accounts a
+          join participation_reservations r on r.organization_profile_id = a.organization_profile_id
+          where r.auction_id = ${round.id} and r.state = 'RESERVED'
+          order by a.organization_profile_id for update of a`;
       }
       await sql`update auction_bids set status = 'selected', updated_at = now() where id = ${offer.id}`;
       await sql`
@@ -1340,6 +1426,17 @@ export class EventHostingService {
     reason: string,
   ): Promise<void> {
     if (!roundPublicId) return;
+    const [creditRound] = await sql<
+      { id: string }[]
+    >`select id from event_auctions where public_id = ${roundPublicId} and financial_model = 'participation_credits' for update`;
+    if (creditRound) {
+      // Consumed rights stay consumed. No former losing bid is reactivated.
+      await sql`update event_auctions set status = 'closed', selected_bid_id = null, payment_due_at = null,
+        awarded_at = null, participation_round = participation_round + 1, updated_at = now() where id = ${creditRound.id} and status = 'awarded'`;
+      await sql`insert into auction_status_history(auction_id, from_status, to_status, actor_user_id, reason)
+        values (${creditRound.id}, 'awarded', 'closed', ${actorUserId}, ${reason})`;
+      return;
+    }
     const [round] = await sql<
       { id: string; status: string; selected_bid_id: string | null; amount_kurus: string | null }[]
     >`
@@ -1433,6 +1530,13 @@ export class EventHostingService {
       const round = old.hostingRoundPublicId
         ? await this.requireRound(sql, old.hostingRoundPublicId, scope.userId, true)
         : this.directEligibilityRound(event);
+      if (round.financialModel === 'participation_credits') {
+        this.fail(
+          'AUCTION_FRESH_PARTICIPATION_REQUIRED',
+          'İhale yeniden katılıma açılmalı; işletme yeniden hak ayırmalıdır.',
+          HttpStatus.CONFLICT,
+        );
+      }
       const eligibility = await this.evaluateEligibility(
         sql,
         round,
@@ -1566,6 +1670,8 @@ export class EventHostingService {
         ec.slug as "eventCategorySlug", p.name as "provinceName", p.slug as "provinceSlug",
         d.name as "districtName", d.slug as "districtSlug",
         ea.province_id as "provinceId", ea.district_id as "districtId", ea.scope,
+        ea.financial_model as "financialModel", ea.required_participation_credits as "requiredParticipationCredits",
+        (ea.participation_locked_at is not null) as "participationLocked",
         ea.mode, ea.status, ea.minimum_registration_count as "minimumRegistrationCount",
         ea.minimum_capacity as "minimumCapacity", ea.opens_at as "opensAt",
         ea.closes_at as "closesAt", ea.payment_window_hours as "paymentWindowHours",
@@ -2082,6 +2188,8 @@ export class EventHostingService {
       this.fail('EVENT_HOSTING_ROUND_NOT_FOUND', 'Hosting round not found', HttpStatus.NOT_FOUND);
     const rows = await sql<RoundRow[]>`
       select ea.id, ea.public_id as "publicId", ea.event_id as "eventId",
+        ea.financial_model as "financialModel", ea.required_participation_credits as "requiredParticipationCredits",
+        (ea.participation_locked_at is not null) as "participationLocked",
         e.public_id as "eventPublicId", e.organizer_type as "eventOrganizerType",
         e.organizer_group_id as "eventOrganizerGroupId", gm.role as "groupRole",
         e.status as "eventStatus", e.hosting_mode as "eventHostingMode",
@@ -2719,6 +2827,8 @@ export class EventHostingService {
   }
 
   private async toRound(sql: Query, row: RoundRow) {
+    const [creditModel] =
+      await sql`select financial_model, required_participation_credits, participation_locked_at, participation_round from event_auctions where id = ${row.id}`;
     const registeredParticipantCount = await this.registeredCount(sql, row.eventId);
     const expectedDurationMinutes = Math.max(
       1,
@@ -2729,6 +2839,10 @@ export class EventHostingService {
     const requiredFacilities = isRecord(row.requiredFacilities) ? row.requiredFacilities : {};
     return {
       publicId: row.publicId,
+      financialModel: creditModel?.financial_model ?? 'legacy_money',
+      participationRound: creditModel?.participation_round ?? 1,
+      requiredParticipationCredits: creditModel?.required_participation_credits ?? null,
+      participationLocked: Boolean(creditModel?.participation_locked_at),
       eventPublicId: row.eventPublicId,
       mode: row.mode,
       status: row.status,
@@ -2790,7 +2904,7 @@ export class EventHostingService {
   }
 
   private toBid(row: OfferRow) {
-    if (row.financialBidAmountKurus === null || BigInt(row.financialBidAmountKurus) <= 0n) {
+    if (row.financialBidAmountKurus !== null && BigInt(row.financialBidAmountKurus) <= 0n) {
       this.fail('EVENT_HOSTING_SEALED_BID_AMOUNT_REQUIRED', 'Sealed hosting bid amount is invalid');
     }
     const terms = isRecord(row.relevantOfferTerms) ? row.relevantOfferTerms : {};
@@ -2811,7 +2925,8 @@ export class EventHostingService {
       eventPublicId: row.eventPublicId,
       businessProfilePublicId: row.businessProfilePublicId,
       hostingRoundPublicId: row.hostingRoundPublicId,
-      hostingFeeOfferKurus: String(row.financialBidAmountKurus),
+      hostingFeeOfferKurus:
+        row.financialBidAmountKurus === null ? null : String(row.financialBidAmountKurus),
       participantBenefit:
         row.participantBenefit?.trim() || 'Not recorded (legacy bid; selection is disabled)',
       committedCapacity: row.reservedCapacity,

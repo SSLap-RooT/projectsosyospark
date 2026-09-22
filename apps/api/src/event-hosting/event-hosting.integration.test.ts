@@ -69,11 +69,11 @@ async function sealedRoundFixture(scope: ViewerScope) {
   const [round] = await database.sql<{ id: string; public_id: string }[]>`
     insert into event_auctions (
       event_id, mode, province_id, district_id, scope, minimum_capacity,
-      minimum_registration_count, opens_at, closes_at, created_by_user_id
+      minimum_registration_count, opens_at, closes_at, created_by_user_id, required_participation_credits
     ) values (
       ${event.id}, 'sealed_hosting_bid', ${scope.provinceId}, ${scope.districtId},
       'district', 40, 25, '2026-08-01T00:00:00Z', '2036-09-19T00:00:00Z',
-      ${scope.userId}
+      ${scope.userId}, 1
     ) returning id, public_id
   `;
   if (!round) throw new Error('EVENT_HOSTING_TEST_ROUND_CREATE_FAILED');

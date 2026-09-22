@@ -1,5 +1,4 @@
-import { redirect } from 'next/navigation';
-
-export default async function Page() {
-  redirect('/en/wallet/top-up');
+import { notFound } from 'next/navigation';
+export default function Page() {
+  notFound();
 }

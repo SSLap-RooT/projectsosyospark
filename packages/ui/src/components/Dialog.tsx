@@ -10,6 +10,7 @@ export interface DialogProps {
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
+  onCloseAutoFocus?: DialogPrimitive.DialogContentProps['onCloseAutoFocus'];
   title: ReactNode;
   description?: ReactNode;
   children: ReactNode;
@@ -22,6 +23,7 @@ export function Dialog({
   open,
   defaultOpen,
   onOpenChange,
+  onCloseAutoFocus,
   title,
   description,
   children,
@@ -34,7 +36,10 @@ export function Dialog({
       {trigger ? <DialogPrimitive.Trigger asChild>{trigger}</DialogPrimitive.Trigger> : null}
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="ss-overlay" />
-        <DialogPrimitive.Content className={cn('ss-dialog', className)}>
+        <DialogPrimitive.Content
+          className={cn('ss-dialog', className)}
+          {...omitUndefined({ onCloseAutoFocus })}
+        >
           <div className="ss-dialog__head">
             <DialogPrimitive.Title className="ss-dialog__title">{title}</DialogPrimitive.Title>
             <DialogPrimitive.Close asChild>

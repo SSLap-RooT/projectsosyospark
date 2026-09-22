@@ -45,6 +45,11 @@ try {
     const serialized = JSON.stringify(rows);
     if (mode === 'ledger') writeFileSync('/tmp/initial-ledger.json', serialized);
     else assert.equal(serialized, readFileSync('/tmp/initial-ledger.json', 'utf8'));
+    if (mode === 'unchanged') {
+      // Clone only after migration and no-op verification, before any test writes.
+      // This connection is the existing isolated PostgreSQL service, not production.
+      await sql.unsafe('create database participation_test template sosyospark');
+    }
   } else if (mode === 'bucket') {
     const aws = createRequire('/workspace/packages/test-utils/package.json')('@aws-sdk/client-s3');
     const client = new aws.S3Client({

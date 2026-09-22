@@ -2716,6 +2716,10 @@ export const eventAuctions = pgTable(
       .notNull()
       .references(() => events.id, { onDelete: 'restrict' }),
     mode: eventHostingModeEnum('mode').notNull().default('sealed_hosting_bid'),
+    financialModel: varchar('financial_model', { length: 30 }).notNull().default('legacy_money'),
+    requiredParticipationCredits: integer('required_participation_credits'),
+    participationLockedAt: timestamp('participation_locked_at', { withTimezone: true }),
+    participationRound: integer('participation_round').notNull().default(1),
     status: auctionStatusEnum('status').notNull().default('draft'),
     provinceId: uuid('province_id')
       .notNull()
@@ -3349,7 +3353,9 @@ export const paymentIntents = pgTable(
       { onDelete: 'restrict' },
     ),
     provider: paymentProviderEnum('provider').notNull(),
-    purpose: paymentIntentPurposeEnum('purpose').notNull(),
+    purpose: varchar('purpose', { length: 40 }).notNull(),
+    productSnapshot: jsonb('product_snapshot').$type<Record<string, unknown>>(),
+    providerPaymentId: varchar('provider_payment_id', { length: 180 }),
     amountKurus: bigint('amount_kurus', { mode: 'bigint' }).notNull(),
     currency: varchar('currency', { length: 3 }).notNull().default('TRY'),
     status: paymentIntentStatusEnum('status').notNull().default('created'),
@@ -4015,7 +4021,102 @@ export const userPassportStamps = pgTable(
   ],
 );
 
+export const participationAccounts = pgTable(
+  'participation_accounts',
+  {
+    organizationProfileId: uuid('organization_profile_id')
+      .primaryKey()
+      .references(() => organizationProfiles.id, { onDelete: 'restrict' }),
+    availableCredits: integer('available_credits').notNull().default(0),
+    reservedCredits: integer('reserved_credits').notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check('participation_available_nonnegative', sql`${table.availableCredits} >= 0`),
+    check('participation_reserved_nonnegative', sql`${table.reservedCredits} >= 0`),
+  ],
+);
+
+export const participationReservations = pgTable(
+  'participation_reservations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationProfileId: uuid('organization_profile_id')
+      .notNull()
+      .references(() => participationAccounts.organizationProfileId, { onDelete: 'restrict' }),
+    auctionId: uuid('auction_id')
+      .notNull()
+      .references(() => eventAuctions.id, { onDelete: 'restrict' }),
+    bidId: uuid('bid_id')
+      .notNull()
+      .references(() => auctionBids.id, { onDelete: 'restrict' }),
+    participationRound: integer('participation_round').notNull(),
+    quantity: integer('quantity').notNull(),
+    state: varchar('state', { length: 20 }).notNull().default('RESERVED'),
+    reference: uuid('reference').notNull().unique(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex('participation_reservation_round').on(table.bidId, table.participationRound),
+    uniqueIndex('participation_one_open_reservation')
+      .on(table.auctionId, table.organizationProfileId)
+      .where(sql`${table.state} = 'RESERVED'`),
+    check('participation_quantity_positive', sql`${table.quantity} > 0`),
+  ],
+);
+
+export const participationMovements = pgTable(
+  'participation_movements',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationProfileId: uuid('organization_profile_id')
+      .notNull()
+      .references(() => participationAccounts.organizationProfileId, { onDelete: 'restrict' }),
+    quantity: integer('quantity').notNull(),
+    type: varchar('type', { length: 20 }).notNull(),
+    reason: text('reason').notNull(),
+    auctionId: uuid('auction_id').references(() => eventAuctions.id, { onDelete: 'restrict' }),
+    paymentId: uuid('payment_id').references(() => paymentIntents.id, { onDelete: 'restrict' }),
+    reservationId: uuid('reservation_id').references(() => participationReservations.id, {
+      onDelete: 'restrict',
+    }),
+    reference: text('reference').notNull().unique(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('participation_purchase_once').on(table.paymentId, table.type),
+    uniqueIndex('participation_reservation_movement_once').on(table.reservationId, table.type),
+    index('participation_history').on(table.organizationProfileId, table.createdAt),
+    check('participation_movement_positive', sql`${table.quantity} > 0`),
+  ],
+);
+
+export const adPackages = pgTable(
+  'ad_packages',
+  {
+    code: varchar('code', { length: 20 }).primaryKey(),
+    durationDays: integer('duration_days').notNull(),
+    priceKurus: bigint('price_kurus', { mode: 'bigint' }),
+    updatedByUserId: uuid('updated_by_user_id').references(() => users.id, {
+      onDelete: 'restrict',
+    }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      'ad_package_canonical_duration',
+      sql`(${table.code} = 'weekly' AND ${table.durationDays} = 7) OR (${table.code} = 'monthly' AND ${table.durationDays} = 30)`,
+    ),
+    check('ad_package_price_positive', sql`${table.priceKurus} > 0`),
+  ],
+);
+
 export const schema = {
+  participationAccounts,
+  participationReservations,
+  participationMovements,
+  adPackages,
   passportStampDefinitions,
   userPassportStamps,
   users,

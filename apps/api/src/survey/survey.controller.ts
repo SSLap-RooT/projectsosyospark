@@ -1,9 +1,11 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Inject,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Put,
@@ -14,6 +16,7 @@ import {
   adminInterestCategoriesResponseSchema,
   adminInterestCategoryRequestSchema,
   adminInterestRequestSchema,
+  adminInterestPatchRequestSchema,
   adminInterestsResponseSchema,
   adminSurveyOptionRequestSchema,
   adminSurveyOptionPatchRequestSchema,
@@ -152,15 +155,33 @@ export class AdminSurveyController {
   @Patch('interests/:publicId')
   @UseGuards(OriginGuard)
   async patchInterest(
-    @Param('publicId') publicId: string,
-    @Body() body: { name?: string; active?: boolean; position?: number },
+    @Param('publicId', ParseUUIDPipe) publicId: string,
+    @Body(new ZodValidationPipe(adminInterestPatchRequestSchema)) body: unknown,
     @CurrentAuth() auth: { user: SessionUser },
     @Res({ passthrough: true }) res: Response,
   ) {
     setNoStore(res);
     const scope = await this.locations.buildViewerScope(auth.user.id);
     return adminInterestsResponseSchema.parse(
-      await this.survey.adminPatchInterest(scope, publicId, body),
+      await this.survey.adminPatchInterest(
+        scope,
+        publicId,
+        adminInterestPatchRequestSchema.parse(body),
+      ),
+    );
+  }
+
+  @Delete('interests/:publicId')
+  @UseGuards(OriginGuard)
+  async deleteInterest(
+    @Param('publicId', ParseUUIDPipe) publicId: string,
+    @CurrentAuth() auth: { user: SessionUser },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    return adminInterestsResponseSchema.parse(
+      await this.survey.adminDeleteInterest(scope, publicId),
     );
   }
 

@@ -2,6 +2,7 @@ import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type {
   AdminInterestCategoryRequest,
   AdminInterestRequest,
+  AdminInterestPatchRequest,
   AdminSurveyOptionRequest,
   AdminSurveyOptionPatchRequest,
   AdminSurveyQuestionRequest,
@@ -286,9 +287,15 @@ export class SurveyService {
         category_public_id: string;
         active: boolean;
         position: number;
+        survey_options: number;
+        user_scores: number;
+        recommendation_links: number;
       }[]
     >`
-      select i.public_id, i.slug, i.name, c.public_id as category_public_id, i.active, i.position
+      select i.public_id, i.slug, i.name, c.public_id as category_public_id, i.active, i.position,
+        (select count(*)::int from survey_option_interest_weights where interest_id = i.id) as survey_options,
+        (select count(*)::int from user_interest_scores where interest_id = i.id) as user_scores,
+        (select count(*)::int from recommendation_interest_links where interest_id = i.id) as recommendation_links
       from interests i
       join interest_categories c on c.id = i.category_id
       order by i.position, i.name
@@ -301,6 +308,11 @@ export class SurveyService {
         categoryPublicId: row.category_public_id,
         active: row.active,
         position: row.position,
+        usage: {
+          surveyOptions: row.survey_options,
+          userScores: row.user_scores,
+          recommendationLinks: row.recommendation_links,
+        },
       })),
     };
   }
@@ -308,28 +320,88 @@ export class SurveyService {
   async adminCreateInterest(scope: ViewerScope, input: AdminInterestRequest) {
     this.assertAdmin(scope);
     this.assertNotSensitive(input.slug);
-    await this.database.sql`
-      insert into interests (category_id, slug, name, active, position)
-      select c.id, ${input.slug}, ${input.name}, ${input.active ?? true}, ${input.position ?? 0}
-      from interest_categories c where c.public_id = ${input.categoryPublicId}
-    `;
+    try {
+      await this.database.sql.begin(async (sql) => {
+        const [row] = await sql<{ public_id: string }[]>`
+          insert into interests (category_id, slug, name, active, position)
+          select c.id, ${input.slug}, ${input.name}, ${input.active ?? true}, ${input.position ?? 0}
+          from interest_categories c where c.public_id = ${input.categoryPublicId}
+          returning public_id
+        `;
+        if (!row)
+          throw surveyError('SURVEY_CATEGORY_UNKNOWN', HttpStatus.NOT_FOUND, 'Unknown category');
+        await sql`
+          insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
+          values (${scope.userId}, 'interest.create', 'interest', ${row.public_id}, ${JSON.stringify(input)}::jsonb)
+        `;
+      });
+    } catch (error) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === '23505'
+      ) {
+        throw surveyError('SURVEY_INTEREST_EXISTS', HttpStatus.CONFLICT, 'Interest already exists');
+      }
+      throw error;
+    }
     return this.adminInterests(scope);
   }
 
-  async adminPatchInterest(
-    scope: ViewerScope,
-    publicId: string,
-    input: Partial<{ name: string; active: boolean; position: number }>,
-  ) {
+  async adminPatchInterest(scope: ViewerScope, publicId: string, input: AdminInterestPatchRequest) {
     this.assertAdmin(scope);
-    await this.database.sql`
-      update interests
-      set name = coalesce(${input.name ?? null}, name),
-          active = coalesce(${input.active ?? null}, active),
-          position = coalesce(${input.position ?? null}, position),
-          updated_at = now()
-      where public_id = ${publicId}
-    `;
+    await this.database.sql.begin(async (sql) => {
+      const [row] = await sql<{ public_id: string }[]>`
+        update interests
+        set name = coalesce(${input.name ?? null}, name),
+            active = coalesce(${input.active ?? null}, active),
+            position = coalesce(${input.position ?? null}, position),
+            updated_at = now()
+        where public_id = ${publicId}
+        returning public_id
+      `;
+      if (!row)
+        throw surveyError('SURVEY_INTEREST_UNKNOWN', HttpStatus.NOT_FOUND, 'Unknown interest');
+      await sql`
+        insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
+        values (${scope.userId}, 'interest.update', 'interest', ${publicId}, ${JSON.stringify(input)}::jsonb)
+      `;
+    });
+    return this.adminInterests(scope);
+  }
+
+  async adminDeleteInterest(scope: ViewerScope, publicId: string) {
+    this.assertAdmin(scope);
+    await this.database.sql.begin(async (sql) => {
+      // All three referencing FKs use CASCADE. Lock the parent before checking
+      // usage: FK inserts take KEY SHARE and must not race this deletion.
+      const [interest] = await sql<{ id: string; name: string; slug: string }[]>`
+        select id, name, slug from interests where public_id = ${publicId} for update
+      `;
+      if (!interest)
+        throw surveyError('SURVEY_INTEREST_UNKNOWN', HttpStatus.NOT_FOUND, 'Unknown interest');
+      // A separate statement sees links committed while the lock was awaited.
+      const [usage] = await sql<{ used: boolean }[]>`
+        select
+          exists(select 1 from survey_option_interest_weights where interest_id = ${interest.id})
+          or exists(select 1 from user_interest_scores where interest_id = ${interest.id})
+          or exists(select 1 from recommendation_interest_links where interest_id = ${interest.id}) as used
+      `;
+      if (!usage || usage.used) {
+        throw surveyError(
+          'SURVEY_INTEREST_IN_USE',
+          HttpStatus.CONFLICT,
+          'Interest is in use; deactivate it instead',
+        );
+      }
+      await sql`delete from interests where id = ${interest.id}`;
+      await sql`
+        insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
+        values (${scope.userId}, 'interest.delete', 'interest', ${publicId},
+          ${JSON.stringify({ name: interest.name, slug: interest.slug })}::jsonb)
+      `;
+    });
     return this.adminInterests(scope);
   }
 
