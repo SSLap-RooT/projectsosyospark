@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 
 # -I deliberately excludes the source directory from sys.path.
 import importlib.util
@@ -60,6 +61,20 @@ def redact_record(value):
     if isinstance(value, (list, tuple)):
         return [redact_record(item) for item in value]
     return redact(value) if isinstance(value, (str, bytes)) else value
+
+
+def failure_output(error, report=None):
+    # No locals/environment or raw reports: only redacted exception/owned logs.
+    print(redact(''.join(traceback.format_exception(type(error), error, error.__traceback__))),
+          file=sys.stderr, flush=True)
+    if report is not None:
+        for name in ('portable.log', 'deployment.log'):
+            try:
+                text = (report / name).read_text(errors='replace')
+            except OSError:
+                continue
+            print(name + ' (redacted tail):\n' + redact(text)[-32768:],
+                  file=sys.stderr, flush=True)
 
 
 class Diagnostics:
@@ -385,6 +400,7 @@ def main():
     except Exception as error:
         result['failure'] = DIAGNOSTICS.failure(error)
         save_result()
+        failure_output(error, report)
         raise
     finally:
         DIAGNOSTICS.snapshot(containers, token)
@@ -429,6 +445,7 @@ if __name__ == '__main__':
     try:
         main()
     except Exception as error:
-        # Child output/arguments/environment never reach the terminal.
+        # Also cover pre-report and cleanup exceptions; never print locals/env.
+        failure_output(error)
         print('PORTABLE_RELEASE_READY=FAIL (' + type(error).__name__ + ')', flush=True)
         sys.exit(1)

@@ -2,7 +2,7 @@
 import importlib.util
 import json
 import io
-from contextlib import ExitStack, redirect_stdout
+from contextlib import ExitStack, redirect_stdout, redirect_stderr
 import subprocess
 from pathlib import Path
 import tempfile
@@ -15,6 +15,28 @@ SPEC.loader.exec_module(runner)
 
 
 class RunnerTests(unittest.TestCase):
+    def test_failure_output_preserves_message_traceback_and_redacts_owned_logs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory)
+            (report / 'portable.log').write_text('test failed password="private value"\n')
+            (report / 'deployment.log').write_text('AssertionError: expected readiness\n')
+            output = io.StringIO()
+            try:
+                raise ValueError('invalid manifest field token=private-token')
+            except ValueError as error:
+                with redirect_stderr(output):
+                    runner.failure_output(error, report)
+            text = output.getvalue()
+            self.assertIn('Traceback (most recent call last)', text)
+            self.assertIn('ValueError: invalid manifest field', text)
+            self.assertIn('test_release_ready.py', text)
+            self.assertIn('test failed', text)
+            self.assertIn('AssertionError: expected readiness', text)
+            self.assertNotIn('private', text)
+            with redirect_stderr(io.StringIO()), patch.object(
+                    Path, 'read_text', side_effect=OSError('unavailable')):
+                runner.failure_output(ValueError('ORIGINAL_FAILURE'), report)
+
     def test_participation_url_uses_disposable_credentials_and_dedicated_database(self):
         from urllib.parse import urlsplit, unquote
         spec = importlib.util.spec_from_file_location('inside', Path(__file__).with_name('inside.py'))
@@ -222,6 +244,7 @@ class RunnerTests(unittest.TestCase):
                         stack.enter_context(patch.object(runner, 'assert_source_unchanged'))
                         stack.enter_context(patch.object(runner.font_inputs, 'prepare', side_effect=fonts))
                         stack.enter_context(redirect_stdout(io.StringIO()))
+                        stack.enter_context(redirect_stderr(io.StringIO()))
                         if failure:
                             with self.assertRaises((ValueError, subprocess.CalledProcessError)):
                                 runner.main()
