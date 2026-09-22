@@ -3813,6 +3813,69 @@ export const savedItems = pgTable(
   ],
 );
 
+export const manualAds = pgTable(
+  'manual_ads',
+  {
+    publicId: uuid('public_id').defaultRandom().primaryKey(),
+    organizationProfileId: uuid('organization_profile_id')
+      .notNull()
+      .references(() => organizationProfiles.id, { onDelete: 'restrict' }),
+    title: varchar('title', { length: 120 }).notNull(),
+    body: varchar('body', { length: 500 }).notNull(),
+    targetScope: varchar('target_scope', { length: 16 }).notNull(),
+    active: boolean('active').notNull().default(false),
+    imageStorageKey: text('image_storage_key'),
+    imageMobileStorageKey: text('image_mobile_storage_key'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('manual_ads_business_unique').on(table.organizationProfileId),
+    check('manual_ads_target_scope_check', sql`${table.targetScope} in ('province', 'district')`),
+  ],
+);
+
+export const contactTickets = pgTable(
+  'contact_tickets',
+  {
+    publicId: uuid('public_id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    topic: varchar('topic', { length: 20 }).notNull(),
+    email: varchar('email', { length: 254 }).notNull(),
+    subject: varchar('subject', { length: 180 }).notNull(),
+    body: varchar('body', { length: 8000 }).notNull(),
+    resolved: boolean('resolved').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('contact_tickets_queue_idx').on(table.resolved, table.createdAt),
+    check(
+      'contact_tickets_topic_check',
+      sql`${table.topic} in ('support', 'advertising', 'rules', 'other')`,
+    ),
+  ],
+);
+
+export const systemMessageBroadcasts = pgTable(
+  'system_message_broadcasts',
+  {
+    publicId: uuid('public_id').defaultRandom().primaryKey(),
+    actorUserId: uuid('actor_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    idempotencyKey: uuid('idempotency_key').notNull(),
+    subject: varchar('subject', { length: 180 }).notNull(),
+    body: varchar('body', { length: 8000 }).notNull(),
+    recipientCount: integer('recipient_count').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('system_message_broadcasts_actor_key').on(table.actorUserId, table.idempotencyKey),
+    check('system_message_broadcasts_recipient_count_check', sql`${table.recipientCount} >= 0`),
+  ],
+);
+
 export const systemMessages = pgTable(
   'system_messages',
   {
@@ -4113,6 +4176,9 @@ export const adPackages = pgTable(
 );
 
 export const schema = {
+  manualAds,
+  contactTickets,
+  systemMessageBroadcasts,
   participationAccounts,
   participationReservations,
   participationMovements,

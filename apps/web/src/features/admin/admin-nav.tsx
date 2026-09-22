@@ -119,7 +119,7 @@ export const ADMIN_NAV_GROUPS: {
     caption: 'commerce',
     items: [
       { key: 'campaigns', route: 'adminCampaigns', icon: <IconTag /> },
-      { key: 'ads', route: 'adminAds', icon: <IconMegaphone /> },
+      { key: 'ads', route: 'adminAds', icon: <IconMegaphone />, superAdminOnly: true },
       { key: 'auctions', route: 'adminAuctions', icon: <IconGavel /> },
       { key: 'premium', route: 'adminPremium', icon: <IconSparkle /> },
     ],
@@ -142,7 +142,12 @@ export const ADMIN_NAV_GROUPS: {
     items: [
       { key: 'badges', route: 'adminBadges', icon: <IconSparkle /> },
       { key: 'survey', route: 'adminSurvey', icon: <IconList /> },
-      { key: 'systemMessages', route: 'adminSystemMessages', icon: <IconInbox /> },
+      {
+        key: 'systemMessages',
+        route: 'adminSystemMessages',
+        icon: <IconInbox />,
+        superAdminOnly: true,
+      },
     ],
   },
   {

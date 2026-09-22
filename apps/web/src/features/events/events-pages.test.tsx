@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Event, EventParticipant } from '@sosyospark/contracts';
 import { fetchClientSession } from '../auth/client-session';
@@ -346,7 +346,8 @@ describe('participant verification access', () => {
     window.history.replaceState({}, '', '/#participant-verification');
     const { container } = render(<EventManagePage locale="tr" slug="test-event" />);
     const panel = await screen.findByRole('region', { name: 'Katılımcıları Doğrula' });
-    expect(panel).toHaveFocus();
+    // Finding the committed panel does not wait for the focus useEffect.
+    await waitFor(() => expect(panel).toHaveFocus());
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
     expect(container.querySelectorAll('#participant-verification')).toHaveLength(1);
     expect(within(panel).getAllByRole('button', { name: 'Katılımı doğrula' })).toHaveLength(2);

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { SupportModule } from './support/support.module.js';
 import { PassportModule } from './passport/passport.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { HealthModule } from './health/health.module.js';
@@ -32,6 +33,7 @@ import { EventHostingModule } from './event-hosting/event-hosting.module.js';
 
 @Module({
   imports: [
+    SupportModule,
     PassportModule,
     HealthModule,
     AuthModule,

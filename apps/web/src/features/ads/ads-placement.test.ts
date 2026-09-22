@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SponsoredFeedItem } from '@sosyospark/contracts';
 import {
-  canPreviewEmptyAdSlots,
   fillRailAdSlots,
   interleaveFeedAds,
   isSafeInternalPath,
@@ -39,37 +38,22 @@ describe('fillRailAdSlots', () => {
   const first = ad('11111111-1111-4111-8111-111111111111', 'one');
   const second = ad('22222222-2222-4222-8222-222222222222', 'two');
 
-  it('collapses empty slots for ordinary members', () => {
-    expect(fillRailAdSlots([], false)).toEqual([]);
-    expect(fillRailAdSlots([first], false)).toEqual([{ kind: 'ad', ad: first }]);
-  });
-
-  it('keeps two admin-only previews when no eligible ads exist', () => {
-    expect(fillRailAdSlots([], true)).toEqual([
+  it('keeps two contact slots for every user when no eligible ads exist', () => {
+    expect(fillRailAdSlots([])).toEqual([
       { kind: 'preview', slot: 1 },
       { kind: 'preview', slot: 2 },
     ]);
   });
 
-  it('fills only the empty admin slot when one real ad exists', () => {
-    expect(fillRailAdSlots([first], true)).toEqual([
+  it('fills only the empty slot when one real ad exists', () => {
+    expect(fillRailAdSlots([first])).toEqual([
       { kind: 'ad', ad: first },
       { kind: 'preview', slot: 2 },
     ]);
-    expect(fillRailAdSlots([first, second], true)).toEqual([
+    expect(fillRailAdSlots([first, second])).toEqual([
       { kind: 'ad', ad: first },
       { kind: 'ad', ad: second },
     ]);
-  });
-});
-
-describe('canPreviewEmptyAdSlots', () => {
-  it('is limited to platform admins', () => {
-    expect(canPreviewEmptyAdSlots('standard_user')).toBe(false);
-    expect(canPreviewEmptyAdSlots(undefined)).toBe(false);
-    expect(canPreviewEmptyAdSlots('super_admin')).toBe(true);
-    expect(canPreviewEmptyAdSlots('province_admin')).toBe(true);
-    expect(canPreviewEmptyAdSlots('district_admin')).toBe(true);
   });
 });
 
@@ -80,7 +64,7 @@ describe('interleaveFeedAds', () => {
       ad('11111111-1111-4111-8111-111111111111', 'one'),
       ad('22222222-2222-4222-8222-222222222222', 'two'),
     ];
-    const result = interleaveFeedAds(items, fillRailAdSlots(ads, false));
+    const result = interleaveFeedAds(items, fillRailAdSlots(ads));
     expect(result.filter((entry) => entry.kind === 'ad')).toHaveLength(2);
     expect(result[2]).toMatchObject({ kind: 'ad', ad: ads[0] });
     expect(result[7]).toMatchObject({ kind: 'ad', ad: ads[1] });
@@ -91,7 +75,7 @@ describe('interleaveFeedAds', () => {
       ad('11111111-1111-4111-8111-111111111111', 'one'),
       ad('22222222-2222-4222-8222-222222222222', 'two'),
     ];
-    const result = interleaveFeedAds([{ id: 1 }], fillRailAdSlots(ads, false));
+    const result = interleaveFeedAds([{ id: 1 }], fillRailAdSlots(ads));
     expect(result.map((entry) => entry.kind)).toEqual(['feed', 'ad', 'ad']);
   });
 });

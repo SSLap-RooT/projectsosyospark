@@ -1,3 +1,4 @@
+import { rejectAutomaticAdPurchase } from '../ads/manual-ad-policy.js';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
@@ -479,6 +480,7 @@ export class FinanceService {
   ) {}
 
   async createDirectPurchase(userId: string, input: DirectPurchase, buyerIp?: string) {
+    rejectAutomaticAdPurchase(input.purpose);
     const buyer = await this.iyzicoBuyer(userId, input, buyerIp);
     try {
       return await new DirectPurchasesService(

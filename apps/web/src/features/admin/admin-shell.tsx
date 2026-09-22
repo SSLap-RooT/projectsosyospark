@@ -36,6 +36,9 @@ export async function AdminShell({
   if (!isPlatformAdmin(user)) {
     redirect(homeHref);
   }
+  if ((active === 'systemMessages' || active === 'ads') && user.platformRole !== 'super_admin') {
+    redirect(homeHref);
+  }
 
   const groups = visibleAdminNavGroups(user);
 
@@ -60,6 +63,18 @@ export async function AdminShell({
       <div className="adm-body">
         <nav className="adm-nav" aria-label={labels.console}>
           <div className="adm-nav__scroll">
+            {user.platformRole === 'super_admin' ? (
+              <Link
+                className="adm-nav__link"
+                href={locale === 'tr' ? '/yonetim/iletisim' : `/${locale}/admin/contact`}
+              >
+                {locale === 'tr'
+                  ? 'İletişim talepleri'
+                  : locale === 'en'
+                    ? 'Contact requests'
+                    : 'Kontaktanfragen'}
+              </Link>
+            ) : null}
             {groups.map((group) => (
               <div key={group.caption}>
                 <p className="adm-nav__caption">{labels.sections[group.caption]}</p>

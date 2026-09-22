@@ -30,13 +30,7 @@ import {
 } from './feed-api';
 import { AdBanner, AdSlotPreview } from '../ads/ad-banner';
 import { fetchRailAds } from '../ads/ads-placement-api';
-import {
-  canPreviewEmptyAdSlots,
-  fillRailAdSlots,
-  interleaveFeedAds,
-  organicFeedItems,
-  uniqueSponsoredAds,
-} from '../ads/ads-placement';
+import { fillRailAdSlots, interleaveFeedAds, organicFeedItems } from '../ads/ads-placement';
 import { PostCard } from './post-card';
 import { EventFeedComposer } from './event-feed-composer';
 import { StoryStrip } from './story-strip';
@@ -53,17 +47,6 @@ function toItems(feed: FeedResponse): FeedItem[] {
     return feed.items;
   }
   return [...postItems, ...feed.items];
-}
-
-function mobilePlacementAds(items: FeedItem[], railAds: SponsoredFeedItem[]): SponsoredFeedItem[] {
-  const fromRail = uniqueSponsoredAds(railAds, 2);
-  if (fromRail.length > 0) return fromRail;
-  return uniqueSponsoredAds(
-    items.filter(
-      (item): item is Extract<FeedItem, { type: 'sponsored' }> => item.type === 'sponsored',
-    ),
-    2,
-  );
 }
 
 export function FeedExperience({
@@ -217,10 +200,7 @@ export function FeedExperience({
 
   const location = user.location;
   const scopeLabel = location ? `${location.provinceName} · ${location.districtName}` : '';
-  const mobileSlots = fillRailAdSlots(
-    mobilePlacementAds(items, railAds),
-    canPreviewEmptyAdSlots(user.platformRole),
-  );
+  const mobileSlots = fillRailAdSlots(railAds);
 
   return (
     <div className="feed">
@@ -293,7 +273,7 @@ export function FeedExperience({
             </div>
           ) : entry.kind === 'preview' ? (
             <div key={`mobile-preview-${entry.slot}`} className="feed-ads">
-              <AdSlotPreview slot={entry.slot} messages={messages} />
+              <AdSlotPreview slot={entry.slot} messages={messages} locale={locale} />
             </div>
           ) : entry.item.type === 'post' ? (
             <PostCard

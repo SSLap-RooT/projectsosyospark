@@ -25,6 +25,7 @@ import {
   IconWallet,
 } from '../../components/icons';
 import { logout } from '../auth/api';
+import { helpPath, supportCopy } from '../support/support-copy';
 import type { Locale, Messages } from '../locale';
 import { ThemeToggle } from '../theme/theme-toggle';
 import { BrandMark } from '../shell/brand-mark';
@@ -236,6 +237,13 @@ export function OperatorFrame({
                 </Link>
               );
             })}
+            <Link
+              className="operator-shell__link"
+              href={helpPath(locale)}
+              onClick={() => setNavOpen(false)}
+            >
+              {supportCopy[locale].help}
+            </Link>
           </nav>
           <main className="operator-shell__main">{children}</main>
         </div>

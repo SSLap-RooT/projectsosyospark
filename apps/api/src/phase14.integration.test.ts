@@ -20,14 +20,6 @@ type OrganizationFixture = {
   profileId: string;
   organizationId: string;
 };
-type Campaign = {
-  publicId: string;
-  status: string;
-  priceKurus: string;
-  imageUrl: string | null;
-  imageMobileUrl: string | null;
-};
-
 let userCounter = 0;
 let orgCounter = 0;
 let groupCounter = 0;
@@ -63,17 +55,6 @@ async function bannerImage(format: 'png' | 'jpeg' | 'webp'): Promise<Buffer> {
   if (format === 'png') return pipeline.png().toBuffer();
   if (format === 'jpeg') return pipeline.jpeg({ quality: 80 }).toBuffer();
   return pipeline.webp({ quality: 80 }).toBuffer();
-}
-
-function jpegImageWithExif(): Buffer {
-  return Buffer.concat([
-    Buffer.from([0xff, 0xd8]),
-    Buffer.from([0xff, 0xe1, 0x00, 0x08]),
-    Buffer.from('Exif'),
-    Buffer.from([0x00, 0x00]),
-    Buffer.from([0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00]),
-    Buffer.from([0x00, 0xff, 0xd9]),
-  ]);
 }
 
 function pngChunk(type: string, data: Buffer): Buffer {
@@ -234,18 +215,6 @@ describe('API Phase 14 premium and ads integration', () => {
     return { status: response.body.status, subscription: subscription!, payment };
   }
 
-  async function buyAd(user: SignedInUser, campaignPublicId: string, idempotencyKey: string) {
-    const payment = await purchases.prepare(user.userId, {
-      purpose: 'ad_purchase',
-      campaignPublicId,
-      idempotencyKey,
-    });
-    await payment.settle();
-    const response = await user.agent.get(`/api/v1/ads/${campaignPublicId}`);
-    expect(response.status).toBe(200);
-    return { campaign: response.body.campaign as Campaign, payment };
-  }
-
   async function assertNoWallet(userId: string, profileId?: string) {
     expect(
       await created.db
@@ -364,36 +333,6 @@ describe('API Phase 14 premium and ads integration', () => {
         ...(params.extra ?? {}),
       });
     return { response, rule: rule as { publicId: string; priceKurus: string } };
-  }
-
-  async function approveAd(admin: SignedInUser, publicId: string) {
-    const submitted = await request(created.app.getHttpServer());
-    void submitted;
-    const response = await admin.agent
-      .post(`/api/v1/admin/ads/${publicId}/approve`)
-      .set('Origin', ORIGIN);
-    return response;
-  }
-
-  async function submitAd(owner: SignedInUser, publicId: string) {
-    const response = await owner.agent.post(`/api/v1/ads/${publicId}/submit`).set('Origin', ORIGIN);
-    expect(response.status).toBe(201);
-    return response.body.campaign as Campaign;
-  }
-
-  async function campaignStorageKeys(publicId: string) {
-    const row = (
-      await created.db.sql<
-        { image_storage_key: string | null; image_mobile_storage_key: string | null }[]
-      >`
-        select image_storage_key, image_mobile_storage_key
-        from ad_campaigns where public_id = ${publicId} limit 1
-      `
-    )[0];
-    return {
-      desktop: row?.image_storage_key ?? null,
-      mobile: row?.image_mobile_storage_key ?? null,
-    };
   }
 
   it('covers direct iyzico premium purchase, entitlement, limits, expiry and concurrency', async () => {
@@ -517,408 +456,89 @@ describe('API Phase 14 premium and ads integration', () => {
     await assertNoWallet(standard.userId);
   });
 
-  it('covers direct iyzico ads, approval, targeting, no-refund policy, image cleanup and concurrency', async () => {
-    const owner = await signedInAt('adowner');
-    const adminUser = await signedInAt('adadmin');
-    const wrongDistrictAdmin = await signedInAt('wrongadmin', antalyaProvinceId, kepezDistrictId);
-    const otherDistrictViewer = await signedInAt('kepezviewer', antalyaProvinceId, kepezDistrictId);
-    const otherProvinceViewer = await signedInAt('izmirviewer', izmirProvinceId, konakDistrictId);
-    await makePlatformRole({
-      userId: adminUser.userId,
-      role: 'province_admin',
-      provinceId: antalyaProvinceId,
-    });
-    await makePlatformRole({
-      userId: wrongDistrictAdmin.userId,
-      role: 'district_admin',
-      provinceId: antalyaProvinceId,
-      districtId: kepezDistrictId,
-    });
+  it('uses manual admin ads, protected images and contact-only purchases', async () => {
+    const owner = await signedInAt('manualowner');
+    const adminUser = await signedInAt('manualadmin');
+    const otherProvinceViewer = await signedInAt('manualoutside', izmirProvinceId, konakDistrictId);
+    const otherDistrictViewer = await signedInAt(
+      'manualdistrict',
+      antalyaProvinceId,
+      kepezDistrictId,
+    );
+    await makePlatformRole({ userId: adminUser.userId, role: 'super_admin' });
     const org = await activeBusiness(owner);
-
-    const staff = await signedInAt('staff');
-    await created.db.sql`
-      insert into organization_memberships (
-        organization_id, profile_id, user_id, role, status, approved_by_user_id, approved_at
-      )
-      values (${org.organizationId}, ${org.profileId}, ${staff.userId}, 'staff', 'active', ${owner.userId}, now())
-    `;
-
-    const { response: ownerCreate, rule } = await createAd(owner, org);
-    expect(ownerCreate.status).toBe(201);
-    expect(ownerCreate.body.campaign.priceKurus).toBe(rule.priceKurus);
-    expect(ownerCreate.body.campaign).not.toHaveProperty('imageStorageKey');
-
-    await created.db.sql`
-      update ad_packages set price_kurus = price_kurus + 10000 where code = ${rule.publicId}
-    `;
-    const unchanged = await owner.agent.get(`/api/v1/ads/${ownerCreate.body.campaign.publicId}`);
-    expect(unchanged.status).toBe(200);
-    expect(unchanged.body.campaign.priceKurus).toBe(rule.priceKurus);
-
-    const clientPrice = await createAd(owner, org, { extra: { priceKurus: '1' } });
-    expect(clientPrice.response.status).toBe(400);
-
-    const staffCreate = await createAd(staff, org);
-    expect(staffCreate.response.status).toBe(403);
-
-    const pngBanner = await bannerImage('png');
-    const jpegBanner = await bannerImage('jpeg');
-    const webpBanner = await bannerImage('webp');
-    const imageUpload = await owner.agent
-      .post(`/api/v1/ads/${ownerCreate.body.campaign.publicId}/image`)
+    const legacy = await createAd(owner, org);
+    expect(legacy.response.status).toBe(410);
+    expect(legacy.response.body.code).toBe('MANUAL_AD_CONTACT_REQUIRED');
+    const input = {
+      organizationProfilePublicId: org.profilePublicId,
+      title: 'Manual local advertisement',
+      body: 'Published by management',
+      targetScope: 'district',
+      active: true,
+    };
+    const denied = await owner.agent
+      .post('/api/v1/manual-ads/admin')
       .set('Origin', ORIGIN)
-      .set('Content-Type', 'image/png')
-      .send(pngBanner);
-    expect(imageUpload.status).toBe(201);
-    expect(imageUpload.body.campaign.imageUrl).toBe(
-      `/api/v1/ads/${ownerCreate.body.campaign.publicId}/image`,
-    );
-    expect(imageUpload.body.campaign.imageMobileUrl).toBe(
-      `/api/v1/ads/${ownerCreate.body.campaign.publicId}/image?variant=mobile`,
-    );
-    expect(imageUpload.body.campaign).not.toHaveProperty('imageStorageKey');
-    const firstKeys = await campaignStorageKeys(ownerCreate.body.campaign.publicId);
-    expect(firstKeys.desktop).toMatch(/^ads\/.+-desktop\.webp$/);
-    expect(firstKeys.mobile).toMatch(/^ads\/.+-mobile\.webp$/);
-    const mismatch = await owner.agent
-      .post(`/api/v1/ads/${ownerCreate.body.campaign.publicId}/image`)
+      .send(input);
+    expect(denied.status).toBe(403);
+    const saved = await adminUser.agent
+      .post('/api/v1/manual-ads/admin')
       .set('Origin', ORIGIN)
-      .set('Content-Type', 'image/png')
-      .send(jpegImageWithExif());
-    expect(mismatch.status).toBe(400);
-    const jpegUpload = await owner.agent
-      .post(`/api/v1/ads/${ownerCreate.body.campaign.publicId}/image`)
-      .set('Origin', ORIGIN)
-      .set('Content-Type', 'image/jpeg')
-      .send(jpegBanner);
-    expect(jpegUpload.status).toBe(201);
-    const jpegKeys = await campaignStorageKeys(ownerCreate.body.campaign.publicId);
-    expect(jpegKeys.desktop).toMatch(/-desktop\.webp$/);
-    expect(jpegKeys.desktop).not.toBe(firstKeys.desktop);
-    const webpUpload = await owner.agent
-      .post(`/api/v1/ads/${ownerCreate.body.campaign.publicId}/image`)
-      .set('Origin', ORIGIN)
-      .set('Content-Type', 'image/webp')
-      .send(webpBanner);
-    expect(webpUpload.status).toBe(201);
-    const webpKeys = await campaignStorageKeys(ownerCreate.body.campaign.publicId);
-    expect(webpKeys.desktop).toMatch(/-desktop\.webp$/);
-    expect(webpKeys.mobile).toMatch(/-mobile\.webp$/);
-    const desktopImage = await owner.agent.get(
-      `/api/v1/ads/${ownerCreate.body.campaign.publicId}/image`,
-    );
-    expect(desktopImage.status).toBe(200);
-    expect(String(desktopImage.headers['content-type'])).toMatch(/image\/webp/i);
-    const mobileImage = await owner.agent.get(
-      `/api/v1/ads/${ownerCreate.body.campaign.publicId}/image?variant=mobile`,
-    );
-    expect(mobileImage.status).toBe(200);
-    expect(String(mobileImage.headers['content-type'])).toMatch(/image\/webp/i);
-    const invalid = await owner.agent
-      .post(`/api/v1/ads/${ownerCreate.body.campaign.publicId}/image`)
-      .set('Origin', ORIGIN)
-      .set('Content-Type', 'image/png')
-      .send(Buffer.from('not-an-image'));
-    expect(invalid.status).toBe(400);
-    const oversized = await owner.agent
-      .post(`/api/v1/ads/${ownerCreate.body.campaign.publicId}/image`)
-      .set('Origin', ORIGIN)
-      .set('Content-Type', 'image/png')
-      .send(Buffer.alloc(600_000, 1));
-    expect(oversized.status).toBe(413);
-    const unauthorizedImage = await staff.agent
-      .post(`/api/v1/ads/${ownerCreate.body.campaign.publicId}/image`)
-      .set('Origin', ORIGIN)
-      .set('Content-Type', 'image/png')
-      .send(pngBanner);
-    expect(unauthorizedImage.status).toBe(404);
-    const otherBusiness = await signedInAt('otherbiz');
-    const otherOrg = await activeBusiness(otherBusiness);
-    const otherAttempt = await otherBusiness.agent
-      .post(`/api/v1/ads/${ownerCreate.body.campaign.publicId}/image`)
-      .set('Origin', ORIGIN)
-      .set('Content-Type', 'image/png')
-      .send(pngBanner);
-    expect(otherAttempt.status).toBe(404);
-    expect(otherOrg.publicId).toBeTruthy();
-    const removed = await owner.agent
-      .delete(`/api/v1/ads/${ownerCreate.body.campaign.publicId}/image`)
-      .set('Origin', ORIGIN);
-    expect(removed.status).toBe(200);
-    expect(removed.body.campaign.imageUrl).toBeNull();
-    expect((await campaignStorageKeys(ownerCreate.body.campaign.publicId)).desktop).toBeNull();
-
-    const pending = await submitAd(owner, ownerCreate.body.campaign.publicId);
-    expect(pending.status).toBe('pending_approval');
-    const wrongApprove = await approveAd(wrongDistrictAdmin, ownerCreate.body.campaign.publicId);
-    expect(wrongApprove.status).toBe(403);
-    const approved = await approveAd(adminUser, ownerCreate.body.campaign.publicId);
-    expect(approved.status).toBe(201);
-
-    const rejectedFixture = await createAd(owner, org);
-    expect(rejectedFixture.response.status).toBe(201);
-    await submitAd(owner, rejectedFixture.response.body.campaign.publicId);
-    const rejected = await adminUser.agent
-      .post(`/api/v1/admin/ads/${rejectedFixture.response.body.campaign.publicId}/reject`)
-      .set('Origin', ORIGIN)
-      .send({ reason: 'not suitable' });
-    expect(rejected.status).toBe(201);
-    expect(await ledgerCount('ads.activate', rejectedFixture.response.body.campaign.publicId)).toBe(
-      0,
-    );
-
-    const insufficientActivation = await owner.agent
-      .post(`/api/v1/ads/${ownerCreate.body.campaign.publicId}/activate`)
-      .set('Origin', ORIGIN)
-      .send({ idempotencyKey: `ad-insufficient-${RUN_ID}` });
-    expect(insufficientActivation.status).toBe(410);
-    expect(insufficientActivation.body.code).toBe('DIRECT_IYZICO_PURCHASE_REQUIRED');
-    expect(await ledgerCount('ads.activate', `ad-insufficient-${RUN_ID}`)).toBe(0);
-
-    const activation = await buyAd(
-      owner,
-      ownerCreate.body.campaign.publicId,
-      `ad-activate-${RUN_ID}`,
-    );
-    expect(['scheduled', 'active']).toContain(activation.campaign.status);
-    expect(activation.payment.purchase.amountKurus).toBe(String(BigInt(rule.priceKurus) + 10000n));
+      .send(input);
+    expect(saved.status).toBe(201);
+    const publicId = saved.body.publicId as string;
+    const png = await bannerImage('png');
+    const imagePath = `/api/v1/manual-ads/admin/${publicId}/image`;
     expect(
-      await ledgerCount('payment.iyzico.purchase', activation.payment.verified.paymentId),
-    ).toBe(1);
-    await assertNoWallet(owner.userId, org.profileId);
-
-    const concurrentFixture = await createAd(owner, org);
-    expect(concurrentFixture.response.status).toBe(201);
-    await submitAd(owner, concurrentFixture.response.body.campaign.publicId);
+      (
+        await owner.agent
+          .post(imagePath)
+          .set('Origin', ORIGIN)
+          .set('Content-Type', 'image/png')
+          .send(png)
+      ).status,
+    ).toBe(403);
     expect(
-      (await approveAd(adminUser, concurrentFixture.response.body.campaign.publicId)).status,
+      (
+        await adminUser.agent
+          .post(imagePath)
+          .set('Origin', ORIGIN)
+          .set('Content-Type', 'image/jpeg')
+          .send(png)
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await adminUser.agent
+          .post(imagePath)
+          .set('Origin', ORIGIN)
+          .set('Content-Type', 'image/png')
+          .send(png)
+      ).status,
     ).toBe(201);
-    const concurrentPayment = await purchases.prepare(owner.userId, {
-      purpose: 'ad_purchase',
-      campaignPublicId: concurrentFixture.response.body.campaign.publicId,
-      idempotencyKey: `ad-parallel-${RUN_ID}`,
-    });
-    const concurrent = await Promise.all(
-      Array.from({ length: 8 }, () => concurrentPayment.settle()),
-    );
-    expect(concurrent.filter((x) => x === 'succeeded')).toHaveLength(1);
-    expect(concurrent.filter((x) => x === 'duplicate')).toHaveLength(7);
-    expect(await ledgerCount('payment.iyzico.purchase', concurrentPayment.verified.paymentId)).toBe(
-      1,
-    );
-
-    const refundFixture = await createAd(owner, org);
-    expect(refundFixture.response.status).toBe(201);
-    await submitAd(owner, refundFixture.response.body.campaign.publicId);
-    expect((await approveAd(adminUser, refundFixture.response.body.campaign.publicId)).status).toBe(
-      201,
-    );
-    await buyAd(
-      owner,
-      refundFixture.response.body.campaign.publicId,
-      `ad-refund-activate-${RUN_ID}`,
-    );
-    const refundCancels = await Promise.all(
-      Array.from({ length: 5 }, () =>
-        owner.agent
-          .post(`/api/v1/ads/${refundFixture.response.body.campaign.publicId}/cancel`)
-          .set('Origin', ORIGIN),
-      ),
-    );
+    const image = await owner.agent.get(`/api/v1/manual-ads/${publicId}/image`);
+    expect(image.status).toBe(200);
+    expect(image.headers['content-type']).toContain('image/webp');
+    expect(image.headers['cache-control']).toBe('no-store');
     expect(
-      refundCancels.every(
-        (response) =>
-          response.status === 409 && response.body.code === 'AD_PURCHASE_NOT_CANCELLABLE',
-      ),
-    ).toBe(true);
+      (await otherProvinceViewer.agent.get(`/api/v1/manual-ads/${publicId}/image`)).status,
+    ).toBe(404);
     expect(
-      await ledgerCount('ads.cancel_refund', refundFixture.response.body.campaign.publicId),
-    ).toBe(0);
-
-    const startedFixture = await createAd(owner, org);
-    expect(startedFixture.response.status).toBe(201);
-    await submitAd(owner, startedFixture.response.body.campaign.publicId);
-    expect(
-      (await approveAd(adminUser, startedFixture.response.body.campaign.publicId)).status,
-    ).toBe(201);
-    await buyAd(
-      owner,
-      startedFixture.response.body.campaign.publicId,
-      `ad-started-activate-${RUN_ID}`,
-    );
-    await created.db.sql`
-      update ad_campaigns
-      set status = 'active', starts_at = now() - interval '1 minute', ends_at = now() + interval '1 day'
-      where public_id = ${startedFixture.response.body.campaign.publicId}
-    `;
-    const startedCancel = await owner.agent
-      .post(`/api/v1/ads/${startedFixture.response.body.campaign.publicId}/cancel`)
-      .set('Origin', ORIGIN);
-    expect(startedCancel.status).toBe(409);
-    expect(startedCancel.body.code).toBe('AD_PURCHASE_NOT_CANCELLABLE');
-    expect(
-      await ledgerCount('ads.cancel_refund', startedFixture.response.body.campaign.publicId),
-    ).toBe(0);
-
-    const sponsoredFixture = await createAd(owner, org);
-    expect(sponsoredFixture.response.status).toBe(201);
-    await submitAd(owner, sponsoredFixture.response.body.campaign.publicId);
-    expect(
-      (await approveAd(adminUser, sponsoredFixture.response.body.campaign.publicId)).status,
-    ).toBe(201);
-    await buyAd(
-      owner,
-      sponsoredFixture.response.body.campaign.publicId,
-      `ad-sponsored-activate-${RUN_ID}`,
-    );
-    await created.db.sql`
-      update ad_campaigns
-      set status = 'active', starts_at = now() - interval '1 minute', ends_at = now() + interval '1 day'
-      where public_id = ${sponsoredFixture.response.body.campaign.publicId}
-    `;
-    await owner.agent.post('/api/v1/posts').set('Origin', ORIGIN).send({
-      body: 'organic one',
-      scope: 'district',
-      visibility: 'same_city',
-      eventPublicId: owner.eventPublicId,
-      showInFeed: true,
-    });
-    await owner.agent.post('/api/v1/posts').set('Origin', ORIGIN).send({
-      body: 'organic two',
-      scope: 'district',
-      visibility: 'same_city',
-      eventPublicId: owner.eventPublicId,
-      showInFeed: true,
-    });
-    const feedOne = await owner.agent.get('/api/v1/feed').query({ limit: 1 });
-    expect(feedOne.status).toBe(200);
-    expect(feedOne.body.posts).toHaveLength(1);
-    expect(feedOne.body.items.some((item: { type: string }) => item.type === 'sponsored')).toBe(
-      true,
-    );
-    expect(feedOne.body.nextCursor).toBeTruthy();
-    const feedTwo = await owner.agent
-      .get('/api/v1/feed')
-      .query({ limit: 1, cursor: feedOne.body.nextCursor });
-    expect(feedTwo.status).toBe(200);
-    expect(feedTwo.body.posts).toHaveLength(1);
-    expect(feedTwo.body.posts[0].publicId).not.toBe(feedOne.body.posts[0].publicId);
-    const kepezFeed = await otherDistrictViewer.agent.get('/api/v1/feed').query({ limit: 5 });
-    expect(kepezFeed.status).toBe(200);
-    expect(
-      (kepezFeed.body.items ?? []).some(
-        (item: { type: string; publicId?: string }) =>
-          item.type === 'sponsored' &&
-          item.publicId === sponsoredFixture.response.body.campaign.publicId,
-      ),
-    ).toBe(false);
-    const izmirFeed = await otherProvinceViewer.agent.get('/api/v1/feed').query({ limit: 5 });
-    expect(izmirFeed.status).toBe(200);
-    expect(
-      (izmirFeed.body.items ?? []).some(
-        (item: { type: string; publicId?: string }) =>
-          item.type === 'sponsored' &&
-          item.publicId === sponsoredFixture.response.body.campaign.publicId,
-      ),
-    ).toBe(false);
-
-    const provinceFixture = await createAd(owner, org, { scope: 'province', districtId: null });
-    expect(provinceFixture.response.status).toBe(201);
-    await submitAd(owner, provinceFixture.response.body.campaign.publicId);
-    expect(
-      (await approveAd(adminUser, provinceFixture.response.body.campaign.publicId)).status,
-    ).toBe(201);
-    await buyAd(
-      owner,
-      provinceFixture.response.body.campaign.publicId,
-      `ad-province-activate-${RUN_ID}`,
-    );
-    await created.db.sql`
-      update ad_campaigns
-      set status = 'active', starts_at = now() - interval '1 minute', ends_at = now() + interval '1 day'
-      where public_id = ${provinceFixture.response.body.campaign.publicId}
-    `;
-    const provinceFeed = await otherDistrictViewer.agent.get('/api/v1/feed').query({ limit: 5 });
-    expect(provinceFeed.status).toBe(200);
-    expect(
-      (provinceFeed.body.items ?? []).some(
-        (item: { type: string; publicId?: string }) =>
-          item.type === 'sponsored' &&
-          item.publicId === provinceFixture.response.body.campaign.publicId,
-      ),
-    ).toBe(true);
-
+      (await otherDistrictViewer.agent.get(`/api/v1/manual-ads/${publicId}/image`)).status,
+    ).toBe(404);
     const rail = await owner.agent.get('/api/v1/ads/placement/rail');
     expect(rail.status).toBe(200);
-    expect(Array.isArray(rail.body.ads)).toBe(true);
-    expect(rail.body.ads.length).toBeLessThanOrEqual(2);
-    const railIds = (rail.body.ads as { publicId: string }[]).map((item) => item.publicId);
-    expect(new Set(railIds).size).toBe(railIds.length);
-    expect(railIds).toContain(sponsoredFixture.response.body.campaign.publicId);
-    expect(
-      (rail.body.ads as { title?: string; organizationName?: string }[]).every(
-        (item) => typeof item.title === 'string' && typeof item.organizationName === 'string',
-      ),
-    ).toBe(true);
-
-    const impression = await owner.agent
-      .post(`/api/v1/ads/${sponsoredFixture.response.body.campaign.publicId}/impression`)
-      .set('Origin', ORIGIN);
-    expect(impression.status).toBe(201);
-    expect(impression.body).toEqual({ ok: true });
-    const click = await owner.agent
-      .post(`/api/v1/ads/${sponsoredFixture.response.body.campaign.publicId}/click`)
-      .set('Origin', ORIGIN);
-    expect(click.status).toBe(201);
-    expect(click.body).toEqual({ ok: true });
-    const counters = (
-      await created.db.sql<{ impressions: string; clicks: string }[]>`
-        select impressions::text, clicks::text
-        from ad_campaigns
-        where public_id = ${sponsoredFixture.response.body.campaign.publicId}
-        limit 1
-      `
-    )[0];
-    expect(Number(counters?.impressions)).toBeGreaterThanOrEqual(1);
-    expect(Number(counters?.clicks)).toBeGreaterThanOrEqual(1);
-    const scopedOut = await otherProvinceViewer.agent
-      .post(`/api/v1/ads/${sponsoredFixture.response.body.campaign.publicId}/impression`)
-      .set('Origin', ORIGIN);
-    expect(scopedOut.status).toBe(404);
-
-    const expiredRail = await otherProvinceViewer.agent.get('/api/v1/ads/placement/rail');
-    expect(expiredRail.status).toBe(200);
-    expect(expiredRail.body.ads).toEqual([]);
-
-    await created.db.sql`
-      update ad_campaigns
-      set ends_at = now() - interval '1 minute'
-      where public_id = ${sponsoredFixture.response.body.campaign.publicId}
-    `;
-    const afterExpiry = await owner.agent.get('/api/v1/ads/placement/rail');
-    expect(afterExpiry.status).toBe(200);
-    expect(
-      (afterExpiry.body.ads as { publicId: string }[]).some(
-        (item) => item.publicId === sponsoredFixture.response.body.campaign.publicId,
-      ),
-    ).toBe(false);
-    const expiredImpression = await owner.agent
-      .post(`/api/v1/ads/${sponsoredFixture.response.body.campaign.publicId}/impression`)
-      .set('Origin', ORIGIN);
-    expect(expiredImpression.status).toBe(404);
-
-    const draftAd = await createAd(owner, org);
-    expect(draftAd.response.status).toBe(201);
-    const unapprovedRail = await owner.agent.get('/api/v1/ads/placement/rail');
-    expect(
-      (unapprovedRail.body.ads as { publicId: string }[]).some(
-        (item) => item.publicId === draftAd.response.body.campaign.publicId,
-      ),
-    ).toBe(false);
-    const draftImpression = await owner.agent
-      .post(`/api/v1/ads/${draftAd.response.body.campaign.publicId}/impression`)
-      .set('Origin', ORIGIN);
-    expect(draftImpression.status).toBe(404);
+    expect(rail.body.ads.some((ad: { publicId: string }) => ad.publicId === publicId)).toBe(true);
+    const list = await adminUser.agent.get('/api/v1/manual-ads/admin');
+    expect(list.body.ads.some((ad: { publicId: string }) => ad.publicId === publicId)).toBe(true);
+    const paused = await adminUser.agent
+      .patch(`/api/v1/manual-ads/admin/${publicId}`)
+      .set('Origin', ORIGIN)
+      .send({ ...input, active: false });
+    expect(paused.status).toBe(200);
+    const after = await owner.agent.get('/api/v1/ads/placement/rail');
+    expect(after.body.ads.some((ad: { publicId: string }) => ad.publicId === publicId)).toBe(false);
+    await assertNoWallet(owner.userId, org.profileId);
   });
 });

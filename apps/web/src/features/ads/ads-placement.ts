@@ -5,16 +5,6 @@ export const MOBILE_FEED_AD_SLOTS = [2, 6] as const;
 
 export type RailAdSlot = { kind: 'ad'; ad: SponsoredFeedItem } | { kind: 'preview'; slot: 1 | 2 };
 
-export function canPreviewEmptyAdSlots(
-  platformRole: 'standard_user' | 'super_admin' | 'province_admin' | 'district_admin' | undefined,
-): boolean {
-  return (
-    platformRole === 'super_admin' ||
-    platformRole === 'province_admin' ||
-    platformRole === 'district_admin'
-  );
-}
-
 export function uniqueSponsoredAds(
   ads: readonly SponsoredFeedItem[],
   limit = PLACEMENT_LIMIT,
@@ -30,12 +20,8 @@ export function uniqueSponsoredAds(
   return unique;
 }
 
-export function fillRailAdSlots(
-  ads: readonly SponsoredFeedItem[],
-  previewEmpty: boolean,
-): RailAdSlot[] {
+export function fillRailAdSlots(ads: readonly SponsoredFeedItem[]): RailAdSlot[] {
   const unique = uniqueSponsoredAds(ads, PLACEMENT_LIMIT);
-  if (!previewEmpty) return unique.map((ad) => ({ kind: 'ad' as const, ad }));
   return ([1, 2] as const).map((slot) => {
     const ad = unique[slot - 1];
     return ad ? { kind: 'ad' as const, ad } : { kind: 'preview' as const, slot };

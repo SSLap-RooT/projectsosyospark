@@ -133,7 +133,8 @@ describe('GroupChatRoomPage', () => {
     render(<GroupChatRoomPage locale="tr" slug="komsular" />);
 
     expect((await screen.findAllByText('#genel')).length).toBeGreaterThan(0);
-    expect(screen.getByText('Mahalle sohbeti')).toBeInTheDocument();
+    // The channel slug is rendered before either independent API request resolves.
+    expect(await screen.findByText('Mahalle sohbeti')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: '#genel' }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: /#etkinlik/ }).length).toBeGreaterThan(0);
 
@@ -142,7 +143,7 @@ describe('GroupChatRoomPage', () => {
 
     expect(screen.getAllByText('@ahmet').length).toBeGreaterThan(0);
     expect(screen.getByText('Akşam etkinliğe kim geliyor?')).toBeInTheDocument();
-    expect(screen.getByText('Ben geliyorum')).toBeInTheDocument();
+    expect(await screen.findByText('Ben geliyorum')).toBeInTheDocument();
     expect(screen.getByText('+1')).toBeInTheDocument();
 
     const composer = screen.getByPlaceholderText('Mesaj yaz…');

@@ -15,6 +15,7 @@ import {
 import { UserAvatar } from '../../components/ui';
 import { logout } from '../auth/api';
 import { authPath } from '../auth/routes';
+import { helpPath, supportCopy } from '../support/support-copy';
 import type { Locale, Messages } from '../locale';
 import { ThemeToggle } from '../theme/theme-toggle';
 import { BrandMark } from './brand-mark';
@@ -182,6 +183,11 @@ export function Topbar({
                     </span>
                   ),
                   onSelect: () => router.push(settingsHref),
+                },
+                {
+                  key: 'help',
+                  label: supportCopy[locale].help,
+                  onSelect: () => router.push(helpPath(locale)),
                 },
                 {
                   key: 'logout',

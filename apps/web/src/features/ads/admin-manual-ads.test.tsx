@@ -1,0 +1,72 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { supportRequest } from '../support/support-api';
+import { AdminAdsPage } from './admin-manual-ads';
+
+vi.mock('../support/support-api', () => ({ supportRequest: vi.fn() }));
+const businessId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const adId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const ad = {
+  publicId: adId,
+  organizationProfilePublicId: businessId,
+  organizationName: 'Local cafe',
+  title: 'Coffee offer',
+  body: 'Visit our local cafe',
+  active: true,
+  targetScope: 'district',
+  imageUrl: null,
+};
+
+describe('manual ad management', () => {
+  beforeEach(() => {
+    vi.mocked(supportRequest).mockReset();
+    vi.mocked(supportRequest).mockImplementation(async (path, body) => {
+      if (body) return { publicId: adId };
+      if (path.endsWith('/businesses'))
+        return {
+          businesses: [
+            { publicId: businessId, name: 'Local cafe', location: 'Antalya / Muratpaşa' },
+          ],
+        };
+      return { ads: [ad] };
+    });
+  });
+
+  it('edits content and publication status without purchase or price fields', async () => {
+    render(<AdminAdsPage locale="tr" />);
+    const actor = userEvent.setup();
+    await actor.click(await screen.findByRole('button', { name: 'Düzenle' }));
+    expect(screen.getByLabelText('Reklam başlığı')).toHaveValue('Coffee offer');
+    await actor.clear(screen.getByLabelText('Reklam başlığı'));
+    await actor.type(screen.getByLabelText('Reklam başlığı'), 'Updated coffee offer');
+    await actor.click(screen.getByRole('checkbox', { name: 'Yayında' }));
+    await actor.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() =>
+      expect(supportRequest).toHaveBeenCalledWith(
+        `manual-ads/admin/${adId}`,
+        {
+          organizationProfilePublicId: businessId,
+          title: 'Updated coffee offer',
+          body: ad.body,
+          active: false,
+          targetScope: 'district',
+        },
+        'PATCH',
+      ),
+    );
+    expect(await screen.findByRole('status')).toHaveTextContent('Kaydedildi.');
+    expect(screen.queryByText(/Satın al/)).not.toBeInTheDocument();
+  });
+
+  it('preserves edits and does not report success when saving fails', async () => {
+    render(<AdminAdsPage locale="tr" />);
+    const actor = userEvent.setup();
+    await actor.click(await screen.findByRole('button', { name: 'Düzenle' }));
+    vi.mocked(supportRequest).mockRejectedValueOnce(new Error('Save failed'));
+    await actor.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText(/İşlem tamamlanamadı/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Reklam başlığı')).toHaveValue('Coffee offer');
+    expect(screen.queryByText('Kaydedildi.')).not.toBeInTheDocument();
+  });
+});

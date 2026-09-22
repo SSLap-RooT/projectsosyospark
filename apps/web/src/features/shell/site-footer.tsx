@@ -10,6 +10,11 @@ export function SiteFooter() {
         <span className={styles.brand}>SosyoSpark</span>
         <nav aria-label="Kurumsal ve yasal bilgiler">
           <ul className={styles.links}>
+            <li>
+              <Link href="/yardim" prefetch={false}>
+                Yardım ve iletişim
+              </Link>
+            </li>
             {legalLinks.map((link) => (
               <li key={link.href}>
                 <Link href={link.href} prefetch={false}>

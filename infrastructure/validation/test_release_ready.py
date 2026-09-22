@@ -54,6 +54,13 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(unquote(url.password), env['POSTGRES_PASSWORD'])
         self.assertEqual(url.path, '/participation_test')
         self.assertNotEqual(url.path.lstrip('/'), env['POSTGRES_DB'])
+        support_url = urlsplit(env['SUPPORT_TEST_DATABASE_URL'])
+        self.assertEqual(support_url.hostname, '127.0.0.1')
+        self.assertEqual(support_url.port, int(env['POSTGRES_PORT']))
+        self.assertEqual(unquote(support_url.username), env['POSTGRES_USER'])
+        self.assertEqual(unquote(support_url.password), env['POSTGRES_PASSWORD'])
+        self.assertEqual(support_url.path, '/support_task_test')
+        self.assertNotEqual(support_url.path, url.path)
 
     def test_structured_and_quoted_credentials_are_redacted(self):
         data = runner.redact_record({'state': {'Error': 'Authorization: Bearer private-bearer',

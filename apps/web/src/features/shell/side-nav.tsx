@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { cn } from '@sosyospark/ui';
 import { authPath } from '../auth/routes';
+import { helpPath, supportCopy } from '../support/support-copy';
 import type { Locale, Messages } from '../locale';
 import {
   manageNav,
@@ -75,6 +76,9 @@ export function SideNav({
       {renderGroup(primaryNav)}
       {renderGroup(secondaryNav, messages.shell.accountSection)}
       {renderGroup(manageNav, messages.shell.manageSection)}
+      <Link className="app-sidenav__link" href={helpPath(locale)}>
+        {supportCopy[locale].help}
+      </Link>
     </nav>
   );
 }

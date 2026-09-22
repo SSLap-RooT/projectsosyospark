@@ -29,12 +29,10 @@ export function RightRail({
   messages,
   locale,
   premium,
-  previewEmptyAdSlots = false,
 }: {
   messages: Messages;
   locale: Locale;
   premium?: PremiumEntitlementSummary;
-  previewEmptyAdSlots?: boolean;
 }) {
   const [events, setEvents] = useState<Event[] | null>(null);
   const [groups, setGroups] = useState<Group[] | null>(null);
@@ -146,11 +144,16 @@ export function RightRail({
 
       {ads === null
         ? null
-        : fillRailAdSlots(ads, previewEmptyAdSlots).map((slot) =>
+        : fillRailAdSlots(ads).map((slot) =>
             slot.kind === 'ad' ? (
               <AdBanner key={slot.ad.publicId} item={slot.ad} messages={messages} locale={locale} />
             ) : (
-              <AdSlotPreview key={`preview-${slot.slot}`} slot={slot.slot} messages={messages} />
+              <AdSlotPreview
+                key={`preview-${slot.slot}`}
+                slot={slot.slot}
+                messages={messages}
+                locale={locale}
+              />
             ),
           )}
 

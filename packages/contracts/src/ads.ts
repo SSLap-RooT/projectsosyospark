@@ -45,6 +45,7 @@ export const adCampaignSchema = z.object({
 });
 
 export const sponsoredFeedItemSchema = z.object({
+  managed: z.boolean().optional(),
   type: z.literal('sponsored'),
   publicId: z.string().uuid(),
   title: z.string(),

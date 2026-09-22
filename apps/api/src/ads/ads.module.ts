@@ -5,11 +5,13 @@ import { LocationsModule } from '../locations/locations.module.js';
 import { StorageModule } from '../posts/storage.module.js';
 import { AdminAdsController, AdsController } from './ads.controller.js';
 import { AdsService } from './ads.service.js';
+import { ManualAdsController } from './manual-ads.controller.js';
+import { ManualAdsService } from './manual-ads.service.js';
 
 @Module({
   imports: [AuthModule, FinanceModule, LocationsModule, StorageModule],
-  controllers: [AdsController, AdminAdsController],
-  providers: [AdsService],
+  controllers: [AdsController, AdminAdsController, ManualAdsController],
+  providers: [AdsService, ManualAdsService],
   exports: [AdsService],
 })
 export class AdsModule {}

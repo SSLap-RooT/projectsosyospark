@@ -3,11 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { SiteFooter } from './site-footer';
 
 describe('SiteFooter', () => {
-  it('renders all four public routes once and the single combined payment logo', () => {
+  it('renders help and legal routes once and the single combined payment logo', () => {
     render(<SiteFooter />);
     const footer = screen.getByRole('contentinfo');
     const nav = within(footer).getByRole('navigation', { name: 'Kurumsal ve yasal bilgiler' });
     const expected = [
+      ['Yardım ve iletişim', '/yardim'],
       ['Hakkımızda', '/hakkimizda'],
       ['Teslimat ve İade Şartları', '/teslimat-ve-iade'],
       ['Gizlilik', '/gizlilik'],
