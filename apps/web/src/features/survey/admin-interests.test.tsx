@@ -151,7 +151,9 @@ describe('administrator interest management', () => {
     fireEvent.click(dialog.getByRole('button', { name: t.cancel }));
     expect(network).not.toHaveBeenCalled();
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: `${t.remove}: ${hikingInterest.name}` })).toHaveFocus(),
+      expect(
+        screen.getByRole('button', { name: `${t.remove}: ${hikingInterest.name}` }),
+      ).toHaveFocus(),
     );
     remove();
     dialog = within(await screen.findByRole('dialog', { name: t.deleteTitle }));

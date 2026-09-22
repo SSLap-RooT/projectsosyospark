@@ -15,6 +15,24 @@ SPEC.loader.exec_module(runner)
 
 
 class RunnerTests(unittest.TestCase):
+    def test_participation_url_uses_disposable_credentials_and_dedicated_database(self):
+        from urllib.parse import urlsplit, unquote
+        spec = importlib.util.spec_from_file_location('inside', Path(__file__).with_name('inside.py'))
+        inside = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(inside)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / '.env.example').write_text('POSTGRES_USER=test+runner\nPOSTGRES_DB=sosyospark\n')
+            with patch.object(inside, 'ROOT', root):
+                env = inside.environment()
+        url = urlsplit(env['PARTICIPATION_TEST_DATABASE_URL'])
+        self.assertEqual(url.hostname, '127.0.0.1')
+        self.assertEqual(url.port, int(env['POSTGRES_PORT']))
+        self.assertEqual(unquote(url.username), env['POSTGRES_USER'])
+        self.assertEqual(unquote(url.password), env['POSTGRES_PASSWORD'])
+        self.assertEqual(url.path, '/participation_test')
+        self.assertNotEqual(url.path.lstrip('/'), env['POSTGRES_DB'])
+
     def test_structured_and_quoted_credentials_are_redacted(self):
         data = runner.redact_record({'state': {'Error': 'Authorization: Bearer private-bearer',
             'Output': 'password="private quoted value"', 'token': 'private-token',
