@@ -128,3 +128,22 @@ class CandidateTests(unittest.TestCase):
                     if base in sys.stdlib_module_names:
                         continue
                     self.assertIn(str((path.parent / (base + '.py')).relative_to(root)), required)
+
+    def test_every_workspace_package_has_a_source_change_policy(self):
+        # Package manifests alone can hide missing source-prefix coverage because
+        # /package.json has a separate dependency rule. Test a source path too.
+        root = Path(__file__).resolve().parents[2]
+        spec = importlib.util.spec_from_file_location(
+            'change_detection', root / 'infrastructure/deployment/change_detection.py')
+        changes = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(changes)
+        manifests = sorted(root.glob('apps/*/package.json')) + sorted(root.glob('packages/*/package.json'))
+        self.assertTrue(manifests)
+        for manifest in manifests:
+            name = str(manifest.parent.relative_to(root) / 'src/fixture.ts')
+            with self.subTest(package=name):
+                old = {name: {'sha256': 'a' * 64, 'mode': '100644'}}
+                new = {name: {'sha256': 'b' * 64, 'mode': '100644'}}
+                release_path, changed = changes.classify(old, new)
+                self.assertEqual(changed, frozenset({name}))
+                self.assertTrue(changes.policy(release_path)['services'])

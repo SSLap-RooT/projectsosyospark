@@ -6,36 +6,48 @@ WEB_ONLY = 'WEB_ONLY'
 DB_CHANGE = 'DB_CHANGE'
 DEPENDENCY_CHANGE = 'DEPENDENCY_CHANGE'
 INFRA_OR_CONTROL_PLANE = 'INFRA_OR_CONTROL_PLANE'
+APPLICATION_CHANGE = 'APPLICATION_CHANGE'
 LEGACY_BASELINE = 'LEGACY_BASELINE'
 NO_CHANGE = 'NO_CHANGE'
 PATHS = frozenset({NO_CHANGE, WEB_ONLY, DB_CHANGE, DEPENDENCY_CHANGE,
-                   INFRA_OR_CONTROL_PLANE, LEGACY_BASELINE})
+                   INFRA_OR_CONTROL_PLANE, APPLICATION_CHANGE, LEGACY_BASELINE})
 
 DEPENDENCY_FILES = frozenset({'package.json', 'pnpm-lock.yaml'})
 DEPENDENCY_SUFFIXES = ('/package.json',)
-DB_PREFIXES = ('packages/database/drizzle/', 'packages/database/scripts/',
-               'packages/database/src/')
+DB_PREFIXES = ('packages/database/',)
 DB_FILES = frozenset({'packages/database/package.json'})
-INFRA_PREFIXES = ('infrastructure/', '.github/',)
+INFRA_PREFIXES = ('infrastructure/', '.github/', 'packages/eslint-config/',
+                  'packages/typescript-config/')
 INFRA_FILES = frozenset({
     'Dockerfile', 'docker-compose.yml', 'pnpm-workspace.yaml', 'turbo.json',
     '.nvmrc', '.npmrc', '.env.example', 'package.json',
+    'tsconfig.json', '.editorconfig', '.gitignore', '.prettierignore', '.prettierrc',
+    'scripts/admin-routes.mjs', 'scripts/wrap-shell.mjs',
 })
+# Explicit workspace boundaries, not an apps/* or packages/* catch-all. Backend
+# and shared runtime changes retain the full policy until a narrower path is proven.
+APPLICATION_PREFIXES = ('apps/api/', 'apps/worker/', 'packages/contracts/',
+                        'packages/config/', 'packages/test-utils/')
 WEB_PREFIXES = ('apps/web/', 'packages/ui/')
 DOC_PREFIXES = ('docs/',)
 DOC_FILES = frozenset({'README.md', 'AGENTS.md'})
 
 
+class ClassificationFailure(ValueError):
+    reason_code = 'CHANGE_CLASSIFICATION_UNKNOWN'
+    exit_code = 1
+
+
 def _manifest(value):
     if not isinstance(value, dict) or not value:
-        raise ValueError('CHANGE_CLASSIFICATION_UNKNOWN: source manifest missing')
+        raise ClassificationFailure('CHANGE_CLASSIFICATION_UNKNOWN: source manifest missing')
     for name, entry in value.items():
         if (not isinstance(name, str) or not name or name.startswith('/') or '..' in name.split('/')
                 or not isinstance(entry, dict) or set(entry) != {'sha256', 'mode'}
                 or entry['mode'] not in ('100644', '100755')
                 or not isinstance(entry['sha256'], str)
                 or not re.fullmatch('[a-f0-9]{64}', entry['sha256'])):
-            raise ValueError('CHANGE_CLASSIFICATION_UNKNOWN: invalid source manifest')
+            raise ClassificationFailure('CHANGE_CLASSIFICATION_UNKNOWN: invalid source manifest')
     return value
 
 
@@ -57,14 +69,17 @@ def classify(deployed, candidate):
             classifications.add(DB_CHANGE)
         elif name in DEPENDENCY_FILES or name.endswith(DEPENDENCY_SUFFIXES):
             classifications.add(DEPENDENCY_CHANGE)
+        elif name.startswith(APPLICATION_PREFIXES):
+            classifications.add(APPLICATION_CHANGE)
         elif name in DOC_FILES or name.startswith(DOC_PREFIXES) or name.startswith(WEB_PREFIXES):
             classifications.add(WEB_ONLY)
         else:
-            raise ValueError('CHANGE_CLASSIFICATION_UNKNOWN: unclassified source path')
-    for release_path in (INFRA_OR_CONTROL_PLANE, DEPENDENCY_CHANGE, DB_CHANGE, WEB_ONLY):
+            raise ClassificationFailure('CHANGE_CLASSIFICATION_UNKNOWN: unclassified source path')
+    for release_path in (INFRA_OR_CONTROL_PLANE, APPLICATION_CHANGE,
+                         DEPENDENCY_CHANGE, DB_CHANGE, WEB_ONLY):
         if release_path in classifications:
             return release_path, changed
-    raise ValueError('CHANGE_CLASSIFICATION_UNKNOWN')
+    raise ClassificationFailure('CHANGE_CLASSIFICATION_UNKNOWN')
 
 
 def policy(release_path):
@@ -79,7 +94,7 @@ def policy(release_path):
     if release_path == DEPENDENCY_CHANGE:
         return {'backup': False, 'migrate': False, 'configure': False,
                 'services': ('api', 'worker', 'web')}
-    if release_path in (INFRA_OR_CONTROL_PLANE, LEGACY_BASELINE):
+    if release_path in (INFRA_OR_CONTROL_PLANE, APPLICATION_CHANGE, LEGACY_BASELINE):
         return {'backup': True, 'migrate': True, 'configure': True,
                 'services': ('api', 'worker', 'web')}
-    raise ValueError('CHANGE_CLASSIFICATION_UNKNOWN: invalid release path')
+    raise ClassificationFailure('CHANGE_CLASSIFICATION_UNKNOWN: invalid release path')

@@ -1,14 +1,18 @@
 """Pure change-classification and release-path tests; no production operations."""
+import contextlib
+import io
 import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import bootstrap
 import change_detection as changes
 import controlled
 import detached
+import deploy
+import outcome
 
 
 def entry(value, mode='100644'):
@@ -36,7 +40,8 @@ class ChangeDetectionTests(unittest.TestCase):
 
     def test_database_change_selects_backup_migration_and_all_runtimes(self):
         for name in ('packages/database/drizzle/0060_fixture.sql',
-                     'packages/database/src/schema.ts', 'packages/database/package.json'):
+                     'packages/database/src/schema.ts', 'packages/database/package.json',
+                     'packages/database/drizzle.config.ts', 'packages/database/vitest.config.ts'):
             with self.subTest(name=name):
                 release_path, _ = self.classify(name)
                 self.assertEqual(release_path, changes.DB_CHANGE)
@@ -57,6 +62,62 @@ class ChangeDetectionTests(unittest.TestCase):
         self.assertEqual(release_path, changes.INFRA_OR_CONTROL_PLANE)
         self.assertTrue(changes.policy(release_path)['configure'])
         self.assertTrue(changes.policy(release_path)['migrate'])
+
+    def test_backend_and_shared_packages_select_full_application_policy(self):
+        for name in ('apps/api/src/finance/participation.integration.test.ts',
+                     'apps/api/src/finance/finance.service.ts', 'apps/worker/src/main.ts',
+                     'packages/contracts/src/participation.ts', 'packages/config/src/index.ts',
+                     'packages/test-utils/src/index.ts'):
+            with self.subTest(name=name):
+                release_path, _ = self.classify(name)
+                self.assertEqual(release_path, changes.APPLICATION_CHANGE)
+                self.assertEqual(changes.policy(release_path), {
+                    'backup': True, 'migrate': True, 'configure': True,
+                    'services': ('api', 'worker', 'web')})
+
+    def test_workspace_tooling_has_explicit_full_policy(self):
+        for name in ('packages/eslint-config/index.js',
+                     'packages/typescript-config/base.json', 'tsconfig.json',
+                     '.editorconfig', '.gitignore', '.prettierignore', '.prettierrc',
+                     'scripts/admin-routes.mjs', 'scripts/wrap-shell.mjs'):
+            with self.subTest(name=name):
+                self.assertEqual(self.classify(name)[0], changes.INFRA_OR_CONTROL_PLANE)
+
+    def test_attempt_shaped_mixed_delta_is_not_rejected_by_backend_paths(self):
+        # 20260922T181215Z-240267b6: API/contracts + SQL + UI + release tooling.
+        old = {'apps/web/src/app/page.tsx': entry('a')}
+        new = dict(old)
+        for name in ('apps/api/src/finance/finance.service.ts',
+                     'packages/contracts/src/participation.ts',
+                     'packages/database/drizzle/0063_fixture.sql',
+                     'infrastructure/validation/release_ready.py'):
+            new[name] = entry('b')
+        release_path, changed = changes.classify(old, new)
+        self.assertEqual(release_path, changes.INFRA_OR_CONTROL_PLANE)
+        self.assertEqual(len(changed), 4)
+        # Dependency precedence must never downgrade backend + DB to no migration.
+        self.assertEqual(self.classify('apps/api/src/main.ts', extra='pnpm-lock.yaml')[0],
+                         changes.APPLICATION_CHANGE)
+        self.assertEqual(self.classify('packages/contracts/src/index.ts',
+                                      extra='packages/database/src/schema.ts')[0],
+                         changes.APPLICATION_CHANGE)
+
+    def test_backend_add_delete_and_mode_changes_use_full_policy(self):
+        name = 'apps/api/src/main.ts'
+        unchanged = {'apps/web/src/app/page.tsx': entry('a')}
+        for old, new in ((unchanged, dict(unchanged, **{name: entry('b')})),
+                         (dict(unchanged, **{name: entry('b')}), unchanged),
+                         ({name: entry('b')}, {name: entry('b', '100755')})):
+            with self.subTest(old=old, new=new):
+                self.assertEqual(changes.classify(old, new),
+                                 (changes.APPLICATION_CHANGE, frozenset({name})))
+
+    def test_unknown_paths_still_block_even_with_full_policy_changes(self):
+        for name in ('apps/api-extra/src/main.ts', 'apps/new-service/src/main.ts',
+                     'packages/contracts-extra/src/index.ts', 'packages/unknown/src/index.ts',
+                     'scripts/unknown.py'):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'UNKNOWN'):
+                self.classify(name, extra='infrastructure/deployment/deploy.py')
 
     def test_highest_risk_change_wins_for_mixed_deltas(self):
         self.assertEqual(self.classify('apps/web/src/app/page.tsx',
@@ -196,6 +257,77 @@ class ChangeDetectionTests(unittest.TestCase):
             detached.FirstProduction.__init__ = original
             detached.release_manifest = None
             detached.release_source_fingerprint = None
+
+    def test_execute_classification_failure_is_named_private_and_pre_mutation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            old = root / 'releases/old/app'
+            old.mkdir(parents=True)
+            deployed = {'apps/web/src/page.tsx': entry('a')}
+            candidate = dict(deployed, **{'unknown/fixture-secret': entry('b')})
+            (old.parent / 'successful.json').write_text(json.dumps({
+                'source_manifest': deployed,
+                'source_fingerprint': bootstrap.fingerprint(deployed)}))
+            event = detached.Events(io.StringIO())
+            ops = detached.FirstProduction(event)
+            ops.change_detection_required = True
+            ops.preflight = Mock(return_value=old)
+            mutations = ('prepare', 'build', 'migrate', 'activate', 'configure', 'restart')
+            for name in mutations:
+                setattr(ops, name, Mock(side_effect=AssertionError('mutation reached')))
+            log = root / 'attempt.jsonl'
+            with patch.object(detached, 'release_manifest', candidate), \
+                    patch.object(detached, 'release_source_fingerprint', bootstrap.fingerprint(candidate)), \
+                    patch.object(detached, 'FirstProduction', return_value=ops), \
+                    patch.object(deploy, 'deployment_lock', return_value=contextlib.nullcontext()), \
+                    patch.object(detached.signal, 'signal'), \
+                    patch.object(outcome, 'observe', return_value={'current': str(old)}), \
+                    patch.object(deploy, 'backup') as backup:
+                with self.assertRaisesRegex(ValueError, 'CHANGE_CLASSIFICATION_UNKNOWN'):
+                    detached.execute(event, log)
+            backup.assert_not_called()
+            for name in mutations:
+                getattr(ops, name).assert_not_called()
+            result = json.loads(log.with_suffix('.result.json').read_text())
+            self.assertEqual(result['status'], 'FAIL')
+            self.assertEqual(result['failure_phase'], 'release_classification')
+            self.assertEqual(result['failure_reason'], 'CHANGE_CLASSIFICATION_UNKNOWN')
+            self.assertFalse(result['cutover'])
+            self.assertEqual(result['migration_applied'], 'NO')
+            self.assertEqual(result['rollback'], 'NOT_ATTEMPTED')
+            events = [json.loads(line) for line in event.stream.getvalue().splitlines()]
+            failure = next(item for item in events if item['status'] == 'FAIL')
+            self.assertEqual(failure['phase'], 'release_classification')
+            self.assertEqual(failure['reason_code'], 'CHANGE_CLASSIFICATION_UNKNOWN')
+            self.assertNotIn('fixture-secret', json.dumps(result) + event.stream.getvalue())
+
+    def test_real_policy_reaches_backup_after_preflight_for_mixed_application_delta(self):
+        with tempfile.TemporaryDirectory() as directory:
+            old = Path(directory) / 'releases/old/app'
+            old.mkdir(parents=True)
+            deployed = {'apps/web/src/page.tsx': entry('a')}
+            candidate = dict(deployed, **{
+                'apps/api/src/finance/finance.service.ts': entry('b'),
+                'packages/contracts/src/participation.ts': entry('c'),
+                'packages/database/src/schema.ts': entry('d')})
+            (old.parent / 'successful.json').write_text(json.dumps({
+                'source_manifest': deployed,
+                'source_fingerprint': bootstrap.fingerprint(deployed)}))
+            ops = detached.FirstProduction(detached.Events(io.StringIO()))
+            ops.change_detection_required = True
+            ops.preflight = Mock(return_value=old)
+            ops.prepare = Mock(side_effect=AssertionError('must stop at backup'))
+            backup = Mock(side_effect=RuntimeError('fixture backup boundary'))
+            with patch.object(detached, 'release_manifest', candidate), \
+                    patch.object(detached, 'release_source_fingerprint', bootstrap.fingerprint(candidate)):
+                with self.assertRaisesRegex(RuntimeError, 'fixture backup boundary'):
+                    deploy.workflow(ops, backup)
+            ops.preflight.assert_called_once_with()
+            backup.assert_called_once_with()
+            ops.prepare.assert_not_called()
+            self.assertEqual(ops.outcome['release_path'], changes.APPLICATION_CHANGE)
+            self.assertIn('"phase": "release_classification"', ops.event.stream.getvalue())
+            self.assertIsNone(ops.outcome['failure_phase'])
 
 
 if __name__ == '__main__':
