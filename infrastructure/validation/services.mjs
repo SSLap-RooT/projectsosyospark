@@ -27,6 +27,7 @@ try {
       to_regclass('drizzle.__drizzle_migrations') as ledger`;
     assert.deepEqual(row, { users: null, ledger: null });
     await sql.unsafe('create database passport_test');
+    await sql.unsafe('create database support_task_test');
   } else if (mode === 'ledger' || mode === 'unchanged') {
     const folder = '/workspace/packages/database/drizzle/';
     const journal = JSON.parse(readFileSync(folder + 'meta/_journal.json', 'utf8'));

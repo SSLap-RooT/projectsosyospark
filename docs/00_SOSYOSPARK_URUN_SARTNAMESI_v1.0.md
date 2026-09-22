@@ -511,21 +511,24 @@ Admin panelinde her ödeme yöntemi ayrı ayrı açılıp kapatılabilir. Admin 
 
 ## 16. Reklam sistemi
 
-- Reklamı yalnız onaylı işletmeler oluşturabilir.
+- **2026-09-22 ürün kararı:** Reklam alanları manuel yönetilir; otomatik reklam satın alma ve paket/ödeme akışı yoktur.
+- Reklam başvurusu Yardım bölümündeki iletişim formundan alınır; onaylı işletmenin içeriğini süper admin Reklamlar sayfasından ayarlar.
 - Normal ve premium kullanıcı reklam veremez.
 - Hedefleme:
   - İl
   - İlçe
-- Zamanlama:
-  - Başlangıç tarihi
-  - Bitiş tarihi
-- Ücretlendirme:
-  - Belirli gün aralığı için sabit ücret
-- Reklam fiyatları admin panelinden değiştirilebilir.
-- Reklam yayınlanmadan önce admin onayı gerekir.
-- Reklam ücreti işletme bakiyesinden düşer.
-- Yetersiz bakiye PayTR, Shopier veya EFT/havale ile tamamlanabilir.
+- İki reklam alanı vardır. Boş alanlarda “Hemen reklam ver” iletişim bağlantısı gösterilir.
+- Bölgeye uygun aktif reklam sayısı ikiyi aşarsa her sayfa yenilemesinde rastgele iki farklı işletme seçilir; aynı işletme iki alanı doldurmaz.
+- Yayın aktif/pasif durumu yönetim tarafından değiştirilir.
+- Geçmiş kampanya, ödeme ve ledger kayıtları korunur; yeni reklam satın alımı backend’de engellenir.
 - Reklamlar açıkça sponsorlu olarak işaretlenir.
+
+### 16.1 Yardım ve sistem iletişimi
+
+- Yardım bölümünde platform kuralları, işleyiş açıklamaları ve iletişim formu bulunur.
+- Yardım içeriği herkese açıktır; form gönderimi oturum ve gönderim sınırı gerektirir. Talepleri yalnız süper admin okuyup çözüldü olarak işaretleyebilir.
+- Süper admin tüm aktif hesaplara toplu sistem mesajı gönderebilir. Mesaj sistem gelen kutusu ve bildirimlere kalıcı olarak eklenir; e-posta/SMS gönderimi değildir.
+- Gönderim açık onay, audit ve idempotency gerektirir; geçmişte alıcı sayısı ve gönderilen içerik gösterilir.
 
 ---
 

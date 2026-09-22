@@ -1,0 +1,234 @@
+'use client';
+
+import {
+  adBusinessesResponseSchema,
+  manualAdInputSchema,
+  manualAdsResponseSchema,
+  type ManualAd,
+  type ManualAdInput,
+} from '@sosyospark/contracts';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { InlineAlert, Panel, PanelBody } from '../../components/ui';
+import type { Locale } from '../locale';
+import { supportRequest } from '../support/support-api';
+import { supportCopy } from '../support/support-copy';
+import styles from '../support/support.module.css';
+
+const empty: ManualAdInput = {
+  organizationProfilePublicId: '',
+  title: '',
+  body: '',
+  targetScope: 'district',
+  active: false,
+};
+
+export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
+  const t = supportCopy[locale];
+  const [ads, setAds] = useState<ManualAd[] | null>(null);
+  const [businesses, setBusinesses] = useState<
+    Array<{ publicId: string; name: string; location: string }>
+  >([]);
+  const [input, setInput] = useState<ManualAdInput>(empty);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
+  const [fileKey, setFileKey] = useState(0);
+  const refresh = useCallback(async () => {
+    const [a, b] = await Promise.all([
+      supportRequest('manual-ads/admin'),
+      supportRequest('manual-ads/admin/businesses'),
+    ]);
+    setAds(manualAdsResponseSchema.parse(a).ads);
+    setBusinesses(adBusinessesResponseSchema.parse(b).businesses);
+  }, []);
+  useEffect(() => {
+    void refresh().catch(() => setError(t.error));
+  }, [refresh, t.error]);
+
+  function reset() {
+    setInput(empty);
+    setEditing(null);
+    setFile(null);
+    setFileKey((key) => key + 1);
+  }
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    const parsed = manualAdInputSchema.safeParse(input);
+    if (!parsed.success) {
+      setError(t.error);
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setSaved(false);
+    try {
+      const result = (await supportRequest(
+        `manual-ads/admin${editing ? `/${editing}` : ''}`,
+        parsed.data,
+        editing ? 'PATCH' : 'POST',
+      )) as { publicId: string };
+      // Keep the saved ID if image upload fails so a retry updates rather than duplicates.
+      setEditing(result.publicId);
+      if (file) {
+        const response = await fetch(`/api/v1/manual-ads/admin/${result.publicId}/image`, {
+          method: 'POST',
+          credentials: 'include',
+          cache: 'no-store',
+          headers: { 'Content-Type': file.type },
+          body: file,
+        });
+        if (!response.ok) throw new Error('Image upload failed');
+      }
+      await refresh();
+      reset();
+      setSaved(true);
+    } catch {
+      setError(t.error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={`ss-page ${styles.stack}`}>
+      <header>
+        <h1>{t.ads}</h1>
+        <p>{t.adsLead}</p>
+      </header>
+      {error ? <InlineAlert>{error}</InlineAlert> : null}
+      {saved ? <p role="status">{t.saved}</p> : null}
+      <Panel>
+        <PanelBody>
+          <h2>{editing ? t.edit : t.newAd}</h2>
+          <form className={styles.form} onSubmit={(e) => void submit(e)}>
+            <fieldset disabled={busy || ads === null}>
+              <label>
+                {t.business}
+                <select
+                  required
+                  value={input.organizationProfilePublicId}
+                  onChange={(e) =>
+                    setInput({ ...input, organizationProfilePublicId: e.target.value })
+                  }
+                >
+                  <option value="">{t.choose}</option>
+                  {businesses.map((business) => (
+                    <option key={business.publicId} value={business.publicId}>
+                      {business.name} — {business.location}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {t.title}
+                <input
+                  required
+                  minLength={3}
+                  maxLength={120}
+                  value={input.title}
+                  onChange={(e) => setInput({ ...input, title: e.target.value })}
+                />
+              </label>
+              <label>
+                {t.text}
+                <textarea
+                  required
+                  minLength={3}
+                  maxLength={500}
+                  rows={4}
+                  value={input.body}
+                  onChange={(e) => setInput({ ...input, body: e.target.value })}
+                />
+              </label>
+              <label>
+                {t.scope}
+                <select
+                  value={input.targetScope}
+                  onChange={(e) =>
+                    setInput({
+                      ...input,
+                      targetScope: e.target.value as ManualAdInput['targetScope'],
+                    })
+                  }
+                >
+                  <option value="district">{t.district}</option>
+                  <option value="province">{t.province}</option>
+                </select>
+              </label>
+              <label>
+                {t.image}
+                <input
+                  key={fileKey}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                />
+              </label>
+              <p>{t.imageHint}</p>
+              <label className={styles.check}>
+                <input
+                  type="checkbox"
+                  checked={input.active}
+                  onChange={(e) => setInput({ ...input, active: e.target.checked })}
+                />
+                {t.active}
+              </label>
+              <div className="ss-btn-row">
+                <button type="submit" className="ss-button ss-button--primary">
+                  {t.save}
+                </button>
+                {editing ? (
+                  <button type="button" className="ss-button ss-button--secondary" onClick={reset}>
+                    {t.cancel}
+                  </button>
+                ) : null}
+              </div>
+            </fieldset>
+          </form>
+        </PanelBody>
+      </Panel>
+      {ads === null ? (
+        <p>{t.loading}</p>
+      ) : !ads.length ? (
+        <p>{t.empty}</p>
+      ) : (
+        ads.map((ad) => (
+          <Panel key={ad.publicId}>
+            <PanelBody>
+              {ad.imageUrl ? (
+                <img className={styles.image} src={ad.imageUrl} alt={ad.title} />
+              ) : null}
+              <h2>{ad.title}</h2>
+              <p>
+                {ad.organizationName} · {ad.active ? t.active : t.inactive}
+              </p>
+              <p className={styles.body}>{ad.body}</p>
+              <button
+                className="ss-button ss-button--secondary"
+                disabled={busy}
+                onClick={() => {
+                  setEditing(ad.publicId);
+                  setInput({
+                    organizationProfilePublicId: ad.organizationProfilePublicId,
+                    title: ad.title,
+                    body: ad.body,
+                    targetScope: ad.targetScope,
+                    active: ad.active,
+                  });
+                  setFile(null);
+                  setFileKey((key) => key + 1);
+                  setSaved(false);
+                }}
+              >
+                {t.edit}
+              </button>
+            </PanelBody>
+          </Panel>
+        ))
+      )}
+    </div>
+  );
+}

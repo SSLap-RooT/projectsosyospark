@@ -73,6 +73,11 @@ def environment():
         'postgresql://' + quote(env['POSTGRES_USER'], safe='') + ':' +
         quote(env['POSTGRES_PASSWORD'], safe='') + '@127.0.0.1:' +
         env['POSTGRES_PORT'] + '/participation_test')
+    # Broadcast fault injection and audience counts must not touch other suites.
+    env['SUPPORT_TEST_DATABASE_URL'] = (
+        'postgresql://' + quote(env['POSTGRES_USER'], safe='') + ':' +
+        quote(env['POSTGRES_PASSWORD'], safe='') + '@127.0.0.1:' +
+        env['POSTGRES_PORT'] + '/support_task_test')
     return env
 
 

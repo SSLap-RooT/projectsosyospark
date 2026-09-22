@@ -98,11 +98,19 @@ describe('AdBanner', () => {
     expect(recordAdImpression).not.toHaveBeenCalled();
   });
 
-  it('renders an admin-only empty slot without sponsored chrome', () => {
+  it('links an empty slot to the advertising contact form', () => {
     render(<AdSlotPreview slot={1} messages={getMessages('tr')} />);
     expect(screen.getByText('Reklam Alanı 1')).toBeInTheDocument();
-    expect(screen.getByText('Şu anda aktif reklam bulunmuyor')).toBeInTheDocument();
     expect(screen.queryByText('Sponsorlu')).not.toBeInTheDocument();
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Hemen reklam ver' })).toHaveAttribute(
+      'href',
+      '/yardim?topic=advertising#contact',
+    );
+  });
+
+  it('renders managed content without automatic campaign tracking', () => {
+    render(<AdBanner item={{ ...item, managed: true }} messages={getMessages('tr')} locale="tr" />);
+    expect(screen.getByText(item.body)).toBeInTheDocument();
+    expect(recordAdImpression).not.toHaveBeenCalled();
   });
 });

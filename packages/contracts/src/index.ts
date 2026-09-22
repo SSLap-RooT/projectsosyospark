@@ -1,3 +1,4 @@
+export * from './platform-support.js';
 export * from './passport.js';
 export * from './participation.js';
 export {

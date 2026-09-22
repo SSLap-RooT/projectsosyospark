@@ -15,6 +15,25 @@ SPEC.loader.exec_module(runner)
 
 
 class RunnerTests(unittest.TestCase):
+    def test_failure_output_keeps_failed_assertions_outside_log_tail_redacted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory)
+            (report / 'test-results').mkdir()
+            (report / 'test-results/WEB_UNIT.json').write_text(json.dumps({'testResults': [{
+                'name': '/workspace/example.test.tsx', 'assertionResults': [
+                    {'fullName': 'asynchronous focus', 'status': 'failed',
+                     'failureMessages': ['AssertionError token="private-value"']},
+                    {'fullName': 'passed case', 'status': 'passed'},
+                ]}]}))
+            (report / 'test-results/inside.json').write_text('{}')
+            output = io.StringIO()
+            with redirect_stderr(output):
+                runner.failure_output(ValueError('PORTABLE_CHECK_FAILED'), report)
+            self.assertIn('FAILED_ASSERTION=', output.getvalue())
+            self.assertIn('asynchronous focus', output.getvalue())
+            self.assertNotIn('private-value', output.getvalue())
+            self.assertNotIn('passed case', output.getvalue())
+
     def test_failure_output_preserves_message_traceback_and_redacts_owned_logs(self):
         with tempfile.TemporaryDirectory() as directory:
             report = Path(directory)
@@ -54,6 +73,13 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(unquote(url.password), env['POSTGRES_PASSWORD'])
         self.assertEqual(url.path, '/participation_test')
         self.assertNotEqual(url.path.lstrip('/'), env['POSTGRES_DB'])
+        support_url = urlsplit(env['SUPPORT_TEST_DATABASE_URL'])
+        self.assertEqual(support_url.hostname, '127.0.0.1')
+        self.assertEqual(support_url.port, int(env['POSTGRES_PORT']))
+        self.assertEqual(unquote(support_url.username), env['POSTGRES_USER'])
+        self.assertEqual(unquote(support_url.password), env['POSTGRES_PASSWORD'])
+        self.assertEqual(support_url.path, '/support_task_test')
+        self.assertNotEqual(support_url.path, url.path)
 
     def test_structured_and_quoted_credentials_are_redacted(self):
         data = runner.redact_record({'state': {'Error': 'Authorization: Bearer private-bearer',

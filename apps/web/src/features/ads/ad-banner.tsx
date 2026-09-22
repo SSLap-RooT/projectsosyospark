@@ -7,6 +7,7 @@ import { organizationPath } from '../auth/routes';
 import type { Locale, Messages } from '../locale';
 import { recordAdClick, recordAdImpression } from './ads-placement-api';
 import { isSafeInternalPath } from './ads-placement';
+import { advertisingContactPath, supportCopy } from '../support/support-copy';
 
 export function AdBanner({
   item,
@@ -24,7 +25,7 @@ export function AdBanner({
 
   useEffect(() => {
     const node = rootRef.current;
-    if (!node || typeof IntersectionObserver === 'undefined') return undefined;
+    if (item.managed || !node || typeof IntersectionObserver === 'undefined') return undefined;
 
     let cancelled = false;
     const observer = new IntersectionObserver(
@@ -42,7 +43,7 @@ export function AdBanner({
       cancelled = true;
       observer.disconnect();
     };
-  }, [item.publicId]);
+  }, [item.publicId, item.managed]);
 
   const label = messages.shell.sponsored;
   const srcSet =
@@ -70,6 +71,7 @@ export function AdBanner({
       <div className="ad-banner__body">
         <p className="ad-banner__org">{item.organizationName}</p>
         <p className="ad-banner__title">{item.title}</p>
+        {item.managed ? <p>{item.body}</p> : null}
         {item.ctaLabel ? <p className="ad-banner__cta">{item.ctaLabel}</p> : null}
       </div>
     </>
@@ -78,7 +80,13 @@ export function AdBanner({
   return (
     <article ref={rootRef} className="ad-banner" aria-label={`${label}: ${item.organizationName}`}>
       {href ? (
-        <Link className="ad-banner__hit" href={href} onClick={() => recordAdClick(item.publicId)}>
+        <Link
+          className="ad-banner__hit"
+          href={href}
+          onClick={() => {
+            if (!item.managed) recordAdClick(item.publicId);
+          }}
+        >
           {body}
         </Link>
       ) : (
@@ -93,12 +101,22 @@ function sponsoredDestination(item: SponsoredFeedItem, locale: Locale): string |
   return organizationPath(locale, item.organizationSlug);
 }
 
-export function AdSlotPreview({ slot, messages }: { slot: 1 | 2; messages: Messages }) {
+export function AdSlotPreview({
+  slot,
+  messages,
+  locale = 'tr',
+}: {
+  slot: 1 | 2;
+  messages: Messages;
+  locale?: Locale;
+}) {
   const title = slot === 1 ? messages.shell.adSlot1 : messages.shell.adSlot2;
   return (
     <aside className="ad-slot-preview" aria-label={title}>
       <p className="ad-slot-preview__title">{title}</p>
-      <p className="ad-slot-preview__hint">{messages.shell.adSlotEmpty}</p>
+      <Link className="ss-button ss-button--primary" href={advertisingContactPath(locale)}>
+        {supportCopy[locale].advertise}
+      </Link>
     </aside>
   );
 }

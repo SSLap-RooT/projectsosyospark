@@ -140,6 +140,9 @@ export {
   dmParticipants,
   dmMessages,
   systemMessages,
+  manualAds,
+  contactTickets,
+  systemMessageBroadcasts,
   themePreferenceEnum,
   accountKindEnum,
 } from './schema.js';

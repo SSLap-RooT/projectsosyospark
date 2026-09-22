@@ -1,4 +1,5 @@
 'use client';
+import { AdminBroadcasts } from '../support/admin-support';
 
 import type { Event, Group, OrganizationManage } from '@sosyospark/contracts';
 import { AdminBadgesPage } from './admin-badges-page';
@@ -389,20 +390,9 @@ export function AdminPage({ locale, view }: { locale: Locale; view: View }) {
       {view === 'premium' ? <PremiumAdminView locale={locale} /> : null}
       {view === 'badges' ? <AdminBadgesPage locale={locale} /> : null}
       {view === 'survey' ? <AdminSurveyPage locale={locale} /> : null}
-      {view === 'systemMessages' ? <AdminPlaceholder locale={locale} /> : null}
+      {view === 'systemMessages' ? <AdminBroadcasts locale={locale} /> : null}
       {view === 'chatRules' ? <AdminChatRulesPage locale={locale} /> : null}
     </div>
-  );
-}
-
-function AdminPlaceholder({ locale }: { locale: Locale }) {
-  const t = copy[locale];
-  return (
-    <Panel>
-      <PanelBody>
-        <EmptyBlock title={t.emptyQueue} description={t.lead} />
-      </PanelBody>
-    </Panel>
   );
 }
 

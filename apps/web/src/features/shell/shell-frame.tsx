@@ -246,12 +246,7 @@ export function ShellFrame({
 
         {rail ? (
           <aside className="app-rail" aria-label={messages.shell.discoverSection}>
-            <RightRail
-              messages={messages}
-              locale={locale}
-              previewEmptyAdSlots={isAdmin}
-              {...(premium ? { premium } : {})}
-            />
+            <RightRail messages={messages} locale={locale} {...(premium ? { premium } : {})} />
           </aside>
         ) : null}
       </div>

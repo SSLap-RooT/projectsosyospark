@@ -68,6 +68,23 @@ def failure_output(error, report=None):
     print(redact(''.join(traceback.format_exception(type(error), error, error.__traceback__))),
           file=sys.stderr, flush=True)
     if report is not None:
+        # Preserve the failing assertion even when subsequent suites push it out
+        # of the log tail. Read only runner-owned reports and redact all output.
+        for path in sorted((report / 'test-results').glob('*.json')):
+            try:
+                data = json.loads(path.read_text())
+                for suite in data.get('testResults', []):
+                    for assertion in suite.get('assertionResults', []):
+                        if assertion.get('status') == 'passed':
+                            continue
+                        summary = {'report': path.name, 'file': suite.get('name'),
+                                   'test': assertion.get('fullName'),
+                                   'status': assertion.get('status'),
+                                   'messages': assertion.get('failureMessages', [])}
+                        print('FAILED_ASSERTION=' + json.dumps(redact_record(summary))[:12000],
+                              file=sys.stderr, flush=True)
+            except (OSError, ValueError, TypeError, AttributeError):
+                print('TEST_REPORT_UNREADABLE=' + path.name, file=sys.stderr, flush=True)
         for name in ('portable.log', 'deployment.log'):
             try:
                 text = (report / name).read_text(errors='replace')

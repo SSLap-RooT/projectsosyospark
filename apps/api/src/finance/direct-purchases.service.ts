@@ -1,4 +1,5 @@
 import { HttpException } from '@nestjs/common';
+import { rejectAutomaticAdPurchase } from '../ads/manual-ad-policy.js';
 import type { ApiEnv } from '@sosyospark/config';
 import { participationPackagePrice } from '@sosyospark/contracts';
 import { directPurchaseSchema, type DirectPurchase } from '@sosyospark/contracts/finance';
@@ -89,6 +90,7 @@ export class DirectPurchasesService {
 
   async create(userId: string, raw: DirectPurchase, buyer: IyzicoBuyer) {
     const input = directPurchaseSchema.parse(raw);
+    rejectAutomaticAdPurchase(input.purpose);
     const [config] = await this.database
       .sql`select enabled, environment from payment_provider_configs where provider = 'iyzico'`;
     if (!config?.enabled) fail('PAYMENT_PROVIDER_DISABLED', 400);

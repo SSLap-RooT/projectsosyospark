@@ -12,6 +12,7 @@ import type { ViewerScope } from '../locations/viewer-scope.js';
 import { createAdBannerDerivatives, type AdBannerVariant } from '../posts/image-derivatives.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
 import { API_ENV, DATABASE_CLIENT } from '../tokens.js';
+import { rejectAutomaticAdPurchase } from './manual-ad-policy.js';
 
 // postgres-js transaction helper overloads are not exported through the database facade.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -45,6 +46,7 @@ export class AdsService {
   }
 
   async create(userId: string, input: CreateAdCampaign) {
+    rejectAutomaticAdPurchase('ad_purchase');
     return {
       campaign: await this.database.sql.begin((sql) => this.createInTx(sql, userId, input)),
     };
@@ -93,6 +95,7 @@ export class AdsService {
   }
 
   async submit(userId: string, publicId: string) {
+    rejectAutomaticAdPurchase('ad_purchase');
     const campaign = await this.requireManageable(userId, publicId, ['draft', 'rejected']);
     await this.transition(campaign.id, campaign.status, 'pending_approval', userId, null);
     return this.get(userId, publicId);
@@ -102,7 +105,7 @@ export class AdsService {
     void userId;
     void publicId;
     void input;
-    throwAd('DIRECT_IYZICO_PURCHASE_REQUIRED', 'Use direct iyzico checkout', 410);
+    throwAd('MANUAL_AD_CONTACT_REQUIRED', 'Contact support to advertise', 410);
   }
 
   async cancel(userId: string, publicId: string) {
@@ -287,7 +290,6 @@ export class AdsService {
   }
 
   async placementForScope(scope: ViewerScope, limit = 2) {
-    await this.refreshActiveStates();
     const rows = await this.database.sql<
       {
         public_id: string;
@@ -302,25 +304,26 @@ export class AdsService {
     >`
       select ac.public_id, ac.title, ac.body, ac.target_scope, ac.image_storage_key,
         ac.image_mobile_storage_key, op.display_name as organization_name, op.slug as organization_slug
-      from ad_campaigns ac
+      from manual_ads ac
       join organization_profiles op on op.id = ac.organization_profile_id
-      where ac.status = 'active'
-        and ac.starts_at <= now() and ac.ends_at > now()
-        and ac.province_id = ${scope.provinceId}
-        and (ac.target_scope = 'province' or ac.district_id = ${scope.districtId})
-      order by ac.starts_at desc, ac.public_id desc
-      limit ${limit}
+      join organizations o on o.id = op.organization_id
+      where ac.active and op.status = 'active' and o.status = 'active' and o.type = 'business'
+        and op.province_id = ${scope.provinceId}
+        and (ac.target_scope = 'province' or op.district_id = ${scope.districtId})
+      order by random()
+      limit ${Math.max(0, Math.min(2, limit))}
     `;
     return rows.map((row) => ({
       type: 'sponsored' as const,
+      managed: true,
       publicId: row.public_id,
       title: row.title,
       body: row.body,
       labelKey: 'sponsored' as const,
       targetScope: row.target_scope,
-      imageUrl: row.image_storage_key ? `/api/v1/ads/${row.public_id}/image` : null,
+      imageUrl: row.image_storage_key ? `/api/v1/manual-ads/${row.public_id}/image` : null,
       imageMobileUrl: row.image_storage_key
-        ? `/api/v1/ads/${row.public_id}/image?variant=mobile`
+        ? `/api/v1/manual-ads/${row.public_id}/image?variant=mobile`
         : null,
       organizationName: row.organization_name,
       organizationSlug: row.organization_slug,

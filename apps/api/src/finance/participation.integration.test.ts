@@ -475,58 +475,37 @@ describe('Participation rights: real PostgreSQL transactions', () => {
     expect((await db.sql`select id from ledger_accounts where owner_id = ${owner}`).length).toBe(0);
   });
   it.each(['weekly', 'monthly'] as const)(
-    'purchases %s ad at current admin price, without cancellation or rights spending',
+    'rejects automatic %s ads without spending participation rights',
     async (code) => {
       const profile = await business();
       await buy(profile, 3);
       const ads = new AdsService(db, ledger, {} as never, env as never);
-      await ads.updatePricing(admin.userId, code, { priceKurus: '12000' });
-      await expect(ads.updatePricing(profile.owner, code, { priceKurus: '1' })).rejects.toThrow();
-      await expect(ads.updatePricing(admin.userId, code, { priceKurus: '0' })).rejects.toThrow();
-      const { campaign } = await ads.create(profile.owner, {
-        organizationProfilePublicId: profile.publicId,
-        title: 'Test advertisement',
-        body: 'Test campaign content',
-        pricingRulePublicId: code,
-        targetScope: 'district',
-        provinceId: base.provinceId,
-        districtId: base.districtId,
-        startsAt: new Date(Date.now() + 3600000).toISOString(),
-      });
-      await ads.submit(profile.owner, campaign.publicId);
-      await ads.approve(admin, campaign.publicId);
-      await ads.updatePricing(admin.userId, code, { priceKurus: '15000' });
-      const input = {
-        purpose: 'ad_purchase' as const,
-        campaignPublicId: campaign.publicId,
-        idempotencyKey: randomUUID(),
-        iyzicoBuyer: supplement,
-      };
-      const intent = await purchases.create(profile.owner, input, buyer);
-      expect(intent.amountKurus).toBe('15000');
-      const verified = {
-        providerReference: `test:${intent.publicId}`,
-        conversationId: intent.publicId,
-        basketId: `purchase:${intent.publicId}`,
-        paymentId: randomUUID(),
-        status: 'succeeded',
-        amountKurus: '15000',
-        currency: 'TRY',
-      } as IyzicoVerifiedPayment;
-      await Promise.all(
-        Array.from({ length: 4 }, () => db.sql.begin((sql) => purchases.settle(sql, verified))),
-      );
-      expect((await purchases.create(profile.owner, input, buyer)).publicId).toBe(intent.publicId);
-      await ads.updatePricing(admin.userId, code, { priceKurus: '18000' });
-      const result = await ads.get(profile.owner, campaign.publicId);
-      expect(result.priceKurus).toBe('15000');
-      expect(result.status).toBe('scheduled');
-      expect(new Date(result.endsAt).getTime() - new Date(result.startsAt).getTime()).toBe(
-        (code === 'weekly' ? 7 : 30) * 86400000,
-      );
-      await expect(ads.cancel(profile.owner, campaign.publicId)).rejects.toThrow(
-        'Satın alınan reklam',
-      );
+      await expect(
+        ads.create(profile.owner, {
+          organizationProfilePublicId: profile.publicId,
+          title: 'Test advertisement',
+          body: 'Test campaign content',
+          pricingRulePublicId: code,
+          targetScope: 'district',
+          provinceId: base.provinceId,
+          districtId: base.districtId,
+          startsAt: new Date(Date.now() + 3600000).toISOString(),
+        }),
+      ).rejects.toMatchObject({ status: 410 });
+      const calls = iyzico.initialize.mock.calls.length;
+      await expect(
+        purchases.create(
+          profile.owner,
+          {
+            purpose: 'ad_purchase',
+            campaignPublicId: randomUUID(),
+            idempotencyKey: randomUUID(),
+            iyzicoBuyer: supplement,
+          },
+          buyer,
+        ),
+      ).rejects.toMatchObject({ status: 410 });
+      expect(iyzico.initialize.mock.calls.length).toBe(calls);
       expect(await balance(profile)).toMatchObject({ availableCredits: 3, reservedCredits: 0 });
     },
   );
