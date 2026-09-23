@@ -45,7 +45,7 @@ describe('AppShell', () => {
     expect(place).toHaveClass('app-topbar__place');
   });
 
-  it('adds the sidebar, account menu and direct legal access on authenticated account screens', () => {
+  it('keeps legal information in the global footer, not inside account content', () => {
     const { rerender } = render(
       <AppShell
         messages={messages}
@@ -78,19 +78,8 @@ describe('AppShell', () => {
         </AppShell>,
       );
       const main = within(screen.getByRole('main'));
-      expect(main.getByRole('heading', { name: 'Yasal Bilgiler' })).toBeVisible();
-      const legal = within(main.getByRole('navigation', { name: 'Yasal Bilgiler' }));
-      expect(legal.getAllByRole('link')).toHaveLength(4);
-      for (const [label, href] of [
-        ['Hakkımızda', '/hakkimizda'],
-        ['Teslimat ve İade Şartları', '/teslimat-ve-iade'],
-        ['Gizlilik', '/gizlilik'],
-        ['Mesafeli Satış Sözleşmesi', '/mesafeli-satis-sozlesmesi'],
-      ] as const) {
-        const link = legal.getByRole('link', { name: label });
-        expect(link).toBeVisible();
-        expect(link).toHaveAttribute('href', href);
-      }
+      expect(main.queryByRole('heading', { name: 'Yasal Bilgiler' })).not.toBeInTheDocument();
+      expect(main.queryByRole('navigation', { name: 'Yasal Bilgiler' })).not.toBeInTheDocument();
     }
   });
 });

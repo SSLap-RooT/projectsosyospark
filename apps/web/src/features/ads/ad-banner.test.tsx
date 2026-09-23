@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SponsoredFeedItem } from '@sosyospark/contracts';
+import type { SessionUser, SponsoredFeedItem } from '@sosyospark/contracts';
+import { fetchClientSession } from '../auth/client-session';
 import { getMessages } from '../locale';
 import { AdBanner, AdSlotPreview } from './ad-banner';
 import { recordAdClick, recordAdImpression } from './ads-placement-api';
@@ -10,6 +11,7 @@ vi.mock('./ads-placement-api', () => ({
   recordAdImpression: vi.fn().mockResolvedValue(true),
   recordAdClick: vi.fn(),
 }));
+vi.mock('../auth/client-session', () => ({ fetchClientSession: vi.fn() }));
 
 const item: SponsoredFeedItem = {
   type: 'sponsored',
@@ -28,6 +30,7 @@ const item: SponsoredFeedItem = {
 
 describe('AdBanner', () => {
   beforeEach(() => {
+    vi.mocked(fetchClientSession).mockResolvedValue({ authenticated: false });
     vi.mocked(recordAdImpression).mockClear();
     vi.mocked(recordAdClick).mockClear();
     vi.stubGlobal(
@@ -98,14 +101,42 @@ describe('AdBanner', () => {
     expect(recordAdImpression).not.toHaveBeenCalled();
   });
 
-  it('links an empty slot to the advertising contact form', () => {
+  it.each(['business', 'institution'] as const)(
+    'links an empty slot for %s accounts',
+    async (accountKind) => {
+      vi.mocked(fetchClientSession).mockResolvedValue({
+        authenticated: true,
+        user: { accountKind } as SessionUser,
+      });
+      render(<AdSlotPreview slot={1} messages={getMessages('tr')} />);
+      expect(screen.getByText('Reklam Alanı 1')).toBeInTheDocument();
+      expect(screen.queryByText('Sponsorlu')).not.toBeInTheDocument();
+      expect(await screen.findByRole('link', { name: 'Hemen reklam ver' })).toHaveAttribute(
+        'href',
+        '/yardim?topic=advertising#contact',
+      );
+    },
+  );
+
+  it.each([false, true])(
+    'only shows the slot label for members (premium=%s)',
+    async (isPremium) => {
+      vi.mocked(fetchClientSession).mockResolvedValue({
+        authenticated: true,
+        user: { accountKind: 'member', premium: { isPremium } } as SessionUser,
+      });
+      render(<AdSlotPreview slot={2} messages={getMessages('tr')} />);
+      await waitFor(() => expect(fetchClientSession).toHaveBeenCalled());
+      expect(screen.getByText('Reklam Alanı 2')).toBeInTheDocument();
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    },
+  );
+
+  it('fails closed when session lookup fails', async () => {
+    vi.mocked(fetchClientSession).mockRejectedValue(new Error('Offline'));
     render(<AdSlotPreview slot={1} messages={getMessages('tr')} />);
-    expect(screen.getByText('Reklam Alanı 1')).toBeInTheDocument();
-    expect(screen.queryByText('Sponsorlu')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Hemen reklam ver' })).toHaveAttribute(
-      'href',
-      '/yardim?topic=advertising#contact',
-    );
+    await waitFor(() => expect(fetchClientSession).toHaveBeenCalled());
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
   it('renders managed content without automatic campaign tracking', () => {

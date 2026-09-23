@@ -2,8 +2,15 @@ import type { ComponentProps } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { getMessages } from '../locale';
-import { GroupDetailPage, MyGroupsPage } from './groups-pages';
-import { fetchGroup, fetchGroupMembers, fetchGroupPosts, fetchMyGroups } from './groups-api';
+import { GroupDetailPage, GroupsListPage, MyGroupsPage } from './groups-pages';
+import {
+  fetchGroup,
+  fetchGroupMembers,
+  fetchGroupPosts,
+  fetchMyGroups,
+  fetchGroups,
+  fetchGroupCategories,
+} from './groups-api';
 
 vi.mock('./groups-api', () => ({
   fetchMyGroups: vi.fn(),
@@ -32,6 +39,27 @@ vi.mock('../saved/bookmark-button', () => ({
 }));
 
 const messages = getMessages('tr');
+
+describe('GroupsListPage categories', () => {
+  it('offers every category in a labeled list and can filter then reset', async () => {
+    const categories = Array.from({ length: 40 }, (_, i) => ({
+      slug: `category-${i}`,
+      nameKey: `Kategori ${i}`,
+    }));
+    vi.mocked(fetchGroupCategories).mockResolvedValue(categories);
+    vi.mocked(fetchGroups).mockResolvedValue({ groups: [], nextCursor: null });
+    render(<GroupsListPage locale="tr" messages={messages} />);
+    await screen.findByRole('option', { name: 'Kategori 39' });
+    const select = screen.getByRole('combobox', { name: messages.groups.category });
+    expect(screen.getAllByRole('option')).toHaveLength(41);
+    fireEvent.change(select, { target: { value: 'category-39' } });
+    await waitFor(() =>
+      expect(fetchGroups).toHaveBeenLastCalledWith({ category: 'category-39', limit: 20 }),
+    );
+    fireEvent.change(select, { target: { value: '' } });
+    await waitFor(() => expect(fetchGroups).toHaveBeenLastCalledWith({ limit: 20 }));
+  });
+});
 
 describe('MyGroupsPage', () => {
   it('shows an empty state when the member has no groups', async () => {

@@ -385,6 +385,43 @@ describe('participant verification access', () => {
 });
 
 describe('EventsListPage past calendar agenda', () => {
+  it('selects categories and combines participation and location without a scrolling chip row', async () => {
+    vi.mocked(fetchEventCategories).mockResolvedValue([
+      { slug: 'community', nameKey: 'events.categories.community' },
+      { slug: 'volunteering', nameKey: 'events.categories.volunteering' },
+    ]);
+    vi.mocked(fetchDiscoverCalendar).mockResolvedValue({
+      from: '2026-09-01T00:00:00.000Z',
+      to: '2026-10-01T00:00:00.000Z',
+      items: [],
+    });
+    vi.mocked(fetchCalendarAgenda).mockResolvedValue({ events: [], nextCursor: null });
+    render(<EventsListPage locale="tr" />);
+    await screen.findByRole('option', { name: 'Gönüllülük' });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Kategori' }), {
+      target: { value: 'volunteering' },
+    });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Katılım' }), {
+      target: { value: 'joined' },
+    });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Konum' }), {
+      target: { value: 'province' },
+    });
+    await waitFor(() =>
+      expect(fetchCalendarAgenda).toHaveBeenLastCalledWith(
+        expect.objectContaining({ category: 'volunteering', joined: true }),
+      ),
+    );
+    expect(screen.getByRole('combobox', { name: 'Konum' })).toHaveValue('province');
+    expect(screen.getByRole('option', { name: 'Ücretli' })).toBeDisabled();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Kategori' }), { target: { value: '' } });
+    await waitFor(() =>
+      expect(fetchCalendarAgenda).toHaveBeenLastCalledWith(
+        expect.not.objectContaining({ category: expect.anything() }),
+      ),
+    );
+  });
+
   it.each(['published', 'completed'] as const)(
     'shows an ended %s event when its day is selected, not an empty agenda',
     async (status) => {

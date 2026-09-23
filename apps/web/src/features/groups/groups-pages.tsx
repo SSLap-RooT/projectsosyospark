@@ -1,5 +1,7 @@
 'use client';
 
+import { FilterSelect } from '../../components/filter-select';
+
 import type {
   Group,
   GroupCategory,
@@ -170,27 +172,15 @@ export function GroupsListPage({ locale, messages }: { locale: Locale; messages:
 
       <TabNav items={groupTabs(locale, t, 'all')} label={t.title} />
 
-      <nav className="ss-chips" aria-label={t.category}>
-        <button
-          type="button"
-          className={`ss-chip${category === '' ? ' is-active' : ''}`}
-          aria-pressed={category === ''}
-          onClick={() => setCategory('')}
-        >
-          {t.allCategories}
-        </button>
-        {categories.map((item) => (
-          <button
-            key={item.slug}
-            type="button"
-            className={`ss-chip${category === item.slug ? ' is-active' : ''}`}
-            aria-pressed={category === item.slug}
-            onClick={() => setCategory(item.slug)}
-          >
-            {categoryLabel(t, item)}
-          </button>
-        ))}
-      </nav>
+      <FilterSelect
+        label={t.category}
+        value={category}
+        onChange={setCategory}
+        options={[
+          { value: '', label: t.allCategories },
+          ...categories.map((item) => ({ value: item.slug, label: categoryLabel(t, item) })),
+        ]}
+      />
 
       {error ? (
         <ErrorBlock

@@ -1,5 +1,7 @@
 'use client';
 
+import { FilterSelect } from '../../components/filter-select';
+
 import type {
   DmConversation,
   Event,
@@ -1422,61 +1424,45 @@ export function EventsListPage({ locale }: { locale: Locale }) {
       <TabNav items={eventTabs(locale, t, 'all')} label={t.title} />
 
       <div className="ss-toolbar events-toolbar">
-        <nav className="ss-chips events-toolbar__filters" aria-label={t.category}>
-          <button
-            type="button"
-            className={`ss-chip${category === '' ? ' is-active' : ''}`}
-            aria-pressed={category === ''}
-            onClick={() => setCategory('')}
-          >
-            {t.allCategories}
-          </button>
-          {categories.map((item) => (
-            <button
-              key={item.slug}
-              type="button"
-              className={`ss-chip${category === item.slug ? ' is-active' : ''}`}
-              aria-pressed={category === item.slug}
-              onClick={() => setCategory(item.slug)}
-            >
-              {categoryLabel(t, item)}
-            </button>
-          ))}
-          <button
-            type="button"
-            className={`ss-chip${joined ? ' is-active' : ''}`}
-            aria-pressed={joined}
-            onClick={() => setJoined((value) => !value)}
-          >
-            {t.joinedMine}
-          </button>
-          <button
-            type="button"
-            className={`ss-chip${scopeFilter === 'district' ? ' is-active' : ''}`}
-            aria-pressed={scopeFilter === 'district'}
-            onClick={() =>
-              setScopeFilter((current) => (current === 'district' ? 'all' : 'district'))
-            }
-          >
-            {t.scopeDistrict}
-          </button>
-          <button
-            type="button"
-            className={`ss-chip${scopeFilter === 'province' ? ' is-active' : ''}`}
-            aria-pressed={scopeFilter === 'province'}
-            onClick={() =>
-              setScopeFilter((current) => (current === 'province' ? 'all' : 'province'))
-            }
-          >
-            {t.scopeProvince}
-          </button>
-          <span className="ss-chip is-active" aria-pressed>
-            {t.free}
-          </span>
-          <button type="button" className="ss-chip" disabled title={t.paidSoon}>
-            {t.paid}
-          </button>
-        </nav>
+        <div className="events-toolbar__filters">
+          <FilterSelect
+            label={t.category}
+            value={category}
+            onChange={setCategory}
+            options={[
+              { value: '', label: t.allCategories },
+              ...categories.map((item) => ({ value: item.slug, label: categoryLabel(t, item) })),
+            ]}
+          />
+          <FilterSelect
+            label={locale === 'tr' ? 'Katılım' : locale === 'en' ? 'Participation' : 'Teilnahme'}
+            value={joined ? 'joined' : 'all'}
+            onChange={(value) => setJoined(value === 'joined')}
+            options={[
+              { value: 'all', label: t.title },
+              { value: 'joined', label: t.joinedMine },
+            ]}
+          />
+          <FilterSelect
+            label={locale === 'tr' ? 'Konum' : locale === 'en' ? 'Location' : 'Ort'}
+            value={scopeFilter}
+            onChange={(value) => setScopeFilter(value as typeof scopeFilter)}
+            options={[
+              { value: 'all', label: `${t.scopeDistrict} / ${t.scopeProvince}` },
+              { value: 'district', label: t.scopeDistrict },
+              { value: 'province', label: t.scopeProvince },
+            ]}
+          />
+          <FilterSelect
+            label={locale === 'tr' ? 'Ücret' : locale === 'en' ? 'Price' : 'Preis'}
+            value="free"
+            onChange={() => undefined}
+            options={[
+              { value: 'free', label: t.free },
+              { value: 'paid', label: t.paid, disabled: true },
+            ]}
+          />
+        </div>
         <div className="ss-chips events-toolbar__view" role="group" aria-label={t.calendar}>
           <button
             type="button"

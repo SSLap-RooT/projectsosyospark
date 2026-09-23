@@ -8,7 +8,6 @@ import { Panel, PanelBody } from '../../components/ui';
 import { ChangePasswordForm } from '../auth/change-password-form';
 import { ProfileEditForm } from '../auth/profile-edit-form';
 import type { Locale, Messages } from '../locale';
-import { LegalInformation } from '../legal/legal-information';
 import { LanguageSettingsPage, NotificationSettingsPage } from '../settings/settings-pages';
 import { ThemeToggle } from '../theme/theme-toggle';
 import {
@@ -162,7 +161,6 @@ export function OperatorSettingsPage({
           localeHref={(next) => operatorSettingsPath(next, kind, 'language')}
         />
       ) : null}
-      <LegalInformation />
     </div>
   );
 }

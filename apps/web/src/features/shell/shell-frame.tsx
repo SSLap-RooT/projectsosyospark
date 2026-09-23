@@ -8,7 +8,6 @@ import { cachedRequest } from '../auth/client-request-cache';
 import { fetchUnreadCount, primeUnreadCount } from '../feed/feed-api';
 import { fetchUnreadCounts } from '../messages/dm-api';
 import type { Locale, Messages } from '../locale';
-import { LegalInformation } from '../legal/legal-information';
 import { MobileBottomNav, type MobileNavKey } from './mobile-bottom-nav';
 import { RightRail } from './right-rail';
 import { SideNav } from './side-nav';
@@ -237,11 +236,6 @@ export function ShellFrame({
 
         <main id="main-content" className="app-main" tabIndex={-1}>
           {children}
-          {authenticated && (active === 'profile' || active === 'settings') ? (
-            <div className="ss-page">
-              <LegalInformation />
-            </div>
-          ) : null}
         </main>
 
         {rail ? (
