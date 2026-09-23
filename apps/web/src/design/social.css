@@ -1989,8 +1989,9 @@
   grid-area: avatar;
   flex: 0 0 auto;
   align-self: start;
-  margin-top: -2.5rem;
-  --ss-avatar-2xl: 5.25rem;
+  justify-self: start;
+  margin-top: -3rem;
+  --ss-avatar-2xl: 7rem;
   border: 3px solid var(--ss-color-bg-surface);
   border-radius: var(--ss-radius-full);
   background: var(--ss-color-bg-surface);
@@ -2017,6 +2018,12 @@
   display: inline-grid;
   place-items: center;
   cursor: pointer;
+}
+
+.profile__avatar .ss-avatar {
+  width: var(--ss-avatar-2xl);
+  height: var(--ss-avatar-2xl);
+  font-size: var(--ss-font-size-2xl);
 }
 
 .profile__avatar-edit input {
@@ -2397,7 +2404,7 @@
 
 .profile__facts {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   justify-content: start;
   gap: 0.3rem 0.75rem;
@@ -3047,6 +3054,16 @@
 
 /* -------------------------------------------------------------- responsive */
 
+@media (max-width: 359px) {
+  .profile__topline {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'avatar'
+      'ident'
+      'actions';
+  }
+}
+
 @media (min-width: 480px) {
   .story {
     width: 6.75rem;
@@ -3059,8 +3076,8 @@
   }
 
   .profile__avatar {
-    margin-top: -3.25rem;
-    --ss-avatar-2xl: 6.75rem;
+    margin-top: -4rem;
+    --ss-avatar-2xl: 9rem;
   }
 
   .profile__topline {

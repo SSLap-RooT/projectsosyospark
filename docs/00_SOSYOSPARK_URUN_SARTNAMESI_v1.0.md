@@ -517,7 +517,7 @@ Admin panelinde her ödeme yöntemi ayrı ayrı açılıp kapatılabilir. Admin 
 - Hedefleme:
   - İl
   - İlçe
-- İki reklam alanı vardır. Boş alanlarda “Hemen reklam ver” iletişim bağlantısı gösterilir.
+- İki reklam alanı vardır. Boş alanlarda “Hemen reklam ver” iletişim bağlantısı yalnız işletme ve kurum hesaplarına gösterilir; normal/premium kullanıcılar yalnız “Reklam Alanı” etiketini görür.
 - Bölgeye uygun aktif reklam sayısı ikiyi aşarsa her sayfa yenilemesinde rastgele iki farklı işletme seçilir; aynı işletme iki alanı doldurmaz.
 - Yayın aktif/pasif durumu yönetim tarafından değiştirilir.
 - Geçmiş kampanya, ödeme ve ledger kayıtları korunur; yeni reklam satın alımı backend’de engellenir.

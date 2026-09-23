@@ -24,7 +24,8 @@ export async function grantEventPosting(
   const registrationDeadline = new Date(startsAt.getTime() - 15 * 60 * 1000);
   const category = await database.sql<{ id: string }[]>`
     insert into event_categories (slug, name_key, position)
-    values (${`event-posting-${stamp}`}, ${`events.category.fixture.${stamp}`}, 0)
+    values ('community', 'events.categories.community', 10)
+    on conflict (slug) do update set slug = excluded.slug
     returning id
   `;
   const event = await database.sql<{ id: string; public_id: string; slug: string }[]>`

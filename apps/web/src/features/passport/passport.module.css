@@ -1,21 +1,26 @@
 .privacy {
   margin-top: 24px;
   padding: 20px;
-  border: 1px solid var(--ss-border, #ddd);
+  border: 1px solid var(--ss-color-border-subtle);
   border-radius: 12px;
+  background: var(--ss-color-bg-surface);
 }
 .privacy label {
   display: block;
   margin-bottom: 8px;
+  font-weight: var(--ss-font-weight-semibold);
 }
-.privacy select,
 .privacy input {
   min-height: 44px;
   max-width: 100%;
   padding: 8px;
 }
+.privacy select {
+  width: min(100%, 24rem);
+}
 .privacy p {
   line-height: 1.6;
+  color: var(--ss-color-text-secondary);
 }
 .shareActions {
   display: flex;

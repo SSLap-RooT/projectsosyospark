@@ -69,4 +69,25 @@ describe('manual ad management', () => {
     expect(screen.getByLabelText('Reklam başlığı')).toHaveValue('Coffee offer');
     expect(screen.queryByText('Kaydedildi.')).not.toBeInTheDocument();
   });
+
+  it.each([null, { businesses: null }, { businesses: [{ name: {} }] }])(
+    'handles malformed business responses without enabling a partial form: %j',
+    async (payload) => {
+      vi.mocked(supportRequest).mockImplementation(async (path) =>
+        path.endsWith('/businesses') ? payload : { ads: [ad] },
+      );
+      render(<AdminAdsPage locale="tr" />);
+      const actor = userEvent.setup();
+      await screen.findByText(/İşlem tamamlanamadı/);
+      expect(screen.getByRole('button', { name: 'Kaydet' })).toBeDisabled();
+      expect(screen.queryByText('Yükleniyor…')).not.toBeInTheDocument();
+      vi.mocked(supportRequest).mockImplementation(async (path) =>
+        path.endsWith('/businesses') ? { businesses: [] } : { ads: [] },
+      );
+      await actor.click(screen.getByRole('button', { name: 'Yeniden dene' }));
+      expect(await screen.findByText('Henüz kayıt yok.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Kaydet' })).toBeEnabled();
+      expect(screen.queryByText(/İşlem tamamlanamadı/)).not.toBeInTheDocument();
+    },
+  );
 });

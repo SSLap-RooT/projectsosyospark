@@ -2,7 +2,9 @@
 
 import type { SponsoredFeedItem } from '@sosyospark/contracts';
 import Link from 'next/link';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { fetchClientSession } from '../auth/client-session';
+import { isOperatorAccount } from '../auth/account-kind';
 import { organizationPath } from '../auth/routes';
 import type { Locale, Messages } from '../locale';
 import { recordAdClick, recordAdImpression } from './ads-placement-api';
@@ -111,12 +113,28 @@ export function AdSlotPreview({
   locale?: Locale;
 }) {
   const title = slot === 1 ? messages.shell.adSlot1 : messages.shell.adSlot2;
+  const [canAdvertise, setCanAdvertise] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void fetchClientSession()
+      .then((session) => {
+        if (active) setCanAdvertise(session.authenticated && isOperatorAccount(session.user));
+      })
+      .catch(() => {
+        if (active) setCanAdvertise(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   return (
     <aside className="ad-slot-preview" aria-label={title}>
       <p className="ad-slot-preview__title">{title}</p>
-      <Link className="ss-button ss-button--primary" href={advertisingContactPath(locale)}>
-        {supportCopy[locale].advertise}
-      </Link>
+      {canAdvertise ? (
+        <Link className="ss-button ss-button--primary" href={advertisingContactPath(locale)}>
+          {supportCopy[locale].advertise}
+        </Link>
+      ) : null}
     </aside>
   );
 }

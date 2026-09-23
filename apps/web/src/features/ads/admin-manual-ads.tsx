@@ -35,17 +35,32 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [fileKey, setFileKey] = useState(0);
+  const [loading, setLoading] = useState(true);
   const refresh = useCallback(async () => {
     const [a, b] = await Promise.all([
       supportRequest('manual-ads/admin'),
       supportRequest('manual-ads/admin/businesses'),
     ]);
-    setAds(manualAdsResponseSchema.parse(a).ads);
-    setBusinesses(adBusinessesResponseSchema.parse(b).businesses);
+    // Validate the whole response before committing either half of the form state.
+    const nextAds = manualAdsResponseSchema.parse(a).ads;
+    const nextBusinesses = adBusinessesResponseSchema.parse(b).businesses;
+    setAds(nextAds);
+    setBusinesses(nextBusinesses);
   }, []);
-  useEffect(() => {
-    void refresh().catch(() => setError(t.error));
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      await refresh();
+    } catch {
+      setError(t.error);
+    } finally {
+      setLoading(false);
+    }
   }, [refresh, t.error]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   function reset() {
     setInput(empty);
@@ -99,6 +114,11 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
         <p>{t.adsLead}</p>
       </header>
       {error ? <InlineAlert>{error}</InlineAlert> : null}
+      {error && ads === null && !loading ? (
+        <button className="ss-button ss-button--secondary" onClick={() => void load()}>
+          {locale === 'tr' ? 'Yeniden dene' : locale === 'en' ? 'Try again' : 'Erneut versuchen'}
+        </button>
+      ) : null}
       {saved ? <p role="status">{t.saved}</p> : null}
       <Panel>
         <PanelBody>
@@ -190,9 +210,9 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
           </form>
         </PanelBody>
       </Panel>
-      {ads === null ? (
-        <p>{t.loading}</p>
-      ) : !ads.length ? (
+      {loading ? (
+        <p role="status">{t.loading}</p>
+      ) : ads === null ? null : !ads.length ? (
         <p>{t.empty}</p>
       ) : (
         ads.map((ad) => (

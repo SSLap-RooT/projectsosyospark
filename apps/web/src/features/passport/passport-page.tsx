@@ -70,6 +70,8 @@ export function PassportPage({ username }: { username?: string }) {
               <label htmlFor="passport-visibility">Pasaport görünürlüğü</label>
               <select
                 id="passport-visibility"
+                className="ss-select-trigger"
+                aria-describedby="passport-visibility-hint"
                 value={data.visibility}
                 disabled={saving}
                 onChange={(event) => void save(event.target.value as PassportVisibility)}
@@ -78,7 +80,7 @@ export function PassportPage({ username }: { username?: string }) {
                 <option value="friends">Arkadaşlarım</option>
                 <option value="public">Giriş yapmış herkes</option>
               </select>
-              <p>
+              <p id="passport-visibility-hint">
                 Bu ayar anonim paylaşımı açmaz. Rozetlerin ve kazanılmış damgaların görünür.
                 Etkinlik ve grup ayrıntıların paylaşılmaz. Yetkili süper yöneticiler inceleyebilir.
               </p>
