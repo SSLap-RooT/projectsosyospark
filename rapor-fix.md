@@ -145,12 +145,26 @@ içeriyordu, yani bu ortamda geriye dönük kapsamsız kayıt sorunu oluşmadı.
 
 ## 2. Mantık / İş Kuralı (B)
 
-### B1 — 30 günlük konum değişimi kuralı → uygulandı
+### B1 — 30 günlük konum değişimi kuralı → uygulandı (onay yolunda)
 
-**Sorun:** Kural yalnızca okuma yanıtlarında (`toUserLocation`) hesaplanıyordu; `PATCH /profile/location`
-hiçbir bekleme kontrolü yapmıyordu.
+**Sorun:** Kural yalnızca okuma yanıtlarında (`toUserLocation`) hesaplanıyordu; kuralı uygulayan
+hiçbir yazma yolu yoktu. `LOCATION_CHANGE_WAIT_REQUIRED` sözleşmede tanımlıydı ama hiç fırlatılmıyordu.
 
-**Değişiklik (`locations.service.ts` `requestLocationChange`, il/ilçe ilişki kontrolünden sonra):**
+**Kuralın yeri — ilk denemenin düzeltilmesi.** İlk turda kontrol `requestLocationChange`
+(`PATCH /profile/location`) içine kondu. Bu, **mevcut davranışı bozdu**: baseline'dan gelen
+`locations.integration.test.ts` testleri (`:152`, `:174`) `PATCH`'in bekleme süresinden bağımsız
+olarak her zaman `200 pending` dönmesini bekliyor. Bu sistemde `PATCH` bir _değiştirme_ ucu değil,
+bir _talep açma_ ucu; aktif konumu değiştiren tek yol `approveLocationChangeRequest`'tir.
+
+`docs/09_PHASE_05_HANDOFF.md` §4 PATCH'in reddetmesini söylerken aynı bölümde "eski aktif kayıt
+pasife çekilir, yeni aktif kayıt oluşturulur" diyerek **doğrudan değişim** akışını tarif ediyor;
+uygulanmış olan "incelemeye kuyrukla" akışıyla uyuşmuyor. Doküman ile kod bu noktada baştan
+ayrışmış. `rapor.md`'deki istismar senaryosunun zararı da onayda oluşuyor: _"PATCH → yeni talep;
+admin onayı → 30 gün dolmadan değişim."_
+
+Bu nedenle kural, değişimin fiilen gerçekleştiği **onay** adımına taşındı.
+
+**Değişiklik (`locations.service.ts` `approveLocationChangeRequest`, `current` yüklendikten sonra):**
 
 ```ts
 const nextChangeAt = nextLocationChangeAt(current.changedAt);
@@ -164,15 +178,19 @@ if (remainingWaitMs > 0) {
 }
 ```
 
-Hata kodu ve `details` alanları `docs/09_PHASE_05_HANDOFF.md:44-45` ile birebir uyumludur.
+Hata kodu ve `details` alanları `docs/09_PHASE_05_HANDOFF.md:44-45` ile uyumludur.
 
 **Doğrulama (sistem bozulmadı):**
 
+- Mevcut 5 konum testi **değiştirilmeden** geçer; `PATCH` davranışı korunur.
+- Onay yolu daha önce hiç test edilmiyordu; iki yeni test eklendi:
+  `blocks approval while the 30-day wait has not elapsed` (→ 409 `LOCATION_CHANGE_WAIT_REQUIRED`,
+  aktif konum ve `pending` durum korunur) ve `allows approval once the 30-day wait has elapsed`
+  (→ 201 `approved`, yeni konum aktif, tek aktif kayıt).
 - `user_locations.changed_at` şemada `NOT NULL DEFAULT now()` → `nextLocationChangeAt` hiçbir zaman
   geçersiz tarih almaz.
 - Onboarding **etkilenmez**: ilk konum seçimi `POST /profile/location` → `selectInitialLocation`
-  yolundan gider; 30 gün kontrolü yalnızca `PATCH` → `requestLocationChange` yolundadır
-  (tek çağıran: `locations.controller.ts:109`).
+  yolundan gider; bu yolda bekleme kontrolü yoktur.
 
 ### B2 — Takvim "hafta" aralığı timezone → düzeltildi
 

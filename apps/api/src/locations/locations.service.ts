@@ -114,21 +114,6 @@ export class LocationsService {
           );
         }
 
-        const nextChangeAt = nextLocationChangeAt(current.changedAt);
-        const remainingWaitMs = nextChangeAt.getTime() - Date.now();
-        if (remainingWaitMs > 0) {
-          throw locationError(
-            'LOCATION_CHANGE_WAIT_REQUIRED',
-            HttpStatus.CONFLICT,
-            'Location change wait period has not elapsed',
-            {
-              remainingWaitSeconds: Math.ceil(remainingWaitMs / 1000),
-              nextLocationChangeAt: nextChangeAt.toISOString(),
-              waitDays: Math.ceil(remainingWaitMs / (24 * 60 * 60 * 1000)),
-            },
-          );
-        }
-
         if (await this.locations.findPendingLocationChangeRequest(userId, tx, true)) {
           throw locationError(
             'LOCATION_CHANGE_REQUEST_PENDING',
@@ -225,6 +210,26 @@ export class LocationsService {
       if (!current) {
         throw locationError('LOCATION_REQUIRED', HttpStatus.CONFLICT, 'User location is required');
       }
+
+      // 30 gün kuralı burada uygulanır: `PATCH /profile/location` yalnızca talebi kuyruklar,
+      // aktif konumu değiştiren tek yol bu onay adımıdır. Kural talep anında değil, değişimin
+      // fiilen gerçekleştiği anda uygulanır; aksi hâlde 30 gün dolmadan yapılan bir talep
+      // onaylandığında değişim gerçekleşmiş olurdu.
+      const nextChangeAt = nextLocationChangeAt(current.changedAt);
+      const remainingWaitMs = nextChangeAt.getTime() - Date.now();
+      if (remainingWaitMs > 0) {
+        throw locationError(
+          'LOCATION_CHANGE_WAIT_REQUIRED',
+          HttpStatus.CONFLICT,
+          'Location change wait period has not elapsed',
+          {
+            remainingWaitSeconds: Math.ceil(remainingWaitMs / 1000),
+            nextLocationChangeAt: nextChangeAt.toISOString(),
+            waitDays: Math.ceil(remainingWaitMs / (24 * 60 * 60 * 1000)),
+          },
+        );
+      }
+
       const relationOk = await this.locations.assertDistrictInProvince(
         request.requestedProvinceId,
         request.requestedDistrictId,

@@ -36,6 +36,25 @@ function nextAuthIp() {
   return `198.51.100.${(authIpCounter % 200) + 1}`;
 }
 
+// Admin uçları `buildViewerScope` üzerinden adminin kendi aktif konumunu okur; bu yüzden
+// admin kullanıcısının da bir konumu olmak zorundadır.
+async function signInSuperAdmin(created: CreatedApi, provinceId: string, districtId: string) {
+  const agent = request.agent(created.app.getHttpServer());
+  const register = await registerMember(created, agent, registerBody(), nextAuthIp());
+  const location = await agent
+    .post('/api/v1/profile/location')
+    .set('Origin', ORIGIN)
+    .send({ provinceId, districtId });
+  if (location.status !== 201) {
+    throw new Error(`Admin location setup failed with ${location.status}`);
+  }
+  await created.db.sql`
+    insert into platform_role_assignments (user_id, role, province_id, district_id, active, revoked_at)
+    values (${register.body.user.id}, 'super_admin', null, null, true, null)
+  `;
+  return agent;
+}
+
 describe('API locations integration', () => {
   let created: CreatedApi;
   let antalyaProvinceId: string;
@@ -205,5 +224,80 @@ describe('API locations integration', () => {
     `;
     expect(counts[0]?.active_count).toBe(1);
     expect(counts[0]?.history_count).toBe(1);
+  });
+
+  it('blocks approval while the 30-day wait has not elapsed', async () => {
+    const admin = await signInSuperAdmin(created, antalyaProvinceId, muratpasaDistrictId);
+    const agent = request.agent(created.app.getHttpServer());
+    const body = registerBody();
+    await registerMember(created, agent, body, nextAuthIp());
+
+    await agent
+      .post('/api/v1/profile/location')
+      .set('Origin', ORIGIN)
+      .send({ provinceId: antalyaProvinceId, districtId: muratpasaDistrictId });
+
+    // Talep açmak serbesttir; aktif konum değişmez.
+    const requested = await agent
+      .patch('/api/v1/profile/location')
+      .set('Origin', ORIGIN)
+      .send({ provinceId: antalyaProvinceId, districtId: kepezDistrictId });
+    expect(requested.status).toBe(200);
+    expect(requested.body.request.status).toBe('pending');
+
+    // Değişimi fiilen gerçekleştiren adım budur ve 30 gün dolmadan reddedilir.
+    const approved = await admin
+      .post(`/api/v1/admin/location-change-requests/${requested.body.request.id}/approve`)
+      .set('Origin', ORIGIN);
+    expect(approved.status).toBe(409);
+    expect(approved.body.code).toBe('LOCATION_CHANGE_WAIT_REQUIRED');
+    expect(approved.body.details.remainingWaitSeconds).toBeGreaterThan(0);
+    expect(typeof approved.body.details.nextLocationChangeAt).toBe('string');
+    expect(approved.body.details.waitDays).toBeGreaterThan(0);
+
+    const current = await agent.get('/api/v1/profile/location');
+    expect(current.body.location.districtSlug).toBe('muratpasa');
+    const pending = await agent.get('/api/v1/profile/location/change-request');
+    expect(pending.body.request.status).toBe('pending');
+  });
+
+  it('allows approval once the 30-day wait has elapsed', async () => {
+    const admin = await signInSuperAdmin(created, antalyaProvinceId, muratpasaDistrictId);
+    const agent = request.agent(created.app.getHttpServer());
+    const body = registerBody();
+    const register = await registerMember(created, agent, body, nextAuthIp());
+
+    await agent
+      .post('/api/v1/profile/location')
+      .set('Origin', ORIGIN)
+      .send({ provinceId: antalyaProvinceId, districtId: muratpasaDistrictId });
+
+    await created.db.sql`
+      update user_locations
+      set changed_at = now() - interval '31 days'
+      where user_id = ${register.body.user.id} and is_active = true
+    `;
+
+    const requested = await agent
+      .patch('/api/v1/profile/location')
+      .set('Origin', ORIGIN)
+      .send({ provinceId: izmirProvinceId, districtId: konakDistrictId });
+    expect(requested.status).toBe(200);
+
+    const approved = await admin
+      .post(`/api/v1/admin/location-change-requests/${requested.body.request.id}/approve`)
+      .set('Origin', ORIGIN);
+    expect(approved.status).toBe(201);
+    expect(approved.body.request.status).toBe('approved');
+
+    const current = await agent.get('/api/v1/profile/location');
+    expect(current.body.location.districtSlug).toBe('konak');
+    const counts = await created.db.sql`
+      select
+        (select count(*)::int from user_locations where user_id = ${register.body.user.id} and is_active = true) as active_count,
+        (select count(*)::int from user_location_history where user_id = ${register.body.user.id}) as history_count
+    `;
+    expect(counts[0]?.active_count).toBe(1);
+    expect(counts[0]?.history_count).toBe(2);
   });
 });
