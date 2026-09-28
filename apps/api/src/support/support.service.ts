@@ -1,6 +1,7 @@
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import type { BroadcastInput, ContactRequest } from '@sosyospark/contracts';
 import type { DatabaseClient } from '@sosyospark/database';
+import { auditScopeColumns } from '../common/audit-scope.js';
 import { requireSuperAdmin } from '../common/require-super-admin.js';
 import { DATABASE_CLIENT } from '../tokens.js';
 
@@ -37,8 +38,8 @@ export class SupportService {
       const [row] =
         await sql`update contact_tickets set resolved = ${resolved} where public_id = ${publicId} returning public_id`;
       if (!row) throw new HttpException({ code: 'CONTACT_NOT_FOUND' }, 404);
-      await sql`insert into admin_audit_events(actor_user_id, action, target_type, target_public_id, metadata)
-        values (${userId}, 'contact.resolve', 'contact_ticket', ${publicId}, ${JSON.stringify({ resolved })}::jsonb)`;
+      await sql`insert into admin_audit_events(actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
+        values (${userId}, 'contact.resolve', 'contact_ticket', ${publicId}, ${JSON.stringify({ resolved })}::jsonb, ${auditScopeColumns(sql, userId)})`;
     });
     return { ok: true };
   }
@@ -95,8 +96,8 @@ export class SupportService {
         ) select count(*)::int as count from sent
       `;
       await sql`update system_message_broadcasts set recipient_count = ${count!.count} where public_id = ${broadcast!.public_id}`;
-      await sql`insert into admin_audit_events(actor_user_id, action, target_type, target_public_id, metadata)
-        values (${userId}, 'system_message.broadcast', 'system_broadcast', ${broadcast!.public_id}, ${JSON.stringify({ recipientCount: count!.count })}::jsonb)`;
+      await sql`insert into admin_audit_events(actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
+        values (${userId}, 'system_message.broadcast', 'system_broadcast', ${broadcast!.public_id}, ${JSON.stringify({ recipientCount: count!.count })}::jsonb, ${auditScopeColumns(sql, userId)})`;
       return {
         publicId: broadcast!.public_id,
         subject: input.subject,

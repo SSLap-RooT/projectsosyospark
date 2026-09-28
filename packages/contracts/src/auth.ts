@@ -114,6 +114,13 @@ const consentTrue = z.literal(true, {
   errorMap: () => ({ message: 'CONSENT_REQUIRED' }),
 });
 
+/**
+ * Kayıt sırasında arayüz dili. Doğrulama e-postasındaki bağlantının dil
+ * önekini (`/eposta-dogrula`, `/en/verify-email`, `/de/email-bestaetigen`)
+ * belirlemek için kullanılır. Gönderilmezse varsayılan dil (tr) kullanılır.
+ */
+export const registerLocaleSchema = z.enum(['tr', 'en', 'de']);
+
 export const registerRequestSchema = z.object({
   email: z.string().trim().email().max(320),
   password: passwordSchema,
@@ -124,6 +131,7 @@ export const registerRequestSchema = z.object({
   hideLastName: z.boolean().default(false),
   termsAccepted: consentTrue,
   privacyAccepted: consentTrue,
+  locale: registerLocaleSchema.optional(),
 });
 
 export const registerBusinessRequestSchema = z.object({
@@ -188,6 +196,7 @@ export const emailVerificationRequestSchema = z.object({
 
 export const resendEmailVerificationRequestSchema = z.object({
   email: z.string().trim().email().max(320),
+  locale: registerLocaleSchema.optional(),
 });
 
 export const registrationPendingResponseSchema = z.object({
@@ -302,6 +311,7 @@ export const apiErrorResponseSchema = z.object({
 
 export type ThemePreference = z.infer<typeof themePreferenceSchema>;
 export type AccountKind = z.infer<typeof accountKindSchema>;
+export type RegisterLocale = z.infer<typeof registerLocaleSchema>;
 export type RegisterRequest = z.infer<typeof registerRequestSchema>;
 export type RegisterBusinessRequest = z.infer<typeof registerBusinessRequestSchema>;
 export type RegisterInstitutionRequest = z.infer<typeof registerInstitutionRequestSchema>;

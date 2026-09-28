@@ -129,13 +129,13 @@ const AUTH_PATHS: Record<Locale, Record<AuthRouteKey, string>> = {
     wallet: '/cuzdan',
     walletTransactions: '/cuzdan/islemler',
     walletTopUp: '/cuzdan/bakiye-yukle',
-    walletBankTransfer: '/cuzdan/havale-bildirimi',
+    walletBankTransfer: '/cuzdan/banka-transferi',
     auctions: '/ihaleler',
-    myBids: '/ihalelerim',
+    myBids: '/tekliflerim',
     organizationAds: '/kuruluslarim/:publicId/reklamlar',
     organizationAdCreate: '/kuruluslarim/:publicId/reklamlar/olustur',
     organizationCampaigns: '/kuruluslarim/:publicId/kampanyalar',
-    organizationRedeem: '/kuruluslarim/:publicId/kampanyalar/kullan',
+    organizationRedeem: '/kuruluslarim/:publicId/kampanyalar/kod',
     adminAds: '/yonetim/reklamlar',
     adminCampaigns: '/yonetim/kampanyalar',
     adminDashboard: '/yonetim',
@@ -181,7 +181,7 @@ const AUTH_PATHS: Record<Locale, Record<AuthRouteKey, string>> = {
     login: '/en/login',
     forgotPassword: '/en/forgot-password',
     resetPassword: '/en/reset-password',
-    emailVerification: '/eposta-dogrula',
+    emailVerification: '/en/verify-email',
     register: '/en/register',
     registerMember: '/en/register/member',
     registerBusiness: '/en/register/business',
@@ -210,7 +210,7 @@ const AUTH_PATHS: Record<Locale, Record<AuthRouteKey, string>> = {
     saved: '/en/saved',
     calendar: '/en/calendar',
     messages: '/en/messages',
-    followingOrganizations: '/en/following-organizations',
+    followingOrganizations: '/en/following',
     premium: '/en/premium',
     premiumHistory: '/en/premium/history',
     notifications: '/en/notifications',
@@ -269,7 +269,7 @@ const AUTH_PATHS: Record<Locale, Record<AuthRouteKey, string>> = {
     login: '/de/anmelden',
     forgotPassword: '/de/passwort-vergessen',
     resetPassword: '/de/passwort-zuruecksetzen',
-    emailVerification: '/eposta-dogrula',
+    emailVerification: '/de/email-bestaetigen',
     register: '/de/registrieren',
     registerMember: '/de/registrieren/mitglied',
     registerBusiness: '/de/registrieren/unternehmen',
@@ -354,97 +354,6 @@ const AUTH_PATHS: Record<Locale, Record<AuthRouteKey, string>> = {
     showcaseConversations: '/de/nachrichten/schaufenster',
   },
 };
-
-const PUBLIC_KEYS: AuthRouteKey[] = [
-  'login',
-  'forgotPassword',
-  'resetPassword',
-  'emailVerification',
-  'register',
-  'registerMember',
-  'registerBusiness',
-  'registerInstitution',
-];
-const PROTECTED_KEYS: AuthRouteKey[] = [
-  'profile',
-  'profileEdit',
-  'security',
-  'locationSettings',
-  'notificationSettings',
-  'languageSettings',
-  'appearanceSettings',
-  'myReports',
-  'myAppeals',
-  'onboardingLocation',
-  'friends',
-  'friendRequests',
-  'groups',
-  'createGroup',
-  'myGroups',
-  'organizations',
-  'organizationApply',
-  'myOrganizations',
-  'campaigns',
-  'campaignCodes',
-  'explore',
-  'saved',
-  'calendar',
-  'messages',
-  'followingOrganizations',
-  'premium',
-  'premiumHistory',
-  'notifications',
-  'wallet',
-  'walletTransactions',
-  'walletTopUp',
-  'walletBankTransfer',
-  'auctions',
-  'myBids',
-  'organizationAds',
-  'organizationAdCreate',
-  'organizationCampaigns',
-  'organizationRedeem',
-  'adminAds',
-  'adminCampaigns',
-  'adminDashboard',
-  'adminUsers',
-  'adminLocationChanges',
-  'adminOrganizations',
-  'adminGroups',
-  'adminGroupCategories',
-  'adminEventCategories',
-  'adminEvents',
-  'adminHosting',
-  'adminAuctions',
-  'adminPremium',
-  'adminFinance',
-  'adminReports',
-  'adminSanctions',
-  'adminAppeals',
-  'adminAudit',
-  'communityApplications',
-  'onboardingInterests',
-  'adminCommunityApplications',
-  'adminCommunityGroup',
-  'adminCommunityProvince',
-  'adminCommunityDistrict',
-  'adminBusinesses',
-  'adminInstitutions',
-  'adminBadges',
-  'adminSurvey',
-  'adminFinanceEft',
-  'adminFinanceProviders',
-  'adminSystemMessages',
-  'adminChatRules',
-  'events',
-  'createEvent',
-  'myEvents',
-  'tickets',
-  'businessPanel',
-  'institutionPanel',
-  'myShowcase',
-  'showcaseConversations',
-];
 
 function normalizePathname(pathname: string): string {
   if (!pathname) return '/';
@@ -642,20 +551,6 @@ export function localeFromPathname(pathname: string): Locale {
     return segment;
   }
   return 'tr';
-}
-
-export function isAuthPublicPath(pathname: string): boolean {
-  const normalized = normalizePathname(pathname);
-  return PUBLIC_KEYS.some((key) =>
-    (Object.keys(AUTH_PATHS) as Locale[]).some((locale) => AUTH_PATHS[locale][key] === normalized),
-  );
-}
-
-export function isProtectedPath(pathname: string): boolean {
-  const normalized = normalizePathname(pathname);
-  return PROTECTED_KEYS.some((key) =>
-    (Object.keys(AUTH_PATHS) as Locale[]).some((locale) => AUTH_PATHS[locale][key] === normalized),
-  );
 }
 
 /**

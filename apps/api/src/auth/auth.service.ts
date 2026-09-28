@@ -59,6 +59,7 @@ import { PasswordService } from './password.service.js';
 import { PasswordResetMailer } from './password-reset-mailer.service.js';
 import { RateLimitService } from './rate-limit.service.js';
 import { SessionService } from './session.service.js';
+import { emailVerificationPath } from './verification-path.js';
 
 @Injectable()
 export class AuthService {
@@ -182,7 +183,7 @@ export class AuthService {
         ctaPath: '/',
       }).catch(() => undefined);
 
-      const verificationUrl = new URL('/eposta-dogrula', this.env.APP_ORIGIN);
+      const verificationUrl = new URL(emailVerificationPath(input.locale), this.env.APP_ORIGIN);
       verificationUrl.searchParams.set('token', verificationToken);
       const sent = await this.passwordResetMailer.sendEmailVerification({
         email,
@@ -701,7 +702,7 @@ export class AuthService {
     });
     if (!created) return;
 
-    const verificationUrl = new URL('/eposta-dogrula', this.env.APP_ORIGIN);
+    const verificationUrl = new URL(emailVerificationPath(input.locale), this.env.APP_ORIGIN);
     verificationUrl.searchParams.set('token', token);
     const sent = await this.passwordResetMailer.sendEmailVerification({
       email: account.email,

@@ -1150,8 +1150,16 @@ function adminPaymentLabel(locale: Locale, status: string): string {
       authorized: 'Ödeme onaylandı',
       refund_pending: 'İade bekleniyor',
     },
-    en: { authorized: 'Payment authorized', refund_pending: 'Refund pending' },
-    de: { authorized: 'Zahlung autorisiert', refund_pending: 'Erstattung ausstehend' },
+    en: {
+      not_required: 'Payment not required',
+      authorized: 'Payment authorized',
+      refund_pending: 'Refund pending',
+    },
+    de: {
+      not_required: 'Zahlung nicht erforderlich',
+      authorized: 'Zahlung autorisiert',
+      refund_pending: 'Erstattung ausstehend',
+    },
   };
   return labels[locale][status] ?? paymentLabel(locale, status);
 }
@@ -1205,7 +1213,22 @@ function statusLabel(locale: Locale, status: string) {
       selected: 'Seçildi',
       not_selected: 'Seçilmedi',
     },
-    en: {},
+    en: {
+      draft: 'Draft',
+      scheduled: 'Scheduled',
+      open: 'Open',
+      closed: 'Closed',
+      winner_selected: 'Winner selected',
+      payment_pending: 'Payment pending',
+      payment_defaulted: 'Payment defaulted',
+      awarded: 'Awarded',
+      cancelled: 'Cancelled',
+      submitted: 'Submitted',
+      withdrawn: 'Withdrawn',
+      disqualified: 'Disqualified',
+      selected: 'Selected',
+      not_selected: 'Not selected',
+    },
     de: {
       draft: 'Entwurf',
       scheduled: 'Geplant',
@@ -1234,7 +1257,13 @@ function paymentLabel(locale: Locale, status: string) {
       failed: 'Başarısız',
       refunded: 'İade edildi',
     },
-    en: {},
+    en: {
+      not_required: 'Not required',
+      payment_pending: 'Payment pending',
+      paid: 'Paid',
+      failed: 'Failed',
+      refunded: 'Refunded',
+    },
     de: {
       not_required: 'Nicht erforderlich',
       payment_pending: 'Zahlung ausstehend',

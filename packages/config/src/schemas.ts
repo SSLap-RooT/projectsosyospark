@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 const nonEmpty = z.string().trim().min(1);
 
+const FINANCE_ENCRYPTION_KEY_DEVELOPMENT_DEFAULT = 'development-finance-envelope-key-change-me';
+
 export const nodeEnvSchema = z.enum(['development', 'test', 'production']);
 
 export const commonEnvSchema = z.object({
@@ -114,7 +116,7 @@ export const apiEnvSchema = commonEnvSchema
       .positive()
       .max(20 * 1024 * 1024)
       .default(10 * 1024 * 1024),
-    FINANCE_ENCRYPTION_KEY: nonEmpty.min(32).default('development-finance-envelope-key-change-me'),
+    FINANCE_ENCRYPTION_KEY: nonEmpty.min(32).default(FINANCE_ENCRYPTION_KEY_DEVELOPMENT_DEFAULT),
     FINANCE_BANK_IBAN: z.string().trim().default(''),
     FINANCE_BANK_ACCOUNT_NAME: z.string().trim().default(''),
     FINANCE_BANK_NAME: z.string().trim().default(''),
@@ -135,6 +137,16 @@ export const apiEnvSchema = commonEnvSchema
         code: z.ZodIssueCode.custom,
         path: ['RESEND_API_KEY'],
         message: 'RESEND_API_KEY is required in production',
+      });
+    }
+    if (
+      env.NODE_ENV === 'production' &&
+      env.FINANCE_ENCRYPTION_KEY === FINANCE_ENCRYPTION_KEY_DEVELOPMENT_DEFAULT
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['FINANCE_ENCRYPTION_KEY'],
+        message: 'FINANCE_ENCRYPTION_KEY must be set to a strong secret in production',
       });
     }
     const iyzicoValues = [env.IYZICO_API_KEY, env.IYZICO_SECRET_KEY, env.IYZICO_BASE_URL];

@@ -8,6 +8,7 @@ import type {
 } from '@sosyospark/contracts';
 import type { DatabaseClient } from '@sosyospark/database';
 import { DATABASE_CLIENT } from '../tokens.js';
+import { auditScopeColumns } from '../common/audit-scope.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { canAdminModerateGroup } from './group-policy.js';
 
@@ -202,9 +203,10 @@ export class GroupsRepository {
         where id = ${group.id}
       `;
       await sql`
-        insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
+        insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
         values (${scope.userId}, 'group.update', 'group', ${publicId},
-          ${JSON.stringify({ fields: Object.keys(input), provinceId: group.provinceId, districtId: group.districtId })}::jsonb)
+          ${JSON.stringify({ fields: Object.keys(input), provinceId: group.provinceId, districtId: group.districtId })}::jsonb,
+          ${auditScopeColumns(sql, scope.userId)})
       `;
     });
   }
@@ -328,9 +330,10 @@ export class GroupsRepository {
           throw new HttpException({ code: 'GROUP_INVALID_TRANSITION' }, 409);
         }
         await sql`
-          insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
+          insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
           values (${params.actorUserId}, ${params.toStatus === 'archived' ? 'group.remove' : 'group.moderate'}, 'group', ${group.publicId},
-            ${JSON.stringify({ reason: params.reason, fromStatus: group.status, toStatus: params.toStatus, provinceId: group.provinceId, districtId: group.districtId })}::jsonb)
+            ${JSON.stringify({ reason: params.reason, fromStatus: group.status, toStatus: params.toStatus, provinceId: group.provinceId, districtId: group.districtId })}::jsonb,
+            ${auditScopeColumns(sql, params.actorUserId)})
         `;
       }
       const rows = await sql<

@@ -30,6 +30,23 @@ describe('auth contracts', () => {
     expect(parsed.email).toBe('ada@example.com');
   });
 
+  it('treats register locale as optional and rejects unknown locales', () => {
+    const base = {
+      email: 'ada@example.com',
+      password: 'ValidPass12',
+      username: 'ada_lovelace',
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+      birthDate: '1990-12-10',
+      hideLastName: false,
+      termsAccepted: true,
+      privacyAccepted: true,
+    };
+    expect(registerRequestSchema.parse(base).locale).toBeUndefined();
+    expect(registerRequestSchema.parse({ ...base, locale: 'de' }).locale).toBe('de');
+    expect(registerRequestSchema.safeParse({ ...base, locale: 'fr' }).success).toBe(false);
+  });
+
   it('accepts business and institution register payloads without personal owner fields', () => {
     const business = registerBusinessRequestSchema.parse({
       email: 'cafe@example.com',

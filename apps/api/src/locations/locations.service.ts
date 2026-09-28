@@ -114,6 +114,21 @@ export class LocationsService {
           );
         }
 
+        const nextChangeAt = nextLocationChangeAt(current.changedAt);
+        const remainingWaitMs = nextChangeAt.getTime() - Date.now();
+        if (remainingWaitMs > 0) {
+          throw locationError(
+            'LOCATION_CHANGE_WAIT_REQUIRED',
+            HttpStatus.CONFLICT,
+            'Location change wait period has not elapsed',
+            {
+              remainingWaitSeconds: Math.ceil(remainingWaitMs / 1000),
+              nextLocationChangeAt: nextChangeAt.toISOString(),
+              waitDays: Math.ceil(remainingWaitMs / (24 * 60 * 60 * 1000)),
+            },
+          );
+        }
+
         if (await this.locations.findPendingLocationChangeRequest(userId, tx, true)) {
           throw locationError(
             'LOCATION_CHANGE_REQUEST_PENDING',

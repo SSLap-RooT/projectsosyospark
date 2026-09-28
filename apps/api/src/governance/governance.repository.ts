@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { CommunityApplicationStatus, CommunityRole } from '@sosyospark/contracts';
 import type { DatabaseClient } from '@sosyospark/database';
+import { auditScopeColumns } from '../common/audit-scope.js';
+import type { ViewerScope } from '../locations/viewer-scope.js';
 import { DATABASE_CLIENT } from '../tokens.js';
 
 export interface CommunityApplicationRow {
@@ -198,6 +200,7 @@ export class GovernanceRepository {
 
   async listPendingForAdmin(params: {
     limit: number;
+    scope: ViewerScope;
     cursor?: string;
     role?: CommunityRole;
     status?: CommunityApplicationStatus;
@@ -208,6 +211,7 @@ export class GovernanceRepository {
           or a.status = ${params.status ?? 'pending'})
         and (${params.role ?? null}::community_role is null or a.role = ${params.role ?? null})
         and (${params.cursor ?? null}::uuid is null or a.public_id < ${params.cursor ?? null}::uuid)
+        and ${this.applicationScopeWhere(params.scope)}
       order by a.created_at desc, a.public_id desc
       limit ${params.limit}
     `;
@@ -220,6 +224,39 @@ export class GovernanceRepository {
       limit 1
     `;
     return rows[0] ?? null;
+  }
+
+  async findApplicationForAdminByPublicId(publicId: string, scope: ViewerScope) {
+    const rows = await this.database.sql<CommunityApplicationRow[]>`
+      ${this.applicationSelect()}
+      where a.public_id = ${publicId}
+        and ${this.applicationScopeWhere(scope)}
+      limit 1
+    `;
+    return rows[0] ?? null;
+  }
+
+  private applicationScopeWhere(scope: ViewerScope) {
+    if (scope.platformRole === 'super_admin') return this.database.sql`true`;
+    if (scope.platformRole === 'province_admin') {
+      return this.database.sql`(
+        a.province_id = ${scope.adminProvinceId}
+        or exists (
+          select 1 from groups gs
+          where gs.id = a.group_id and gs.province_id = ${scope.adminProvinceId}
+        )
+      )`;
+    }
+    if (scope.platformRole === 'district_admin') {
+      return this.database.sql`(
+        a.district_id = ${scope.adminDistrictId}
+        or exists (
+          select 1 from groups gs
+          where gs.id = a.group_id and gs.district_id = ${scope.adminDistrictId}
+        )
+      )`;
+    }
+    return this.database.sql`false`;
   }
 
   async approveApplication(params: {
@@ -411,10 +448,11 @@ export class GovernanceRepository {
     metadata: Record<string, unknown>,
   ) {
     await this.database.sql`
-      insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
+      insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
       values (
         ${actorUserId}, ${action}, 'community_application', ${targetPublicId},
-        ${JSON.stringify(metadata)}::jsonb
+        ${JSON.stringify(metadata)}::jsonb,
+        ${auditScopeColumns(this.database.sql, actorUserId)}
       )
     `;
   }

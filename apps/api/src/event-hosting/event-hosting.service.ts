@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { DatabaseClient, TransactionSql } from '@sosyospark/database';
+import { auditScopeColumns } from '../common/audit-scope.js';
 import { FinancialLedgerService } from '../finance/finance.service.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { DATABASE_CLIENT } from '../tokens.js';
@@ -2810,8 +2811,8 @@ export class EventHostingService {
     metadata: Record<string, unknown>,
   ): Promise<void> {
     await sql`
-      insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
-      values (${actorUserId}, ${action}, ${targetType}, ${targetPublicId}, ${JSON.stringify(metadata)}::jsonb)
+      insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
+      values (${actorUserId}, ${action}, ${targetType}, ${targetPublicId}, ${JSON.stringify(metadata)}::jsonb, ${auditScopeColumns(sql, actorUserId)})
     `;
   }
 

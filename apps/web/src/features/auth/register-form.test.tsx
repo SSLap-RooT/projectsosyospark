@@ -111,6 +111,8 @@ describe('RegisterForm', () => {
         password: 'ValidPass12',
         termsAccepted: true,
         privacyAccepted: true,
+        // Doğrulama e-postası bağlantısı arayüz diline göre üretilir.
+        locale: 'en',
       }),
     );
   });

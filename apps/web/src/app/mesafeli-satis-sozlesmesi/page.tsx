@@ -59,8 +59,8 @@ export default function Page() {
         doğrulanmamış bir yetkili yer ya da parasal sınır belirlemez.
       </p>
       <p className={styles.pending}>
-        TODO: Başvuru usulü, uygulanabilir uyuşmazlık çözüm bilgileri, ön bilgilendirme, yürürlük
-        tarihi, metin sürümü, işleme özel sözleşme nüshasının kullanıcıya sunulması ve onay kaydının
+        Başvuru usulü, uygulanabilir uyuşmazlık çözüm bilgileri, ön bilgilendirme, yürürlük tarihi,
+        metin sürümü, işleme özel sözleşme nüshasının kullanıcıya sunulması ve onay kaydının
         sunucuda saklanması süreci hukuken ve teknik olarak tamamlanacak. Bu sayfanın görüntülenmesi
         veya ödeme düğmesine basılması tek başına bu taslağın onay kaydı değildir.
       </p>

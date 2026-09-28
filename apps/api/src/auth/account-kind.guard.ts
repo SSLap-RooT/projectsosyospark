@@ -8,8 +8,14 @@ import type { AuthenticatedRequest } from './session.guard.js';
 export class MemberAccountGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    const kind = request.auth?.user.accountKind ?? 'member';
-    if (kind !== 'member') {
+    if (!request.auth) {
+      throw new AuthHttpException(
+        'UNAUTHORIZED',
+        HttpStatus.UNAUTHORIZED,
+        'Authentication is required',
+      );
+    }
+    if (request.auth.user.accountKind !== 'member') {
       throw new AuthHttpException(
         'ACCOUNT_KIND_FORBIDDEN',
         HttpStatus.FORBIDDEN,

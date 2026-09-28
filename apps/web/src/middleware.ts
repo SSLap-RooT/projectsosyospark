@@ -24,10 +24,11 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // Two-letter segment that is not a supported locale → not found
+  // Two-letter segment that is not a supported locale → not found.
+  // Rewrite tek başına 200 döndürürdü (soft 404); durum kodunu açıkça 404 veriyoruz.
   const url = request.nextUrl.clone();
   url.pathname = '/not-found-locale';
-  return NextResponse.rewrite(url);
+  return NextResponse.rewrite(url, { status: 404 });
 }
 
 export const config = {

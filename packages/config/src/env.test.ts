@@ -17,6 +17,7 @@ const baseSecrets = {
   SESSION_SECRET: 'test-session-secret-at-least-32-chars-long',
   APP_ORIGIN: 'http://127.0.0.1:3000',
   SESSION_COOKIE_SECURE: 'false',
+  FINANCE_ENCRYPTION_KEY: 'test-finance-envelope-key-at-least-32-chars',
 };
 
 describe('environment validation', () => {
@@ -93,6 +94,26 @@ describe('environment validation', () => {
         RESEND_API_KEY: 'test-resend-key',
       }).RESEND_FROM_EMAIL,
     ).toBe('noreply@mail.sosyospark.com');
+  });
+
+  it('rejects the development finance key in production', () => {
+    expect(() =>
+      loadApiEnv({
+        ...baseSecrets,
+        NODE_ENV: 'production',
+        APP_ORIGIN: 'https://sosyospark.com',
+        RESEND_API_KEY: 'test-resend-key',
+        FINANCE_ENCRYPTION_KEY: 'development-finance-envelope-key-change-me',
+      }),
+    ).toThrow(EnvValidationError);
+    expect(
+      loadApiEnv({
+        ...baseSecrets,
+        NODE_ENV: 'production',
+        APP_ORIGIN: 'https://sosyospark.com',
+        RESEND_API_KEY: 'test-resend-key',
+      }).FINANCE_ENCRYPTION_KEY,
+    ).toBe('test-finance-envelope-key-at-least-32-chars');
   });
 
   it('builds database and redis urls without logging secrets', () => {

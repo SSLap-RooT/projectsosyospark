@@ -6,7 +6,13 @@ import { authPath } from '../auth/routes';
 import { requireAuth } from '../auth/require-auth';
 import { buildDistrictPath, getMessages, type Locale } from '../locale';
 import { ThemeToggle } from '../theme/theme-toggle';
-import { adminLabels, isPlatformAdmin, visibleAdminNavGroups, type AdminNavKey } from './admin-nav';
+import {
+  adminLabels,
+  isPlatformAdmin,
+  isSuperAdminOnlyNavKey,
+  visibleAdminNavGroups,
+  type AdminNavKey,
+} from './admin-nav';
 
 export type { AdminNavKey } from './admin-nav';
 export { adminLabels } from './admin-nav';
@@ -36,7 +42,8 @@ export async function AdminShell({
   if (!isPlatformAdmin(user)) {
     redirect(homeHref);
   }
-  if ((active === 'systemMessages' || active === 'ads') && user.platformRole !== 'super_admin') {
+  // Nav'da gizlenen her sayfa burada da kapalıdır; tek kaynak admin-nav tanımı.
+  if (isSuperAdminOnlyNavKey(active) && user.platformRole !== 'super_admin') {
     redirect(homeHref);
   }
 

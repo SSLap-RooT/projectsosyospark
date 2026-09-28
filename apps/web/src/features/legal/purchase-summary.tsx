@@ -18,7 +18,7 @@ export interface PurchaseSummaryData {
 }
 
 function pending(value: string | undefined, description: string) {
-  return value?.trim() || `TODO: ${description} checkout sırasında doğrulanarak doldurulacak.`;
+  return value?.trim() || `${description} ödeme sırasında doğrulanarak doldurulacak.`;
 }
 
 export function PurchaseSummary({ purchase }: { purchase?: PurchaseSummaryData }) {
@@ -42,7 +42,7 @@ export function PurchaseSummary({ purchase }: { purchase?: PurchaseSummaryData }
           <dd>
             {validAmount
               ? formatMoney(amount)
-              : 'TODO: Geçerli işlem tutarı checkout sırasında belirlenecek.'}
+              : 'Geçerli işlem tutarı ödeme sırasında belirlenecek.'}
           </dd>
         </div>
         <div>

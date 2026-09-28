@@ -1,6 +1,6 @@
 import { buildDatabaseUrl, loadDatabaseEnv, loadWorkerEnv } from '@sosyospark/config';
 import { createDatabaseClient, dispatchEventReminders } from '@sosyospark/database';
-import { Worker } from 'bullmq';
+import { Queue, Worker } from 'bullmq';
 import { createWorkerLogger } from './logger.js';
 import { createRedisConnection, verifyRedisConnection } from './redis.js';
 
@@ -14,6 +14,7 @@ async function bootstrap(): Promise<void> {
   const databaseEnv = loadDatabaseEnv();
   const logger = createWorkerLogger(env.LOG_LEVEL);
   const connection = createRedisConnection(env);
+  const queueConnection = createRedisConnection(env);
   const database = createDatabaseClient({
     connectionString: buildDatabaseUrl(databaseEnv),
     max: 2,
@@ -30,6 +31,17 @@ async function bootstrap(): Promise<void> {
     logger.error({ msg: 'redis_connection_ended' });
   });
 
+  queueConnection.on('error', (error: Error) => {
+    logger.error({
+      msg: 'redis_queue_error',
+      error: error.message,
+    });
+  });
+
+  queueConnection.on('end', () => {
+    logger.error({ msg: 'redis_queue_connection_ended' });
+  });
+
   try {
     await verifyRedisConnection(connection);
   } catch (error) {
@@ -38,6 +50,7 @@ async function bootstrap(): Promise<void> {
       error: error instanceof Error ? error.message : 'unknown',
     });
     connection.disconnect();
+    queueConnection.disconnect();
     process.exit(1);
   }
 
@@ -46,6 +59,10 @@ async function bootstrap(): Promise<void> {
     env: env.NODE_ENV,
     concurrency: env.WORKER_CONCURRENCY,
   });
+
+  // Producer: interval işleri kuyruğa bırakır, aynı process'teki Worker tüketir.
+  // Böylece BullMQ yolu (retry/backoff/gözlemlenebilirlik) gerçekten kullanılır.
+  const auctionQueue = new Queue('sosyospark-auctions', { connection: queueConnection });
 
   const auctionWorker = new Worker(
     'sosyospark-auctions',
@@ -68,18 +85,17 @@ async function bootstrap(): Promise<void> {
 
   const reconciliation = setInterval(() => {
     void Promise.all([
-      closeDueAuctions(database.sql),
-      defaultDuePayments(database.sql),
+      auctionQueue.add('auction.close_due', {}, { removeOnComplete: true, removeOnFail: true }),
+      auctionQueue.add(
+        'auction.payment_deadline_due',
+        {},
+        { removeOnComplete: true, removeOnFail: true },
+      ),
       dispatchEventReminders(database.sql),
     ])
-      .then(([closed, defaulted, reminders]) => {
-        if (closed > 0 || defaulted > 0 || reminders > 0) {
-          logger.info({
-            msg: 'worker_reconciliation_done',
-            closed,
-            defaulted,
-            reminders,
-          });
+      .then(([, , reminders]) => {
+        if (reminders > 0) {
+          logger.info({ msg: 'worker_reconciliation_done', reminders });
         }
       })
       .catch((error: unknown) => {
@@ -99,8 +115,10 @@ async function bootstrap(): Promise<void> {
     logger.info({ msg: 'shutdown_started', signal });
     clearInterval(reconciliation);
     await auctionWorker.close();
+    await auctionQueue.close();
     await database.close();
     connection.disconnect();
+    queueConnection.disconnect();
     logger.info({ msg: 'shutdown_complete' });
     process.exit(0);
   };
@@ -141,7 +159,20 @@ async function defaultDuePayments(sql: DatabaseSql): Promise<number> {
     `;
     for (const row of rows) {
       await tx`update auction_bids set status = 'payment_defaulted', updated_at = now() where id = ${row.bid_id}`;
+      // API'deki markPaymentDefault ile aynı: default sonrası seçilmemiş teklifler yeniden
+      // seçilebilir olmalı, aksi halde admin select-winner "Offer is not selectable" alır.
+      await tx`
+        update auction_bids set status = 'submitted', updated_at = now()
+        where auction_id = ${row.auction_id} and status = 'not_selected'
+      `;
       await tx`update event_auctions set status = 'payment_defaulted', updated_at = now() where id = ${row.auction_id}`;
+      await tx`
+        update event_host_provisional_winners
+        set state = 'cancelled', payment_state = 'failed', cancelled_at = now(), updated_at = now()
+        where hosting_round_id = ${row.auction_id}
+          and source_bid_id = ${row.bid_id}
+          and state = 'payment_pending'
+      `;
       await tx`
         insert into auction_penalties (organization_profile_id, auction_id, bid_id, type, reason)
         values (${row.organization_profile_id}, ${row.auction_id}, ${row.bid_id}, 'payment_default', 'Payment deadline defaulted')
