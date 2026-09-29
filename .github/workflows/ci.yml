@@ -51,37 +51,5 @@ jobs:
       - name: Install sandbox prerequisite
         run: sudo apt-get update && sudo apt-get install -y bubblewrap
 
-      # Bootstrap: seed the verified MinIO OSS images into the runner's Docker
-      # store from the published mirror asset, so release:ready never has to
-      # reach the retired upstream registries (quay.io now answers 401).
-      - name: Seed MinIO images from published mirror asset
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/minio-mirror"
-          gh release download "minio-oss-mirror-2026-09-29" \
-            --repo "$GITHUB_REPOSITORY" \
-            --pattern "minio-oss-mirror.tar.gz" \
-            --dir "$RUNNER_TEMP/minio-mirror"
-
-          cd "$RUNNER_TEMP/minio-mirror"
-          printf '%s  %s\n' \
-            "b8e6fa018583fd41cd3f5dcab144a84aaa2087749593b8e9616a645bc1eab0f6" \
-            "minio-oss-mirror.tar.gz" | sha256sum -c -
-
-          docker load -i minio-oss-mirror.tar.gz
-
-          for ref in \
-            "quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z" \
-            "quay.io/minio/mc:RELEASE.2025-04-16T18-13-26Z"
-          do
-            if ! docker image inspect "$ref" >/dev/null 2>&1; then
-              echo "::error::$ref runner Docker store'unda bulunamadi."
-              exit 1
-            fi
-            echo "OK: $ref"
-          done
-
       - name: Local and CI portable release-ready contract
         run: pnpm release:ready

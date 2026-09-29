@@ -34,7 +34,7 @@ _evidence_spec.loader.exec_module(evidence_contract)
 IMAGES = {
     'pg': 'postgres:16.9-alpine',
     'redis': 'redis:7.4.3-alpine',
-    'minio': 'quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z',
+    'minio': 'ghcr.io/sslap-root/sosyospark-minio@sha256:e4cfd69993796b860f18a72eee502c1f8a12f2e0ed00ee1b78ddc53dffa5146e',
 }
 ENV = {'PATH': '/usr/local/bin:/usr/bin:/bin', 'LANG': 'C.UTF-8'}
 DIAGNOSTICS = None

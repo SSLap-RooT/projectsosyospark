@@ -1,7 +1,6 @@
 [
   ".env.example",
   ".github/workflows/ci.yml",
-  ".github/workflows/mirror-minio.yml",
   "apps/api/package.json",
   "apps/api/vitest.config.ts",
   "apps/api/vitest.integration.config.ts",
