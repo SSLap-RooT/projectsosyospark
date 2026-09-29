@@ -38,6 +38,20 @@ class ChangeDetectionTests(unittest.TestCase):
         self.assertEqual(changes.policy(changes.WEB_ONLY), {
             'backup': False, 'migrate': False, 'configure': False, 'services': ('web',)})
 
+    def test_root_level_documentation_matches_the_docs_path(self):
+        # Root-level Markdown (e.g. rapor.md, rapor-fix.md) is documentation and
+        # must classify exactly like docs/, not as an unknown operational path.
+        for name in ('docs/release-note.md', 'README.md', 'AGENTS.md',
+                     'rapor.md', 'rapor-fix.md'):
+            with self.subTest(name=name):
+                release_path, changed = self.classify(name)
+                self.assertEqual(release_path, changes.WEB_ONLY)
+                self.assertIn(name, changed)
+        # Only root-level documentation opens up; other unknown paths stay closed.
+        for name in ('notes.txt', 'new-service/main.ts', 'config/settings.md'):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'UNKNOWN'):
+                self.classify(name)
+
     def test_database_change_selects_backup_migration_and_all_runtimes(self):
         for name in ('packages/database/drizzle/0060_fixture.sql',
                      'packages/database/src/schema.ts', 'packages/database/package.json',
