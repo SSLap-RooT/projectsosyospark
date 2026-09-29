@@ -1,0 +1,292 @@
+name: Mirror MinIO OSS images to GHCR
+
+# ---------------------------------------------------------------------------
+# Tek seferlik, YALNIZCA elle tetiklenen mirror işi.
+#
+# Neden ayrı bir workflow:
+#   - ci.yml'e dokunulmaz; CI_CONTRACT (workflow=ci.yml, job_id=quality,
+#     required_check="Quality gates") aynen korunur.
+#   - push / pull_request / schedule ile ASLA tetiklenmez.
+#   - Release/deploy controller, classifier, resource gate, rollback ve
+#     manifest/fingerprint akışlarına dokunmaz.
+#
+# Akış:
+#   Release asset (minio-oss-mirror.tar.gz)
+#     -> docker load
+#     -> linux/amd64 olarak GHCR'a push
+#     -> push sonrası config + layer digest'leri Run #87 değerleriyle
+#        karşılaştırılır; eşleşmezse job FAIL eder.
+#
+# Not: Upstream tag'ler çok mimarili (amd64 + arm64 + ppc64le). Elimizdeki
+# tek kopya amd64 içeriğidir; arm64/ppc64le blob'ları upstream registry'ler
+# kapandığı için temin edilemez. Bu yüzden mirror amd64-only olur ve push
+# edilen digest, upstream index digest'i ile AYNI OLMAZ (içerik aynıdır).
+# ---------------------------------------------------------------------------
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: mirror-minio
+  cancel-in-progress: false
+
+permissions:
+  contents: read # Release asset'ini indirmek için
+  packages: write # GHCR'a push için
+
+env:
+  # =========================================================================
+  # AYARLANABİLİR DEĞERLER
+  # Değiştirmek için yalnızca bu bloğu düzenleyin.
+  # =========================================================================
+
+  # Asset'i taşıyan Release tag'i
+  RELEASE_TAG: minio-oss-mirror-2026-09-29
+
+  # Release asset ve beklenen sha256'sı
+  ASSET_NAME: minio-oss-mirror.tar.gz
+  ASSET_SHA256: b8e6fa018583fd41cd3f5dcab144a84aaa2087749593b8e9616a645bc1eab0f6
+
+  # Tar içindeki kaynak referanslar (docker save edilen tag'ler)
+  MINIO_SOURCE_REF: quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z
+  MC_SOURCE_REF: quay.io/minio/mc:RELEASE.2025-04-16T18-13-26Z
+
+  # GHCR hedef adları: <isim>:<tag>
+  # owner otomatik olarak küçük harfe çevrilir (GHCR büyük harf kabul etmez).
+  MINIO_TARGET: sosyospark-minio:RELEASE.2025-04-22T22-12-26Z
+  MC_TARGET: sosyospark-mc:RELEASE.2025-04-16T18-13-26Z
+
+  # -------------------------------------------------------------------------
+  # Beklenen içerik — Run #87 ile birebir doğrulanmış değerler.
+  # -------------------------------------------------------------------------
+
+  # Referans: upstream çok mimarili index digest'i. Mirror amd64-only
+  # olduğu için push edilen digest bu DEĞİLDİR; yalnızca kayıt amaçlıdır.
+  MINIO_INDEX_DIGEST: sha256:a1ea29fa28355559ef137d71fc570e508a214ec84ff8083e39bc5428980b015e
+  MC_INDEX_DIGEST: sha256:aead63c77f9db9107f1696fb08ecb0faeda23729cde94b0f663edf4fe09728e3
+
+  # minio/amd64 config digest'i
+  MINIO_EXPECTED_CONFIG: sha256:9d668e47f1fc60ea49af4203deee87a657eb1aa0e2761fee2c7c2d1df282c880
+
+  # minio/amd64 sıkıştırılmış layer digest'leri (10 adet, sıralı)
+  MINIO_EXPECTED_LAYERS: |
+    sha256:d949f716ce773b6952762453dba423b055fd2ae51e80707cbbb44b80d49a508f
+    sha256:8c577d69454d55b6e5bffdebaaa4026898f417005e86dba1bca027935774c21f
+    sha256:546fbfcace6536ab2e96351ffe76b9431dfbaa742a5fe7a76e6920f1d8383b71
+    sha256:d0c8865a030236212964e817f56a5554cdebb8ecb04909756282ce5e2f2b41c4
+    sha256:cf67644788eb8e2f7556c241a8d1d5ff89079d85bfb2fb4555fd5fc794a857c2
+    sha256:df0d0d229f33f0af067b4345d8d577a83038467dfe6bd4832630cc292e8f66f9
+    sha256:62481e699c81d80a3df48f9a08a8bea10918ac8981ff00b5d09a8098156ac75e
+    sha256:68a66c893f7ce4098eac3f50758c8e2b6aa8750b979ca90345609eb3af0a95b9
+    sha256:d7ab9c0b242a9f5411ee1b71ab98134a0e7505cd0a632b0dcf446ad43e97c570
+    sha256:39c8ce9a80d2ca7f544f57a5a00617176a86e0760bc1aa46cf17d3f34bf3807d
+
+  # minio/amd64 açılmış (diff_id) layer digest'leri — push ÖNCESİ hızlı kontrol
+  MINIO_EXPECTED_DIFF_IDS: |
+    sha256:a7ea3edf99845e113e999841d132de36776a3cd05a11512be990a61062eda01e
+    sha256:bc8d5ed2193938439a95fa8b8256301104924deaa5e2df62026818a9b92619b6
+    sha256:1e5736bac4860c785c0fe3cfd874e5fd7e4631941b4919b67333665bdcdd33d4
+    sha256:377437d01d363dfac06639b2e942d0086e6c4b0afeee0da67c058a0e6e2c3ae7
+    sha256:9d4660f28d34d8712fa5a6d2a382d00799b8c9aae14ed032525df3a365ed32b5
+    sha256:8390681ea3dd7776f1beec1a91d30160f9279ce464977c88769d3dcd1fe7497e
+    sha256:4db63df9b91482cf93a66f5d34242f617cea615377972dd8674177c039ee1c20
+    sha256:cb743dd6c4f365b166bfec3332c98bcbc2b2116cf87dbee9ca90db7d14d3db42
+    sha256:f25e4be494e05101f9bf80f741a571357a2439838c19feea243fdb51d8ed4b9e
+    sha256:7ecae2500df912b4f6c8fae4abc21832758cfdf70998dff9f83d90d33d5d48dc
+
+  # mc/amd64 config digest'i
+  MC_EXPECTED_CONFIG: sha256:721f526e0990874970624a8b17e5ddc9344467ce40e9112e1bf1dd55ceecb0a6
+
+  # mc/amd64 sıkıştırılmış layer digest'leri (7 adet, sıralı)
+  MC_EXPECTED_LAYERS: |
+    sha256:d949f716ce773b6952762453dba423b055fd2ae51e80707cbbb44b80d49a508f
+    sha256:8c577d69454d55b6e5bffdebaaa4026898f417005e86dba1bca027935774c21f
+    sha256:3a3fd2aa552dcdac4711ada7d4c45af32330a95048bfe7050729736747c63b0e
+    sha256:8242a3e5dca2ce8f6e9843e37c723619b886439ae1c447ef94724e00f9527118
+    sha256:2566c79cc301db95f5f8d05043b0a33ad1728eb79a9678e47b89e91848378881
+    sha256:5d145a3de6f4d92117fd2aee060a14bcabcb51b903375434d8be1992f3fe5b8d
+    sha256:4da90d54f1de605d7e39f7cb3b8f831a185fe4465f91451d8353e65ca1cb0047
+
+  # mc/amd64 açılmış (diff_id) layer digest'leri — push ÖNCESİ hızlı kontrol
+  MC_EXPECTED_DIFF_IDS: |
+    sha256:a7ea3edf99845e113e999841d132de36776a3cd05a11512be990a61062eda01e
+    sha256:bc8d5ed2193938439a95fa8b8256301104924deaa5e2df62026818a9b92619b6
+    sha256:887fbeeb01ca28c12c447391f0478749a84a9360e0e51a67d028ffcbc2d005a6
+    sha256:7da2294913f5a41e2238b55bf382db2acf22c30fc707ff6394af876de153ceb3
+    sha256:3d4860c96119a0b441df3c9335f5a93a475301e004113d854cc9f676f1ac6182
+    sha256:ac276e87fa4ece5385d5198aa82745d64a7a51e6946ec26caa576081774a0130
+    sha256:6acbad4a0b1d68bec5068403221a453200195dbd5d495cbe5f7883a2bfc3b8d3
+
+jobs:
+  mirror:
+    name: Mirror to GHCR (linux/amd64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Preflight (tooling)
+        run: |
+          set -euo pipefail
+          docker version
+          docker buildx version
+          gh --version
+          jq --version
+          # Tek platformluk push için docker push --platform gerekir.
+          docker push --help | grep -q -- '--platform' \
+            || { echo "::error::Bu docker sürümü 'docker push --platform' desteklemiyor."; exit 1; }
+
+      - name: Resolve GHCR target references
+        run: |
+          set -euo pipefail
+          owner="$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
+          {
+            echo "GHCR_OWNER=$owner"
+            echo "MINIO_TARGET_REF=ghcr.io/$owner/$MINIO_TARGET"
+            echo "MC_TARGET_REF=ghcr.io/$owner/$MC_TARGET"
+          } >> "$GITHUB_ENV"
+          echo "minio -> ghcr.io/$owner/$MINIO_TARGET"
+          echo "mc    -> ghcr.io/$owner/$MC_TARGET"
+
+      - name: Download release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mirror"
+          gh release download "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern "$ASSET_NAME" \
+            --dir "$RUNNER_TEMP/mirror"
+          ls -l "$RUNNER_TEMP/mirror"
+
+      - name: Verify asset checksum
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/mirror"
+          printf '%s  %s\n' "$ASSET_SHA256" "$ASSET_NAME" | sha256sum -c -
+
+      - name: Load images
+        run: |
+          set -euo pipefail
+          docker load -i "$RUNNER_TEMP/mirror/$ASSET_NAME"
+
+      - name: Verify local content before push
+        run: |
+          set -euo pipefail
+
+          check() {
+            local ref="$1" want_diff_ids="$2" want_count="$3"
+            local got_diff_ids got_count
+
+            echo "=== $ref ==="
+            docker image inspect "$ref" --format 'image id: {{.Id}}'
+
+            got_diff_ids="$(docker image inspect "$ref" --format '{{range .RootFS.Layers}}{{println .}}{{end}}')"
+            got_count="$(printf '%s\n' "$got_diff_ids" | grep -c .)"
+            echo "diff_id sayısı: $got_count (beklenen: $want_count)"
+
+            if [ "$got_count" != "$want_count" ]; then
+              echo "::error::$ref layer sayısı beklenenle uyuşmuyor ($got_count != $want_count)"
+              exit 1
+            fi
+
+            if ! diff -u \
+                <(printf '%s\n' "$want_diff_ids" | grep .) \
+                <(printf '%s\n' "$got_diff_ids" | grep .); then
+              echo "::error::$ref diff_id listesi beklenen içerikle uyuşmuyor"
+              exit 1
+            fi
+
+            echo "OK: diff_id listesi beklenen içerikle birebir."
+          }
+
+          check "$MINIO_SOURCE_REF" "$MINIO_EXPECTED_DIFF_IDS" 10
+          check "$MC_SOURCE_REF" "$MC_EXPECTED_DIFF_IDS" 7
+
+      - name: Login to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Tag images for GHCR
+        run: |
+          set -euo pipefail
+          docker tag "$MINIO_SOURCE_REF" "$MINIO_TARGET_REF"
+          docker tag "$MC_SOURCE_REF" "$MC_TARGET_REF"
+
+      - name: Push linux/amd64 images to GHCR
+        run: |
+          set -euo pipefail
+          # --platform ile tek platformluk image manifest'i push edilir.
+          # Düz `docker push` çok mimarili index'i göndermeye çalışır ve tar'da
+          # bulunmayan arm64/ppc64le içeriği yüzünden başarısız olur.
+          docker push --platform linux/amd64 "$MINIO_TARGET_REF"
+          docker push --platform linux/amd64 "$MC_TARGET_REF"
+
+      - name: Verify pushed content against Run #87 digests
+        run: |
+          set -euo pipefail
+
+          verify() {
+            local ref="$1" want_config="$2" want_layers="$3"
+            local raw got_config got_layers got_count
+
+            echo "=== $ref ==="
+            raw="$(docker buildx imagetools inspect "$ref" --raw)"
+
+            # Çok mimarili index değil, tek platformluk image manifest beklenir.
+            if ! printf '%s' "$raw" | jq -e '.layers | length > 0' >/dev/null; then
+              echo "::error::$ref tek platformluk image manifest döndürmedi"
+              printf '%s\n' "$raw"
+              exit 1
+            fi
+
+            got_config="$(printf '%s' "$raw" | jq -r '.config.digest')"
+            got_layers="$(printf '%s' "$raw" | jq -r '.layers[].digest')"
+            got_count="$(printf '%s\n' "$got_layers" | grep -c .)"
+
+            echo "config digest : $got_config"
+            echo "layer sayısı  : $got_count"
+
+            if [ "$got_config" != "$want_config" ]; then
+              echo "::error::$ref config digest beklenenle uyuşmuyor"
+              echo "  beklenen: $want_config"
+              echo "  gelen   : $got_config"
+              exit 1
+            fi
+
+            if ! diff -u \
+                <(printf '%s\n' "$want_layers" | grep .) \
+                <(printf '%s\n' "$got_layers" | grep .); then
+              echo "::error::$ref layer digest listesi beklenenle uyuşmuyor"
+              exit 1
+            fi
+
+            echo "OK: config + $got_count layer digest'i Run #87 değerleriyle birebir."
+          }
+
+          verify "$MINIO_TARGET_REF" "$MINIO_EXPECTED_CONFIG" "$MINIO_EXPECTED_LAYERS"
+          verify "$MC_TARGET_REF" "$MC_EXPECTED_CONFIG" "$MC_EXPECTED_LAYERS"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## MinIO OSS mirror -> GHCR"
+            echo
+            echo "| image | hedef |"
+            echo "|---|---|"
+            echo "| minio | \`${MINIO_TARGET_REF:-<çözümlenemedi>}\` |"
+            echo "| mc | \`${MC_TARGET_REF:-<çözümlenemedi>}\` |"
+            echo
+            echo "Release asset: \`${RELEASE_TAG}/${ASSET_NAME}\`"
+            echo
+            echo "### Elle kalan adım (bu workflow otomatikleştirmez)"
+            echo
+            echo "GHCR paketleri varsayılan olarak **private** doğar."
+            echo "Production'ın anonim \`docker pull\` davranışını değiştirmemek için"
+            echo "her iki paketin görünürlüğünü GitHub -> Packages -> Package settings"
+            echo "üzerinden **Public** yapın."
+          } >> "$GITHUB_STEP_SUMMARY"
