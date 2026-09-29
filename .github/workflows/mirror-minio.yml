@@ -14,8 +14,10 @@ name: Mirror MinIO OSS images to GHCR
 #   Release asset (minio-oss-mirror.tar.gz)
 #     -> docker load
 #     -> linux/amd64 olarak GHCR'a push
-#     -> push sonrası config + layer digest'leri Run #87 değerleriyle
-#        karşılaştırılır; eşleşmezse job FAIL eder.
+#     -> push sonrası config digest + layer sayısı + rootfs.diff_ids
+#        Run #87 değerleriyle karşılaştırılır; eşleşmezse job FAIL eder.
+#        Sıkıştırılmış blob digest'leri karşılaştırılmaz: aynı içerik farklı
+#        bir gzip ile yeniden sıkıştırıldığında blob digest'i değişir.
 #
 # Not: Upstream tag'ler çok mimarili (amd64 + arm64 + ppc64le). Elimizdeki
 # tek kopya amd64 içeriğidir; arm64/ppc64le blob'ları upstream registry'ler
@@ -68,7 +70,8 @@ env:
   # minio/amd64 config digest'i
   MINIO_EXPECTED_CONFIG: sha256:9d668e47f1fc60ea49af4203deee87a657eb1aa0e2761fee2c7c2d1df282c880
 
-  # minio/amd64 sıkıştırılmış layer digest'leri (10 adet, sıralı)
+  # minio/amd64 sıkıştırılmış layer digest'leri — yalnızca KAYIT amaçlı.
+  # Push sonrası karşılaştırılmaz (yeniden sıkıştırma digest'i değiştirir).
   MINIO_EXPECTED_LAYERS: |
     sha256:d949f716ce773b6952762453dba423b055fd2ae51e80707cbbb44b80d49a508f
     sha256:8c577d69454d55b6e5bffdebaaa4026898f417005e86dba1bca027935774c21f
@@ -97,7 +100,8 @@ env:
   # mc/amd64 config digest'i
   MC_EXPECTED_CONFIG: sha256:721f526e0990874970624a8b17e5ddc9344467ce40e9112e1bf1dd55ceecb0a6
 
-  # mc/amd64 sıkıştırılmış layer digest'leri (7 adet, sıralı)
+  # mc/amd64 sıkıştırılmış layer digest'leri — yalnızca KAYIT amaçlı.
+  # Push sonrası karşılaştırılmaz (yeniden sıkıştırma digest'i değiştirir).
   MC_EXPECTED_LAYERS: |
     sha256:d949f716ce773b6952762453dba423b055fd2ae51e80707cbbb44b80d49a508f
     sha256:8c577d69454d55b6e5bffdebaaa4026898f417005e86dba1bca027935774c21f
@@ -226,12 +230,32 @@ jobs:
           docker push --platform linux/amd64 "$MC_TARGET_REF"
 
       - name: Verify pushed content against Run #87 digests
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
 
+          # Uzak image'in config blob'unu registry'den oku ve açılmış layer
+          # digest'lerini (rootfs.diff_ids) döndür. Yerel image'e bakmak bu
+          # doğrulamayı anlamsız kılardı; burada okunan veri GHCR'dadır.
+          fetch_diff_ids() {
+            local ref="$1" config_digest="$2"
+            local repo_path token config_json
+            repo_path="${ref#ghcr.io/}"
+            repo_path="${repo_path%%:*}"
+            token="$(curl -fsSL -u "${GITHUB_ACTOR}:${GHCR_TOKEN}" \
+              "https://ghcr.io/token?scope=repository:${repo_path}:pull&service=ghcr.io" \
+              | jq -r '.token')"
+            config_json="$(curl -fsSL \
+              -H "Authorization: Bearer ${token}" \
+              -H "Accept: application/vnd.oci.image.config.v1+json,application/vnd.docker.container.image.v1+json" \
+              "https://ghcr.io/v2/${repo_path}/blobs/${config_digest}")"
+            printf '%s' "$config_json" | jq -r '.rootfs.diff_ids[]'
+          }
+
           verify() {
-            local ref="$1" want_config="$2" want_layers="$3"
-            local raw got_config got_layers got_count
+            local ref="$1" want_config="$2" want_diff_ids="$3" want_count="$4"
+            local raw got_config got_count got_diff_ids
 
             echo "=== $ref ==="
             raw="$(docker buildx imagetools inspect "$ref" --raw)"
@@ -244,8 +268,7 @@ jobs:
             fi
 
             got_config="$(printf '%s' "$raw" | jq -r '.config.digest')"
-            got_layers="$(printf '%s' "$raw" | jq -r '.layers[].digest')"
-            got_count="$(printf '%s\n' "$got_layers" | grep -c .)"
+            got_count="$(printf '%s' "$raw" | jq -r '.layers | length')"
 
             echo "config digest : $got_config"
             echo "layer sayısı  : $got_count"
@@ -257,18 +280,28 @@ jobs:
               exit 1
             fi
 
-            if ! diff -u \
-                <(printf '%s\n' "$want_layers" | grep .) \
-                <(printf '%s\n' "$got_layers" | grep .); then
-              echo "::error::$ref layer digest listesi beklenenle uyuşmuyor"
+            if [ "$got_count" != "$want_count" ]; then
+              echo "::error::$ref layer sayısı beklenenle uyuşmuyor ($got_count != $want_count)"
               exit 1
             fi
 
-            echo "OK: config + $got_count layer digest'i Run #87 değerleriyle birebir."
+            # Sıkıştırılmış blob digest'leri bilinçli olarak KARŞILAŞTIRILMAZ:
+            # aynı içerik farklı bir gzip ile yeniden sıkıştırıldığında blob
+            # digest'i değişir. İçerik kimliği rootfs.diff_ids ile doğrulanır.
+            got_diff_ids="$(fetch_diff_ids "$ref" "$got_config")"
+
+            if ! diff -u \
+                <(printf '%s\n' "$want_diff_ids" | grep .) \
+                <(printf '%s\n' "$got_diff_ids" | grep .); then
+              echo "::error::$ref rootfs.diff_ids listesi beklenen içerikle uyuşmuyor"
+              exit 1
+            fi
+
+            echo "OK: config + $got_count rootfs.diff_ids değeri Run #87 içeriğiyle birebir."
           }
 
-          verify "$MINIO_TARGET_REF" "$MINIO_EXPECTED_CONFIG" "$MINIO_EXPECTED_LAYERS"
-          verify "$MC_TARGET_REF" "$MC_EXPECTED_CONFIG" "$MC_EXPECTED_LAYERS"
+          verify "$MINIO_TARGET_REF" "$MINIO_EXPECTED_CONFIG" "$MINIO_EXPECTED_DIFF_IDS" 10
+          verify "$MC_TARGET_REF" "$MC_EXPECTED_CONFIG" "$MC_EXPECTED_DIFF_IDS" 7
 
       - name: Summary
         if: always()
