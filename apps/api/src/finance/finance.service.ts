@@ -726,6 +726,12 @@ export class FinanceService {
   async createPaymentIntent(userId: string, input: CreatePaymentIntent, buyerIp?: string) {
     if (input.purpose === 'wallet_topup')
       throwError('TL_WALLET_RETIRED', 'TL wallet is no longer available', 410);
+    if (isDirectPurchasePurpose(input.purpose)) {
+      throwError(
+        'DIRECT_PURCHASE_ENDPOINT_REQUIRED',
+        'Direct purchases must use the /purchases endpoint',
+      );
+    }
     const amount = normalizeKurus(input.amountKurus);
     const config = await this.providerConfig(input.provider);
     if (!config.enabled)
@@ -966,6 +972,12 @@ export class FinanceService {
       );
       if (intent.purpose === 'wallet_topup')
         throwError('TL_WALLET_RETIRED', 'Legacy top-up requires financial review.', 409);
+      if (isDirectPurchasePurpose(intent.purpose))
+        throwError(
+          'DIRECT_PURCHASE_ENDPOINT_REQUIRED',
+          'Direct purchases must be settled through the direct purchase flow',
+          409,
+        );
       const targetAccount =
         intent.purpose === 'wallet_topup'
           ? await this.ledger.ensureUserWalletAccount(sql, intent.user_id ?? '')
@@ -1554,4 +1566,12 @@ function iso(value: Date | string): string {
 
 function throwError(code: string, message: string, status = HttpStatus.BAD_REQUEST): never {
   throw new HttpException({ code, message }, status);
+}
+
+function isDirectPurchasePurpose(purpose: string): boolean {
+  return (
+    purpose === 'premium_purchase' ||
+    purpose === 'participation_purchase' ||
+    purpose === 'ad_purchase'
+  );
 }

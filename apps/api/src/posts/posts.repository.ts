@@ -38,6 +38,7 @@ import {
   remainingEventPosts,
 } from './event-posting-policy.js';
 import { DATABASE_CLIENT } from '../tokens.js';
+import { auditScopeColumns } from '../common/audit-scope.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { canAdminModeratePost } from './post-policy.js';
 
@@ -984,8 +985,8 @@ export class PostsRepository {
           .where(eq(posts.id, post.id));
         if (comment.authorUserId !== params.scope.userId) {
           await tx.execute(sql`
-            insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
-            values (${params.scope.userId}, 'comment.remove', 'comment', ${params.commentPublicId}, ${JSON.stringify({ postPublicId: params.publicId, targetUserId: comment.authorUserId })}::jsonb)
+            insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
+            values (${params.scope.userId}, 'comment.remove', 'comment', ${params.commentPublicId}, ${JSON.stringify({ postPublicId: params.publicId, targetUserId: comment.authorUserId })}::jsonb, ${auditScopeColumns(sql, params.scope.userId)})
           `);
         }
         return true;
@@ -1418,8 +1419,8 @@ export class PostsRepository {
       const removed = await this.softDeletePost(tx, post.authorUserId, publicId, now);
       if (removed && post.authorUserId !== scope.userId) {
         await tx.execute(sql`
-          insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
-          values (${scope.userId}, 'post.remove', 'post', ${publicId}, ${JSON.stringify({ targetUserId: post.authorUserId })}::jsonb)
+          insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
+          values (${scope.userId}, 'post.remove', 'post', ${publicId}, ${JSON.stringify({ targetUserId: post.authorUserId })}::jsonb, ${auditScopeColumns(sql, scope.userId)})
         `);
       }
     });

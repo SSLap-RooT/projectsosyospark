@@ -11,6 +11,7 @@ import type {
   AdminEventsQuery,
 } from '@sosyospark/contracts';
 import type { DatabaseClient, Sql, TransactionSql } from '@sosyospark/database';
+import { auditScopeColumns } from '../common/audit-scope.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { DATABASE_CLIENT } from '../tokens.js';
 import {
@@ -682,9 +683,10 @@ export class EventsRepository {
       if (!rows[0]) return 'event_ended';
       if (adminManaged) {
         await sql`
-          insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
+          insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
           values (${scope.userId}, 'event.update', 'event', ${current.publicId},
-            ${JSON.stringify({ fields: Object.keys(values), provinceId: current.provinceId, districtId: current.districtId })}::jsonb)
+            ${JSON.stringify({ fields: Object.keys(values), provinceId: current.provinceId, districtId: current.districtId })}::jsonb,
+            ${auditScopeColumns(sql, scope.userId)})
         `;
       }
       for (const assignment of affectedAssignments) {
@@ -745,10 +747,11 @@ export class EventsRepository {
         `;
         await sql`
           insert into admin_audit_events (
-            actor_user_id, action, target_type, target_public_id, metadata
+            actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id
           ) values (
             ${scope.userId}, 'hosting.assignment.reevaluation_required',
-            'event_host_assignment', ${assignment.public_id}, ${JSON.stringify(metadata)}::jsonb
+            'event_host_assignment', ${assignment.public_id}, ${JSON.stringify(metadata)}::jsonb,
+            ${auditScopeColumns(sql, scope.userId)}
           )
         `;
       }
@@ -839,9 +842,10 @@ export class EventsRepository {
       `;
       if (params.adminScope) {
         await sql`
-          insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
+          insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
           values (${params.actorUserId}, ${params.toStatus === 'cancelled' ? 'event.cancel' : 'event.moderate'}, 'event', ${current.publicId},
-            ${JSON.stringify({ reason: params.reason, fromStatus: current.status, toStatus: params.toStatus, provinceId: current.provinceId, districtId: current.districtId })}::jsonb)
+            ${JSON.stringify({ reason: params.reason, fromStatus: current.status, toStatus: params.toStatus, provinceId: current.provinceId, districtId: current.districtId })}::jsonb,
+            ${auditScopeColumns(sql, params.actorUserId)})
         `;
       }
       return true;
@@ -1515,13 +1519,14 @@ export class EventsRepository {
         verifiedByUserId: params.actorUserId,
       });
       await sql`
-        insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
+        insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
         values (
           ${params.actorUserId},
           'event.attendance.confirm',
           'event_participation',
           ${params.participationPublicId},
-          ${JSON.stringify({ eventId: params.eventId, source: 'organizer' })}::jsonb
+          ${JSON.stringify({ eventId: params.eventId, source: 'organizer' })}::jsonb,
+          ${auditScopeColumns(sql, params.actorUserId)}
         )
       `;
       return { ok: true as const, userId: row.user_id, level: 'verified' as const };

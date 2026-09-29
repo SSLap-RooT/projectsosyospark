@@ -2,6 +2,7 @@ import { HttpException, Inject, Injectable } from '@nestjs/common';
 import type { ApiEnv } from '@sosyospark/config';
 import type { ManualAdInput } from '@sosyospark/contracts';
 import type { DatabaseClient } from '@sosyospark/database';
+import { auditScopeColumns } from '../common/audit-scope.js';
 import { requireSuperAdmin } from '../common/require-super-admin.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { createAdBannerDerivatives } from '../posts/image-derivatives.js';
@@ -66,8 +67,8 @@ export class ManualAdsService {
         : await sql`insert into manual_ads(organization_profile_id, title, body, target_scope, active)
             values (${profile.id}, ${input.title}, ${input.body}, ${input.targetScope}, ${input.active}) returning public_id`;
       if (!ad) throw new HttpException({ code: 'AD_NOT_FOUND' }, 404);
-      await sql`insert into admin_audit_events(actor_user_id, action, target_type, target_public_id, metadata)
-        values (${userId}, 'manual_ad.save', 'manual_ad', ${ad.public_id}, ${JSON.stringify({ active: input.active })}::jsonb)`;
+      await sql`insert into admin_audit_events(actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
+        values (${userId}, 'manual_ad.save', 'manual_ad', ${ad.public_id}, ${JSON.stringify({ active: input.active })}::jsonb, ${auditScopeColumns(sql, userId)})`;
       return { publicId: ad.public_id as string };
     });
   }
@@ -97,8 +98,8 @@ export class ManualAdsService {
         const [old] =
           await sql`select image_storage_key, image_mobile_storage_key from manual_ads where public_id = ${publicId} for update`;
         await sql`update manual_ads set image_storage_key = ${desktop}, image_mobile_storage_key = ${mobile}, updated_at = now() where public_id = ${publicId}`;
-        await sql`insert into admin_audit_events(actor_user_id, action, target_type, target_public_id)
-          values (${userId}, 'manual_ad.image', 'manual_ad', ${publicId})`;
+        await sql`insert into admin_audit_events(actor_user_id, action, target_type, target_public_id, province_id, district_id)
+          values (${userId}, 'manual_ad.image', 'manual_ad', ${publicId}, ${auditScopeColumns(sql, userId)})`;
         return [old!.image_storage_key, old!.image_mobile_storage_key];
       });
     } catch (error) {

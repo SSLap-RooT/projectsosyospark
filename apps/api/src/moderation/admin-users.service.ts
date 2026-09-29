@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { sql } from 'drizzle-orm';
 import { avatarUrl } from '../auth/avatar-url.js';
 import { BadgesService } from '../badges/badges.service.js';
+import { auditScopeColumns } from '../common/audit-scope.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { PremiumService } from '../premium/premium.service.js';
 import { PostsRepository } from '../posts/posts.repository.js';
@@ -250,8 +251,8 @@ export class AdminUsersService {
       );
       if (!removed) throw adminUserError('ADMIN_USER_POST_NOT_FOUND', HttpStatus.NOT_FOUND);
       await tx.execute(sql`
-        insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
-        values (${scope.userId}, 'post.remove', 'post', ${postPublicId}, ${JSON.stringify({ targetUserId, reason: input.reason })}::jsonb)
+        insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
+        values (${scope.userId}, 'post.remove', 'post', ${postPublicId}, ${JSON.stringify({ targetUserId, reason: input.reason })}::jsonb, ${auditScopeColumns(sql, scope.userId)})
       `);
     });
     return { ok: true as const };

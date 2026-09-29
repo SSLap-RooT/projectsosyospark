@@ -7,6 +7,7 @@ import type {
   ModerationRestrictionScope,
 } from '@sosyospark/contracts';
 import type { DatabaseClient, TransactionSql } from '@sosyospark/database';
+import { auditScopeColumns } from '../common/audit-scope.js';
 import { DATABASE_CLIENT } from '../tokens.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 
@@ -735,15 +736,18 @@ export class ModerationService {
     },
   ) {
     this.assertAdmin(scope);
+    const includeFinanceAudit = scope.platformRole === 'super_admin';
     const rows = await this.database.sql<AuditRow[]>`
       select public_id, actor_user_id, action, target_type, target_public_id, metadata, created_at
       from (
         select public_id::text, actor_user_id, action, target_type, target_public_id, metadata, created_at
         from admin_audit_events
+        where ${this.auditScopeWhere(scope)}
         union all
         select id::text as public_id, actor_user_id, action, 'finance' as target_type,
           target_public_id, metadata, created_at
         from finance_admin_audit_events
+        where ${includeFinanceAudit}
       ) audit
       where (${input.actorUserId ?? null}::uuid is null or actor_user_id = ${input.actorUserId ?? null})
         and (${input.action ?? null}::text is null or action = ${input.action ?? null})
@@ -1175,6 +1179,22 @@ export class ModerationService {
     return this.database.sql`false`;
   }
 
+  /**
+   * Denetim kaydı kapsamı: kaydı yapan aktörün il/ilçesi (0064 migration).
+   * Kapsamsız (NULL) kayıtlar — süper admin işlemleri ve migration öncesi geçmiş —
+   * yalnızca süper adminlere görünür (fail-closed).
+   * İlçe admini, kendi ilinin il geneli işlemlerini (district_id IS NULL) de görür.
+   */
+  private auditScopeWhere(scope: ViewerScope) {
+    if (scope.platformRole === 'super_admin') return this.database.sql`true`;
+    if (scope.platformRole === 'province_admin')
+      return this.database.sql`province_id = ${scope.adminProvinceId}`;
+    if (scope.platformRole === 'district_admin')
+      return this.database
+        .sql`province_id = ${scope.adminProvinceId} and (district_id is null or district_id = ${scope.adminDistrictId})`;
+    return this.database.sql`false`;
+  }
+
   private reportScopeWhere(scope: ViewerScope, alias: string) {
     if (scope.platformRole === 'super_admin') return this.database.sql`true`;
     if (scope.platformRole === 'province_admin')
@@ -1216,8 +1236,8 @@ export class ModerationService {
     metadata: Record<string, unknown>,
   ) {
     await sql`
-      insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
-      values (${actorUserId}, ${action}, ${targetType}, ${targetPublicId}, ${JSON.stringify(metadata)}::jsonb)
+      insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
+      values (${actorUserId}, ${action}, ${targetType}, ${targetPublicId}, ${JSON.stringify(metadata)}::jsonb, ${auditScopeColumns(sql, actorUserId)})
     `;
   }
 }

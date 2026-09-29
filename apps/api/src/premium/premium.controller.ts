@@ -69,9 +69,14 @@ export class AdminPremiumController {
 
   @Get('settings')
   @UseGuards(SessionGuard)
-  async settings(@Res({ passthrough: true }) res: Response) {
+  async settings(
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
     setNoStore(res);
-    return premiumSettingsResponseSchema.parse({ settings: await this.premium.settings() });
+    return premiumSettingsResponseSchema.parse({
+      settings: await this.premium.settingsForAdmin(auth.user.id),
+    });
   }
 
   @Patch('settings')

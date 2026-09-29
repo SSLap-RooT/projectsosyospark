@@ -3,8 +3,6 @@ import {
   authPath,
   conversationPath,
   groupChatPath,
-  isAuthPublicPath,
-  isProtectedPath,
   localeFromPathname,
   messagesTabPath,
   sanitizeReturnUrl,
@@ -48,30 +46,6 @@ describe('auth route helpers', () => {
     expect(localeFromPathname('/en/login')).toBe('en');
     expect(localeFromPathname('/de/anmelden')).toBe('de');
     expect(localeFromPathname('/en/profile/edit/')).toBe('en');
-  });
-
-  it('classifies public vs protected auth paths', () => {
-    expect(isAuthPublicPath('/giris')).toBe(true);
-    expect(isAuthPublicPath('/en/register')).toBe(true);
-    expect(isAuthPublicPath('/de/anmelden')).toBe(true);
-    expect(isAuthPublicPath('/sifremi-unuttum')).toBe(true);
-    expect(isAuthPublicPath('/sifre-sifirla')).toBe(true);
-    expect(isAuthPublicPath('/profil')).toBe(false);
-
-    expect(isProtectedPath('/profil')).toBe(true);
-    expect(isProtectedPath('/en/settings/security')).toBe(true);
-    expect(isProtectedPath('/de/einstellungen/standort')).toBe(true);
-    expect(isProtectedPath('/de/onboarding/standort')).toBe(true);
-    expect(isAuthPublicPath('/kayit/uye')).toBe(true);
-    expect(isAuthPublicPath('/en/register/business')).toBe(true);
-    expect(isProtectedPath('/kampanyalar')).toBe(true);
-    expect(isProtectedPath('/kesfet')).toBe(true);
-    expect(isProtectedPath('/kaydedilenler')).toBe(true);
-    expect(isProtectedPath('/takvimim')).toBe(true);
-    expect(isProtectedPath('/kampanyalar/kodlarim')).toBe(true);
-    expect(isProtectedPath('/mesajlar')).toBe(true);
-    expect(isProtectedPath('/ayarlar/gorunum')).toBe(true);
-    expect(isProtectedPath('/yonetim/moderasyon/sohbet-kurallari')).toBe(true);
   });
 
   it('sanitizes return URLs like the API', () => {

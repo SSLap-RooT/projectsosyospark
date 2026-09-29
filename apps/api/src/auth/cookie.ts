@@ -62,5 +62,11 @@ export function readSessionToken(
   if (primary) {
     return primary;
   }
-  return cookies[sessionCookieName(!secure)];
+  // Yalnızca geliştirmede (Secure kapalıyken) eski alternatif çereze düş.
+  // Production'da __Host- öneki olmayan bir çerez kabul edilmez; aksi halde
+  // alt alan adından set edilebilen bir çerez oturum kaynağı olabilirdi.
+  if (secure) {
+    return undefined;
+  }
+  return cookies[sessionCookieName(true)];
 }

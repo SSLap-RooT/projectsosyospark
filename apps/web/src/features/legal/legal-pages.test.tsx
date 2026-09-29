@@ -41,7 +41,8 @@ function expectBusinessDetails(container: HTMLElement) {
     'href',
     'mailto:destek@sosyospark.com',
   );
-  expect(details.queryByText(/TODO: Destek e-posta adresi/)).not.toBeInTheDocument();
+  // Kullanıcıya ham "TODO" işaretçisi gösterilmemeli.
+  expect(details.queryAllByText(/TODO/)).toHaveLength(0);
   expect(details.getByText('Başvuru kanalları').nextElementSibling).toHaveTextContent(
     'destek@sosyospark.com',
   );
@@ -99,8 +100,12 @@ describe('Public legal pages', () => {
       screen.getByText(/SosyoSpark üzerindeki Katılım Hakkı, reklam ve dijital üyelik/).textContent,
     ).toBe(delivery);
     expect(screen.getByText(/İptal, cayma ve iade talepleri;/).textContent).toBe(cancellation);
-    expect(screen.getByText(/TODO: Geçerli işlem tutarı/)).toBeInTheDocument();
-    expect(screen.getByText(/TODO: Alıcının doğrulanmış adı soyadı/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Geçerli işlem tutarı ödeme sırasında belirlenecek/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Alıcının doğrulanmış adı soyadı ödeme sırasında doğrulanarak doldurulacak/),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/\d+,\d{2} ₺/)).not.toBeInTheDocument();
   });
 
@@ -149,7 +154,8 @@ describe('PurchaseSummary', () => {
     expect(screen.getByText('9.007.199.254.740.993,01 ₺')).toBeInTheDocument();
     expect(screen.getByText('Test Alıcı')).toBeInTheDocument();
     expect(screen.getByText('buyer@example.test')).toBeInTheDocument();
-    expect(screen.queryByText(/TODO:/)).not.toBeInTheDocument();
+    // Kullanıcıya ham bir "TODO" işaretçisi gösterilmemeli.
+    expect(screen.queryByText(/TODO/)).not.toBeInTheDocument();
     expect(
       screen.getByText(/Önizleme, ödeme doğrulaması veya sözleşme kabul kaydı değildir/),
     ).toBeInTheDocument();
@@ -163,7 +169,9 @@ describe('PurchaseSummary', () => {
           purchase={{ kind: 'wallet_topup', serviceName: 'Cüzdan bakiyesi yükleme', amountKurus }}
         />,
       );
-      expect(screen.getByText(/TODO: Geçerli işlem tutarı/)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Geçerli işlem tutarı ödeme sırasında belirlenecek/),
+      ).toBeInTheDocument();
       expect(
         screen.getByText(/tek başına bir dijital hizmet satın alımı değildir/),
       ).toBeInTheDocument();

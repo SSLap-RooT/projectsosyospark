@@ -1,4 +1,5 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
+import { auditScopeColumns } from '../common/audit-scope.js';
 
 // postgres-js transaction helper overloads are not exported through the database facade.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -185,7 +186,7 @@ export async function finalizePaidOfficialHost(
     where id = ${candidate.id} and state = 'payment_pending'
   `;
   await sql`
-    insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
+    insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
     values (
       ${candidate.selectedByUserId}, 'hosting.official_host.finalized',
       'event_host_assignment', ${assignment.public_id},
@@ -193,7 +194,8 @@ export async function finalizePaidOfficialHost(
         source: 'payment_confirmation',
         paymentState: 'paid',
         eventPublicId: candidate.eventPublicId,
-      })}::jsonb
+      })}::jsonb,
+      ${auditScopeColumns(sql, candidate.selectedByUserId)}
     )
   `;
   await sql`

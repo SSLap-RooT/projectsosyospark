@@ -136,6 +136,7 @@ export class GovernanceService {
     this.assertAdmin(scope);
     const rows = await this.governance.listPendingForAdmin({
       limit: query.limit + 1,
+      scope,
       ...(query.cursor ? { cursor: query.cursor } : {}),
       ...(query.role ? { role: query.role } : {}),
       ...(query.status ? { status: query.status } : {}),
@@ -153,7 +154,7 @@ export class GovernanceService {
     input: CommunityApplicationDecisionRequest,
   ): Promise<CommunityApplication> {
     this.assertAdmin(scope);
-    const current = await this.governance.findApplicationByPublicId(publicId);
+    const current = await this.governance.findApplicationForAdminByPublicId(publicId, scope);
     if (!current) throw notFound();
     const assigned = await this.governance.approveApplication({
       publicId,
@@ -182,7 +183,7 @@ export class GovernanceService {
       ctaLabel: 'Başvurularım',
       ctaPath: '/yonetici-basvurulari',
     });
-    const updated = await this.governance.findApplicationByPublicId(publicId);
+    const updated = await this.governance.findApplicationForAdminByPublicId(publicId, scope);
     if (!updated) throw notFound();
     return toApplication(updated);
   }
@@ -201,7 +202,7 @@ export class GovernanceService {
         'Reject reason is required',
       );
     }
-    const current = await this.governance.findApplicationByPublicId(publicId);
+    const current = await this.governance.findApplicationForAdminByPublicId(publicId, scope);
     if (!current) throw notFound();
     const rejected = await this.governance.rejectApplication({
       publicId,
@@ -231,7 +232,7 @@ export class GovernanceService {
       ctaLabel: 'Başvurularım',
       ctaPath: '/yonetici-basvurulari',
     });
-    const updated = await this.governance.findApplicationByPublicId(publicId);
+    const updated = await this.governance.findApplicationForAdminByPublicId(publicId, scope);
     if (!updated) throw notFound();
     return toApplication(updated);
   }
@@ -248,17 +249,22 @@ export class GovernanceService {
     let groupId: string | null = null;
     let provinceId: string | null = null;
     let districtId: string | null = null;
+    let scopeTarget: { provinceId: string | null; districtId: string | null };
     if (input.role === 'group_representative') {
       const group = await this.governance.resolveGroupBySlug(input.groupSlug ?? '');
       if (!group)
         throw governanceError('COMMUNITY_GROUP_NOT_FOUND', HttpStatus.NOT_FOUND, 'Group not found');
       groupId = group.id;
+      scopeTarget = { provinceId: group.provinceId, districtId: group.districtId };
     } else if (input.role === 'province_representative') {
       provinceId = input.provinceId ?? null;
+      scopeTarget = { provinceId, districtId: null };
     } else {
       provinceId = input.provinceId ?? null;
       districtId = input.districtId ?? null;
+      scopeTarget = { provinceId, districtId };
     }
+    this.assertAssignmentWithinScope(scope, scopeTarget);
     const existing = await this.governance.findActiveAssignment({
       userId: input.userId,
       role: input.role,
@@ -305,6 +311,31 @@ export class GovernanceService {
     if (scope.platformRole === 'standard_user') {
       throw governanceError('COMMUNITY_ADMIN_REQUIRED', HttpStatus.FORBIDDEN, 'Admin required');
     }
+  }
+
+  private assertAssignmentWithinScope(
+    scope: ViewerScope,
+    target: { provinceId: string | null; districtId: string | null },
+  ) {
+    if (scope.platformRole === 'super_admin') return;
+    if (scope.platformRole === 'province_admin') {
+      if (!scope.adminProvinceId || target.provinceId !== scope.adminProvinceId) {
+        throw governanceError('COMMUNITY_SCOPE_MISMATCH', HttpStatus.FORBIDDEN, 'Out of scope');
+      }
+      return;
+    }
+    if (scope.platformRole === 'district_admin') {
+      if (
+        !scope.adminProvinceId ||
+        !scope.adminDistrictId ||
+        target.provinceId !== scope.adminProvinceId ||
+        target.districtId !== scope.adminDistrictId
+      ) {
+        throw governanceError('COMMUNITY_SCOPE_MISMATCH', HttpStatus.FORBIDDEN, 'Out of scope');
+      }
+      return;
+    }
+    throw governanceError('COMMUNITY_ADMIN_REQUIRED', HttpStatus.FORBIDDEN, 'Admin required');
   }
 
   private async audit(

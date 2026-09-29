@@ -507,7 +507,7 @@ export class CampaignsService {
           or (
             ${scope.platformRole} = 'district_admin'
             and pc.province_id = ${scope.adminProvinceId}
-            and coalesce(pc.district_id, ${scope.adminDistrictId}) = ${scope.adminDistrictId}
+            and pc.district_id = ${scope.adminDistrictId}
           )
         )
       order by pc.created_at asc

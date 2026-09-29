@@ -11,6 +11,7 @@ import type {
 } from '@sosyospark/contracts';
 import type { DatabaseClient } from '@sosyospark/database';
 import { DATABASE_CLIENT } from '../tokens.js';
+import { auditScopeColumns } from '../common/audit-scope.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import {
   aggregateInterestScores,
@@ -331,8 +332,8 @@ export class SurveyService {
         if (!row)
           throw surveyError('SURVEY_CATEGORY_UNKNOWN', HttpStatus.NOT_FOUND, 'Unknown category');
         await sql`
-          insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
-          values (${scope.userId}, 'interest.create', 'interest', ${row.public_id}, ${JSON.stringify(input)}::jsonb)
+          insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
+          values (${scope.userId}, 'interest.create', 'interest', ${row.public_id}, ${JSON.stringify(input)}::jsonb, ${auditScopeColumns(sql, scope.userId)})
         `;
       });
     } catch (error) {
@@ -364,8 +365,8 @@ export class SurveyService {
       if (!row)
         throw surveyError('SURVEY_INTEREST_UNKNOWN', HttpStatus.NOT_FOUND, 'Unknown interest');
       await sql`
-        insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
-        values (${scope.userId}, 'interest.update', 'interest', ${publicId}, ${JSON.stringify(input)}::jsonb)
+        insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
+        values (${scope.userId}, 'interest.update', 'interest', ${publicId}, ${JSON.stringify(input)}::jsonb, ${auditScopeColumns(sql, scope.userId)})
       `;
     });
     return this.adminInterests(scope);
@@ -397,9 +398,10 @@ export class SurveyService {
       }
       await sql`delete from interests where id = ${interest.id}`;
       await sql`
-        insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
+        insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
         values (${scope.userId}, 'interest.delete', 'interest', ${publicId},
-          ${JSON.stringify({ name: interest.name, slug: interest.slug })}::jsonb)
+          ${JSON.stringify({ name: interest.name, slug: interest.slug })}::jsonb,
+          ${auditScopeColumns(sql, scope.userId)})
       `;
     });
     return this.adminInterests(scope);

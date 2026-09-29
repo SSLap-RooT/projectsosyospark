@@ -262,7 +262,11 @@ export class SessionService {
         .select({ role: platformRoleAssignments.role })
         .from(platformRoleAssignments)
         .where(
-          and(eq(platformRoleAssignments.userId, row.id), eq(platformRoleAssignments.active, true)),
+          and(
+            eq(platformRoleAssignments.userId, row.id),
+            eq(platformRoleAssignments.active, true),
+            isNull(platformRoleAssignments.revokedAt),
+          ),
         )
         .orderBy(
           sql`case ${platformRoleAssignments.role} when 'super_admin' then 1 when 'province_admin' then 2 else 3 end`,

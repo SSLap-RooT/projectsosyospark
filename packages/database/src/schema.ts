@@ -989,6 +989,13 @@ export const platformRoleAssignments = pgTable(
       'platform_roles_no_self_assign_chk',
       sql`${table.assignedByUserId} IS NULL OR ${table.assignedByUserId} <> ${table.userId}`,
     ),
+    // 0005_phase_09_groups.sql ile eklenen kısıt; şemada eksikti (drift).
+    // `active = true ⇒ revoked_at IS NULL` garanti eder, böylece yalnızca `active`
+    // filtreleyen sorgular da iptal edilmiş rolleri dışarıda bırakır.
+    check(
+      'platform_roles_revoked_active_chk',
+      sql`(${table.active} = true AND ${table.revokedAt} IS NULL) OR (${table.active} = false)`,
+    ),
   ],
 );
 
@@ -3403,6 +3410,41 @@ export const paymentWebhookEvents = pgTable(
     uniqueIndex('payment_webhook_events_provider_event_uidx').on(
       table.provider,
       table.providerEventId,
+    ),
+  ],
+);
+
+export const adminAuditEvents = pgTable(
+  'admin_audit_events',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    publicId: uuid('public_id').defaultRandom().notNull(),
+    actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
+    action: varchar('action', { length: 120 }).notNull(),
+    targetType: varchar('target_type', { length: 80 }).notNull(),
+    targetPublicId: varchar('target_public_id', { length: 120 }),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
+    // Aktörün aktif platform rolünün coğrafi kapsamı (0064 migration).
+    // NULL = kapsamsız (süper admin) kayıt; yalnızca süper adminlere görünür.
+    provinceId: uuid('province_id').references(() => provinces.id, { onDelete: 'restrict' }),
+    districtId: uuid('district_id').references(() => districts.id, { onDelete: 'restrict' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('admin_audit_events_public_id_uidx').on(table.publicId),
+    index('admin_audit_events_created_idx').on(table.createdAt, table.publicId),
+    index('admin_audit_events_actor_idx').on(table.actorUserId, table.createdAt),
+    index('admin_audit_events_action_idx').on(table.action, table.createdAt),
+    index('admin_audit_events_target_idx').on(
+      table.targetType,
+      table.targetPublicId,
+      table.createdAt,
+    ),
+    index('admin_audit_events_scope_idx').on(
+      table.provinceId,
+      table.districtId,
+      table.createdAt,
+      table.publicId,
     ),
   ],
 );

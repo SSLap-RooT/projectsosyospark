@@ -64,6 +64,7 @@ export function RegisterForm({ locale, messages }: RegisterFormProps) {
         hideLastName,
         termsAccepted: true,
         privacyAccepted: true,
+        locale,
       });
       const pendingUrl = new URL(authPath(locale, 'emailVerification'), window.location.origin);
       pendingUrl.searchParams.set('email', normalizedEmail);

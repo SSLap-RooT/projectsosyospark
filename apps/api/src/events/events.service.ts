@@ -1373,20 +1373,30 @@ function calendarBounds(
   return { order: 'asc' };
 }
 
-function istanbulDayStart(date: Date): Date {
+function istanbulDateParts(date: Date): { year: number; month: number; day: number } {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Europe/Istanbul',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
   }).format(date);
-  return new Date(`${parts}T00:00:00+03:00`);
+  const [year, month, day] = parts.split('-').map(Number);
+  return { year: year!, month: month!, day: day! };
+}
+
+function istanbulDayStart(date: Date): Date {
+  const { year, month, day } = istanbulDateParts(date);
+  return new Date(
+    `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}T00:00:00+03:00`,
+  );
 }
 
 function istanbulWeekStart(date: Date): Date {
-  const start = istanbulDayStart(date);
-  const weekday = (start.getUTCDay() + 6) % 7;
-  return addHours(start, -24 * weekday);
+  const { year, month, day } = istanbulDateParts(date);
+  // Istanbul takvim gününden haftanın gününü hesapla; `istanbulDayStart` UTC'de bir
+  // gün geriye kaydığı için Date.getUTCDay() doğrudan kullanılamaz (off-by-one).
+  const weekday = (new Date(Date.UTC(year, month - 1, day)).getUTCDay() + 6) % 7;
+  return addHours(istanbulDayStart(date), -24 * weekday);
 }
 
 function addHours(date: Date, hours: number): Date {

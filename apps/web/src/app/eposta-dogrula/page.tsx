@@ -26,10 +26,15 @@ export default async function EmailVerificationPage({ searchParams }: PageProps)
       <AuthLayout
         locale="tr"
         messages={messages}
-        title="E-posta adresini doğrula"
-        lead="SosyoSpark hesabının güvenliği için e-posta adresini doğrula."
+        title={messages.emailVerification.title}
+        lead={messages.emailVerification.lead}
       >
-        <EmailVerificationPanel token={token} initialEmail={email} />
+        <EmailVerificationPanel
+          locale="tr"
+          messages={messages}
+          token={token}
+          initialEmail={email}
+        />
       </AuthLayout>
     </>
   );

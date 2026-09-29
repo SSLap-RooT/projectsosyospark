@@ -11,7 +11,7 @@ import {
   type Database,
   type DatabaseClient,
 } from '@sosyospark/database';
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { DATABASE_CLIENT } from '../tokens.js';
 
@@ -131,7 +131,11 @@ export class LocationsRepository {
       })
       .from(platformRoleAssignments)
       .where(
-        and(eq(platformRoleAssignments.userId, userId), eq(platformRoleAssignments.active, true)),
+        and(
+          eq(platformRoleAssignments.userId, userId),
+          eq(platformRoleAssignments.active, true),
+          isNull(platformRoleAssignments.revokedAt),
+        ),
       )
       .orderBy(
         sql`case ${platformRoleAssignments.role} when 'super_admin' then 1 when 'province_admin' then 2 else 3 end`,

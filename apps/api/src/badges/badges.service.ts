@@ -8,6 +8,7 @@ import type {
   UserBadge,
 } from '@sosyospark/contracts';
 import type { DatabaseClient } from '@sosyospark/database';
+import { auditScopeColumns } from '../common/audit-scope.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { validateAndCleanImage } from '../posts/image-safety.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
@@ -248,10 +249,11 @@ export class BadgesService {
           )
         `;
         await sql`
-          insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
+          insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
           values (
             ${scope.userId}, 'badge.assign', 'user', ${targetUserId},
-            ${JSON.stringify({ badgePublicId, badgeSlug: badge.slug, ...(reason ? { reason } : {}) })}::jsonb
+            ${JSON.stringify({ badgePublicId, badgeSlug: badge.slug, ...(reason ? { reason } : {}) })}::jsonb,
+            ${auditScopeColumns(sql, scope.userId)}
           )
         `;
       });
@@ -283,10 +285,11 @@ export class BadgesService {
         where ub.id = ${assignment.id}
       `;
       await sql`
-        insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
+        insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
         values (
           ${scope.userId}, 'badge.remove', 'user', ${targetUserId},
-          ${JSON.stringify({ badgePublicId, badgeSlug: assignment.slug })}::jsonb
+          ${JSON.stringify({ badgePublicId, badgeSlug: assignment.slug })}::jsonb,
+          ${auditScopeColumns(sql, scope.userId)}
         )
       `;
     });

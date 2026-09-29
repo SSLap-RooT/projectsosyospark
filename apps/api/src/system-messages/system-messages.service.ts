@@ -5,6 +5,7 @@ import type {
   SystemMessagesQuery,
 } from '@sosyospark/contracts';
 import type { DatabaseClient } from '@sosyospark/database';
+import { auditScopeColumns } from '../common/audit-scope.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 import { DATABASE_CLIENT } from '../tokens.js';
 
@@ -63,10 +64,11 @@ export class SystemMessagesService {
       if (!message) throw new Error('System message was not created');
       if (input.actorUserId && input.metadata?.source === 'admin') {
         await sql`
-          insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
+          insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
           values (
             ${input.actorUserId}, 'system_message.send', 'user', ${input.recipientUserId},
-            ${JSON.stringify({ systemMessagePublicId: message.public_id })}::jsonb
+            ${JSON.stringify({ systemMessagePublicId: message.public_id })}::jsonb,
+            ${auditScopeColumns(sql, input.actorUserId)}
           )
         `;
       }

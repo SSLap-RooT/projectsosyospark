@@ -2,18 +2,26 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button, Input, LinkButton } from '@sosyospark/ui';
+import type { Locale, Messages } from '../locale';
 import { resendEmailVerification, verifyEmail } from './api';
 import { authPath } from './routes';
 
 type VerificationState = 'pending' | 'verifying' | 'verified' | 'invalid';
 
-export function EmailVerificationPanel({
-  token,
-  initialEmail,
-}: {
+export interface EmailVerificationPanelProps {
+  locale: Locale;
+  messages: Messages;
   token: string;
   initialEmail: string;
-}) {
+}
+
+export function EmailVerificationPanel({
+  locale,
+  messages,
+  token,
+  initialEmail,
+}: EmailVerificationPanelProps) {
+  const t = messages.emailVerification;
   const started = useRef(false);
   const [state, setState] = useState<VerificationState>(token ? 'verifying' : 'pending');
   const [email, setEmail] = useState(initialEmail);
@@ -36,10 +44,10 @@ export function EmailVerificationPanel({
     setResendMessage(null);
     setResendError(null);
     try {
-      const result = await resendEmailVerification({ email: email.trim() });
+      const result = await resendEmailVerification({ email: email.trim(), locale });
       setResendMessage(result.message);
     } catch {
-      setResendError('İstek şu anda tamamlanamadı. Lütfen daha sonra tekrar dene.');
+      setResendError(t.resendError);
     } finally {
       setResending(false);
     }
@@ -48,7 +56,7 @@ export function EmailVerificationPanel({
   if (state === 'verifying') {
     return (
       <p className="auth-form__social-note" role="status">
-        E-posta adresin doğrulanıyor…
+        {t.verifying}
       </p>
     );
   }
@@ -57,10 +65,10 @@ export function EmailVerificationPanel({
     return (
       <div className="auth-form">
         <p className="auth-form__success" role="status">
-          E-posta adresin başarıyla doğrulandı.
+          {t.verified}
         </p>
         <div className="auth-form__actions">
-          <LinkButton href={authPath('tr', 'login')}>Giriş Yap</LinkButton>
+          <LinkButton href={authPath(locale, 'login')}>{t.loginButton}</LinkButton>
         </div>
       </div>
     );
@@ -70,11 +78,11 @@ export function EmailVerificationPanel({
     <form className="auth-form" onSubmit={onResend} noValidate>
       {state === 'invalid' ? (
         <p className="auth-form__error" role="alert">
-          Bu doğrulama bağlantısı geçersiz veya süresi dolmuş.
+          {t.invalidLink}
         </p>
       ) : (
         <p className="auth-form__social-note" role="status">
-          Hesabını kullanmaya başlamak için e-postana gönderdiğimiz bağlantıyı aç.
+          {t.pendingNote}
         </p>
       )}
       {resendMessage ? (
@@ -89,7 +97,7 @@ export function EmailVerificationPanel({
       ) : null}
       <Input
         name="email"
-        label="E-posta adresi"
+        label={t.emailLabel}
         type="email"
         inputMode="email"
         autoComplete="email"
@@ -100,10 +108,10 @@ export function EmailVerificationPanel({
       />
       <div className="auth-form__actions">
         <Button type="submit" loading={resending} disabled={resending || !email.trim()}>
-          Yeni doğrulama e-postası iste
+          {t.resendButton}
         </Button>
-        <LinkButton href={authPath('tr', 'login')} variant="secondary">
-          Girişe Dön
+        <LinkButton href={authPath(locale, 'login')} variant="secondary">
+          {t.backToLogin}
         </LinkButton>
       </div>
     </form>

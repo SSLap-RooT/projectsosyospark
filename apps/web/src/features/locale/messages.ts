@@ -166,6 +166,19 @@ export interface Messages {
     switchToDarkTheme: string;
     switchToLightTheme: string;
   };
+  emailVerification: {
+    title: string;
+    lead: string;
+    verifying: string;
+    verified: string;
+    invalidLink: string;
+    pendingNote: string;
+    emailLabel: string;
+    resendButton: string;
+    resendError: string;
+    loginButton: string;
+    backToLogin: string;
+  };
   auth: {
     experienceTitle: string;
     experienceBody: string;
@@ -842,6 +855,19 @@ const tr: Messages = {
     brandMark: 'SosyoSpark marka işareti',
     switchToDarkTheme: 'Koyu temaya geç',
     switchToLightTheme: 'Açık temaya geç',
+  },
+  emailVerification: {
+    title: 'E-posta adresini doğrula',
+    lead: 'SosyoSpark hesabının güvenliği için e-posta adresini doğrula.',
+    verifying: 'E-posta adresin doğrulanıyor…',
+    verified: 'E-posta adresin başarıyla doğrulandı.',
+    invalidLink: 'Bu doğrulama bağlantısı geçersiz veya süresi dolmuş.',
+    pendingNote: 'Hesabını kullanmaya başlamak için e-postana gönderdiğimiz bağlantıyı aç.',
+    emailLabel: 'E-posta adresi',
+    resendButton: 'Yeni doğrulama e-postası iste',
+    resendError: 'İstek şu anda tamamlanamadı. Lütfen daha sonra tekrar dene.',
+    loginButton: 'Giriş Yap',
+    backToLogin: 'Girişe Dön',
   },
   auth: {
     experienceTitle: 'Mahallenizin sosyal akışı',
@@ -1630,6 +1656,19 @@ const en: Messages = {
     switchToDarkTheme: 'Switch to dark theme',
     switchToLightTheme: 'Switch to light theme',
   },
+  emailVerification: {
+    title: 'Verify your email address',
+    lead: 'Verify your email address to keep your SosyoSpark account secure.',
+    verifying: 'Verifying your email address…',
+    verified: 'Your email address has been verified successfully.',
+    invalidLink: 'This verification link is invalid or has expired.',
+    pendingNote: 'Open the link we sent to your email to start using your account.',
+    emailLabel: 'Email address',
+    resendButton: 'Request a new verification email',
+    resendError: 'The request could not be completed right now. Please try again later.',
+    loginButton: 'Log in',
+    backToLogin: 'Back to login',
+  },
   auth: {
     experienceTitle: 'Your neighborhood social feed',
     experienceBody:
@@ -2413,6 +2452,20 @@ const de: Messages = {
     brandMark: 'SosyoSpark Markenzeichen',
     switchToDarkTheme: 'Zum dunklen Thema wechseln',
     switchToLightTheme: 'Zum hellen Thema wechseln',
+  },
+  emailVerification: {
+    title: 'E-Mail-Adresse bestätigen',
+    lead: 'Bestätige deine E-Mail-Adresse, um dein SosyoSpark-Konto zu schützen.',
+    verifying: 'Deine E-Mail-Adresse wird bestätigt…',
+    verified: 'Deine E-Mail-Adresse wurde erfolgreich bestätigt.',
+    invalidLink: 'Dieser Bestätigungslink ist ungültig oder abgelaufen.',
+    pendingNote: 'Öffne den Link, den wir an deine E-Mail gesendet haben, um dein Konto zu nutzen.',
+    emailLabel: 'E-Mail-Adresse',
+    resendButton: 'Neue Bestätigungs-E-Mail anfordern',
+    resendError:
+      'Die Anfrage konnte gerade nicht abgeschlossen werden. Bitte versuche es später erneut.',
+    loginButton: 'Anmelden',
+    backToLogin: 'Zurück zur Anmeldung',
   },
   auth: {
     experienceTitle: 'Ihr sozialer Feed vor Ort',

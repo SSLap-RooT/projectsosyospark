@@ -162,6 +162,20 @@ export const ADMIN_NAV_GROUPS: {
   },
 ];
 
+const SUPER_ADMIN_ONLY_NAV_KEYS = new Set<AdminNavKey>(
+  ADMIN_NAV_GROUPS.flatMap((group) =>
+    group.items.filter((item) => item.superAdminOnly).map((item) => item.key),
+  ),
+);
+
+/**
+ * Menüde gizlenen bir sayfaya doğrudan URL ile erişimi engellemek için
+ * AdminShell bu kontrolü kullanır. Kaynak tek yerdir: nav tanımı.
+ */
+export function isSuperAdminOnlyNavKey(key: AdminNavKey): boolean {
+  return SUPER_ADMIN_ONLY_NAV_KEYS.has(key);
+}
+
 const LABELS: Record<Locale, AdminLabels> = {
   tr: {
     console: 'SosyoSpark Yönetim',

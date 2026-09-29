@@ -7,6 +7,7 @@ import type {
   UpdatePremiumSettings,
 } from '@sosyospark/contracts';
 import type { DatabaseClient } from '@sosyospark/database';
+import { auditScopeColumns } from '../common/audit-scope.js';
 import { FinancialLedgerService } from '../finance/finance.service.js';
 import { DATABASE_CLIENT } from '../tokens.js';
 
@@ -123,10 +124,11 @@ export class PremiumService {
         values (${created.id}, ${active ? 'admin_extended' : 'admin_granted'}, ${actorUserId})
       `;
       await sql`
-        insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
+        insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
         values (
           ${actorUserId}, ${active ? 'premium.change' : 'premium.grant'}, 'user', ${targetUserId},
-          ${JSON.stringify({ planPublicId: plan.public_id, subscriptionPublicId: created.public_id, reason: input.reason })}::jsonb
+          ${JSON.stringify({ planPublicId: plan.public_id, subscriptionPublicId: created.public_id, reason: input.reason })}::jsonb,
+          ${auditScopeColumns(sql, actorUserId)}
         )
       `;
     });
@@ -153,10 +155,11 @@ export class PremiumService {
         values (${active.id}, 'admin_revoked', ${actorUserId})
       `;
       await sql`
-        insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata)
+        insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
         values (
           ${actorUserId}, 'premium.revoke', 'user', ${targetUserId},
-          ${JSON.stringify({ subscriptionPublicId: active.public_id, reason: input.reason })}::jsonb
+          ${JSON.stringify({ subscriptionPublicId: active.public_id, reason: input.reason })}::jsonb,
+          ${auditScopeColumns(sql, actorUserId)}
         )
       `;
     });
@@ -244,7 +247,12 @@ export class PremiumService {
     }
   }
 
-  async settings() {
+  async settingsForAdmin(actorUserId: string) {
+    await this.assertSuperAdmin(actorUserId);
+    return this.settings();
+  }
+
+  private async settings() {
     const settings = await this.settingsRow();
     return {
       standardGroupCreationLimit: settings.standard_group_creation_limit,
