@@ -31,6 +31,9 @@ APPLICATION_PREFIXES = ('apps/api/', 'apps/worker/', 'packages/contracts/',
 WEB_PREFIXES = ('apps/web/', 'packages/ui/')
 DOC_PREFIXES = ('docs/',)
 DOC_FILES = frozenset({'README.md', 'AGENTS.md'})
+# Root-level Markdown is documentation too; it carries no operational effect and
+# is classified exactly like docs/. Nested Markdown keeps its owning prefix rule.
+DOC_SUFFIX = '.md'
 
 
 class ClassificationFailure(ValueError):
@@ -71,7 +74,9 @@ def classify(deployed, candidate):
             classifications.add(DEPENDENCY_CHANGE)
         elif name.startswith(APPLICATION_PREFIXES):
             classifications.add(APPLICATION_CHANGE)
-        elif name in DOC_FILES or name.startswith(DOC_PREFIXES) or name.startswith(WEB_PREFIXES):
+        elif (name in DOC_FILES or name.startswith(DOC_PREFIXES)
+                or name.startswith(WEB_PREFIXES)
+                or ('/' not in name and name.endswith(DOC_SUFFIX))):
             classifications.add(WEB_ONLY)
         else:
             raise ClassificationFailure('CHANGE_CLASSIFICATION_UNKNOWN: unclassified source path')
