@@ -46,7 +46,7 @@ services:
       start_period: 5s
 
   minio:
-    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    image: ghcr.io/sslap-root/sosyospark-minio@sha256:e4cfd69993796b860f18a72eee502c1f8a12f2e0ed00ee1b78ddc53dffa5146e
     container_name: sosyospark-minio
     restart: unless-stopped
     environment:
@@ -68,7 +68,7 @@ services:
       start_period: 10s
 
   minio-init:
-    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    image: ghcr.io/sslap-root/sosyospark-mc@sha256:9a930d018e03003603c169527dd4b21f61b616628e8bf6dc0ac7453a68187a9c
     container_name: sosyospark-minio-init
     depends_on:
       minio:
