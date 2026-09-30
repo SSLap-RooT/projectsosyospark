@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import deploy
 import detached
+import diagnostics
 
 
 class WorkerReadinessTests(unittest.TestCase):
@@ -21,6 +22,7 @@ class WorkerReadinessTests(unittest.TestCase):
         self.invocation = 'a' * 32
         self.cwd = Path('/fixture/app/apps/worker')
         self.error = ''
+        self.tail_start = 0
         self.calls = []
         self.log = io.StringIO()
         self.ops = detached.FirstProduction(detached.Events(self.log))
@@ -55,9 +57,17 @@ class WorkerReadinessTests(unittest.TestCase):
                     f'\nControlGroup=/system.slice/sosyospark-worker.service\nActiveState={self.state}\nSubState=running')
         self.assertEqual(args[0], 'journalctl')
         self.assertIn('_SYSTEMD_INVOCATION_ID=' + self.invocation, args)
-        self.assertIn('200', args)
         ready = '{"level":30,"msg":"worker_ready"}' if self.now >= self.ready_at else ''
-        return ready + '\n' + self.error
+        if '-g' in args:
+            # Sunucu tarafı filtre: yalnız eşleşen satırlar döner, satır kırpması yok.
+            self.assertIn(deploy.WORKER_READY_MATCH, args)
+            if not ready:
+                # Gerçek journalctl -g eşleşme bulamazsa exit 1 ile biter.
+                raise diagnostics.Failure('COMMAND_FAILED', 1)
+            return ready
+        self.assertIn('200', args)
+        # Son 200 satırlık kuyruk: başlangıç kaydı pencereden taşmış olabilir.
+        return (ready if self.ready_at >= self.tail_start else '') + '\n' + self.error
 
     def test_delayed_worker_ready_after_old_observation_window_passes(self):
         self.process_at = 3
@@ -68,6 +78,34 @@ class WorkerReadinessTests(unittest.TestCase):
         self.assertEqual([(row['phase'], row['status']) for row in rows],
                          [('restart_worker', 'START'), ('restart_worker', 'PASS'),
                           ('validate_worker', 'START'), ('validate_worker', 'PASS')])
+
+    def test_worker_ready_outside_bounded_journal_tail_still_passes(self):
+        # Saatlerdir çalışan sağlıklı worker: worker_ready artık son 200 satırda değil.
+        # Kanıt invocation kapsamında aranmazsa sağlıklı worker readiness_timeout verir.
+        self.ready_at = 0
+        self.now = 15 * 3600
+        self.tail_start = self.now - 90 * 60
+        deploy.worker_health(Path('/fixture/app'))
+        self.assertEqual(self.now, 15 * 3600 + 10)
+
+    def test_worker_without_ready_evidence_anywhere_hits_readiness_timeout(self):
+        # Kanıt hiç üretilmemişse retry deadline'a kadar sürer ve güvenli sebep döner.
+        self.ready_at = float('inf')
+        with self.assertRaises(deploy.ActivationFailure) as caught:
+            deploy.worker_health(Path('/fixture/app'))
+        self.assertEqual(caught.exception.validation_reason, 'readiness_timeout')
+        self.assertEqual(self.now, deploy.WORKER_STARTUP_TIMEOUT)
+
+    def test_worker_error_still_fails_when_ready_evidence_is_old(self):
+        # Readiness kanıtı eski olsa da hata taraması zayıflatılmaz.
+        self.ready_at = 0
+        self.now = 15 * 3600
+        self.tail_start = self.now - 90 * 60
+        self.error = '{"level":50,"msg":"fixture-secret"}'
+        with self.assertRaises(RuntimeError):
+            deploy.worker_health(Path('/fixture/app'))
+        self.sleep.assert_not_called()
+        self.assertNotIn('fixture-secret', self.log.getvalue())
 
     def test_worker_never_ready_or_missing_process_hits_deadline(self):
         for attr in ('ready_at', 'process_at'):

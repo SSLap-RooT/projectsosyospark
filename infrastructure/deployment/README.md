@@ -229,13 +229,16 @@ this workflow and require a separately reviewed quiescence/drain design.
 
 Worker kontrolü active/running durumu, servis cgroup'unda tek derlenmiş Node worker,
 seçilen release ile eşleşen gerçek CWD ve sabit MainPID/child PID, InvocationID,
-NRestarts gerektirir. Başlangıç ve invocation kapsamlı son 200 journal satırındaki
-`worker_ready` kanıtı 45 saniyelik monotonic deadline içinde 1 saniye aralıkla
-beklenir. Yalnız ilk activating/henüz oluşmamış süreç veya eksik readiness kanıtı
-retry edilir; ölüm, kimlik/release değişimi ve hata kayıtları derhal reddedilir.
-Komut timeout'ları kalan süreyle sınırlıdır. Readiness sonrasında 10 saniyelik
-kararlılık gözlemi, journal ve son süreç kimliği kontrolü zorunludur. Eksik/rotate
-olmuş kanıt PASS vermez. Bu kontrol başarılı DB işi kanıtı değildir; `worker_ready`
+NRestarts gerektirir. Invocation kapsamlı `worker_ready` kanıtı sunucu tarafında
+filtrelenerek alınır ve 45 saniyelik monotonic deadline içinde 1 saniye aralıkla
+beklenir. Kanıt süreç başlangıcında yalnız bir kez yazıldığı için satır sayısıyla
+sınırlı bir kuyruk onu uzun ömürlü worker'da kaybeder; bu yüzden readiness sorgusu
+`-n` kırpmasına tabi değildir. Hata taraması ayrıca invocation kapsamlı son 200
+satır üzerinde yapılır. Yalnız ilk activating/henüz oluşmamış süreç veya eksik
+readiness kanıtı retry edilir; ölüm, kimlik/release değişimi ve hata kayıtları
+derhal reddedilir. Komut timeout'ları kalan süreyle sınırlıdır. Readiness sonrasında
+10 saniyelik kararlılık gözlemi, journal ve son süreç kimliği kontrolü zorunludur.
+Eksik kanıt PASS vermez. Bu kontrol başarılı DB işi kanıtı değildir; `worker_ready`
 Redis başlangıcını doğrular, tüm business bağımlılıklarını değil.
 
 Canonical controller'da `validate_web`, API readiness yaklaşımıyla uyumlu olarak

@@ -88,6 +88,9 @@ def http(url, expected=(200,), *, startup_timeout=None, retry_http_status=True):
 
 WORKER_STARTUP_TIMEOUT = 45
 WORKER_STARTUP_INTERVAL = 1
+# Readiness kanıtı invocation kapsamında sunucu tarafında filtrelenir; `-n` kuyruğu
+# uzun ömürlü bir worker'da başlangıç kaydını kırpar.
+WORKER_READY_MATCH = '"msg":"worker_ready"'
 
 
 def validation_error(error, reason):
@@ -186,9 +189,9 @@ def worker_health(app):
 
 
 def worker_journal_ready(invocation, *, timeout=10):
+    # Hata taraması invocation kapsamlı son 200 satırla sınırlı kalır.
     logs = run(['journalctl', '--no-pager', '-u', SERVICES['worker'],
                 '_SYSTEMD_INVOCATION_ID=' + invocation, '-n', '200', '-o', 'cat'], timeout=timeout)
-    ready = False
     for line in logs.splitlines():
         if 'Worker failed to start' in line:
             raise ActivationFailure('Worker startup error (details suppressed)')
@@ -199,9 +202,26 @@ def worker_journal_ready(invocation, *, timeout=10):
         if isinstance(entry, dict):
             if isinstance(entry.get('level'), (int, float)) and entry['level'] >= 50:
                 raise RuntimeError('Worker logged an error (details suppressed)')
-            ready = ready or entry.get('msg') == 'worker_ready'
-    if not ready:
-        raise HealthPending('Worker readiness evidence missing from bounded journal')
+    # Readiness kanıtı ayrı ve filtrelenmiş sorguyla alınır: worker_ready süreç
+    # başlangıcında bir kez yazılır, bu yüzden satır sayısıyla sınırlı bir kuyruk
+    # onu saatler sonra kaybeder ve sağlıklı worker readiness_timeout ile düşer.
+    try:
+        evidence = run(['journalctl', '--no-pager', '-u', SERVICES['worker'],
+                        '_SYSTEMD_INVOCATION_ID=' + invocation, '-g', WORKER_READY_MATCH,
+                        '-o', 'cat'], timeout=timeout)
+    except diagnostics.Failure as error:
+        # journalctl -g eşleşme bulamazsa exit 1 döner; kanıt yokluğu komut hatası değildir.
+        if error.exit_code != 1:
+            raise
+        evidence = ''
+    for line in evidence.splitlines():
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(entry, dict) and entry.get('msg') == 'worker_ready':
+            return
+    raise HealthPending('Worker readiness evidence missing from invocation journal')
 
 
 def health(kind, app=None):
