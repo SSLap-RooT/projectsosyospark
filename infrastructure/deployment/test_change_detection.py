@@ -205,6 +205,123 @@ class ChangeDetectionTests(unittest.TestCase):
             self.assertEqual(ops.outcome['release_path'], changes.LEGACY_BASELINE)
             self.assertEqual(ops.outcome['changed_files'], 'UNKNOWN')
 
+    def test_legacy_evidence_accepts_additive_controller_fields(self):
+        # The controller writes migration_required next to the legacy fields; an
+        # additive field must never turn otherwise valid legacy evidence into UNKNOWN.
+        candidate = {'apps/web/src/page.tsx': entry('b')}
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(detached, 'release_manifest', candidate), \
+                patch.object(detached, 'release_source_fingerprint',
+                             bootstrap.fingerprint(candidate)):
+            old = Path(directory) / 'releases/old/app'
+            old.mkdir(parents=True)
+            (old.parent / 'validated.json').write_text('{}')
+            (old.parent / 'production-gate.json').write_text(json.dumps({
+                'release': str(old), 'backup': '/backup', 'backup_verified': True,
+                'migration_verified': True, 'migration_required': True,
+                'old_code_schema_compatible': True,
+            }))
+            ops = detached.FirstProduction(lambda *_args, **_values: None)
+            self.assertEqual(ops.release_policy(old), changes.policy(changes.LEGACY_BASELINE))
+            self.assertEqual(ops.outcome['release_path'], changes.LEGACY_BASELINE)
+            self.assertEqual(ops.outcome['changed_files'], 'UNKNOWN')
+
+    def test_legacy_evidence_missing_or_false_fields_fail_closed(self):
+        candidate = {'apps/web/src/page.tsx': entry('b')}
+        def gate(**overrides):
+            value = {'release': 'CURRENT', 'backup': '/backup', 'backup_verified': True,
+                     'migration_verified': True, 'old_code_schema_compatible': True}
+            value.update(overrides)
+            return value
+        cases = [gate(release=None), gate(backup_verified=False),
+                 gate(migration_verified=False), gate(old_code_schema_compatible=False)]
+        for name in ('release', 'backup_verified', 'migration_verified',
+                     'old_code_schema_compatible'):
+            cases.append({k: v for k, v in gate().items() if k != name})
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(detached, 'release_manifest', candidate), \
+                patch.object(detached, 'release_source_fingerprint',
+                             bootstrap.fingerprint(candidate)):
+            old = Path(directory) / 'releases/old/app'
+            old.mkdir(parents=True)
+            (old.parent / 'validated.json').write_text('{}')
+            for value in cases:
+                with self.subTest(value=sorted(value)):
+                    value = dict(value)
+                    if value.get('release') == 'CURRENT':
+                        value['release'] = str(old)
+                    (old.parent / 'production-gate.json').write_text(json.dumps(value))
+                    ops = detached.FirstProduction(lambda *_args, **_values: None)
+                    with self.assertRaisesRegex(ValueError, 'UNKNOWN'):
+                        ops.release_policy(old)
+
+    def test_cutover_evidence_classifies_release_that_never_completed(self):
+        # A release that cut over but never wrote successful.json keeps its source
+        # provenance, so its successor still classifies a real delta instead of
+        # falling back to an unknowable legacy baseline.
+        deployed = {'apps/web/src/page.tsx': entry('a')}
+        candidate = dict(deployed, **{'apps/web/src/new.css': entry('b')})
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(detached, 'release_manifest', candidate), \
+                patch.object(detached, 'release_source_fingerprint',
+                             bootstrap.fingerprint(candidate)):
+            old = Path(directory) / 'releases/old/app'
+            old.mkdir(parents=True)
+            (old.parent / 'validated.json').write_text('{}')
+            (old.parent / 'production-gate.json').write_text(json.dumps({
+                'release': str(old), 'backup': '/backup', 'backup_verified': True,
+                'migration_verified': True, 'migration_required': True,
+                'old_code_schema_compatible': True,
+            }))
+            (old.parent / 'cutover.json').write_text(json.dumps({
+                'release': str(old), 'source_manifest': deployed,
+                'source_fingerprint': bootstrap.fingerprint(deployed),
+            }))
+            ops = detached.FirstProduction(lambda *_args, **_values: None)
+            self.assertEqual(ops.release_policy(old), changes.policy(changes.WEB_ONLY))
+            self.assertEqual(ops.outcome['release_path'], changes.WEB_ONLY)
+            self.assertEqual(ops.outcome['changed_files'], 1)
+
+    def test_invalid_cutover_evidence_fails_closed_and_success_proof_still_wins(self):
+        deployed = {'apps/web/src/page.tsx': entry('a')}
+        candidate = dict(deployed, **{'apps/web/src/new.css': entry('b')})
+        other = {'apps/web/src/page.tsx': entry('c')}
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(detached, 'release_manifest', candidate), \
+                patch.object(detached, 'release_source_fingerprint',
+                             bootstrap.fingerprint(candidate)):
+            old = Path(directory) / 'releases/old/app'
+            old.mkdir(parents=True)
+            (old.parent / 'validated.json').write_text('{}')
+            evidence = old.parent / 'cutover.json'
+            invalid = [{'release': str(old), 'source_manifest': deployed,
+                        'source_fingerprint': '0' * 64},
+                       {'release': str(old.parent), 'source_manifest': deployed,
+                        'source_fingerprint': bootstrap.fingerprint(deployed)},
+                       {'release': str(old)}]
+            for value in invalid:
+                with self.subTest(value=sorted(value)):
+                    evidence.write_text(json.dumps(value))
+                    ops = detached.FirstProduction(lambda *_args, **_values: None)
+                    with self.assertRaisesRegex(ValueError, 'UNKNOWN'):
+                        ops.release_policy(old)
+            evidence.unlink()
+            evidence.symlink_to(old.parent / 'validated.json')
+            ops = detached.FirstProduction(lambda *_args, **_values: None)
+            with self.assertRaisesRegex(ValueError, 'UNKNOWN'):
+                ops.release_policy(old)
+            evidence.unlink()
+            (old.parent / 'successful.json').write_text(json.dumps({
+                'source_manifest': deployed,
+                'source_fingerprint': bootstrap.fingerprint(deployed)}))
+            evidence.write_text(json.dumps({
+                'release': str(old), 'source_manifest': other,
+                'source_fingerprint': bootstrap.fingerprint(other)}))
+            ops = detached.FirstProduction(lambda *_args, **_values: None)
+            self.assertEqual(ops.release_policy(old), changes.policy(changes.WEB_ONLY))
+            # successful.json wins: the delta is measured against the completed release.
+            self.assertEqual(ops.outcome['changed_files'], 1)
+
     def test_missing_legacy_evidence_and_existing_bad_provenance_fail_closed(self):
         candidate = {'apps/web/src/page.tsx': entry('b')}
         with tempfile.TemporaryDirectory() as directory, \

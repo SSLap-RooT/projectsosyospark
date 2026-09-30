@@ -118,6 +118,53 @@ class DeployTests(ReleaseTests):
                                        ('api', self.a), ('worker', self.a), ('web', self.a)])
         self.assertFalse((self.b.parent / 'successful.json').exists())
 
+    def test_cutover_evidence_records_the_source_that_reached_production(self):
+        fake = self.fake()
+        manifest = {'apps/web/src/page.tsx': {
+            'sha256': 'a' * 64, 'mode': '100644'}}
+        fake.outcome = {'release_path': change_detection.WEB_ONLY}
+        fake.release_manifest = manifest
+        fake.source_fingerprint = bootstrap.fingerprint(manifest)
+        deploy.workflow(fake, lambda: Path('/tmp/fake.dump'))
+        evidence = json.loads((self.b.parent / 'cutover.json').read_text())
+        self.assertEqual(evidence, {'release': str(self.b),
+                                    'source_manifest': manifest,
+                                    'source_fingerprint': fake.source_fingerprint})
+        # A completed release still carries its separate, unchanged success proof.
+        self.assertTrue((self.b.parent / 'successful.json').exists())
+
+    def test_failed_release_keeps_cutover_evidence_without_a_success_proof(self):
+        fake = self.fake('worker')
+        manifest = {'apps/web/src/page.tsx': {
+            'sha256': 'a' * 64, 'mode': '100644'}}
+        fake.release_manifest = manifest
+        fake.source_fingerprint = bootstrap.fingerprint(manifest)
+        with self.assertRaises(RuntimeError):
+            deploy.workflow(fake, lambda: Path('/tmp/fake.dump'))
+        evidence = json.loads((self.b.parent / 'cutover.json').read_text())
+        self.assertEqual(evidence['release'], str(self.b))
+        self.assertEqual(evidence['source_manifest'], manifest)
+        self.assertEqual(evidence['source_fingerprint'], fake.source_fingerprint)
+        # Recovery semantics unchanged: the failed release is not marked successful.
+        self.assertFalse((self.b.parent / 'successful.json').exists())
+        self.assertEqual((self.base / 'current').resolve(), self.a)
+
+    def test_pre_cutover_failure_and_manifestless_ops_write_no_cutover_evidence(self):
+        for failure in ('build', 'migrate'):
+            with self.subTest(failure=failure):
+                self.setUp()
+                fake = self.fake(failure)
+                fake.release_manifest = {'apps/web/src/page.tsx': {
+                    'sha256': 'a' * 64, 'mode': '100644'}}
+                fake.source_fingerprint = bootstrap.fingerprint(fake.release_manifest)
+                with self.assertRaises(RuntimeError):
+                    deploy.workflow(fake, lambda: Path('/tmp/fake.dump'))
+                self.assertFalse((self.b.parent / 'cutover.json').exists())
+        self.setUp()
+        fake = self.fake()
+        deploy.workflow(fake, lambda: Path('/tmp/fake.dump'))
+        self.assertFalse((self.b.parent / 'cutover.json').exists())
+
     def test_classification_failure_precedes_backup_prepare_and_mutation(self):
         fake = self.fake()
         fake.change_detection_required = True
