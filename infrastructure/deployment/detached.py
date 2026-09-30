@@ -423,22 +423,39 @@ class FirstProduction(deploy.Production):
     def release_policy(self, old):
         return self.phase('release_classification', self._release_policy, old)
 
+    def _provenance(self, path, label):
+        """Read one immutable {source_manifest, source_fingerprint} record."""
+        if path.is_symlink() or not path.is_file():
+            raise change_detection.ClassificationFailure(
+                'CHANGE_CLASSIFICATION_UNKNOWN: %s invalid' % label)
+        try:
+            data = json.loads(path.read_text())
+        except (OSError, ValueError):
+            raise change_detection.ClassificationFailure(
+                'CHANGE_CLASSIFICATION_UNKNOWN: %s invalid' % label) from None
+        deployed = data.get('source_manifest') if isinstance(data, dict) else None
+        if (not isinstance(deployed, dict) or
+                data.get('source_fingerprint') != bootstrap.fingerprint(deployed)):
+            raise change_detection.ClassificationFailure(
+                'CHANGE_CLASSIFICATION_UNKNOWN: %s fingerprint mismatch' % label)
+        return data, deployed
+
     def _release_policy(self, old):
         if (release_manifest is None or
                 release_source_fingerprint != bootstrap.fingerprint(release_manifest)):
             raise change_detection.ClassificationFailure('CHANGE_CLASSIFICATION_UNKNOWN: candidate manifest missing')
         proof = old.parent / 'successful.json'
+        evidence = old.parent / 'cutover.json'
         if os.path.lexists(proof):
-            if proof.is_symlink() or not proof.is_file():
-                raise change_detection.ClassificationFailure('CHANGE_CLASSIFICATION_UNKNOWN: deployed manifest invalid')
-            try:
-                data = json.loads(proof.read_text())
-            except (OSError, ValueError):
-                raise change_detection.ClassificationFailure('CHANGE_CLASSIFICATION_UNKNOWN: deployed manifest invalid') from None
-            deployed = data.get('source_manifest')
-            if (not isinstance(deployed, dict) or
-                    data.get('source_fingerprint') != bootstrap.fingerprint(deployed)):
-                raise change_detection.ClassificationFailure('CHANGE_CLASSIFICATION_UNKNOWN: deployed fingerprint mismatch')
+            data, deployed = self._provenance(proof, 'deployed manifest')
+            release_path, changed = change_detection.classify(deployed, release_manifest)
+            self.outcome.update(release_path=release_path, changed_files=len(changed))
+        elif os.path.lexists(evidence):
+            # Cut over but never completed: the source delta is still knowable from
+            # the cutover record, so classify against it instead of guessing.
+            data, deployed = self._provenance(evidence, 'cutover evidence')
+            if data.get('release') != str(old):
+                raise change_detection.ClassificationFailure('CHANGE_CLASSIFICATION_UNKNOWN: cutover evidence invalid')
             release_path, changed = change_detection.classify(deployed, release_manifest)
             self.outcome.update(release_path=release_path, changed_files=len(changed))
         else:
@@ -450,8 +467,11 @@ class FirstProduction(deploy.Production):
                 raise change_detection.ClassificationFailure('CHANGE_CLASSIFICATION_UNKNOWN: legacy evidence missing') from None
             legacy_keys = {'release', 'backup', 'backup_verified', 'migration_verified',
                            'old_code_schema_compatible'}
+            # Legacy evidence must carry every legacy field with the right value, but
+            # additive controller fields (e.g. migration_required) are not corruption.
             if (gate.is_symlink() or seal.is_symlink() or not seal.is_file()
-                    or set(production) != legacy_keys
+                    or not isinstance(production, dict)
+                    or not legacy_keys <= set(production)
                     or production.get('release') != str(old)
                     or not all(production.get(name) is True for name in
                                ('backup_verified', 'migration_verified',

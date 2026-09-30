@@ -452,6 +452,15 @@ def workflow(ops, backup_fn=backup):
         finally:
             state.cutover = ((ops.base / 'current').is_symlink() and
                              (ops.base / 'current').resolve() == app)
+        if state.cutover and hasattr(ops, 'release_manifest'):
+            # Immutable cutover provenance, never a success marker: it records only
+            # which source reached production. successful.json alone means a completed
+            # release, so a release that cuts over and then fails keeps the baseline
+            # delta its successor must be classified against.
+            with (app.parent / 'cutover.json').open('x') as stream:
+                json.dump({'release': str(app),
+                           'source_manifest': ops.release_manifest,
+                           'source_fingerprint': ops.source_fingerprint}, stream)
         if policy['configure']:
             ops.configure()
         for kind in policy['services']:
