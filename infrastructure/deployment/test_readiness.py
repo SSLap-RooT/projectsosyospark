@@ -54,6 +54,8 @@ class ReadinessTests(ReleaseTests):
                         return 'true healthy'
                     if args[:2] == ['systemctl', 'show']:
                         return str(self.base / 'app')
+                    if args[0] == '/usr/local/bin/node' and args[1].endswith('auth-runtime-bind.mjs'):
+                        return ''
                     if args[:2] == ['systemctl', 'restart']:
                         kind = next(k for k, v in deploy.SERVICES.items() if v == args[2])
                         versions[kind] = (self.base / 'current').resolve()

@@ -3,19 +3,16 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { verify } from './auth-eligibility.mjs';
-import { assertReviewed } from './auth-runtime-guard.mjs';
 const root = fs.realpathSync('/opt/sosyospark/current');
 const require = createRequire(root + '/packages/database/package.json');
 const postgres = require('postgres');
 let sql;
 try {
   const input = JSON.parse(fs.readFileSync(0, 'utf8'));
-  // Fail closed on unreviewed runtime changes; equivalence is tested against this
-  // exact compiled resolver, not a second evolving interpretation of auth rules.
-  const reviewed = JSON.parse(
-    fs.readFileSync(new URL('./auth-runtime-review.json', import.meta.url)),
-  );
-  assertReviewed(root, reviewed);
+  // Review bağlaması build zamanında yapılır (auth-runtime-bind.mjs): üretilen
+  // release'in derlenmiş runtime'ı, aynı release ile gelen manifestle eşleşmek
+  // zorundadır. Burada adayın manifestini canlı dist ile karşılaştırmak, auth
+  // runtime'ını değiştiren hiçbir adayın preflight'ı geçememesi demekti.
   const { hashSessionToken } = await import(
     pathToFileURL(root + '/apps/api/dist/auth/lib/session-token.js')
   );

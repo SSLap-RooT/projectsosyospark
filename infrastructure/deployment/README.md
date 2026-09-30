@@ -278,3 +278,24 @@ Power loss/SIGKILL and failed service restarts cannot guarantee synchronized run
 Temporary tests include established/first-cutover worker failure, all-component
 version recovery, missing/tampered worker artifacts, old-artifact baseline copying,
 worker crash-loop/readiness rejection, and wrong-release cwd rejection.
+
+## Auth runtime review bağlaması
+
+`auth-runtime-review.json`, derlenmiş auth runtime'ının (`session.service.js`,
+`session-token.js`, `session-expiry.js`) incelendiğini belgeleyen bir özet listesidir.
+Bağlama **build zamanında** kurulur: yeni release derlendikten sonra
+`auth-runtime-bind.mjs`, release'in kendi `dist` dosyalarını aynı release ile gelen
+manifestle karşılaştırır. Uyuşmazlık `AUTH_RUNTIME_UNREVIEWED` sebebiyle aynı deploy
+içinde durdurur; ayrıntı veya komut çıktısı loglanmaz.
+
+Bu yüzden auth runtime'ını (`apps/api/src/auth/**`) değiştiren her commit, derlenmiş
+çıktının sha256 değerlerini `auth-runtime-review.json` içinde **aynı commit'te**
+güncellemek zorundadır. Aksi halde build aşaması durur — hata bir sonraki deploy'un
+preflight'ına ertelenmez.
+
+Preflight'taki `smoke_credentials` diagnostic'i manifesti **karşılaştırmaz**; canlı
+release'in derlenmiş runtime'ını çalıştırıp salt-okunur DB kanıtı üretir. Adayın
+manifestini canlı `dist` ile karşılaştırmak, auth runtime'ını değiştiren hiçbir adayın
+preflight'ı geçememesi anlamına geliyordu; bu bağ kaldırıldı. Bir release'in manifesti
+ile kendi build'i arasındaki tutarlılık build zamanında bir kez ve kalıcı olarak
+kurulduğu için, canlı release'in incelenmiş olduğu garantisi zincirleme korunur.

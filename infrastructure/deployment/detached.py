@@ -409,6 +409,16 @@ def host_prerequisites(event):
     raise diagnostics.Failure('CONTROL_PLANE_INCOMPATIBLE')
 
 
+def auth_runtime_binding(app):
+    """Üretilen release'i kendi auth review manifestine bağlar.
+
+    Manifest kendi ağacıyla eşleşmezse kapalı sözlükten tek bir sebep döner;
+    komut çıktısı veya ayrıntı yayınlanmaz.
+    """
+    deploy.run(['/usr/local/bin/node', str(HERE / 'auth-runtime-bind.mjs'), str(app)],
+               timeout=60)
+
+
 class FirstProduction(deploy.Production):
     def __init__(self, event):
         super().__init__(None)
@@ -668,7 +678,14 @@ class FirstProduction(deploy.Production):
 
     def build(self, app):
         resource_gate(self.event)
-        self.phase('offline_install_serial_shared_api_worker_web_build_seal', super().build, app)
+        self.phase('offline_install_serial_shared_api_worker_web_build_seal', self.sealed_build, app)
+
+    def sealed_build(self, app):
+        # Build sonrası derlenmiş auth runtime, release ile gelen review manifestine
+        # bağlanır: bayat manifest aynı deploy içinde kapalı bir sebeple yakalanır.
+        value = super().build(app)
+        auth_runtime_binding(app)
+        return value
 
     def migrate(self, app):
         self.assert_snapshot()
