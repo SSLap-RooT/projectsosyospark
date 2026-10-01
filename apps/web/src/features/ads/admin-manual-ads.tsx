@@ -8,7 +8,7 @@ import {
   type ManualAdInput,
 } from '@sosyospark/contracts';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { InlineAlert, Panel, PanelBody } from '../../components/ui';
+import { InlineAlert, Panel, PanelBody, PanelHead } from '../../components/ui';
 import type { Locale } from '../locale';
 import { supportRequest } from '../support/support-api';
 import { supportCopy } from '../support/support-copy';
@@ -109,9 +109,11 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
 
   return (
     <div className={`ss-page ${styles.stack}`}>
-      <header>
-        <h1>{t.ads}</h1>
-        <p>{t.adsLead}</p>
+      <header className="ss-head">
+        <div className="ss-head__text">
+          <h1 className="ss-head__title">{t.ads}</h1>
+          <p className="ss-head__lead">{t.adsLead}</p>
+        </div>
       </header>
       {error ? <InlineAlert>{error}</InlineAlert> : null}
       {error && ads === null && !loading ? (
@@ -121,13 +123,14 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
       ) : null}
       {saved ? <p role="status">{t.saved}</p> : null}
       <Panel>
+        <PanelHead title={editing ? t.edit : t.newAd} />
         <PanelBody>
-          <h2>{editing ? t.edit : t.newAd}</h2>
           <form className={styles.form} onSubmit={(e) => void submit(e)}>
             <fieldset disabled={busy || ads === null}>
-              <label>
+              <label className="ss-label">
                 {t.business}
                 <select
+                  className="ss-control"
                   required
                   value={input.organizationProfilePublicId}
                   onChange={(e) =>
@@ -142,9 +145,10 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
                   ))}
                 </select>
               </label>
-              <label>
+              <label className="ss-label">
                 {t.title}
                 <input
+                  className="ss-control"
                   required
                   minLength={3}
                   maxLength={120}
@@ -152,9 +156,10 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
                   onChange={(e) => setInput({ ...input, title: e.target.value })}
                 />
               </label>
-              <label>
+              <label className="ss-label">
                 {t.text}
                 <textarea
+                  className="ss-control"
                   required
                   minLength={3}
                   maxLength={500}
@@ -163,9 +168,10 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
                   onChange={(e) => setInput({ ...input, body: e.target.value })}
                 />
               </label>
-              <label>
+              <label className="ss-label">
                 {t.scope}
                 <select
+                  className="ss-control"
                   value={input.targetScope}
                   onChange={(e) =>
                     setInput({
@@ -178,9 +184,10 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
                   <option value="province">{t.province}</option>
                 </select>
               </label>
-              <label>
+              <label className="ss-label">
                 {t.image}
                 <input
+                  className="ss-control"
                   key={fileKey}
                   type="file"
                   accept="image/jpeg,image/png,image/webp"

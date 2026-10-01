@@ -212,7 +212,7 @@ const LABELS: Record<Locale, AdminLabels> = {
       premium: 'Premium',
       finance: 'İşlemler',
       financeEft: 'EFT',
-      financeProviders: 'Provider ayarları',
+      financeProviders: 'Ödeme sağlayıcıları',
       badges: 'Rozetler',
       survey: 'Sosyal Profil Soruları',
       systemMessages: 'Sistem mesajları',
@@ -220,7 +220,7 @@ const LABELS: Record<Locale, AdminLabels> = {
       sanctions: 'Yaptırımlar',
       appeals: 'İtirazlar',
       chatRules: 'Sohbet Kuralları',
-      audit: 'Audit',
+      audit: 'Denetim Kaydı',
     },
   },
   en: {

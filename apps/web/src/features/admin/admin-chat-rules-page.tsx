@@ -159,14 +159,21 @@ export function AdminChatRulesPage({ locale }: { locale: Locale }) {
           <div className="ss-form__grid">
             <label className="ss-label">
               {t.term}
-              <input name="term" required minLength={2} maxLength={64} suppressHydrationWarning />
+              <input
+                className="ss-control"
+                name="term"
+                required
+                minLength={2}
+                maxLength={64}
+                suppressHydrationWarning
+              />
             </label>
             <label className="ss-label">
               {t.locale}
-              <select name="locale" defaultValue="tr">
-                <option value="tr">tr</option>
-                <option value="en">en</option>
-                <option value="de">de</option>
+              <select className="ss-control" name="locale" defaultValue="tr">
+                <option value="tr">Türkçe (tr)</option>
+                <option value="en">İngilizce (en)</option>
+                <option value="de">Almanca (de)</option>
               </select>
             </label>
           </div>
@@ -190,6 +197,7 @@ export function AdminChatRulesPage({ locale }: { locale: Locale }) {
               <form className="ss-row" onSubmit={(event) => void onSave(item.publicId, event)}>
                 <div className="ss-row__main">
                   <input
+                    className="ss-control"
                     name="term"
                     defaultValue={item.term}
                     required
@@ -199,10 +207,15 @@ export function AdminChatRulesPage({ locale }: { locale: Locale }) {
                     suppressHydrationWarning
                   />
                   <span className="ss-row__meta">
-                    <select name="locale" defaultValue={item.locale} aria-label={t.locale}>
-                      <option value="tr">tr</option>
-                      <option value="en">en</option>
-                      <option value="de">de</option>
+                    <select
+                      className="ss-control ss-control--inline"
+                      name="locale"
+                      defaultValue={item.locale}
+                      aria-label={t.locale}
+                    >
+                      <option value="tr">Türkçe (tr)</option>
+                      <option value="en">İngilizce (en)</option>
+                      <option value="de">Almanca (de)</option>
                     </select>
                     <StatusTag>{item.active ? t.active : t.inactive}</StatusTag>
                   </span>

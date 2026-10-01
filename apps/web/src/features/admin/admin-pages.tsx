@@ -117,9 +117,18 @@ const copy = {
   tr: {
     lead: 'Platform yönetimi, onay kuyrukları ve moderasyon.',
     search: 'Ara',
-    searchPlaceholder: 'İsim veya kullanıcı adı',
+    searchPlaceholder: 'İsim, kullanıcı adı veya e-posta ile ara',
     emptyQueue: 'Bu kuyrukta bekleyen kayıt yok.',
     emptyUsers: 'Aramaya uygun kullanıcı bulunamadı.',
+    clearSearch: 'Temizle',
+    statusFilter: 'Durum',
+    allStatuses: 'Tüm durumlar',
+    statusActive: 'Aktif',
+    statusSuspended: 'Askıya alınmış',
+    statusDisabled: 'Devre dışı',
+    usersListed: 'kullanıcı listelendi',
+    loadMore: 'Daha fazla göster',
+    loading: 'Yükleniyor…',
     currentLocation: 'Mevcut konum',
     requestedLocation: 'Talep edilen konum',
     requestedAt: 'Talep tarihi',
@@ -151,7 +160,7 @@ const copy = {
     categoryInactive: 'Pasif',
     newCategory: 'Yeni kategori',
     categoryName: 'Kategori adı',
-    categorySlug: 'Kategori kısa adı (slug)',
+    categorySlug: 'Kategori kısa adı',
     categoryPosition: 'Sıra',
     price: 'Fiyat',
     duration: 'Süre (gün)',
@@ -185,9 +194,18 @@ const copy = {
   en: {
     lead: 'Platform administration, approval queues and moderation.',
     search: 'Search',
-    searchPlaceholder: 'Name or username',
+    searchPlaceholder: 'Search by name, username or email',
     emptyQueue: 'Nothing is waiting in this queue.',
     emptyUsers: 'No users matched the search.',
+    clearSearch: 'Clear',
+    statusFilter: 'Status',
+    allStatuses: 'All statuses',
+    statusActive: 'Active',
+    statusSuspended: 'Suspended',
+    statusDisabled: 'Disabled',
+    usersListed: 'users listed',
+    loadMore: 'Show more',
+    loading: 'Loading…',
     currentLocation: 'Current location',
     requestedLocation: 'Requested location',
     requestedAt: 'Requested at',
@@ -253,9 +271,18 @@ const copy = {
   de: {
     lead: 'Plattformverwaltung, Freigaben und Moderation.',
     search: 'Suchen',
-    searchPlaceholder: 'Name oder Benutzername',
+    searchPlaceholder: 'Nach Name, Benutzername oder E-Mail suchen',
     emptyQueue: 'In dieser Warteschlange ist nichts offen.',
     emptyUsers: 'Keine Nutzer gefunden.',
+    clearSearch: 'Zurücksetzen',
+    statusFilter: 'Status',
+    allStatuses: 'Alle Status',
+    statusActive: 'Aktiv',
+    statusSuspended: 'Gesperrt',
+    statusDisabled: 'Deaktiviert',
+    usersListed: 'Nutzer aufgelistet',
+    loadMore: 'Mehr anzeigen',
+    loading: 'Wird geladen…',
     currentLocation: 'Aktueller Standort',
     requestedLocation: 'Beantragter Standort',
     requestedAt: 'Beantragt am',
@@ -468,7 +495,20 @@ function QueueShell({
     <>
       {error ? <InlineAlert>{error}</InlineAlert> : null}
       <Panel>
-        <PanelHead title={title} description={items ? String(items.length) : undefined} />
+        <PanelHead
+          title={title}
+          description={
+            items
+              ? `${items.length} ${
+                  locale === 'tr'
+                    ? 'öğe listelendi'
+                    : locale === 'en'
+                      ? 'items listed'
+                      : 'Einträge gelistet'
+                }`
+              : undefined
+          }
+        />
         {items === null ? (
           <RowSkeleton count={4} />
         ) : items.length === 0 ? (
@@ -579,28 +619,60 @@ function DashboardView({ locale }: { locale: Locale }) {
   );
 }
 
+type UserStatusFilter = '' | 'active' | 'suspended' | 'disabled';
+
 function UsersView({ locale }: { locale: Locale }) {
   const t = copy[locale];
   const messages = getMessages(locale);
   const [query, setQuery] = useState('');
-  const [users, setUsers] = useState<AdminUser[] | null>(null);
+  const [appliedQuery, setAppliedQuery] = useState('');
+  const [status, setStatus] = useState<UserStatusFilter>('');
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [forbidden, setForbidden] = useState(false);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
 
-  const load = useCallback(async (q?: string) => {
-    setUsers(null);
+  const load = useCallback(async (q: string, nextStatus: UserStatusFilter, cursor?: string) => {
+    if (cursor) setLoadingMore(true);
+    else setLoading(true);
     try {
-      const response = await fetchAdminUsers(q ? { q, limit: 20 } : { limit: 20 });
-      setUsers(response.users);
+      const response = await fetchAdminUsers({
+        ...(q ? { q } : {}),
+        ...(nextStatus ? { status: nextStatus } : {}),
+        ...(cursor ? { cursor } : {}),
+        limit: 20,
+      });
+      setUsers((current) => (cursor ? [...current, ...response.users] : response.users));
+      setNextCursor(response.nextCursor);
     } catch (err) {
-      setUsers([]);
+      if (!cursor) setUsers([]);
       if (err instanceof AdminApiError && err.status === 403) setForbidden(true);
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
     }
   }, []);
 
   useEffect(() => {
-    void load();
+    void load('', '');
   }, [load]);
+
+  function applyFilters(nextStatus: UserStatusFilter = status) {
+    const q = query.trim();
+    setAppliedQuery(q);
+    setNextCursor(null);
+    void load(q, nextStatus);
+  }
+
+  function clearFilters() {
+    setQuery('');
+    setAppliedQuery('');
+    setStatus('');
+    setNextCursor(null);
+    void load('', '');
+  }
 
   if (forbidden) {
     return (
@@ -618,7 +690,7 @@ function UsersView({ locale }: { locale: Locale }) {
           className="adm-filterbar"
           onSubmit={(event) => {
             event.preventDefault();
-            void load(query.trim());
+            applyFilters();
           }}
         >
           <label className="ss-label ss-label--inline">
@@ -631,58 +703,109 @@ function UsersView({ locale }: { locale: Locale }) {
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
+          <label className="ss-label ss-label--inline">
+            <span className="ss-sr-only">{t.statusFilter}</span>
+            <select
+              className="ss-control"
+              value={status}
+              suppressHydrationWarning
+              onChange={(event) => {
+                const next = event.target.value as UserStatusFilter;
+                setStatus(next);
+                const q = query.trim();
+                setAppliedQuery(q);
+                setNextCursor(null);
+                void load(q, next);
+              }}
+            >
+              <option value="">{t.allStatuses}</option>
+              <option value="active">{t.statusActive}</option>
+              <option value="suspended">{t.statusSuspended}</option>
+              <option value="disabled">{t.statusDisabled}</option>
+            </select>
+          </label>
           <button type="submit" className="ss-button ss-button--secondary ss-button--sm">
             <IconSearch size={16} />
             {t.search}
           </button>
+          {appliedQuery || status ? (
+            <button
+              type="button"
+              className="ss-button ss-button--ghost ss-button--sm"
+              onClick={clearFilters}
+            >
+              {t.clearSearch}
+            </button>
+          ) : null}
         </form>
       </Panel>
 
       <Panel>
-        <PanelHead title={adminLabels(locale).nav.users} />
-        {users === null ? (
+        <PanelHead
+          title={adminLabels(locale).nav.users}
+          description={
+            loading
+              ? undefined
+              : `${users.length} ${t.usersListed}${nextCursor ? '…' : ''}`
+          }
+        />
+        {loading ? (
           <RowSkeleton count={5} />
         ) : users.length === 0 ? (
           <PanelBody>
             <EmptyBlock inline icon={<IconUsers size={24} />} title={t.emptyUsers} />
           </PanelBody>
         ) : (
-          <ul className="ss-rows">
-            {users.map((user) => (
-              <li key={user.publicId}>
+          <>
+            <ul className="ss-rows">
+              {users.map((user) => (
+                <li key={user.publicId}>
+                  <button
+                    type="button"
+                    className="user-row adm-user-row-button"
+                    onClick={() => setSelectedUserId(user.publicId)}
+                    aria-expanded={selectedUserId === user.publicId}
+                  >
+                    <UserAvatar name={`${user.firstName} ${user.lastName ?? ''}`} size="md" />
+                    <div className="user-row__text">
+                      <span className="user-row__name">
+                        {user.firstName} {user.lastName}
+                      </span>
+                      <span className="user-row__handle">@{user.username}</span>
+                      <span className="user-row__meta">
+                        {user.reportSummary.open} {t.open} / {user.reportSummary.total}{' '}
+                        {t.reportSummary}
+                      </span>
+                    </div>
+                    <div className="user-row__actions">
+                      {user.premium.isPremium ? (
+                        <StatusTag tone="premium">{t.premium}</StatusTag>
+                      ) : null}
+                      {user.activeSanctions.map((sanction) => (
+                        <StatusTag key={sanction.publicId} tone="danger" outline>
+                          {messages.states[sanction.sanctionType] ??
+                            sanction.sanctionType.replace(/_/g, ' ')}
+                        </StatusTag>
+                      ))}
+                      <StatusBadge status={user.accountStatus} messages={messages} />
+                    </div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {nextCursor ? (
+              <PanelBody>
                 <button
                   type="button"
-                  className="user-row adm-user-row-button"
-                  onClick={() => setSelectedUserId(user.publicId)}
-                  aria-expanded={selectedUserId === user.publicId}
+                  className="ss-button ss-button--secondary"
+                  disabled={loadingMore}
+                  onClick={() => void load(appliedQuery, status, nextCursor)}
                 >
-                  <UserAvatar name={`${user.firstName} ${user.lastName ?? ''}`} size="md" />
-                  <div className="user-row__text">
-                    <span className="user-row__name">
-                      {user.firstName} {user.lastName}
-                    </span>
-                    <span className="user-row__handle">@{user.username}</span>
-                    <span className="user-row__meta">
-                      {user.reportSummary.open} {t.open} / {user.reportSummary.total}{' '}
-                      {t.reportSummary}
-                    </span>
-                  </div>
-                  <div className="user-row__actions">
-                    {user.premium.isPremium ? (
-                      <StatusTag tone="premium">{t.premium}</StatusTag>
-                    ) : null}
-                    {user.activeSanctions.map((sanction) => (
-                      <StatusTag key={sanction.publicId} tone="danger" outline>
-                        {messages.states[sanction.sanctionType] ??
-                          sanction.sanctionType.replace(/_/g, ' ')}
-                      </StatusTag>
-                    ))}
-                    <StatusBadge status={user.accountStatus} messages={messages} />
-                  </div>
+                  {loadingMore ? t.loading : t.loadMore}
                 </button>
-              </li>
-            ))}
-          </ul>
+              </PanelBody>
+            ) : null}
+          </>
         )}
       </Panel>
       {selectedUserId ? (
@@ -799,18 +922,60 @@ function OrganizationQueue({
   const messages = getMessages(locale);
   const labels = adminLabels(locale);
   const [reason, setReason] = useState('');
-  const queue = useQueue<OrganizationManage>(async () => {
-    const items = await fetchPendingOrganizations(20);
-    return type ? items.filter((item) => item.type === type) : items;
-  }, t.error);
+  const [items, setItems] = useState<OrganizationManage[] | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [forbidden, setForbidden] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  function decide(publicId: string, decision: ApprovalDecision | 'suspend') {
+  const load = useCallback(
+    async (cursor?: string) => {
+      if (cursor) setLoadingMore(true);
+      setError(null);
+      try {
+        const response = await fetchPendingOrganizations({
+          limit: 20,
+          ...(cursor ? { cursor } : {}),
+          ...(type ? { type } : {}),
+        });
+        setItems((current) =>
+          cursor && current ? [...current, ...response.organizations] : response.organizations,
+        );
+        setNextCursor(response.nextCursor);
+      } catch (err) {
+        if (!cursor) {
+          setItems([]);
+          if (err instanceof AdminApiError && err.status === 403) setForbidden(true);
+          else setError(t.error);
+        }
+      } finally {
+        setLoadingMore(false);
+      }
+    },
+    [t.error, type],
+  );
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function decide(publicId: string, decision: ApprovalDecision | 'suspend') {
     if (decision !== 'approve' && !reason.trim()) {
-      queue.setError(t.reasonRequired);
+      setError(t.reasonRequired);
       return;
     }
-    void queue.run(() => decideOrganization(publicId, decision, reason.trim() || undefined));
-    setReason('');
+    setBusy(true);
+    setError(null);
+    try {
+      await decideOrganization(publicId, decision, reason.trim() || undefined);
+      setReason('');
+      await load();
+    } catch {
+      setError(t.error);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -823,14 +988,14 @@ function OrganizationQueue({
             ? labels.nav.businesses
             : labels.nav.businesses
       }
-      forbidden={queue.forbidden}
-      error={queue.error}
-      items={queue.items}
+      forbidden={forbidden}
+      error={error}
+      items={items}
       emptyTitle={t.emptyQueue}
-      onRetry={() => void queue.refresh()}
+      onRetry={() => void load()}
     >
       <ul className="ss-rows">
-        {(queue.items ?? []).map((organization) => (
+        {(items ?? []).map((organization) => (
           <li key={organization.publicId}>
             <div className="adm-case">
               <div className="adm-case__head">
@@ -850,7 +1015,7 @@ function OrganizationQueue({
               </div>
               <DecisionBar
                 t={t}
-                busy={queue.busy}
+                busy={busy}
                 reason={reason}
                 onReason={setReason}
                 actions={
@@ -858,7 +1023,7 @@ function OrganizationQueue({
                     <button
                       type="button"
                       className="ss-button ss-button--primary ss-button--sm"
-                      disabled={queue.busy}
+                      disabled={busy}
                       onClick={() => decide(organization.publicId, 'approve')}
                     >
                       <IconCheck size={16} />
@@ -867,7 +1032,7 @@ function OrganizationQueue({
                     <button
                       type="button"
                       className="ss-button ss-button--secondary ss-button--sm"
-                      disabled={queue.busy}
+                      disabled={busy}
                       onClick={() => decide(organization.publicId, 'request-changes')}
                     >
                       <IconEdit size={16} />
@@ -876,7 +1041,7 @@ function OrganizationQueue({
                     <button
                       type="button"
                       className="ss-button ss-button--ghost ss-button--sm"
-                      disabled={queue.busy}
+                      disabled={busy}
                       onClick={() => decide(organization.publicId, 'reject')}
                     >
                       <IconClose size={16} />
@@ -889,6 +1054,24 @@ function OrganizationQueue({
           </li>
         ))}
       </ul>
+      {nextCursor ? (
+        <div style={{ padding: 'var(--space-md) var(--space-lg)' }}>
+          <button
+            type="button"
+            className="ss-button ss-button--secondary ss-button--sm"
+            disabled={loadingMore}
+            onClick={() => void load(nextCursor)}
+          >
+            {loadingMore
+              ? messages.shell.loading
+              : locale === 'tr'
+                ? 'Daha fazla göster'
+                : locale === 'en'
+                  ? 'Load more'
+                  : 'Mehr laden'}
+          </button>
+        </div>
+      ) : null}
     </QueueShell>
   );
 }
@@ -943,11 +1126,11 @@ function GroupCategoriesView({ locale }: { locale: Locale }) {
         >
           <div className="ss-form__grid">
             <label className="ss-label">
-              slug
+              {t.categorySlug}
               <input name="slug" required minLength={2} suppressHydrationWarning />
             </label>
             <label className="ss-label">
-              {labels.nav.groupCategories}
+              {t.categoryName}
               <input name="nameKey" required minLength={2} suppressHydrationWarning />
             </label>
           </div>
@@ -1481,6 +1664,9 @@ function SanctionsView({ locale }: { locale: Locale }) {
                     <IconBan size={16} />{' '}
                     {messages.states[sanction.sanctionType] ??
                       sanction.sanctionType.replace(/_/g, ' ')}
+                    {sanction.restrictionScope
+                      ? ` (${messages.states[sanction.restrictionScope] ?? sanction.restrictionScope})`
+                      : ''}
                   </span>
                   <span className="ss-row__meta ss-clamp-2">
                     {messages.states[sanction.reasonCode] ?? sanction.reasonCode.replace(/_/g, ' ')}
@@ -1546,8 +1732,17 @@ function AppealsView({ locale }: { locale: Locale }) {
             <div className="adm-case">
               <div className="adm-case__head">
                 <div className="ss-row__main">
-                  <span className="ss-row__title">{labels.nav.appeals}</span>
+                  <span className="ss-row__title">
+                    {locale === 'tr' ? 'Kullanıcı İtirazı' : labels.nav.appeals} ·{' '}
+                    <small>{formatDateTime(appeal.createdAt, locale)}</small>
+                  </span>
                   <span className="ss-row__meta ss-clamp-2">{appeal.message}</span>
+                  {appeal.reviewNote ? (
+                    <span className="ss-row__meta">
+                      {locale === 'tr' ? 'İnceleme notu: ' : 'Review note: '}
+                      {appeal.reviewNote}
+                    </span>
+                  ) : null}
                 </div>
                 <StatusBadge status={appeal.status} messages={messages} />
               </div>
@@ -1605,34 +1800,195 @@ function AppealsView({ locale }: { locale: Locale }) {
 
 function AuditView({ locale }: { locale: Locale }) {
   const t = copy[locale];
+  const messages = getMessages(locale);
   const labels = adminLabels(locale);
-  const queue = useQueue<AuditEvent>(async () => (await fetchAudit({ limit: 30 })).events, t.error);
+  const [events, setEvents] = useState<AuditEvent[] | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [forbidden, setForbidden] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(
+    async (cursor?: string) => {
+      if (cursor) setLoadingMore(true);
+      setError(null);
+      try {
+        const response = await fetchAudit({ limit: 30, ...(cursor ? { cursor } : {}) });
+        setEvents((current) =>
+          cursor && current ? [...current, ...response.events] : response.events,
+        );
+        setNextCursor(response.nextCursor);
+      } catch (err) {
+        if (!cursor) {
+          setEvents([]);
+          if (err instanceof AdminApiError && err.status === 403) setForbidden(true);
+          else setError(t.error);
+        }
+      } finally {
+        setLoadingMore(false);
+      }
+    },
+    [t.error],
+  );
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   return (
     <QueueShell
       locale={locale}
       title={labels.nav.audit}
-      forbidden={queue.forbidden}
-      error={queue.error}
-      items={queue.items}
+      forbidden={forbidden}
+      error={error}
+      items={events}
       emptyTitle={t.emptyQueue}
-      onRetry={() => void queue.refresh()}
+      onRetry={() => void load()}
     >
-      <AuditList events={queue.items ?? []} locale={locale} />
+      <AuditList events={events ?? []} locale={locale} />
+      {nextCursor ? (
+        <div style={{ padding: 'var(--space-md) var(--space-lg)' }}>
+          <button
+            type="button"
+            className="ss-button ss-button--secondary ss-button--sm"
+            disabled={loadingMore}
+            onClick={() => void load(nextCursor)}
+          >
+            {loadingMore
+              ? messages.shell.loading
+              : locale === 'tr'
+                ? 'Daha fazla göster'
+                : locale === 'en'
+                  ? 'Load more'
+                  : 'Mehr laden'}
+          </button>
+        </div>
+      ) : null}
     </QueueShell>
   );
 }
 
+const AUDIT_ACTION_LABELS: Record<Locale, Record<string, string>> = {
+  tr: {
+    'sanction.issue': 'Yaptırım uygulandı',
+    'sanction.revoke': 'Yaptırım kaldırıldı',
+    'report.resolve': 'Şikâyet sonuçlandırıldı',
+    'report.dismiss': 'Şikâyet kapatıldı',
+    'report.assign': 'Şikâyet üstlenildi',
+    'report.remove_message': 'Şikâyet mesajı kaldırıldı',
+    'appeal.approve': 'İtiraz kabul edildi',
+    'appeal.reject': 'İtiraz reddedildi',
+    'post.remove': 'Paylaşım kaldırıldı',
+    'comment.remove': 'Yorum kaldırıldı',
+    'premium.grant': 'Premium tanımlandı',
+    'premium.revoke': 'Premium sonlandırıldı',
+    'badge.assign': 'Rozet verildi',
+    'badge.remove': 'Rozet geri alındı',
+    approve: 'Onaylandı',
+    reject: 'Reddedildi',
+    'request-changes': 'Düzeltme istendi',
+    suspend: 'Askıya alındı',
+    close: 'Kapatıldı',
+    cancel: 'İptal edildi',
+    ban_member: 'Üye yasaklandı',
+    unban_member: 'Üye yasağı kaldırıldı',
+    remove_member: 'Üye çıkarıldı',
+    change_role: 'Rol değiştirildi',
+    update_group: 'Grup güncellendi',
+    update_appearance: 'Görünüm güncellendi',
+    clear_appearance: 'Görünüm temizlendi',
+    hide_post: 'Paylaşım gizlendi',
+    hide_comment: 'Yorum gizlendi',
+    confirm: 'Onaylandı',
+    accept: 'Kabul edildi',
+    open: 'Açıldı',
+  },
+  en: {
+    'sanction.issue': 'Sanction issued',
+    'sanction.revoke': 'Sanction revoked',
+    'report.resolve': 'Report resolved',
+    'report.dismiss': 'Report dismissed',
+    'report.assign': 'Report taken on',
+    'report.remove_message': 'Report message removed',
+    'appeal.approve': 'Appeal accepted',
+    'appeal.reject': 'Appeal rejected',
+    'post.remove': 'Post removed',
+    'comment.remove': 'Comment removed',
+    'premium.grant': 'Premium granted',
+    'premium.revoke': 'Premium ended',
+    'badge.assign': 'Badge assigned',
+    'badge.remove': 'Badge removed',
+    approve: 'Approved',
+    reject: 'Rejected',
+    'request-changes': 'Changes requested',
+    suspend: 'Suspended',
+    close: 'Closed',
+    cancel: 'Cancelled',
+    ban_member: 'Member banned',
+    unban_member: 'Member unbanned',
+    remove_member: 'Member removed',
+    change_role: 'Role changed',
+    update_group: 'Group updated',
+    update_appearance: 'Appearance updated',
+    clear_appearance: 'Appearance cleared',
+    hide_post: 'Post hidden',
+    hide_comment: 'Comment hidden',
+    confirm: 'Confirmed',
+    accept: 'Accepted',
+    open: 'Opened',
+  },
+  de: {
+    'sanction.issue': 'Sanktion verhängt',
+    'sanction.revoke': 'Sanktion aufgehoben',
+    'report.resolve': 'Meldung abgeschlossen',
+    'report.dismiss': 'Meldung geschlossen',
+    'report.assign': 'Meldung übernommen',
+    'report.remove_message': 'Meldungsnachricht entfernt',
+    'appeal.approve': 'Einspruch angenommen',
+    'appeal.reject': 'Einspruch abgelehnt',
+    'post.remove': 'Beitrag entfernt',
+    'comment.remove': 'Kommentar entfernt',
+    'premium.grant': 'Premium gewährt',
+    'premium.revoke': 'Premium beendet',
+    'badge.assign': 'Abzeichen vergeben',
+    'badge.remove': 'Abzeichen entfernt',
+    approve: 'Freigegeben',
+    reject: 'Abgelehnt',
+    'request-changes': 'Änderungen angefordert',
+    suspend: 'Gesperrt',
+    close: 'Geschlossen',
+    cancel: 'Abgebrochen',
+    ban_member: 'Mitglied gesperrt',
+    unban_member: 'Mitglied entsperrt',
+    remove_member: 'Mitglied entfernt',
+    change_role: 'Rolle geändert',
+    update_group: 'Gruppe aktualisiert',
+    update_appearance: 'Darstellung aktualisiert',
+    clear_appearance: 'Darstellung zurückgesetzt',
+    hide_post: 'Beitrag ausgeblendet',
+    hide_comment: 'Kommentar ausgeblendet',
+    confirm: 'Bestätigt',
+    accept: 'Angenommen',
+    open: 'Geöffnet',
+  },
+};
+
+function auditActionLabel(action: string, locale: Locale): string {
+  return AUDIT_ACTION_LABELS[locale][action] ?? action.replace(/[._]/g, ' ');
+}
+
 function AuditList({ events, locale }: { events: AuditEvent[]; locale: Locale }) {
+  const messages = getMessages(locale);
   return (
     <ul className="adm-audit">
       {events.map((event) => (
         <li className="adm-audit__item" key={event.publicId}>
           <span className="adm-audit__dot" aria-hidden="true" />
           <div className="adm-audit__body">
-            <span className="adm-audit__action">{event.action.replace(/[._]/g, ' ')}</span>
+            <span className="adm-audit__action">{auditActionLabel(event.action, locale)}</span>
             <span className="adm-audit__meta" suppressHydrationWarning>
-              {event.targetType.replace(/_/g, ' ')} · {formatDateTime(event.createdAt, locale)}
+              {messages.states[event.targetType] ?? event.targetType.replace(/_/g, ' ')} ·{' '}
+              {formatDateTime(event.createdAt, locale)}
             </span>
           </div>
         </li>
@@ -1787,7 +2143,8 @@ function PremiumAdminView({ locale }: { locale: Locale }) {
                       {plan.code === 'monthly' ? t.monthly : t.yearly}
                     </span>
                     <span className="ss-row__meta">
-                      {t.duration}: {plan.durationDays}
+                      {t.duration}: {plan.durationDays}{' '}
+                      {locale === 'tr' ? 'gün' : locale === 'en' ? 'days' : 'Tage'}
                     </span>
                   </div>
                   <div className="ss-row__aside">

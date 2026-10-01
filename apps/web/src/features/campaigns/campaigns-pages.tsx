@@ -1467,14 +1467,36 @@ export function AdminCampaignsPage({ locale }: { locale: Locale }) {
   return (
     <div className="ss-page">
       <header className="ss-head">
-        <h1 className="ss-head__title">{t.pending}</h1>
+        <div className="ss-head__text">
+          <h1 className="ss-head__title">{t.pending}</h1>
+          <p className="ss-head__lead">
+            {locale === 'tr'
+              ? 'İşletmeler tarafından oluşturulan ve onay bekleyen kampanyaları inceleyin.'
+              : t.lead}
+          </p>
+        </div>
       </header>
       {error ? <InlineAlert>{error}</InlineAlert> : null}
       <Panel>
+        <PanelHead
+          title={t.pending}
+          description={
+            campaigns
+              ? `${campaigns.length} ${
+                  locale === 'tr' ? 'kampanya listelendi' : locale === 'en' ? 'campaigns' : 'Einträge'
+                }`
+              : undefined
+          }
+        />
         <PanelBody>
           <label className="ss-label">
             {t.reason}
-            <input value={reason} onChange={(event) => setReason(event.target.value)} />
+            <input
+              className="ss-control"
+              value={reason}
+              placeholder={locale === 'tr' ? 'Red gerekçesi (isteğe bağlı)' : t.reason}
+              onChange={(event) => setReason(event.target.value)}
+            />
           </label>
         </PanelBody>
         {campaigns === null ? (

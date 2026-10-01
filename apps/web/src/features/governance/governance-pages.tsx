@@ -20,7 +20,7 @@ import {
 import { listDistricts, listProvinces } from '../auth/api';
 import { publicUserPath } from '../auth/routes';
 import { fetchMyGroups } from '../groups/groups-api';
-import type { Locale } from '../locale';
+import { type Locale, getMessages } from '../locale';
 import {
   COMMUNITY_ROLES,
   createCommunityApplication,
@@ -397,11 +397,13 @@ export function AdminCommunityApplicationsPage({
       <ErrorBlock
         title={t.loadError}
         description={error}
-        actions={<RetryButton label="Retry" onClick={() => void load()} />}
+        actions={<RetryButton label={getMessages(locale).shell.retry} onClick={() => void load()} />}
       />
     );
   }
   if (items === null) return <RowSkeleton count={4} />;
+
+  const messages = getMessages(locale);
 
   return (
     <div className="ss-stack">
@@ -418,25 +420,35 @@ export function AdminCommunityApplicationsPage({
       {items.length === 0 ? (
         <EmptyBlock title={t.emptyAdmin} description={t.lead} />
       ) : (
-        <ul className="ss-rows">
-          {items.map((item) => (
-            <li key={item.publicId} className="ss-row">
-              <UserAvatar
-                name={item.applicant.displayName}
-                href={publicUserPath(locale, item.applicant.username)}
-                size="md"
-              />
-              <div>
-                <strong>
-                  {item.applicant.displayName} @{item.applicant.username}
-                </strong>
-                <p className="ss-head__lead" style={{ margin: 0 }}>
-                  {t.roles[item.role]} · {scopeLabel(item)}
-                </p>
-                <p className="ss-head__lead" style={{ margin: 0 }}>
-                  {item.applicant.districtName ?? item.applicant.provinceName} ·{' '}
-                  {item.applicant.accountStatus} · {formatDateTime(item.createdAt, locale)}
-                </p>
+        <>
+          <p className="ss-caption" style={{ margin: 0 }}>
+            {items.length}{' '}
+            {locale === 'tr'
+              ? 'başvuru listelendi'
+              : locale === 'en'
+                ? 'applications listed'
+                : 'Bewerbungen gelistet'}
+          </p>
+          <ul className="ss-rows">
+            {items.map((item) => (
+              <li key={item.publicId} className="ss-row">
+                <UserAvatar
+                  name={item.applicant.displayName}
+                  href={publicUserPath(locale, item.applicant.username)}
+                  size="md"
+                />
+                <div>
+                  <strong>
+                    {item.applicant.displayName} @{item.applicant.username}
+                  </strong>
+                  <p className="ss-head__lead" style={{ margin: 0 }}>
+                    {t.roles[item.role]} · {scopeLabel(item)}
+                  </p>
+                  <p className="ss-head__lead" style={{ margin: 0 }}>
+                    {item.applicant.districtName ?? item.applicant.provinceName} ·{' '}
+                    {messages.states[item.applicant.accountStatus] ?? item.applicant.accountStatus} ·{' '}
+                    {formatDateTime(item.createdAt, locale)}
+                  </p>
                 <p className="ss-head__lead">{item.statement}</p>
                 {item.experience ? <p className="ss-head__lead">{item.experience}</p> : null}
               </div>
@@ -461,6 +473,7 @@ export function AdminCommunityApplicationsPage({
             </li>
           ))}
         </ul>
+        </>
       )}
     </div>
   );

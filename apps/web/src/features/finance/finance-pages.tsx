@@ -136,16 +136,26 @@ function EftQueue({ locale }: { locale: Locale }) {
   const t = copy[locale];
   const messages = getMessages(locale);
   const [requests, setRequests] = useState<BankTransferRequest[] | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [forbidden, setForbidden] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (cursor?: string) => {
+    if (cursor) setLoadingMore(true);
     try {
-      const response = await fetchAdminEftRequests({ limit: 30 });
-      setRequests(response.requests);
+      const response = await fetchAdminEftRequests({ limit: 20, ...(cursor ? { cursor } : {}) });
+      setRequests((current) =>
+        cursor && current ? [...current, ...response.requests] : response.requests,
+      );
+      setNextCursor(response.nextCursor);
     } catch {
-      setRequests([]);
-      setForbidden(true);
+      if (!cursor) {
+        setRequests([]);
+        setForbidden(true);
+      }
+    } finally {
+      setLoadingMore(false);
     }
   }, []);
 
@@ -173,9 +183,25 @@ function EftQueue({ locale }: { locale: Locale }) {
     );
   }
 
+  const rejectReason =
+    locale === 'tr'
+      ? 'Yönetim tarafından reddedildi'
+      : locale === 'en'
+        ? 'Rejected by management'
+        : 'Von der Verwaltung abgelehnt';
+
   return (
     <Panel>
-      <PanelHead title={t.eft} />
+      <PanelHead
+        title={t.eft}
+        description={
+          requests
+            ? `${requests.length} ${
+                locale === 'tr' ? 'talep listelendi' : locale === 'en' ? 'requests' : 'Einträge'
+              }`
+            : undefined
+        }
+      />
       {requests === null ? (
         <RowSkeleton count={3} />
       ) : requests.length === 0 ? (
@@ -183,50 +209,68 @@ function EftQueue({ locale }: { locale: Locale }) {
           <EmptyBlock inline icon={<IconBank size={24} />} title={t.emptyEft} />
         </PanelBody>
       ) : (
-        <ul className="ss-rows">
-          {requests.map((request) => (
-            <li key={request.publicId}>
-              <div className="ss-row">
-                <div className="ss-row__main">
-                  <span className="ss-row__title ss-money">
-                    {formatMoney(request.amountKurus, locale)}
-                  </span>
-                  <span className="ss-row__meta" suppressHydrationWarning>
-                    <code className="ss-code">{request.referenceCode}</code> ·{' '}
-                    {formatDateTime(request.createdAt, locale)}
-                  </span>
+        <>
+          <ul className="ss-rows">
+            {requests.map((request) => (
+              <li key={request.publicId}>
+                <div className="ss-row">
+                  <div className="ss-row__main">
+                    <span className="ss-row__title ss-money">
+                      {formatMoney(request.amountKurus, locale)}
+                    </span>
+                    <span className="ss-row__meta" suppressHydrationWarning>
+                      <code className="ss-code">{request.referenceCode}</code> ·{' '}
+                      {formatDateTime(request.createdAt, locale)}
+                    </span>
+                  </div>
+                  <div className="ss-row__aside">
+                    <StatusBadge status={request.status} messages={messages} />
+                    {request.status === 'pending' ? (
+                      <>
+                        <button
+                          type="button"
+                          className="ss-button ss-button--primary ss-button--sm"
+                          disabled={busy}
+                          onClick={() => void run(() => approveEft(request.publicId))}
+                        >
+                          <IconCheck size={16} />
+                          {t.approve}
+                        </button>
+                        <button
+                          type="button"
+                          className="ss-button ss-button--ghost ss-button--sm"
+                          disabled={busy}
+                          onClick={() => void run(() => rejectEft(request.publicId, rejectReason))}
+                        >
+                          <IconClose size={16} />
+                          {t.reject}
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
                 </div>
-                <div className="ss-row__aside">
-                  <StatusBadge status={request.status} messages={messages} />
-                  {request.status === 'pending' ? (
-                    <>
-                      <button
-                        type="button"
-                        className="ss-button ss-button--primary ss-button--sm"
-                        disabled={busy}
-                        onClick={() => void run(() => approveEft(request.publicId))}
-                      >
-                        <IconCheck size={16} />
-                        {t.approve}
-                      </button>
-                      <button
-                        type="button"
-                        className="ss-button ss-button--ghost ss-button--sm"
-                        disabled={busy}
-                        onClick={() =>
-                          void run(() => rejectEft(request.publicId, 'admin_rejected'))
-                        }
-                      >
-                        <IconClose size={16} />
-                        {t.reject}
-                      </button>
-                    </>
-                  ) : null}
-                </div>
-              </div>
-            </li>
-          ))}
-        </ul>
+              </li>
+            ))}
+          </ul>
+          {nextCursor ? (
+            <PanelBody>
+              <button
+                type="button"
+                className="ss-button ss-button--secondary ss-button--sm"
+                disabled={loadingMore}
+                onClick={() => void refresh(nextCursor)}
+              >
+                {loadingMore
+                  ? messages.shell.loading
+                  : locale === 'tr'
+                    ? 'Daha fazla göster'
+                    : locale === 'en'
+                      ? 'Load more'
+                      : 'Mehr laden'}
+              </button>
+            </PanelBody>
+          ) : null}
+        </>
       )}
     </Panel>
   );
@@ -269,14 +313,25 @@ function ProviderList({ locale }: { locale: Locale }) {
                         : 'Shopier'}
                   </span>
                   <span className="ss-row__meta">
-                    {t.environment}: {provider.environment}
+                    {t.environment}:{' '}
+                    {provider.environment === 'live'
+                      ? locale === 'tr'
+                        ? 'Canlı ortam'
+                        : locale === 'en'
+                          ? 'Live'
+                          : 'Live-Umgebung'
+                      : locale === 'tr'
+                        ? 'Test ortamı'
+                        : locale === 'en'
+                          ? 'Test'
+                          : 'Test-Umgebung'}
                   </span>
                 </div>
                 <div className="ss-row__aside">
                   <StatusTag tone={provider.enabled ? 'success' : 'neutral'}>
                     {provider.enabled
-                      ? (messages.states.active ?? 'active')
-                      : (messages.states.disabled ?? 'disabled')}
+                      ? (messages.states.active ?? 'Aktif')
+                      : (messages.states.disabled ?? 'Devre dışı')}
                   </StatusTag>
                   <button
                     type="button"
