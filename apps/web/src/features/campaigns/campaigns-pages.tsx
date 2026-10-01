@@ -1483,7 +1483,11 @@ export function AdminCampaignsPage({ locale }: { locale: Locale }) {
           description={
             campaigns
               ? `${campaigns.length} ${
-                  locale === 'tr' ? 'kampanya listelendi' : locale === 'en' ? 'campaigns' : 'Einträge'
+                  locale === 'tr'
+                    ? 'kampanya listelendi'
+                    : locale === 'en'
+                      ? 'campaigns'
+                      : 'Einträge'
                 }`
               : undefined
           }

@@ -471,17 +471,13 @@ export function AdminUserManagement({
         <div className="adm-user-grid">
           <Info
             label={t.plan}
-            value={
-              detail.membership.planCode === 'yearly' ? t.planYearly : t.planMonthly
-            }
+            value={detail.membership.planCode === 'yearly' ? t.planYearly : t.planMonthly}
           />
           <Info label={t.starts} value={formatDateTime(detail.membership.startsAt, locale)} />
           <Info label={t.ends} value={formatDateTime(detail.membership.expiresAt, locale)} />
           <Info
             label={t.source}
-            value={
-              detail.membership.source === 'purchase' ? t.sourcePurchase : t.sourceAdmin
-            }
+            value={detail.membership.source === 'purchase' ? t.sourcePurchase : t.sourceAdmin}
           />
         </div>
       ) : (
@@ -500,8 +496,8 @@ export function AdminUserManagement({
               .filter((plan) => plan.active)
               .map((plan) => (
                 <option key={plan.publicId} value={plan.publicId}>
-                  {plan.code === 'yearly' ? t.planYearly : t.planMonthly} ·{' '}
-                  {plan.durationDays} {t.daySuffix}
+                  {plan.code === 'yearly' ? t.planYearly : t.planMonthly} · {plan.durationDays}{' '}
+                  {t.daySuffix}
                 </option>
               ))}
           </select>
@@ -694,7 +690,8 @@ export function AdminUserManagement({
                   {post.event?.title ??
                     post.group?.name ??
                     post.organization?.name ??
-                    (messages.states[post.scope] ?? post.scope)}
+                    messages.states[post.scope] ??
+                    post.scope}
                 </small>
               </div>
               {post.status !== 'deleted' ? (
@@ -772,7 +769,13 @@ export function AdminUserManagement({
         ) : null}
         {error ? <InlineAlert>{error}</InlineAlert> : null}
         <Tabs
-          aria-label={locale === 'tr' ? 'Kullanıcı yönetimi' : locale === 'de' ? 'Nutzerverwaltung' : 'User management'}
+          aria-label={
+            locale === 'tr'
+              ? 'Kullanıcı yönetimi'
+              : locale === 'de'
+                ? 'Nutzerverwaltung'
+                : 'User management'
+          }
           onValueChange={(value) => {
             if (value === 'posts' && posts === null) void loadPosts();
           }}

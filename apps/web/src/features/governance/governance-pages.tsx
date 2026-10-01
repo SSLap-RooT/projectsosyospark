@@ -397,7 +397,9 @@ export function AdminCommunityApplicationsPage({
       <ErrorBlock
         title={t.loadError}
         description={error}
-        actions={<RetryButton label={getMessages(locale).shell.retry} onClick={() => void load()} />}
+        actions={
+          <RetryButton label={getMessages(locale).shell.retry} onClick={() => void load()} />
+        }
       />
     );
   }
@@ -446,33 +448,33 @@ export function AdminCommunityApplicationsPage({
                   </p>
                   <p className="ss-head__lead" style={{ margin: 0 }}>
                     {item.applicant.districtName ?? item.applicant.provinceName} ·{' '}
-                    {messages.states[item.applicant.accountStatus] ?? item.applicant.accountStatus} ·{' '}
-                    {formatDateTime(item.createdAt, locale)}
+                    {messages.states[item.applicant.accountStatus] ?? item.applicant.accountStatus}{' '}
+                    · {formatDateTime(item.createdAt, locale)}
                   </p>
-                <p className="ss-head__lead">{item.statement}</p>
-                {item.experience ? <p className="ss-head__lead">{item.experience}</p> : null}
-              </div>
-              <div className="ss-btn-row">
-                <button
-                  type="button"
-                  className="ss-button ss-button--primary ss-button--sm"
-                  disabled={busy}
-                  onClick={() => void decide(item.publicId, 'approve')}
-                >
-                  {t.approve}
-                </button>
-                <button
-                  type="button"
-                  className="ss-button ss-button--secondary ss-button--sm"
-                  disabled={busy}
-                  onClick={() => void decide(item.publicId, 'reject')}
-                >
-                  {t.reject}
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
+                  <p className="ss-head__lead">{item.statement}</p>
+                  {item.experience ? <p className="ss-head__lead">{item.experience}</p> : null}
+                </div>
+                <div className="ss-btn-row">
+                  <button
+                    type="button"
+                    className="ss-button ss-button--primary ss-button--sm"
+                    disabled={busy}
+                    onClick={() => void decide(item.publicId, 'approve')}
+                  >
+                    {t.approve}
+                  </button>
+                  <button
+                    type="button"
+                    className="ss-button ss-button--secondary ss-button--sm"
+                    disabled={busy}
+                    onClick={() => void decide(item.publicId, 'reject')}
+                  >
+                    {t.reject}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
         </>
       )}
     </div>

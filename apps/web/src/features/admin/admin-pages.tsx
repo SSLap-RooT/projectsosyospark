@@ -744,9 +744,7 @@ function UsersView({ locale }: { locale: Locale }) {
         <PanelHead
           title={adminLabels(locale).nav.users}
           description={
-            loading
-              ? undefined
-              : `${users.length} ${t.usersListed}${nextCursor ? '…' : ''}`
+            loading ? undefined : `${users.length} ${t.usersListed}${nextCursor ? '…' : ''}`
           }
         />
         {loading ? (
