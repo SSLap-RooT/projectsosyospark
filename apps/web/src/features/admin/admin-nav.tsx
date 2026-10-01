@@ -47,6 +47,7 @@ export type AdminNavKey =
   | 'badges'
   | 'survey'
   | 'systemMessages'
+  | 'contact'
   | 'reports'
   | 'sanctions'
   | 'appeals'
@@ -65,6 +66,7 @@ export interface AdminLabels {
   console: string;
   tag: string;
   backToApp: string;
+  skipToContent: string;
   sections: {
     overview: string;
     applications: string;
@@ -148,6 +150,12 @@ export const ADMIN_NAV_GROUPS: {
         icon: <IconInbox />,
         superAdminOnly: true,
       },
+      {
+        key: 'contact',
+        route: 'adminContact',
+        icon: <IconInbox />,
+        superAdminOnly: true,
+      },
     ],
   },
   {
@@ -181,6 +189,7 @@ const LABELS: Record<Locale, AdminLabels> = {
     console: 'SosyoSpark Yönetim',
     tag: 'Yönetim',
     backToApp: 'Uygulamaya dön',
+    skipToContent: 'İçeriğe geç',
     sections: {
       overview: 'Genel',
       applications: 'Başvurular',
@@ -195,17 +204,17 @@ const LABELS: Record<Locale, AdminLabels> = {
       dashboard: 'Panel',
       users: 'Kullanıcılar',
       locationChanges: 'Konum Değişikliği Talepleri',
-      organizations: 'İşletmeler',
+      organizations: 'Kuruluşlar',
       businesses: 'İşletmeler',
       institutions: 'Kurumlar',
       communityGroup: 'Grup Yöneticileri',
       communityProvince: 'İl Yöneticileri',
       communityDistrict: 'İlçe Yöneticileri',
       groups: 'Gruplar',
-      groupCategories: 'Grup kategorileri',
-      events: 'Onay bekleyenler',
-      eventCategories: 'Etkinlik kategorileri',
-      hosting: 'Ev sahipliği',
+      groupCategories: 'Grup Kategorileri',
+      events: 'Etkinlikler',
+      eventCategories: 'Etkinlik Kategorileri',
+      hosting: 'Ev Sahipliği',
       auctions: 'İhaleler',
       ads: 'Reklamlar',
       campaigns: 'Kampanyalar',
@@ -214,8 +223,9 @@ const LABELS: Record<Locale, AdminLabels> = {
       financeEft: 'EFT',
       financeProviders: 'Ödeme sağlayıcıları',
       badges: 'Rozetler',
-      survey: 'Sosyal Profil Soruları',
-      systemMessages: 'Sistem mesajları',
+      survey: 'İlgi Alanları',
+      systemMessages: 'Sistem Mesajları',
+      contact: 'İletişim Talepleri',
       reports: 'Şikâyetler',
       sanctions: 'Yaptırımlar',
       appeals: 'İtirazlar',
@@ -227,6 +237,7 @@ const LABELS: Record<Locale, AdminLabels> = {
     console: 'SosyoSpark Admin',
     tag: 'Admin',
     backToApp: 'Back to app',
+    skipToContent: 'Skip to content',
     sections: {
       overview: 'Overview',
       applications: 'Applications',
@@ -249,7 +260,7 @@ const LABELS: Record<Locale, AdminLabels> = {
       communityDistrict: 'District managers',
       groups: 'Groups',
       groupCategories: 'Group categories',
-      events: 'Pending approval',
+      events: 'Events',
       eventCategories: 'Event categories',
       hosting: 'Event hosting',
       auctions: 'Auctions',
@@ -260,8 +271,9 @@ const LABELS: Record<Locale, AdminLabels> = {
       financeEft: 'Transfers',
       financeProviders: 'Providers',
       badges: 'Badges',
-      survey: 'Social Profile Questions',
+      survey: 'Interests',
       systemMessages: 'System messages',
+      contact: 'Contact requests',
       reports: 'Reports',
       sanctions: 'Sanctions',
       appeals: 'Appeals',
@@ -273,6 +285,7 @@ const LABELS: Record<Locale, AdminLabels> = {
     console: 'SosyoSpark Verwaltung',
     tag: 'Admin',
     backToApp: 'Zurück zur App',
+    skipToContent: 'Zum Inhalt springen',
     sections: {
       overview: 'Übersicht',
       applications: 'Bewerbungen',
@@ -295,7 +308,7 @@ const LABELS: Record<Locale, AdminLabels> = {
       communityDistrict: 'Bezirksverwalter',
       groups: 'Gruppen',
       groupCategories: 'Gruppenkategorien',
-      events: 'Offene Freigaben',
+      events: 'Veranstaltungen',
       eventCategories: 'Veranstaltungskategorien',
       hosting: 'Gastgeberverwaltung',
       auctions: 'Ausschreibungen',
@@ -306,8 +319,9 @@ const LABELS: Record<Locale, AdminLabels> = {
       financeEft: 'Überweisungen',
       financeProviders: 'Anbieter',
       badges: 'Abzeichen',
-      survey: 'Sozialprofil-Fragen',
+      survey: 'Interessen',
       systemMessages: 'Systemnachrichten',
+      contact: 'Kontaktanfragen',
       reports: 'Meldungen',
       sanctions: 'Sanktionen',
       appeals: 'Einsprüche',

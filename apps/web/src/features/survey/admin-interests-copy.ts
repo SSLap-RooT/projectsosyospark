@@ -61,6 +61,8 @@ export const interestCopy = {
     advanced: 'Kategori ve anket ayarları',
     advancedHelp:
       'Kategorileri, sosyal profil sorularını, cevapları ve eşleştirme etkilerini buradan yönetin.',
+    moveUp: 'Yukarı taşı',
+    moveDown: 'Aşağı taşı',
   },
   en: {
     title: 'Interests',
@@ -119,6 +121,8 @@ export const interestCopy = {
     sensitive: 'This interest cannot be added under the existing content rules.',
     advanced: 'Category and survey settings',
     advancedHelp: 'Manage categories, social profile questions, answers and matching effects here.',
+    moveUp: 'Move up',
+    moveDown: 'Move down',
   },
   de: {
     title: 'Interessen',
@@ -178,6 +182,8 @@ export const interestCopy = {
     sensitive: 'Dieses Interesse ist nach den bestehenden Inhaltsregeln nicht zulässig.',
     advanced: 'Kategorie- und Umfrageeinstellungen',
     advancedHelp: 'Verwalten Sie Kategorien, Sozialprofil-Fragen, Antworten und Matching-Effekte.',
+    moveUp: 'Nach oben',
+    moveDown: 'Nach unten',
   },
 } as const;
 

@@ -414,9 +414,11 @@ export async function updateAdminEventCategory(
   ).categories;
 }
 
-export async function fetchPendingGroups(limit = 20) {
-  return groupsResponseSchema.parse(await json(url('/api/v1/admin/groups/pending', { limit })))
-    .groups;
+export async function fetchPendingGroups(cursor?: string) {
+  const response = groupsResponseSchema.parse(
+    await json(url('/api/v1/admin/groups/pending', { limit: 20, ...(cursor ? { cursor } : {}) })),
+  );
+  return { items: response.groups, nextCursor: response.nextCursor };
 }
 
 export async function fetchAdminGroups(query: Partial<AdminGroupsQuery> = {}) {
@@ -475,9 +477,11 @@ export async function decideGroup(publicId: string, decision: ApprovalDecision, 
   ).group;
 }
 
-export async function fetchPendingEvents(limit = 20) {
-  return eventsResponseSchema.parse(await json(url('/api/v1/admin/events/pending', { limit })))
-    .events;
+export async function fetchPendingEvents(cursor?: string) {
+  const response = eventsResponseSchema.parse(
+    await json(url('/api/v1/admin/events/pending', { limit: 20, ...(cursor ? { cursor } : {}) })),
+  );
+  return { items: response.events, nextCursor: response.nextCursor };
 }
 
 export async function decideEvent(

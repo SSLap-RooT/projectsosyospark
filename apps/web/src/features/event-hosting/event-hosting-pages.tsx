@@ -13,14 +13,16 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { formatDateTime, formatMoney } from '../../components/format';
 import {
   EmptyBlock,
+  ErrorBlock,
   InlineAlert,
   Panel,
   PanelBody,
   PanelHead,
+  RetryButton,
   RowSkeleton,
   StatusTag,
 } from '../../components/ui';
-import type { Locale } from '../locale';
+import { getMessages, type Locale } from '../locale';
 import { businessFacilitiesCopy } from '../organizations/business-facilities';
 import { adminHostingCopy } from './admin-hosting-copy';
 import adminStyles from './admin-hosting.module.css';
@@ -737,6 +739,7 @@ export function GroupHostingManagementPanel({
 
 export function AdminHostingPage({ locale }: { locale: Locale }) {
   const t = adminHostingCopy[locale];
+  const messages = getMessages(locale);
   const [rounds, setRounds] = useState<ManagedEventHostingRound[] | null>(null);
   const [detail, setDetail] = useState<ManagedEventHostingRound | null>(null);
   const [reason, setReason] = useState('');
@@ -746,10 +749,18 @@ export function AdminHostingPage({ locale }: { locale: Locale }) {
   const [loadingDetail, setLoadingDetail] = useState(false);
   const detailPanel = useRef<HTMLElement>(null);
   const detailId = detail?.publicId;
-  const load = useCallback(async () => setRounds(await fetchAdminHostingRounds()), []);
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      setRounds(await fetchAdminHostingRounds());
+    } catch {
+      // Liste boşaltılmaz; hata durumunda yeniden deneme ekranı gösterilir.
+      setError(t.listError);
+    }
+  }, [t.listError]);
   useEffect(() => {
-    void load().catch(() => setError(t.listError));
-  }, [load, t.listError]);
+    void load();
+  }, [load]);
   useEffect(() => {
     if (!detailId) return;
     detailPanel.current?.focus({ preventScroll: true });
@@ -807,14 +818,23 @@ export function AdminHostingPage({ locale }: { locale: Locale }) {
           <p className="ss-head__lead">{t.adminLead}</p>
         </div>
       </header>
-      {error ? <InlineAlert>{error}</InlineAlert> : null}
+      {error && rounds !== null ? <InlineAlert>{error}</InlineAlert> : null}
       {notice ? <InlineAlert tone="success">{notice}</InlineAlert> : null}
       {rounds === null ? (
-        !error ? (
+        error ? (
+          <Panel>
+            <PanelBody>
+              <ErrorBlock
+                title={error}
+                actions={<RetryButton label={messages.shell.retry} onClick={() => void load()} />}
+              />
+            </PanelBody>
+          </Panel>
+        ) : (
           <Panel>
             <RowSkeleton count={4} />
           </Panel>
-        ) : null
+        )
       ) : rounds.length === 0 ? (
         <EmptyBlock title={t.empty} description={t.emptyHelp} />
       ) : (
@@ -1018,7 +1038,7 @@ function OfferCard({
           offer.hostingFeeOfferKurus !== null ? (
             <Fact label={t.amount} value={formatMoney(offer.hostingFeeOfferKurus, locale)} />
           ) : (
-            <Fact label="Katılım" value="Katılım Hakkı" />
+            <Fact label={adminCopy.legacyCompensation} value={adminCopy.legacyCompensationValue} />
           )
         ) : null}
         {eligibility ? (

@@ -249,24 +249,33 @@ export function AdminAuctionsPage({ locale }: { locale: Locale }) {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [forbidden, setForbidden] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async (cursor?: string) => {
-    if (cursor) setLoadingMore(true);
-    try {
-      const result = await fetchAdminAuctions({ limit: 20, ...(cursor ? { cursor } : {}) });
-      setAuctions((current) =>
-        cursor && current ? [...current, ...result.auctions] : result.auctions,
-      );
-      setNextCursor(result.nextCursor);
-    } catch {
-      if (!cursor) {
-        setAuctions([]);
-        setForbidden(true);
+  const load = useCallback(
+    async (cursor?: string) => {
+      if (cursor) setLoadingMore(true);
+      setError(null);
+      try {
+        const result = await fetchAdminAuctions({ limit: 20, ...(cursor ? { cursor } : {}) });
+        setAuctions((current) =>
+          cursor && current ? [...current, ...result.auctions] : result.auctions,
+        );
+        setNextCursor(result.nextCursor);
+      } catch (err) {
+        // Yalnızca gerçek yetki hatası "yetkin yok" ekranını açar; ağ ve
+        // sunucu hataları yeniden denenebilir bir uyarı olarak gösterilir.
+        if (!cursor && err instanceof AuctionsApiError && err.status === 403) {
+          setForbidden(true);
+        } else {
+          if (!cursor) setAuctions([]);
+          setError(t.error);
+        }
+      } finally {
+        setLoadingMore(false);
       }
-    } finally {
-      setLoadingMore(false);
-    }
-  }, []);
+    },
+    [t.error],
+  );
 
   useEffect(() => {
     void load();
@@ -295,6 +304,15 @@ export function AdminAuctionsPage({ locale }: { locale: Locale }) {
           title={messages.shell.forbiddenTitle}
           description={messages.shell.forbiddenBody}
         />
+      ) : error ? (
+        <Panel>
+          <PanelBody>
+            <ErrorBlock
+              title={error}
+              actions={<RetryButton label={messages.shell.retry} onClick={() => void load()} />}
+            />
+          </PanelBody>
+        </Panel>
       ) : auctions === null ? (
         <Panel>
           <RowSkeleton count={4} />
@@ -303,16 +321,7 @@ export function AdminAuctionsPage({ locale }: { locale: Locale }) {
         <EmptyBlock icon={<IconGavel size={24} />} title={t.empty} />
       ) : (
         <Panel>
-          <PanelHead
-            title={t.admin}
-            description={`${auctions.length} ${
-              locale === 'tr'
-                ? 'ihale listelendi'
-                : locale === 'en'
-                  ? 'auctions listed'
-                  : 'Auktionen gelistet'
-            }`}
-          />
+          <PanelHead title={t.admin} description={`${auctions.length} ${t.auctionsListed}`} />
           <ul className="ss-rows">
             {auctions.map((auction) => (
               <li key={auction.publicId}>
@@ -418,6 +427,25 @@ export function AdminAuctionDetailPage({ locale, publicId }: { locale: Locale; p
     } finally {
       setBusy(false);
     }
+  }
+
+  // Hata durumunda iskelet göstermek sayfayı sonsuza dek yükleniyor gibi
+  // bırakırdı; önce hata ve yeniden deneme yolu gösterilir.
+  if (error && !auction) {
+    return (
+      <div className="ss-page">
+        <Panel>
+          <PanelBody>
+            <ErrorBlock
+              title={error}
+              actions={
+                <RetryButton label={getMessages(locale).shell.retry} onClick={() => void load()} />
+              }
+            />
+          </PanelBody>
+        </Panel>
+      </div>
+    );
   }
 
   if (!auction) {

@@ -24,10 +24,12 @@ import {
 import { StatusBadge } from '../../components/status-badge';
 import {
   EmptyBlock,
+  ErrorBlock,
   InlineAlert,
   Panel,
   PanelBody,
   PanelHead,
+  RetryButton,
   RowSkeleton,
   StatusTag,
   TabNav,
@@ -112,6 +114,12 @@ const copy = {
     resume: 'Yeniden aktifleştir',
     archive: 'Arşivle',
     pending: 'Onay bekleyen kampanyalar',
+    pendingLead: 'İşletmeler tarafından oluşturulan ve onay bekleyen kampanyaları inceleyin.',
+    campaignsListed: 'kampanya listelendi',
+    emptyPending: 'Onay bekleyen kampanya yok.',
+    rejectReasonDefault: 'Yönetim tarafından uygun bulunmadı.',
+    rejectReasonPlaceholder: 'Red gerekçesi (isteğe bağlı)',
+    loadError: 'Kampanyalar yüklenemedi.',
     approve: 'Onayla',
     reject: 'Reddet',
     reason: 'Gerekçe',
@@ -217,6 +225,12 @@ const copy = {
     resume: 'Reactivate',
     archive: 'Archive',
     pending: 'Campaigns awaiting review',
+    pendingLead: 'Review campaigns created by businesses and awaiting approval.',
+    campaignsListed: 'campaigns listed',
+    emptyPending: 'No campaigns are awaiting approval.',
+    rejectReasonDefault: 'Not approved by management.',
+    rejectReasonPlaceholder: 'Rejection reason (optional)',
+    loadError: 'Campaigns could not be loaded.',
     approve: 'Approve',
     reject: 'Reject',
     reason: 'Reason',
@@ -321,6 +335,12 @@ const copy = {
     resume: 'Wieder aktivieren',
     archive: 'Archivieren',
     pending: 'Kampagnen in Prüfung',
+    pendingLead: 'Prüfen Sie von Unternehmen erstellte Kampagnen, die auf Freigabe warten.',
+    campaignsListed: 'Kampagnen gelistet',
+    emptyPending: 'Keine Kampagnen warten auf Freigabe.',
+    rejectReasonDefault: 'Von der Verwaltung nicht freigegeben.',
+    rejectReasonPlaceholder: 'Ablehnungsgrund (optional)',
+    loadError: 'Kampagnen konnten nicht geladen werden.',
     approve: 'Freigeben',
     reject: 'Ablehnen',
     reason: 'Begründung',
@@ -1448,65 +1468,77 @@ export function AdminCampaignsPage({ locale }: { locale: Locale }) {
   const t = copy[locale];
   const messages = getMessages(locale);
   const [campaigns, setCampaigns] = useState<PromoCampaign[] | null>(null);
-  const [reason, setReason] = useState('');
+  // Gerekçe satır bazında tutulur; tek bir ortak alan tüm satırları etkilerdi.
+  const [reasons, setReasons] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setError(null);
     try {
       setCampaigns(await fetchPendingCampaigns());
     } catch {
-      setError(t.error);
-      setCampaigns([]);
+      // Hata boş listeyle karıştırılmamalı; "kayıt yok" mesajı yanıltıcı olur.
+      setError(t.loadError);
     }
-  }, [t.error]);
+  }, [t.loadError]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  async function decide(campaign: PromoCampaign, decision: 'approve' | 'reject') {
+    if (busyId) return;
+    setBusyId(campaign.publicId);
+    setError(null);
+    try {
+      if (decision === 'approve') await approveCampaign(campaign.publicId);
+      else
+        await rejectCampaign(
+          campaign.publicId,
+          reasons[campaign.publicId]?.trim() || t.rejectReasonDefault,
+        );
+      setCampaigns((current) =>
+        (current ?? []).filter((item) => item.publicId !== campaign.publicId),
+      );
+      setReasons((current) => {
+        const next = { ...current };
+        delete next[campaign.publicId];
+        return next;
+      });
+    } catch {
+      setError(t.error);
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   return (
     <div className="ss-page">
       <header className="ss-head">
         <div className="ss-head__text">
           <h1 className="ss-head__title">{t.pending}</h1>
-          <p className="ss-head__lead">
-            {locale === 'tr'
-              ? 'İşletmeler tarafından oluşturulan ve onay bekleyen kampanyaları inceleyin.'
-              : t.lead}
-          </p>
+          <p className="ss-head__lead">{t.pendingLead}</p>
         </div>
       </header>
-      {error ? <InlineAlert>{error}</InlineAlert> : null}
       <Panel>
         <PanelHead
           title={t.pending}
-          description={
-            campaigns
-              ? `${campaigns.length} ${
-                  locale === 'tr'
-                    ? 'kampanya listelendi'
-                    : locale === 'en'
-                      ? 'campaigns'
-                      : 'Einträge'
-                }`
-              : undefined
-          }
+          description={campaigns && !error ? `${campaigns.length} ${t.campaignsListed}` : undefined}
         />
-        <PanelBody>
-          <label className="ss-label">
-            {t.reason}
-            <input
-              className="ss-control"
-              value={reason}
-              placeholder={locale === 'tr' ? 'Red gerekçesi (isteğe bağlı)' : t.reason}
-              onChange={(event) => setReason(event.target.value)}
+        {error ? (
+          <PanelBody>
+            <ErrorBlock
+              title={error}
+              actions={<RetryButton label={messages.shell.retry} onClick={() => void load()} />}
             />
-          </label>
-        </PanelBody>
-        {campaigns === null ? (
+          </PanelBody>
+        ) : campaigns === null ? (
           <RowSkeleton count={3} />
         ) : campaigns.length === 0 ? (
-          <EmptyBlock title={t.empty} />
+          <PanelBody>
+            <EmptyBlock inline title={t.emptyPending} />
+          </PanelBody>
         ) : (
           <ul className="ss-rows">
             {campaigns.map((campaign) => (
@@ -1515,22 +1547,37 @@ export function AdminCampaignsPage({ locale }: { locale: Locale }) {
                   <div className="ss-row__main">
                     <span className="ss-row__title">{campaign.title}</span>
                     <span className="ss-row__meta">{campaign.organizationName}</span>
+                    <label className="ss-label ss-row__meta">
+                      {t.reason}
+                      <input
+                        className="ss-control"
+                        value={reasons[campaign.publicId] ?? ''}
+                        placeholder={t.rejectReasonPlaceholder}
+                        disabled={busyId !== null}
+                        onChange={(event) =>
+                          setReasons((current) => ({
+                            ...current,
+                            [campaign.publicId]: event.target.value,
+                          }))
+                        }
+                      />
+                    </label>
                   </div>
                   <div className="ss-row__aside">
                     <StatusBadge status={campaign.status} messages={messages} />
                     <button
                       type="button"
                       className="ss-button ss-button--primary ss-button--sm"
-                      onClick={() => void approveCampaign(campaign.publicId).then(load)}
+                      disabled={busyId !== null}
+                      onClick={() => void decide(campaign, 'approve')}
                     >
                       {t.approve}
                     </button>
                     <button
                       type="button"
                       className="ss-button ss-button--secondary ss-button--sm"
-                      onClick={() =>
-                        void rejectCampaign(campaign.publicId, reason || 'Uygun değil').then(load)
-                      }
+                      disabled={busyId !== null}
+                      onClick={() => void decide(campaign, 'reject')}
                     >
                       {t.reject}
                     </button>

@@ -175,6 +175,13 @@
   padding: var(--ss-pad-card-compact, 0.75rem);
 }
 
+/* Yönetim konsolunda bir panel içinde art arda gelen gövde bölümleri
+   ayırt edilebilmeli. Kural yalnız .adm kapsamına alındı; üye tarafındaki
+   sayfaların görünümü bu değişiklikten etkilenmez. */
+.adm .ss-panel__body + .ss-panel__body {
+  border-top: 1px solid var(--ss-color-border-subtle);
+}
+
 .ss-panel__foot {
   display: flex;
   flex-wrap: wrap;
@@ -983,6 +990,13 @@ select.ss-control {
   border-color: var(--ss-color-border);
 }
 
+/* Satır içi kullanılan seçim alanları tam genişliğe yayılmaz. */
+.ss-control--inline {
+  width: auto;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
 .ss-form input:focus-visible,
 .ss-form select:focus-visible,
 .ss-form textarea:focus-visible,
@@ -1424,6 +1438,31 @@ select.ss-control {
 .ss-metric__hint {
   color: var(--ss-color-text-muted);
   font-size: var(--ss-font-size-xs);
+}
+
+/* Panel metriğini ilgili yönetim sayfasına bağlayan sarmalayıcı. */
+.ss-metric-link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--ss-radius-md);
+}
+
+.ss-metric-link:hover .ss-metric,
+.ss-metric-link:focus-visible .ss-metric {
+  background: var(--ss-color-bg-surface);
+  box-shadow: var(--ss-shadow-sm);
+}
+
+.ss-metric-link:focus-visible {
+  outline: 2px solid var(--ss-color-brand-400);
+  outline-offset: 2px;
+}
+
+/* Listelerin altındaki "N kayıt" gibi ikincil açıklama metni. */
+.ss-caption {
+  color: var(--ss-color-text-muted);
+  font-size: var(--ss-font-size-sm);
 }
 
 /* --------------------------------------------------------------- filters */

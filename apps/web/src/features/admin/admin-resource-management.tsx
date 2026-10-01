@@ -9,7 +9,14 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from '../../components/confirm-dialog';
 import { StatusBadge } from '../../components/status-badge';
-import { InlineAlert, Panel, PanelBody, PanelHead, RowSkeleton } from '../../components/ui';
+import {
+  EmptyBlock,
+  InlineAlert,
+  Panel,
+  PanelBody,
+  PanelHead,
+  RowSkeleton,
+} from '../../components/ui';
 import { getMessages, type Locale } from '../locale';
 import {
   AdminApiError,
@@ -51,6 +58,8 @@ const copy = {
     readonly: 'Bu kayıt salt okunur.',
     saved: 'İşlem kaydedildi.',
     warning: 'Bu işlem kaydın durumunu değiştirir. Gerekçe denetim kaydına eklenir.',
+    listedGroups: 'grup listelendi',
+    listedEvents: 'etkinlik listelendi',
   },
   en: {
     groups: 'All groups',
@@ -61,7 +70,7 @@ const copy = {
     close: 'Close details',
     name: 'Name / title',
     description: 'Description',
-    category: 'Category (slug)',
+    category: 'Category',
     summary: 'Summary',
     agenda: 'Agenda',
     notes: 'Participant notes',
@@ -79,6 +88,8 @@ const copy = {
     readonly: 'This record is read-only.',
     saved: 'Changes saved.',
     warning: 'This changes the record status. The reason is recorded in the audit log.',
+    listedGroups: 'groups listed',
+    listedEvents: 'events listed',
   },
   de: {
     groups: 'Alle Gruppen',
@@ -89,7 +100,7 @@ const copy = {
     close: 'Details schließen',
     name: 'Name / Titel',
     description: 'Beschreibung',
-    category: 'Kategorie (Slug)',
+    category: 'Kategorie',
     summary: 'Zusammenfassung',
     agenda: 'Programm',
     notes: 'Teilnehmerhinweise',
@@ -107,6 +118,8 @@ const copy = {
     readonly: 'Dieser Eintrag ist schreibgeschützt.',
     saved: 'Änderungen gespeichert.',
     warning: 'Dies ändert den Status. Die Begründung wird im Audit-Protokoll gespeichert.',
+    listedGroups: 'Gruppen gelistet',
+    listedEvents: 'Veranstaltungen gelistet',
   },
 };
 type Resource = Group | Event;
@@ -257,19 +270,12 @@ export function AdminResourceManagement({
           </button>
         </div>
         {error ? <InlineAlert>{error}</InlineAlert> : null}
-        {saved ? <p role="status">{t.saved}</p> : null}
+        {saved ? <InlineAlert tone="success">{t.saved}</InlineAlert> : null}
         {busy ? <RowSkeleton /> : null}
-        {!busy && !error && !items.length ? <p>{t.empty}</p> : null}
+        {!busy && !error && !items.length ? <EmptyBlock title={t.empty} /> : null}
         {items.length > 0 ? (
-          <p className="ss-caption" style={{ margin: 'var(--space-xs) 0' }}>
-            {items.length}{' '}
-            {kind === 'groups'
-              ? locale === 'tr'
-                ? 'grup listelendi'
-                : 'groups listed'
-              : locale === 'tr'
-                ? 'etkinlik listelendi'
-                : 'events listed'}
+          <p className="ss-caption">
+            {items.length} {kind === 'groups' ? t.listedGroups : t.listedEvents}
           </p>
         ) : null}
         <ul className="ss-rows">

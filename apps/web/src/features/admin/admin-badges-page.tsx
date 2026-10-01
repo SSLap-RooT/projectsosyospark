@@ -4,15 +4,17 @@ import type { BadgeDefinition } from '@sosyospark/contracts';
 import { useCallback, useEffect, useState } from 'react';
 import {
   EmptyBlock,
+  ErrorBlock,
   ForbiddenBlock,
   InlineAlert,
   Panel,
   PanelBody,
   PanelHead,
+  RetryButton,
   RowSkeleton,
   StatusTag,
 } from '../../components/ui';
-import type { Locale } from '../locale';
+import { getMessages, type Locale } from '../locale';
 import { adminLabels } from './admin-nav';
 import { AdminApiError, fetchAdminBadges } from './admin-api';
 import { AdminBadgeForm, AdminBadgeIconForm } from './admin-badge-form';
@@ -21,6 +23,7 @@ import styles from './admin-badges.module.css';
 
 export function AdminBadgesPage({ locale }: { locale: Locale }) {
   const t = badgeFormCopy[locale];
+  const messages = getMessages(locale);
   const [items, setItems] = useState<BadgeDefinition[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -28,6 +31,8 @@ export function AdminBadgesPage({ locale }: { locale: Locale }) {
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(async () => {
+    // Önceki hata temizlenmezse başarılı yeniden denemeden sonra da görünür kalır.
+    setError(null);
     try {
       setItems(await fetchAdminBadges());
       setForbidden(false);
@@ -66,7 +71,6 @@ export function AdminBadgesPage({ locale }: { locale: Locale }) {
 
   return (
     <div className="ss-stack">
-      {error ? <InlineAlert>{error}</InlineAlert> : null}
       {notice ? <InlineAlert tone="success">{notice}</InlineAlert> : null}
       <Panel aria-label={t.add}>
         <PanelHead title={t.add} description={t.createHelp} />
@@ -74,14 +78,21 @@ export function AdminBadgesPage({ locale }: { locale: Locale }) {
           <AdminBadgeForm locale={locale} busy={busy} run={run} />
         </PanelBody>
       </Panel>
-      {items === null ? (
+      {error ? (
+        <Panel>
+          <PanelBody>
+            <ErrorBlock
+              title={error}
+              actions={<RetryButton label={messages.shell.retry} onClick={() => void refresh()} />}
+            />
+          </PanelBody>
+        </Panel>
+      ) : items === null ? (
         <Panel>
           <RowSkeleton count={3} />
         </Panel>
       ) : items.length === 0 ? (
-        !error ? (
-          <EmptyBlock title={t.empty} description={t.emptyHelp} />
-        ) : null
+        <EmptyBlock title={t.empty} description={t.emptyHelp} />
       ) : (
         items.map((badge) => (
           <Panel key={badge.publicId} aria-label={badgeDisplayText(badge, locale, 'name')}>
@@ -91,7 +102,16 @@ export function AdminBadgesPage({ locale }: { locale: Locale }) {
             />
             <PanelBody>
               <div className={styles.status}>
-                {badge.iconUrl ? <img src={badge.iconUrl} alt="" width={48} height={48} /> : null}
+                {badge.iconUrl ? (
+                  <img
+                    src={badge.iconUrl}
+                    alt=""
+                    width={48}
+                    height={48}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                ) : null}
                 <StatusTag plain>{badge.active ? t.active : t.inactive}</StatusTag>
               </div>
               <AdminBadgeForm

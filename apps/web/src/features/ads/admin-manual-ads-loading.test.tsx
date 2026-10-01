@@ -81,7 +81,7 @@ describe('manual ad initial load and retry lifecycle', () => {
     else await screen.findByRole('heading', { name: ad.title });
     expect(screen.queryByText('Yükleniyor…')).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Yeniden dene' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tekrar dene' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Kaydet' })).toBeEnabled();
     rerender(<AdminAdsPage locale="tr" />);
     await expectNoAutomaticRetry(1);
@@ -101,11 +101,11 @@ describe('manual ad initial load and retry lifecycle', () => {
           : json(url === businessesPath ? businesses : { ads: [ad] }),
       );
       const { rerender } = render(<AdminAdsPage locale="tr" />);
-      expect(await screen.findByRole('alert')).toHaveTextContent('İşlem tamamlanamadı.');
+      expect(await screen.findByRole('alert')).toHaveTextContent('Reklam listesi yüklenemedi.');
       expect(screen.queryByText('private error details')).not.toBeInTheDocument();
       expect(screen.queryByText('Yükleniyor…')).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Kaydet' })).toBeDisabled();
-      expect(screen.getByRole('button', { name: 'Yeniden dene' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Tekrar dene' })).toBeEnabled();
       // The other endpoint succeeding must not expose a partially loaded form.
       expect(screen.queryByRole('heading', { name: ad.title })).not.toBeInTheDocument();
       rerender(<AdminAdsPage locale="tr" />);
@@ -125,7 +125,7 @@ describe('manual ad initial load and retry lifecycle', () => {
       render(<AdminAdsPage locale="tr" />);
       await screen.findByRole('alert');
       expect(screen.queryByText('Yükleniyor…')).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Yeniden dene' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Tekrar dene' })).toBeEnabled();
       await expectNoAutomaticRetry(1);
     },
   );
@@ -147,10 +147,10 @@ describe('manual ad initial load and retry lifecycle', () => {
     fetchMock.mockImplementation(async (url) =>
       url === businessesPath ? delayedBusinesses : json({ ads: [ad] }),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Yeniden dene' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tekrar dene' }));
     expect(screen.getByRole('status')).toHaveTextContent('Yükleniyor…');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Yeniden dene' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tekrar dene' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Kaydet' })).toBeDisabled();
     expectRequestsPerEndpoint(2);
     await act(async () => {

@@ -118,8 +118,8 @@ describe('admin resource API helpers', () => {
       .mockResolvedValueOnce(response({ events: [event], nextCursor: null }))
       .mockResolvedValueOnce(response({ group }))
       .mockResolvedValueOnce(response({ event }));
-    expect(await fetchPendingGroups()).toEqual([group]);
-    expect(await fetchPendingEvents()).toEqual([event]);
+    expect(await fetchPendingGroups()).toEqual({ items: [group], nextCursor: null });
+    expect(await fetchPendingEvents()).toEqual({ items: [event], nextCursor: null });
     await decideGroup(publicId, 'approve');
     await decideEvent(publicId, 'request-changes', 'Add details');
     expect(
