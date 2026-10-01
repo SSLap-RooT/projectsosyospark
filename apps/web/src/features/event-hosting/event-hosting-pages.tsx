@@ -1212,6 +1212,9 @@ function statusLabel(locale: Locale, status: string) {
       disqualified: 'Uygun değil',
       selected: 'Seçildi',
       not_selected: 'Seçilmedi',
+      active: 'Aktif',
+      provisional: 'Geçici kabul',
+      replaced: 'Değiştirildi',
     },
     en: {
       draft: 'Draft',
@@ -1228,6 +1231,9 @@ function statusLabel(locale: Locale, status: string) {
       disqualified: 'Disqualified',
       selected: 'Selected',
       not_selected: 'Not selected',
+      active: 'Active',
+      provisional: 'Provisional',
+      replaced: 'Replaced',
     },
     de: {
       draft: 'Entwurf',
@@ -1244,6 +1250,9 @@ function statusLabel(locale: Locale, status: string) {
       disqualified: 'Disqualifiziert',
       selected: 'Ausgewählt',
       not_selected: 'Nicht ausgewählt',
+      active: 'Aktiv',
+      provisional: 'Vorläufig',
+      replaced: 'Ersetzt',
     },
   };
   return labels[locale][status] ?? status.replace(/_/g, ' ');

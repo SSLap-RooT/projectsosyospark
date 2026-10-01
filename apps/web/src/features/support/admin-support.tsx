@@ -9,7 +9,7 @@ import {
   type ContactTicket,
 } from '@sosyospark/contracts';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { InlineAlert, Panel, PanelBody } from '../../components/ui';
+import { InlineAlert, Panel, PanelBody, PanelHead, StatusTag } from '../../components/ui';
 import { formatDate } from '../../components/format';
 import type { Locale } from '../locale';
 import { supportRequest } from './support-api';
@@ -178,8 +178,17 @@ export function AdminContactTickets({ locale }: { locale: Locale }) {
     }
   }
   return (
-    <div className={styles.stack}>
-      <h1>{t.tickets}</h1>
+    <div className={`ss-page ${styles.stack}`}>
+      <header className="ss-head">
+        <div className="ss-head__text">
+          <h1 className="ss-head__title">{t.tickets}</h1>
+          <p className="ss-head__lead">
+            {locale === 'tr'
+              ? 'Kullanıcılar tarafından iletilen iletişim ve destek taleplerini inceleyin.'
+              : t.lead}
+          </p>
+        </div>
+      </header>
       {error ? <InlineAlert>{error}</InlineAlert> : null}
       {tickets === null ? (
         <p>{t.loading}</p>
@@ -188,18 +197,25 @@ export function AdminContactTickets({ locale }: { locale: Locale }) {
       ) : (
         tickets.map((ticket) => (
           <Panel key={ticket.publicId}>
+            <PanelHead
+              title={ticket.subject}
+              description={`${t.topics[ticket.topic] ?? ticket.topic} · ${formatDate(
+                ticket.createdAt,
+                locale,
+              )}`}
+            />
             <PanelBody>
-              <h2>{ticket.subject}</h2>
+              <div className="ss-row__aside" style={{ marginBottom: 'var(--space-sm)' }}>
+                <StatusTag tone={ticket.resolved ? 'success' : 'warning'}>
+                  {ticket.resolved ? t.resolved : t.open}
+                </StatusTag>
+              </div>
               <p>
-                {t.topics[ticket.topic]} · {ticket.resolved ? t.resolved : t.open} ·{' '}
-                {formatDate(ticket.createdAt, locale)}
-              </p>
-              <p>
-                {t.email}: {ticket.email}
+                <strong>{t.email}:</strong> {ticket.email}
               </p>
               <p className={styles.body}>{ticket.body}</p>
               <button
-                className="ss-button ss-button--secondary"
+                className="ss-button ss-button--secondary ss-button--sm"
                 disabled={busy}
                 onClick={() => void resolve(ticket)}
               >

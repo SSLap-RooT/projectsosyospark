@@ -327,10 +327,14 @@ export async function decideLocationChangeRequest(
   ).request;
 }
 
-export async function fetchPendingOrganizations(limit = 20) {
+export async function fetchPendingOrganizations(query?: {
+  limit?: number;
+  cursor?: string;
+  type?: 'business' | 'institution';
+}) {
   return organizationMineResponseSchema.parse(
-    await json(url('/api/v1/admin/organizations/pending', { limit })),
-  ).organizations;
+    await json(url('/api/v1/admin/organizations/pending', query ?? { limit: 20 })),
+  );
 }
 
 export async function decideOrganization(

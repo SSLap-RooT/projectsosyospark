@@ -246,16 +246,31 @@ export function AdminAuctionsPage({ locale }: { locale: Locale }) {
   const t = text[locale];
   const messages = getMessages(locale);
   const [auctions, setAuctions] = useState<AdminAuction[] | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [forbidden, setForbidden] = useState(false);
 
-  useEffect(() => {
-    void fetchAdminAuctions({ limit: 20 })
-      .then((result) => setAuctions(result.auctions))
-      .catch(() => {
+  const load = useCallback(async (cursor?: string) => {
+    if (cursor) setLoadingMore(true);
+    try {
+      const result = await fetchAdminAuctions({ limit: 20, ...(cursor ? { cursor } : {}) });
+      setAuctions((current) =>
+        cursor && current ? [...current, ...result.auctions] : result.auctions,
+      );
+      setNextCursor(result.nextCursor);
+    } catch {
+      if (!cursor) {
         setAuctions([]);
         setForbidden(true);
-      });
+      }
+    } finally {
+      setLoadingMore(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   return (
     <div className="ss-page">
@@ -288,6 +303,16 @@ export function AdminAuctionsPage({ locale }: { locale: Locale }) {
         <EmptyBlock icon={<IconGavel size={24} />} title={t.empty} />
       ) : (
         <Panel>
+          <PanelHead
+            title={t.admin}
+            description={`${auctions.length} ${
+              locale === 'tr'
+                ? 'ihale listelendi'
+                : locale === 'en'
+                  ? 'auctions listed'
+                  : 'Auktionen gelistet'
+            }`}
+          />
           <ul className="ss-rows">
             {auctions.map((auction) => (
               <li key={auction.publicId}>
@@ -312,6 +337,24 @@ export function AdminAuctionsPage({ locale }: { locale: Locale }) {
               </li>
             ))}
           </ul>
+          {nextCursor ? (
+            <PanelBody>
+              <button
+                type="button"
+                className="ss-button ss-button--secondary ss-button--sm"
+                disabled={loadingMore}
+                onClick={() => void load(nextCursor)}
+              >
+                {loadingMore
+                  ? messages.shell.loading
+                  : locale === 'tr'
+                    ? 'Daha fazla göster'
+                    : locale === 'en'
+                      ? 'Load more'
+                      : 'Mehr laden'}
+              </button>
+            </PanelBody>
+          ) : null}
         </Panel>
       )}
     </div>

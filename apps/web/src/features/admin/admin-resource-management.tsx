@@ -33,7 +33,7 @@ const copy = {
     close: 'Detayı kapat',
     name: 'Ad / başlık',
     description: 'Açıklama',
-    category: 'Kategori (slug)',
+    category: 'Kategori',
     summary: 'Özet',
     agenda: 'Program',
     notes: 'Katılımcı notları',
@@ -50,7 +50,7 @@ const copy = {
     forbidden: 'Bu kayda yönetim erişiminiz yok.',
     readonly: 'Bu kayıt salt okunur.',
     saved: 'İşlem kaydedildi.',
-    warning: 'Bu işlem kaydın durumunu değiştirir. Gerekçe audit kaydına eklenir.',
+    warning: 'Bu işlem kaydın durumunu değiştirir. Gerekçe denetim kaydına eklenir.',
   },
   en: {
     groups: 'All groups',
@@ -260,6 +260,18 @@ export function AdminResourceManagement({
         {saved ? <p role="status">{t.saved}</p> : null}
         {busy ? <RowSkeleton /> : null}
         {!busy && !error && !items.length ? <p>{t.empty}</p> : null}
+        {items.length > 0 ? (
+          <p className="ss-caption" style={{ margin: 'var(--space-xs) 0' }}>
+            {items.length}{' '}
+            {kind === 'groups'
+              ? locale === 'tr'
+                ? 'grup listelendi'
+                : 'groups listed'
+              : locale === 'tr'
+                ? 'etkinlik listelendi'
+                : 'events listed'}
+          </p>
+        ) : null}
         <ul className="ss-rows">
           {items.map((item) => (
             <li key={item.publicId} className="adm-case">

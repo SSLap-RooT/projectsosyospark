@@ -129,7 +129,7 @@ export class ModerationService {
       ) rs on rs.target_user_id = u.id
       where ${this.scopeWhere(scope, 'ul')}
         and (${input.status ?? null}::text is null or u.status = ${input.status ?? null})
-        and (${q}::text is null or lower(up.username) like ${q} or lower(up.first_name || ' ' || up.last_name) like ${q})
+        and (${q}::text is null or lower(up.username) like ${q} or lower(up.first_name || ' ' || up.last_name) like ${q} or lower(u.email) like ${q})
         and (${input.cursor ?? null}::uuid is null or u.id > ${input.cursor ?? null})
       order by u.id asc
       limit ${input.limit + 1}

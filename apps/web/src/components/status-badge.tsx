@@ -43,6 +43,18 @@ const TONES: Record<string, StatusTone> = {
   removed: 'neutral',
   left: 'neutral',
   winner_selected: 'info',
+  disabled: 'danger',
+  succeeded: 'success',
+  posted: 'success',
+  reversed: 'neutral',
+  created: 'info',
+  provisional: 'warning',
+  replaced: 'neutral',
+  not_required: 'neutral',
+  authorized: 'info',
+  paid: 'success',
+  refund_pending: 'warning',
+  refunded: 'neutral',
 };
 
 /**

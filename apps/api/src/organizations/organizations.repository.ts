@@ -254,7 +254,12 @@ export class OrganizationsRepository {
     `;
   }
 
-  async pendingForAdmin(scope: ViewerScope, limit: number, cursor?: string) {
+  async pendingForAdmin(
+    scope: ViewerScope,
+    limit: number,
+    cursor?: string,
+    type?: OrganizationType,
+  ) {
     return this.database.sql<OrganizationProfileRow[]>`
       ${this.baseSelect(scope.userId)}
       where (op.status = 'pending_approval' or o.status = 'pending_approval')
@@ -263,6 +268,7 @@ export class OrganizationsRepository {
           or (${scope.platformRole} = 'province_admin' and op.province_id = ${scope.adminProvinceId})
           or (${scope.platformRole} = 'district_admin' and op.province_id = ${scope.adminProvinceId} and op.district_id = ${scope.adminDistrictId})
         )
+        and (${type ?? null}::organization_type is null or o.type = ${type ?? null})
         and (${cursor ?? null}::uuid is null or o.public_id < ${cursor ?? null}::uuid)
       order by coalesce(op.submitted_at, o.submitted_at) desc nulls last, o.public_id desc
       limit ${limit}

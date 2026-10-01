@@ -387,7 +387,12 @@ export class OrganizationsService {
   }
 
   async adminPending(scope: ViewerScope, input: OrganizationsCursorQuery) {
-    const rows = await this.organizations.pendingForAdmin(scope, input.limit + 1, input.cursor);
+    const rows = await this.organizations.pendingForAdmin(
+      scope,
+      input.limit + 1,
+      input.cursor,
+      input.type,
+    );
     const page = rows.slice(0, input.limit);
     return {
       organizations: groupManage(page),

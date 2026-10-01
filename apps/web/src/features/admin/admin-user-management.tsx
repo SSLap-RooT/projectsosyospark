@@ -13,7 +13,7 @@ import {
   StatusTag,
   UserAvatar,
 } from '../../components/ui';
-import type { Locale } from '../locale';
+import { getMessages, type Locale } from '../locale';
 import {
   AdminApiError,
   assignAdminUserBadge,
@@ -52,11 +52,26 @@ const labels = {
     sanctions: 'Yaptırımlar',
     posts: 'Paylaşımlar',
     email: 'E-posta',
-    id: 'Kullanıcı ID',
+    id: 'Kullanıcı Kimliği',
     created: 'Hesap tarihi',
     role: 'Rol',
     status: 'Durum',
     accountKind: 'Hesap türü',
+    roleStandard: 'Standart kullanıcı',
+    roleDistrictAdmin: 'İlçe yöneticisi',
+    roleProvinceAdmin: 'İl yöneticisi',
+    roleSuperAdmin: 'Süper yönetici',
+    statusActive: 'Aktif',
+    statusSuspended: 'Askıya alınmış',
+    statusDisabled: 'Devre dışı',
+    kindMember: 'Bireysel üye',
+    kindBusiness: 'İşletme',
+    kindInstitution: 'Kurum',
+    sourcePurchase: 'Satın alma',
+    sourceAdmin: 'Yönetim tarafından',
+    planMonthly: 'Aylık plan',
+    planYearly: 'Yıllık plan',
+    daySuffix: 'gün',
     subject: 'Başlık',
     body: 'Mesaj',
     send: 'Sistem Mesajı Gönder',
@@ -112,6 +127,21 @@ const labels = {
     role: 'Role',
     status: 'Status',
     accountKind: 'Account type',
+    roleStandard: 'Standard user',
+    roleDistrictAdmin: 'District manager',
+    roleProvinceAdmin: 'Province manager',
+    roleSuperAdmin: 'Super admin',
+    statusActive: 'Active',
+    statusSuspended: 'Suspended',
+    statusDisabled: 'Disabled',
+    kindMember: 'Individual member',
+    kindBusiness: 'Business',
+    kindInstitution: 'Institution',
+    sourcePurchase: 'Purchase',
+    sourceAdmin: 'Granted by admin',
+    planMonthly: 'Monthly plan',
+    planYearly: 'Yearly plan',
+    daySuffix: 'days',
     subject: 'Subject',
     body: 'Message',
     send: 'Send System Message',
@@ -162,11 +192,26 @@ const labels = {
     sanctions: 'Sanktionen',
     posts: 'Beiträge',
     email: 'E-Mail',
-    id: 'Nutzer-ID',
+    id: 'Nutzerkennung',
     created: 'Erstellt',
     role: 'Rolle',
     status: 'Status',
     accountKind: 'Kontotyp',
+    roleStandard: 'Standardnutzer',
+    roleDistrictAdmin: 'Bezirksverwalter',
+    roleProvinceAdmin: 'Provinzverwalter',
+    roleSuperAdmin: 'Super-Admin',
+    statusActive: 'Aktiv',
+    statusSuspended: 'Gesperrt',
+    statusDisabled: 'Deaktiviert',
+    kindMember: 'Einzelmitglied',
+    kindBusiness: 'Unternehmen',
+    kindInstitution: 'Institution',
+    sourcePurchase: 'Kauf',
+    sourceAdmin: 'Von Verwaltung gewährt',
+    planMonthly: 'Monatstarif',
+    planYearly: 'Jahrestarif',
+    daySuffix: 'Tage',
     subject: 'Betreff',
     body: 'Nachricht',
     send: 'Systemnachricht senden',
@@ -220,6 +265,7 @@ export function AdminUserManagement({
   onClose: () => void;
 }) {
   const t = labels[locale];
+  const messages = getMessages(locale);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [catalog, setCatalog] = useState<Badge[]>([]);
@@ -343,14 +389,35 @@ export function AdminUserManagement({
       </Panel>
     );
 
+  const roleLabel =
+    detail.role === 'super_admin'
+      ? t.roleSuperAdmin
+      : detail.role === 'province_admin'
+        ? t.roleProvinceAdmin
+        : detail.role === 'district_admin'
+          ? t.roleDistrictAdmin
+          : t.roleStandard;
+  const accountStatusLabel =
+    detail.accountStatus === 'suspended'
+      ? t.statusSuspended
+      : detail.accountStatus === 'disabled'
+        ? t.statusDisabled
+        : t.statusActive;
+  const accountKindLabel =
+    detail.accountKind === 'business'
+      ? t.kindBusiness
+      : detail.accountKind === 'institution'
+        ? t.kindInstitution
+        : t.kindMember;
+
   const general = (
     <div className="adm-user-grid">
       <Info label={t.email} value={detail.email} />
       <Info label={t.id} value={detail.publicId} />
       <Info label={t.created} value={formatDateTime(detail.createdAt, locale)} />
-      <Info label={t.role} value={detail.role} />
-      <Info label={t.status} value={detail.accountStatus} />
-      <Info label={t.accountKind} value={detail.accountKind} />
+      <Info label={t.role} value={roleLabel} />
+      <Info label={t.status} value={accountStatusLabel} />
+      <Info label={t.accountKind} value={accountKindLabel} />
     </div>
   );
 
@@ -402,10 +469,16 @@ export function AdminUserManagement({
     <div className="adm-user-stack">
       {detail.membership ? (
         <div className="adm-user-grid">
-          <Info label={t.plan} value={detail.membership.planCode} />
+          <Info
+            label={t.plan}
+            value={detail.membership.planCode === 'yearly' ? t.planYearly : t.planMonthly}
+          />
           <Info label={t.starts} value={formatDateTime(detail.membership.startsAt, locale)} />
           <Info label={t.ends} value={formatDateTime(detail.membership.expiresAt, locale)} />
-          <Info label={t.source} value={detail.membership.source} />
+          <Info
+            label={t.source}
+            value={detail.membership.source === 'purchase' ? t.sourcePurchase : t.sourceAdmin}
+          />
         </div>
       ) : (
         <p className="ss-muted">{t.noMembership}</p>
@@ -423,7 +496,8 @@ export function AdminUserManagement({
               .filter((plan) => plan.active)
               .map((plan) => (
                 <option key={plan.publicId} value={plan.publicId}>
-                  {plan.code} · {plan.durationDays} gün
+                  {plan.code === 'yearly' ? t.planYearly : t.planMonthly} · {plan.durationDays}{' '}
+                  {t.daySuffix}
                 </option>
               ))}
           </select>
@@ -552,7 +626,9 @@ export function AdminUserManagement({
         detail.activeSanctions.map((sanction) => (
           <div className="adm-user-sanction" key={sanction.publicId}>
             <div>
-              <StatusTag tone="danger">{sanction.sanctionType}</StatusTag>
+              <StatusTag tone="danger">
+                {sanction.sanctionType === 'permanent_closure' ? t.permanent : t.suspension}
+              </StatusTag>
               <p>{sanction.adminNote}</p>
               <small>
                 {formatDateTime(sanction.startsAt, locale)}
@@ -604,14 +680,18 @@ export function AdminUserManagement({
               <div>
                 <div className="ss-btn-row">
                   <StatusTag tone={post.status === 'deleted' ? 'danger' : 'neutral'}>
-                    {post.status}
+                    {messages.states[post.status] ?? post.status}
                   </StatusTag>
-                  <StatusTag>{post.kind}</StatusTag>
+                  <StatusTag>{messages.states[post.kind] ?? post.kind}</StatusTag>
                 </div>
                 <p>{post.body || '—'}</p>
                 <small>
                   {formatDateTime(post.publishedAt, locale)} ·{' '}
-                  {post.event?.title ?? post.group?.name ?? post.organization?.name ?? post.scope}
+                  {post.event?.title ??
+                    post.group?.name ??
+                    post.organization?.name ??
+                    messages.states[post.scope] ??
+                    post.scope}
                 </small>
               </div>
               {post.status !== 'deleted' ? (
@@ -673,7 +753,7 @@ export function AdminUserManagement({
         actions={
           <>
             <StatusTag tone={detail.membership ? 'premium' : 'neutral'}>
-              {detail.membership ? 'Premium' : detail.accountStatus}
+              {detail.membership ? 'Premium' : accountStatusLabel}
             </StatusTag>
             <button className="ss-button ss-button--ghost ss-button--sm" onClick={onClose}>
               {t.close}
@@ -689,7 +769,13 @@ export function AdminUserManagement({
         ) : null}
         {error ? <InlineAlert>{error}</InlineAlert> : null}
         <Tabs
-          aria-label="Kullanıcı yönetimi"
+          aria-label={
+            locale === 'tr'
+              ? 'Kullanıcı yönetimi'
+              : locale === 'de'
+                ? 'Nutzerverwaltung'
+                : 'User management'
+          }
           onValueChange={(value) => {
             if (value === 'posts' && posts === null) void loadPosts();
           }}
