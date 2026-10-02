@@ -3,9 +3,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
 import { randomUUID } from 'node:crypto';
+import sharp from 'sharp';
 import request from 'supertest';
+import { BADGE_ICON_MAX_EDGE } from '../badges/badge-icon-image.js';
 import { BadgesService } from '../badges/badges.service.js';
 import { createApiApp, type CreatedApi } from '../create-app.js';
+import { ObjectStorageService } from '../posts/object-storage.service.js';
 
 const ORIGIN = 'http://127.0.0.1:3000';
 const RUN_ID = `sec${Date.now().toString(36)}`;
@@ -351,5 +354,69 @@ describe('API social expansion phase C', () => {
       where ub.user_id = ${member.userId} and bd.slug = ${slug}
     `;
     expect(Number(rows[0]?.count ?? 0)).toBe(1);
+  });
+
+  it('stores uploaded badge icons as webp and keeps legacy png keys readable', async () => {
+    const admin = await signedInAt('bdgimg');
+    await created.db.sql`
+      insert into platform_role_assignments (user_id, role, active)
+      values (${admin.userId}, 'super_admin', true)
+    `;
+
+    const definition = await admin.agent
+      .post('/api/v1/admin/badges')
+      .set('Origin', ORIGIN)
+      .send({
+        slug: `icon_badge_${RUN_ID}`.replace(/[^a-z0-9_]/g, '').slice(0, 40),
+        category: 'social',
+        name: { tr: 'İkon', en: 'Icon', de: 'Icon' },
+        description: { tr: 'İkon', en: 'Icon', de: 'Icon' },
+        requirementType: 'friendship_count',
+        requirementThreshold: 1,
+      });
+    expect(definition.status).toBe(201);
+    const publicId = definition.body.badge.publicId as string;
+    const slug = definition.body.badge.slug as string;
+
+    const png = await sharp({
+      create: { width: 900, height: 600, channels: 3, background: { r: 10, g: 80, b: 160 } },
+    })
+      .png()
+      .toBuffer();
+
+    const upload = await admin.agent
+      .post(`/api/v1/admin/badges/${publicId}/icon`)
+      .set('Origin', ORIGIN)
+      .set('Content-Type', 'image/png')
+      .send(png);
+    expect(upload.status).toBe(200);
+    expect(upload.body.badge.iconUrl).toBe(`/api/v1/badges/${slug}/icon`);
+
+    const stored = await created.db.sql<{ icon_key: string | null }[]>`
+      select icon_key from badge_definitions where id = ${publicId}
+    `;
+    const webpKey = stored[0]?.icon_key ?? '';
+    expect(webpKey.endsWith('.webp')).toBe(true);
+
+    const served = await admin.agent.get(`/api/v1/badges/${slug}/icon`);
+    expect(served.status).toBe(200);
+    expect(String(served.headers['content-type'])).toContain('image/webp');
+    expect(Buffer.isBuffer(served.body)).toBe(true);
+    const metadata = await sharp(served.body as Buffer).metadata();
+    expect(metadata.format).toBe('webp');
+    expect(metadata.width).toBe(BADGE_ICON_MAX_EDGE);
+    // Oran korunur: 900x600 girdi 512 kenara küçültülünce yükseklik ~341 olur.
+    expect(Math.abs((metadata.width ?? 0) / (metadata.height ?? 1) - 900 / 600)).toBeLessThan(0.02);
+
+    // Eski kayıtlar png anahtarını korur; içerik türü nesne meta verisinden gelir.
+    const storage = created.app.get(ObjectStorageService);
+    const legacyKey = storage.createBadgeImageKey(slug, 'png');
+    await storage.putObject({ key: legacyKey, body: png, mimeType: 'image/png' });
+    await created.db.sql`
+      update badge_definitions set icon_key = ${legacyKey} where id = ${publicId}
+    `;
+    const legacy = await admin.agent.get(`/api/v1/badges/${slug}/icon`);
+    expect(legacy.status).toBe(200);
+    expect(String(legacy.headers['content-type'])).toContain('image/png');
   });
 });

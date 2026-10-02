@@ -3,127 +3,177 @@
 import {
   eventStatusSchema,
   groupStatusSchema,
+  type AdminEventUpdate,
+  type AdminGroupUpdate,
   type Event,
   type Group,
 } from '@sosyospark/contracts';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { ConfirmDialog } from '../../components/confirm-dialog';
+import { DetailDrawer, DetailTrigger } from '../../components/detail-drawer';
+import { formatDateTime } from '../../components/format';
 import { StatusBadge } from '../../components/status-badge';
-import {
-  EmptyBlock,
-  InlineAlert,
-  Panel,
-  PanelBody,
-  PanelHead,
-  RowSkeleton,
-} from '../../components/ui';
-import { getMessages, type Locale } from '../locale';
+import { DescriptionItem, DescriptionList, InlineAlert, PanelBody } from '../../components/ui';
+import { eventPath, groupPath } from '../auth/routes';
+import { getMessages, type Locale, type Messages } from '../locale';
+import { AdminFilterBar, statusOptions } from './admin-filter-bar';
+import { eventCategoryName, groupCategoryName } from './admin-labels';
 import {
   AdminApiError,
-  fetchAdminGroups,
-  fetchAdminGroup,
-  updateAdminGroup,
-  removeAdminGroup,
-  fetchAdminEvents,
-  fetchAdminEvent,
-  updateAdminEvent,
   decideEvent,
+  fetchAdminEvents,
+  fetchAdminGroups,
+  removeAdminGroup,
+  updateAdminEvent,
+  updateAdminGroup,
 } from './admin-api';
+import { LoadMoreButton, QueueShell, useQueue } from './admin-queue';
 
 const copy = {
   tr: {
-    groups: 'Tüm gruplar',
-    events: 'Tüm etkinlikler',
+    records: 'Tüm kayıtlar',
     all: 'Tüm durumlar',
     status: 'Durum',
-    detail: 'Detay / düzenle',
-    close: 'Detayı kapat',
+    openDetails: 'Ayrıntıları aç',
+    close: 'Kapat',
+    section: 'Kayıt bilgisi',
     name: 'Ad / başlık',
     description: 'Açıklama',
     category: 'Kategori',
     summary: 'Özet',
     agenda: 'Program',
     notes: 'Katılımcı notları',
+    scope: 'Kapsam',
+    organizer: 'Düzenleyen',
+    venue: 'Mekân',
+    address: 'Adres',
+    startsAt: 'Başlangıç',
+    endsAt: 'Bitiş',
+    capacity: 'Kontenjan',
+    members: 'Üye',
+    posts: 'Gönderi',
+    createdAt: 'Oluşturulma',
+    submittedAt: 'Gönderim tarihi',
+    rejectionReason: 'Ret gerekçesi',
+    openPublicPage: 'Sayfayı aç',
     save: 'Kaydet',
     remove: 'Grubu kaldır (arşivle)',
     cancelEvent: 'Etkinliği iptal et',
     confirm: 'Onayla',
-    cancel: 'Vazgeç',
+    back: 'Vazgeç',
     reason: 'Gerekçe',
-    more: 'Daha fazla',
-    retry: 'Yenile',
+    loadMore: 'Daha fazla göster',
+    loading: 'Yükleniyor…',
     empty: 'Kayıt bulunamadı.',
     error: 'İşlem tamamlanamadı.',
     forbidden: 'Bu kayda yönetim erişiminiz yok.',
-    readonly: 'Bu kayıt salt okunur.',
+    unknown: 'Bilinmeyen kayıt',
+    readonly: 'Bu kayıt salt okunur; durumu değiştirilemez.',
     saved: 'İşlem kaydedildi.',
     warning: 'Bu işlem kaydın durumunu değiştirir. Gerekçe denetim kaydına eklenir.',
-    listedGroups: 'grup listelendi',
-    listedEvents: 'etkinlik listelendi',
   },
   en: {
-    groups: 'All groups',
-    events: 'All events',
+    records: 'All records',
     all: 'All statuses',
     status: 'Status',
-    detail: 'Details / edit',
-    close: 'Close details',
+    openDetails: 'Open details',
+    close: 'Close',
+    section: 'Record',
     name: 'Name / title',
     description: 'Description',
     category: 'Category',
     summary: 'Summary',
     agenda: 'Agenda',
     notes: 'Participant notes',
+    scope: 'Scope',
+    organizer: 'Organizer',
+    venue: 'Venue',
+    address: 'Address',
+    startsAt: 'Starts at',
+    endsAt: 'Ends at',
+    capacity: 'Capacity',
+    members: 'Members',
+    posts: 'Posts',
+    createdAt: 'Created at',
+    submittedAt: 'Submitted at',
+    rejectionReason: 'Rejection reason',
+    openPublicPage: 'Open page',
     save: 'Save',
     remove: 'Remove group (archive)',
     cancelEvent: 'Cancel event',
     confirm: 'Confirm',
-    cancel: 'Back',
+    back: 'Back',
     reason: 'Reason',
-    more: 'Load more',
-    retry: 'Refresh',
+    loadMore: 'Show more',
+    loading: 'Loading…',
     empty: 'No records found.',
     error: 'Action could not be completed.',
     forbidden: 'You cannot manage this resource.',
-    readonly: 'This record is read-only.',
+    unknown: 'Unknown record',
+    readonly: 'This record is read-only; its status cannot be changed.',
     saved: 'Changes saved.',
     warning: 'This changes the record status. The reason is recorded in the audit log.',
-    listedGroups: 'groups listed',
-    listedEvents: 'events listed',
   },
   de: {
-    groups: 'Alle Gruppen',
-    events: 'Alle Veranstaltungen',
+    records: 'Alle Einträge',
     all: 'Alle Status',
     status: 'Status',
-    detail: 'Details / bearbeiten',
-    close: 'Details schließen',
+    openDetails: 'Details öffnen',
+    close: 'Schließen',
+    section: 'Eintrag',
     name: 'Name / Titel',
     description: 'Beschreibung',
     category: 'Kategorie',
     summary: 'Zusammenfassung',
     agenda: 'Programm',
     notes: 'Teilnehmerhinweise',
+    scope: 'Umfang',
+    organizer: 'Veranstalter',
+    venue: 'Ort',
+    address: 'Adresse',
+    startsAt: 'Beginn',
+    endsAt: 'Ende',
+    capacity: 'Kapazität',
+    members: 'Mitglieder',
+    posts: 'Beiträge',
+    createdAt: 'Erstellt am',
+    submittedAt: 'Eingereicht am',
+    rejectionReason: 'Ablehnungsgrund',
+    openPublicPage: 'Seite öffnen',
     save: 'Speichern',
     remove: 'Gruppe entfernen (archivieren)',
     cancelEvent: 'Veranstaltung absagen',
     confirm: 'Bestätigen',
-    cancel: 'Zurück',
+    back: 'Zurück',
     reason: 'Begründung',
-    more: 'Mehr laden',
-    retry: 'Aktualisieren',
+    loadMore: 'Mehr anzeigen',
+    loading: 'Wird geladen…',
     empty: 'Keine Einträge gefunden.',
     error: 'Aktion fehlgeschlagen.',
     forbidden: 'Keine Verwaltungsberechtigung für diesen Eintrag.',
-    readonly: 'Dieser Eintrag ist schreibgeschützt.',
+    unknown: 'Unbekannter Eintrag',
+    readonly: 'Dieser Eintrag ist schreibgeschützt; der Status kann nicht geändert werden.',
     saved: 'Änderungen gespeichert.',
     warning: 'Dies ändert den Status. Die Begründung wird im Audit-Protokoll gespeichert.',
-    listedGroups: 'Gruppen gelistet',
-    listedEvents: 'Veranstaltungen gelistet',
   },
-};
+} as const;
+
 type Resource = Group | Event;
+type ResourceUpdate = AdminGroupUpdate | AdminEventUpdate;
+
 const isEvent = (item: Resource): item is Event => 'title' in item;
+
+const titleOf = (item: Resource) => (isEvent(item) ? item.title : item.name);
+
+const categoryName = (item: Resource, locale: Locale, messages: Messages) =>
+  isEvent(item)
+    ? eventCategoryName(locale, item.category)
+    : groupCategoryName(messages, item.category);
+
+/**
+ * Durumu gereği artık düzenlenemeyen kayıtlar. Etkinlikte bitiş saati geçmiş
+ * olmak da kilit sayılır; geçmiş bir etkinliğin metni değiştirilemez.
+ */
 const readOnly = (item: Resource) =>
   isEvent(item)
     ? ['completed', 'cancelled', 'suspended'].includes(item.status) ||
@@ -139,320 +189,383 @@ export function AdminResourceManagement({
 }) {
   const t = copy[locale];
   const messages = getMessages(locale);
-  const [items, setItems] = useState<Resource[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
   const [status, setStatus] = useState('');
-  const [detail, setDetail] = useState<Resource | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [formError, setFormError] = useState('');
   const [saved, setSaved] = useState(false);
-  const [confirm, setConfirm] = useState(false);
-  const generation = useRef(0);
-  const errorText = useCallback(
-    (cause: unknown) =>
-      cause instanceof AdminApiError && cause.status === 403 ? t.forbidden : t.error,
-    [t],
-  );
+  const [confirmId, setConfirmId] = useState<string | null>(null);
 
-  const load = useCallback(
-    async (next?: string) => {
-      const request = ++generation.current;
-      setBusy(true);
-      setError('');
-      try {
-        const query = { limit: 20, ...(next ? { cursor: next } : {}) };
-        const result =
-          kind === 'groups'
-            ? await fetchAdminGroups({
-                ...query,
-                ...(status ? { status: groupStatusSchema.parse(status) } : {}),
-              })
-            : await fetchAdminEvents({
-                ...query,
-                ...(status ? { status: eventStatusSchema.parse(status) } : {}),
-              });
-        if (request !== generation.current) return;
-        const rows = 'groups' in result ? result.groups : result.events;
-        setItems((previous) => (next ? [...previous, ...rows] : rows));
-        setCursor(result.nextCursor);
-      } catch (cause) {
-        if (request === generation.current) {
-          setError(errorText(cause));
-          setItems([]);
-          setCursor(null);
-        }
-      } finally {
-        if (request === generation.current) setBusy(false);
+  const errorText = (cause: unknown) =>
+    cause instanceof AdminApiError && cause.status === 403 ? t.forbidden : t.error;
+
+  const queue = useQueue<Resource>(
+    async (cursor) => {
+      const query = { limit: 20, ...(cursor ? { cursor } : {}) };
+      if (kind === 'groups') {
+        const result = await fetchAdminGroups({
+          ...query,
+          ...(status ? { status: groupStatusSchema.parse(status) } : {}),
+        });
+        return { items: result.groups, nextCursor: result.nextCursor };
       }
+      const result = await fetchAdminEvents({
+        ...query,
+        ...(status ? { status: eventStatusSchema.parse(status) } : {}),
+      });
+      return { items: result.events, nextCursor: result.nextCursor };
     },
-    [kind, status, errorText],
+    t.error,
+    { key: status },
   );
 
-  useEffect(() => {
-    setDetail(null);
-    setConfirm(false);
-    setItems([]);
-    setCursor(null);
-    void load();
-    return () => {
-      generation.current += 1;
-    };
-  }, [load]);
+  const items = queue.items ?? [];
+  const open = items.find((item) => item.publicId === openId) ?? null;
+  const confirmTarget = items.find((item) => item.publicId === confirmId) ?? null;
+  const locked = open ? readOnly(open) : false;
+  const formId = `admin-resource-${kind}`;
 
-  async function open(publicId: string) {
-    setBusy(true);
-    setError('');
+  /**
+   * `after` verilmezse liste sunucudan tazelenir (düzenleme yolu); verilirse
+   * çağıran listeyi kendisi günceller (satır düşürme yolu).
+   */
+  async function apply(action: () => Promise<Resource>, after?: () => void) {
+    setFormError('');
     setSaved(false);
-    setDetail(null);
-    setConfirm(false);
-    try {
-      setDetail(
-        kind === 'groups' ? await fetchAdminGroup(publicId) : await fetchAdminEvent(publicId),
-      );
-    } catch (cause) {
-      setError(errorText(cause));
-    } finally {
-      setBusy(false);
-    }
+    let failed = false;
+    await queue.run(action, after, (cause) => {
+      failed = true;
+      setFormError(errorText(cause));
+    });
+    if (!failed) setSaved(true);
   }
 
-  async function mutate(action: () => Promise<Resource>) {
-    if (busy) return;
-    setBusy(true);
-    setError('');
-    setSaved(false);
-    try {
-      const updated = await action();
-      setDetail(updated);
-      setConfirm(false);
-      setSaved(true);
-      await load();
-    } catch (cause) {
-      setError(errorText(cause));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const locked = detail ? readOnly(detail) : false;
   return (
-    <Panel aria-busy={busy}>
-      <PanelHead title={t[kind]} />
-      <PanelBody className="ss-stack">
-        <div className="ss-btn-row">
-          <label className="ss-label">
-            {t.status}
-            <select
-              className="ss-control"
-              value={status}
-              disabled={busy}
-              onChange={(e) => {
+    <>
+      {/* Yetki yoksa filtre de gösterilmez; listeyi süzemeyen bir denetim
+          yalnız kafa karıştırır. */}
+      {queue.forbidden ? null : (
+        <AdminFilterBar
+          filters={[
+            {
+              id: 'status',
+              label: t.status,
+              value: status,
+              options: statusOptions(
+                kind === 'groups' ? groupStatusSchema.options : eventStatusSchema.options,
+                messages,
+                t.all,
+                t.unknown,
+              ),
+              onChange: (value) => {
                 setSaved(false);
-                setStatus(e.target.value);
-              }}
-            >
-              <option value="">{t.all}</option>
-              {(kind === 'groups' ? groupStatusSchema.options : eventStatusSchema.options).map(
-                (value) => (
-                  <option key={value} value={value}>
-                    {messages.states[value] ?? value}
-                  </option>
-                ),
-              )}
-            </select>
-          </label>
-          <button
-            className="ss-button ss-button--secondary"
-            disabled={busy}
-            onClick={() => void load()}
-          >
-            {t.retry}
-          </button>
-        </div>
-        {error ? <InlineAlert>{error}</InlineAlert> : null}
-        {saved ? <InlineAlert tone="success">{t.saved}</InlineAlert> : null}
-        {busy ? <RowSkeleton /> : null}
-        {!busy && !error && !items.length ? <EmptyBlock title={t.empty} /> : null}
-        {items.length > 0 ? (
-          <p className="ss-caption">
-            {items.length} {kind === 'groups' ? t.listedGroups : t.listedEvents}
-          </p>
-        ) : null}
+                setStatus(value);
+              },
+            },
+          ]}
+        />
+      )}
+      {saved && !queue.forbidden ? (
+        <PanelBody>
+          <InlineAlert tone="success">{t.saved}</InlineAlert>
+        </PanelBody>
+      ) : null}
+      <QueueShell
+        locale={locale}
+        heading={t.records}
+        forbidden={queue.forbidden}
+        error={queue.error}
+        items={queue.items}
+        emptyTitle={t.empty}
+        onRetry={() => void queue.refresh()}
+      >
         <ul className="ss-rows">
           {items.map((item) => (
-            <li key={item.publicId} className="adm-case">
-              <div className="adm-case__head">
-                <strong>{isEvent(item) ? item.title : item.name}</strong>
-                <StatusBadge status={item.status} messages={messages} />
-              </div>
-              <button
-                className="ss-button ss-button--secondary"
-                disabled={busy}
-                onClick={() => void open(item.publicId)}
+            <li key={item.publicId}>
+              <DetailDrawer
+                open={openId === item.publicId}
+                onOpenChange={(value) => {
+                  setFormError('');
+                  setSaved(false);
+                  setOpenId(value ? item.publicId : null);
+                }}
+                wide
+                title={titleOf(item)}
+                description={categoryName(item, locale, messages)}
+                closeLabel={t.close}
+                trigger={
+                  <DetailTrigger
+                    aria-label={`${t.openDetails}: ${titleOf(item)}`}
+                    onClick={() => {
+                      setFormError('');
+                      setSaved(false);
+                    }}
+                  >
+                    <span className="adm-resource-row">
+                      <span className="adm-resource-row__title">{titleOf(item)}</span>
+                      <span className="adm-resource-row__meta">
+                        {categoryName(item, locale, messages)}
+                      </span>
+                    </span>
+                    <StatusBadge status={item.status} messages={messages} />
+                  </DetailTrigger>
+                }
+                footer={
+                  <>
+                    {/* Kilitli kayıtta eylemler gizlenmez, devre dışı bırakılır;
+                        yönetici neyin neden yapılamadığını görebilmelidir. */}
+                    {locked ? <p className="ss-caption">{t.readonly}</p> : null}
+                    {formError ? <InlineAlert>{formError}</InlineAlert> : null}
+                    <div className="ss-btn-row">
+                      <button
+                        type="submit"
+                        form={formId}
+                        className="ss-button ss-button--primary"
+                        disabled={locked || queue.busy}
+                      >
+                        {t.save}
+                      </button>
+                      {!locked && (!isEvent(item) || item.status === 'published') ? (
+                        <button
+                          type="button"
+                          className="ss-button ss-button--danger"
+                          disabled={queue.busy}
+                          onClick={() => {
+                            setFormError('');
+                            setConfirmId(item.publicId);
+                          }}
+                        >
+                          {isEvent(item) ? t.cancelEvent : t.remove}
+                        </button>
+                      ) : null}
+                    </div>
+                  </>
+                }
               >
-                {t.detail}
-              </button>
+                <ResourceDetail
+                  item={item}
+                  locale={locale}
+                  t={t}
+                  formId={formId}
+                  disabled={locked || queue.busy}
+                  onSubmit={(input) =>
+                    void apply(() =>
+                      isEvent(item)
+                        ? updateAdminEvent(item.publicId, input as AdminEventUpdate)
+                        : updateAdminGroup(item.publicId, input as AdminGroupUpdate),
+                    )
+                  }
+                />
+              </DetailDrawer>
             </li>
           ))}
         </ul>
-        {cursor ? (
-          <button
-            className="ss-button ss-button--secondary"
-            disabled={busy}
-            onClick={() => void load(cursor)}
-          >
-            {t.more}
-          </button>
+        {queue.nextCursor ? (
+          <LoadMoreButton t={t} loading={queue.loadingMore} onClick={() => void queue.loadMore()} />
         ) : null}
-        {detail ? (
-          <section className="ss-stack" aria-label={t.detail}>
-            <div className="ss-btn-row">
-              <StatusBadge status={detail.status} messages={messages} />
-              <button
-                className="ss-button ss-button--ghost"
-                disabled={busy}
-                onClick={() => setDetail(null)}
-              >
-                {t.close}
-              </button>
-            </div>
-            {locked ? <p role="status">{t.readonly}</p> : null}
-            <form
-              key={`${detail.publicId}:${detail.status}`}
-              className="ss-stack"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (locked || busy) return;
-                const form = new FormData(e.currentTarget);
-                const text = (key: string) => String(form.get(key) ?? '').trim();
-                const common = {
-                  description: text('description'),
-                  categorySlug: text('categorySlug'),
-                };
-                void mutate(() =>
-                  isEvent(detail)
-                    ? updateAdminEvent(detail.publicId, {
-                        ...common,
-                        title: text('name'),
-                        summary: text('summary') || null,
-                        agendaText: text('agendaText') || null,
-                        participantNotes: text('participantNotes') || null,
-                      })
-                    : updateAdminGroup(detail.publicId, { ...common, name: text('name') }),
-                );
-              }}
-            >
-              <label className="ss-label">
-                {t.name}
-                <input
-                  className="ss-control"
-                  name="name"
-                  required
-                  minLength={3}
-                  maxLength={isEvent(detail) ? 160 : 120}
-                  defaultValue={isEvent(detail) ? detail.title : detail.name}
-                  disabled={locked || busy}
-                />
-              </label>
-              <label className="ss-label">
-                {t.description}
-                <textarea
-                  className="ss-control"
-                  name="description"
-                  required
-                  minLength={10}
-                  maxLength={isEvent(detail) ? 2000 : 1000}
-                  defaultValue={detail.description}
-                  disabled={locked || busy}
-                />
-              </label>
-              <label className="ss-label">
-                {t.category}
-                <input
-                  className="ss-control"
-                  name="categorySlug"
-                  required
-                  maxLength={80}
-                  defaultValue={detail.category.slug}
-                  disabled={locked || busy}
-                />
-              </label>
-              {isEvent(detail) ? (
-                <>
-                  <label className="ss-label">
-                    {t.summary}
-                    <textarea
-                      className="ss-control"
-                      name="summary"
-                      maxLength={280}
-                      defaultValue={detail.summary ?? ''}
-                      disabled={locked || busy}
-                    />
-                  </label>
-                  <label className="ss-label">
-                    {t.agenda}
-                    <textarea
-                      className="ss-control"
-                      name="agendaText"
-                      maxLength={4000}
-                      defaultValue={detail.agendaText ?? ''}
-                      disabled={locked || busy}
-                    />
-                  </label>
-                  <label className="ss-label">
-                    {t.notes}
-                    <textarea
-                      className="ss-control"
-                      name="participantNotes"
-                      maxLength={2000}
-                      defaultValue={detail.participantNotes ?? ''}
-                      disabled={locked || busy}
-                    />
-                  </label>
-                </>
-              ) : null}
-              <button className="ss-button ss-button--primary" disabled={locked || busy}>
-                {t.save}
-              </button>
-            </form>
-            {(!isEvent(detail) || detail.status === 'published') && !locked ? (
-              <button
-                className="ss-button ss-button--danger"
-                disabled={busy}
-                onClick={() => {
-                  setError('');
-                  setConfirm(true);
-                }}
-              >
-                {isEvent(detail) ? t.cancelEvent : t.remove}
-              </button>
-            ) : null}
-            {confirm ? (
-              <ConfirmDialog
-                open
-                onOpenChange={(value) => {
-                  if (!busy) setConfirm(value);
-                }}
-                title={isEvent(detail) ? t.cancelEvent : t.remove}
-                description={t.warning}
-                reason={{ label: t.reason, required: true }}
-                confirmLabel={t.confirm}
-                cancelLabel={t.cancel}
-                danger
-                pending={busy}
-                error={error}
-                onConfirm={(reason) =>
-                  mutate(() =>
-                    isEvent(detail)
-                      ? decideEvent(detail.publicId, 'cancel', reason)
-                      : removeAdminGroup(detail.publicId, reason ?? ''),
-                  )
+      </QueueShell>
+      {confirmTarget ? (
+        <ConfirmDialog
+          open
+          onOpenChange={(value) => {
+            if (!queue.busy && !value) setConfirmId(null);
+          }}
+          title={isEvent(confirmTarget) ? t.cancelEvent : t.remove}
+          description={t.warning}
+          reason={{ label: t.reason, required: true }}
+          confirmLabel={t.confirm}
+          cancelLabel={t.back}
+          danger
+          pending={queue.busy}
+          error={formError}
+          onConfirm={(reason) => {
+            const target = confirmTarget;
+            void apply(
+              () =>
+                isEvent(target)
+                  ? decideEvent(target.publicId, 'cancel', reason)
+                  : removeAdminGroup(target.publicId, reason ?? ''),
+              () => {
+                queue.remove((entry) => entry.publicId === target.publicId);
+                setConfirmId(null);
+                setOpenId(null);
+              },
+            );
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function ResourceDetail({
+  item,
+  locale,
+  t,
+  formId,
+  disabled,
+  onSubmit,
+}: {
+  item: Resource;
+  locale: Locale;
+  t: (typeof copy)[Locale];
+  formId: string;
+  disabled: boolean;
+  onSubmit: (input: ResourceUpdate) => void;
+}) {
+  const messages = getMessages(locale);
+  // Pozitif bir tür koruması negatif dalı daraltmaz; grup alanları için ayrı
+  // bir daraltma gerekir.
+  const event = isEvent(item) ? item : null;
+  const group = isEvent(item) ? null : item;
+  return (
+    <div className="ss-stack">
+      <DescriptionList>
+        <DescriptionItem label={t.status}>
+          <StatusBadge status={item.status} messages={messages} />
+        </DescriptionItem>
+        <DescriptionItem label={t.category}>{categoryName(item, locale, messages)}</DescriptionItem>
+        {event ? (
+          <>
+            <DescriptionItem label={t.organizer}>{event.organizer.displayName}</DescriptionItem>
+            <DescriptionItem label={t.scope}>
+              {messages.states[event.scope] ?? event.scope}
+            </DescriptionItem>
+            <DescriptionItem label={t.startsAt}>
+              {formatDateTime(event.startsAt, locale)}
+            </DescriptionItem>
+            <DescriptionItem label={t.endsAt}>
+              {formatDateTime(event.endsAt, locale)}
+            </DescriptionItem>
+            <DescriptionItem label={t.capacity}>
+              {`${event.confirmedCount} / ${event.capacity}`}
+            </DescriptionItem>
+            <DescriptionItem label={t.venue}>{event.venueName ?? '—'}</DescriptionItem>
+            <DescriptionItem label={t.address}>{event.addressText ?? '—'}</DescriptionItem>
+          </>
+        ) : group ? (
+          <>
+            <DescriptionItem label={t.scope}>
+              {messages.states[group.scope] ?? group.scope}
+            </DescriptionItem>
+            <DescriptionItem label={t.members}>{group.memberCount}</DescriptionItem>
+            <DescriptionItem label={t.posts}>{group.postCount}</DescriptionItem>
+            <DescriptionItem label={t.createdAt}>
+              {formatDateTime(group.createdAt, locale)}
+            </DescriptionItem>
+          </>
+        ) : null}
+        {item.submittedAt ? (
+          <DescriptionItem label={t.submittedAt}>
+            {formatDateTime(item.submittedAt, locale)}
+          </DescriptionItem>
+        ) : null}
+        {item.rejectionReason ? (
+          <DescriptionItem label={t.rejectionReason}>{item.rejectionReason}</DescriptionItem>
+        ) : null}
+      </DescriptionList>
+      <p className="adm-detail__text">{item.description}</p>
+      <a
+        className="adm-detail__link"
+        href={event ? eventPath(locale, event.slug) : groupPath(locale, item.slug)}
+      >
+        {t.openPublicPage}
+      </a>
+      <form
+        id={formId}
+        className="ss-stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (disabled) return;
+          const form = new FormData(e.currentTarget);
+          const text = (key: string) => String(form.get(key) ?? '').trim();
+          const common = {
+            description: text('description'),
+            categorySlug: text('categorySlug'),
+          };
+          onSubmit(
+            event
+              ? {
+                  ...common,
+                  title: text('name'),
+                  summary: text('summary') || null,
+                  agendaText: text('agendaText') || null,
+                  participantNotes: text('participantNotes') || null,
                 }
+              : { ...common, name: text('name') },
+          );
+        }}
+      >
+        <h3 className="adm-detail__title">{t.section}</h3>
+        <label className="ss-label">
+          {t.name}
+          <input
+            className="ss-control"
+            name="name"
+            required
+            minLength={3}
+            maxLength={event ? 160 : 120}
+            defaultValue={titleOf(item)}
+            disabled={disabled}
+          />
+        </label>
+        <label className="ss-label">
+          {t.description}
+          <textarea
+            className="ss-control"
+            name="description"
+            required
+            minLength={10}
+            maxLength={event ? 2000 : 1000}
+            defaultValue={item.description}
+            disabled={disabled}
+          />
+        </label>
+        <label className="ss-label">
+          {t.category}
+          <input
+            className="ss-control"
+            name="categorySlug"
+            required
+            maxLength={80}
+            defaultValue={item.category.slug}
+            disabled={disabled}
+          />
+        </label>
+        {event ? (
+          <>
+            <label className="ss-label">
+              {t.summary}
+              <textarea
+                className="ss-control"
+                name="summary"
+                maxLength={280}
+                defaultValue={event.summary ?? ''}
+                disabled={disabled}
               />
-            ) : null}
-          </section>
+            </label>
+            <label className="ss-label">
+              {t.agenda}
+              <textarea
+                className="ss-control"
+                name="agendaText"
+                maxLength={4000}
+                defaultValue={event.agendaText ?? ''}
+                disabled={disabled}
+              />
+            </label>
+            <label className="ss-label">
+              {t.notes}
+              <textarea
+                className="ss-control"
+                name="participantNotes"
+                maxLength={2000}
+                defaultValue={event.participantNotes ?? ''}
+                disabled={disabled}
+              />
+            </label>
+          </>
         ) : null}
-      </PanelBody>
-    </Panel>
+      </form>
+    </div>
   );
 }

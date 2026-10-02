@@ -9,8 +9,10 @@ import type {
   EventHostingOffer,
   ManagedEventHostingRound,
 } from '@sosyospark/contracts';
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { DetailDrawer, DetailTrigger } from '../../components/detail-drawer';
 import { formatDateTime, formatMoney } from '../../components/format';
+import { StatusBadge } from '../../components/status-badge';
 import {
   EmptyBlock,
   ErrorBlock,
@@ -21,6 +23,7 @@ import {
   RetryButton,
   RowSkeleton,
   StatusTag,
+  TabStrip,
 } from '../../components/ui';
 import { getMessages, type Locale } from '../locale';
 import { businessFacilitiesCopy } from '../organizations/business-facilities';
@@ -55,13 +58,7 @@ export function EventHostingRoundSetup({ locale, event }: { locale: Locale; even
     setRecommendation(modeLabel(locale, suggestion.recommendedMode));
   }, [canHaveRound, event.organizer.groupSlug, event.publicId, locale]);
   useEffect(() => {
-    void refresh().catch(() =>
-      setError(
-        locale === 'tr'
-          ? 'Ev sahipliği round bilgisi yüklenemedi.'
-          : 'Hosting round could not be loaded.',
-      ),
-    );
+    void refresh().catch(() => setError(hostingModeText(locale).loadFailed));
   }, [refresh, locale]);
   if (!canHaveRound)
     return (
@@ -94,7 +91,7 @@ export function EventHostingRoundSetup({ locale, event }: { locale: Locale; even
       });
       setRound({ ...created, assignment: null });
     } catch {
-      setError(locale === 'tr' ? 'Round oluşturulamadı.' : 'Round could not be created.');
+      setError(hostingModeText(locale).createFailed);
     } finally {
       setBusy(false);
     }
@@ -121,11 +118,11 @@ export function EventHostingRoundSetup({ locale, event }: { locale: Locale; even
                   setBusy(true);
                   void openHostingRound(
                     round.publicId,
-                    'Yeniden katılım',
+                    hostingModeText(locale).reopenReason,
                     new Date(String(data.get('closesAt'))).toISOString(),
                   )
                     .then(() => refresh())
-                    .catch(() => setError('İhale yeniden açılamadı.'))
+                    .catch(() => setError(hostingModeText(locale).reopenFailed))
                     .finally(() => setBusy(false));
                 }}
               >
@@ -737,58 +734,69 @@ export function GroupHostingManagementPanel({
   );
 }
 
+/**
+ * Ayrıntı panelindeki sekmeler. Etkinliğin özeti her zaman üstte durur; bu
+ * sekmeler birbirinin alternatifi olan bölümlerdir (teklifler, sonuç, ayar).
+ */
+type HostingTab = 'offers' | 'result' | 'credits';
+
 export function AdminHostingPage({ locale }: { locale: Locale }) {
   const t = adminHostingCopy[locale];
   const messages = getMessages(locale);
   const [rounds, setRounds] = useState<ManagedEventHostingRound[] | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [detail, setDetail] = useState<ManagedEventHostingRound | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [tab, setTab] = useState<HostingTab>('offers');
   const [reason, setReason] = useState('');
-  const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [loadingDetail, setLoadingDetail] = useState(false);
-  const detailPanel = useRef<HTMLElement>(null);
-  const detailId = detail?.publicId;
   const load = useCallback(async () => {
-    setError(null);
+    setListError(null);
     try {
       setRounds(await fetchAdminHostingRounds());
     } catch {
       // Liste boşaltılmaz; hata durumunda yeniden deneme ekranı gösterilir.
-      setError(t.listError);
+      setListError(t.listError);
     }
   }, [t.listError]);
   useEffect(() => {
     void load();
   }, [load]);
-  useEffect(() => {
-    if (!detailId) return;
-    detailPanel.current?.focus({ preventScroll: true });
-    if (window.matchMedia('(max-width: 767px)').matches) {
-      detailPanel.current?.scrollIntoView({ block: 'start' });
-    }
-  }, [detailId]);
   async function open(round: ManagedEventHostingRound) {
-    setLoadingDetail(true);
+    setOpenId(round.publicId);
     setDetail(null);
-    setReason('');
+    setDetailError(null);
+    setActionError(null);
     setNotice(null);
-    setError(null);
+    setReason('');
+    setTab('offers');
+    setLoadingDetail(true);
     try {
       setDetail(await fetchManagedHostingRound(round.publicId, true));
     } catch (caught) {
-      setError(adminHostingError(locale, caught, t.detailUnavailable));
+      setDetailError(adminHostingError(locale, caught, t.detailUnavailable));
     } finally {
       setLoadingDetail(false);
     }
   }
+  function close() {
+    setOpenId(null);
+    setDetail(null);
+    setDetailError(null);
+    setActionError(null);
+    setReason('');
+  }
   async function choose(publicId: string) {
     if (!detail || !reason.trim()) {
-      setError(t.reasonRequired);
+      setActionError(t.reasonRequired);
       return;
     }
     setBusy(true);
-    setError(null);
+    setActionError(null);
     try {
       await selectHostingWinner(detail.publicId, {
         sourceOfferPublicId: publicId,
@@ -797,9 +805,11 @@ export function AdminHostingPage({ locale }: { locale: Locale }) {
       setNotice(t.selected);
       setReason('');
       setDetail(await fetchManagedHostingRound(detail.publicId, true));
+      // Sonuç, seçimden sonra bakılan tek şeydir; panel oraya geçer.
+      setTab('result');
       await load();
     } catch (caught) {
-      setError(adminHostingError(locale, caught, t.selectError));
+      setActionError(adminHostingError(locale, caught, t.selectError));
     } finally {
       setBusy(false);
     }
@@ -810,6 +820,13 @@ export function AdminHostingPage({ locale }: { locale: Locale }) {
     (detail.financialModel !== 'participation_credits' ||
       ['active', 'provisional'].includes(detail.assignment.status)),
   );
+  const tabs: { id: HostingTab; label: string; count?: number }[] = [
+    { id: 'offers', label: t.tabOffers, ...(candidates ? { count: candidates.length } : {}) },
+    { id: 'result', label: t.tabResult, ...(detail?.assignment ? { count: 1 } : {}) },
+    ...(detail?.financialModel === 'participation_credits'
+      ? [{ id: 'credits' as const, label: t.tabCredits }]
+      : []),
+  ];
   return (
     <div className={`ss-page hosting-page ${adminStyles.page}`}>
       <header className="ss-head">
@@ -818,186 +835,209 @@ export function AdminHostingPage({ locale }: { locale: Locale }) {
           <p className="ss-head__lead">{t.adminLead}</p>
         </div>
       </header>
-      {error && rounds !== null ? <InlineAlert>{error}</InlineAlert> : null}
       {notice ? <InlineAlert tone="success">{notice}</InlineAlert> : null}
-      {rounds === null ? (
-        error ? (
-          <Panel>
-            <PanelBody>
-              <ErrorBlock
-                title={error}
-                actions={<RetryButton label={messages.shell.retry} onClick={() => void load()} />}
-              />
-            </PanelBody>
-          </Panel>
+      <Panel aria-label={t.rounds}>
+        <PanelHead title={t.rounds} description={t.listHelp} />
+        {listError ? (
+          <PanelBody>
+            <ErrorBlock
+              title={listError}
+              actions={<RetryButton label={messages.shell.retry} onClick={() => void load()} />}
+            />
+          </PanelBody>
+        ) : rounds === null ? (
+          <RowSkeleton count={4} />
+        ) : rounds.length === 0 ? (
+          <PanelBody>
+            <EmptyBlock title={t.empty} description={t.emptyHelp} />
+          </PanelBody>
         ) : (
-          <Panel>
-            <RowSkeleton count={4} />
-          </Panel>
-        )
-      ) : rounds.length === 0 ? (
-        <EmptyBlock title={t.empty} description={t.emptyHelp} />
-      ) : (
-        <div className="hosting-split">
-          <Panel aria-label={t.rounds}>
-            <PanelHead title={t.rounds} description={t.listHelp} />
-            <ul className="hosting-round-list">
-              {rounds.map((round) => (
-                <li key={round.publicId}>
-                  <button
-                    type="button"
-                    className={detail?.publicId === round.publicId ? 'is-active' : ''}
-                    aria-pressed={detail?.publicId === round.publicId}
-                    aria-controls="admin-hosting-detail"
-                    disabled={busy || loadingDetail}
-                    onClick={() => void open(round)}
-                  >
-                    <strong>{round.event.title}</strong>
-                    <span>
-                      {modeLabel(locale, round.mode)} · {adminStatusLabel(locale, round.status)}
-                    </span>
-                    <small>
-                      {t.registered}: {round.event.registeredParticipantCount}
-                    </small>
-                    <small>
-                      {t.closes}: {formatDateTime(round.closesAt, locale)}
-                    </small>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </Panel>
-          <section
-            id="admin-hosting-detail"
-            ref={detailPanel}
-            className={`ss-panel ${adminStyles.details}`}
-            tabIndex={-1}
-            aria-label={detail?.event.title ?? t.detail}
-            aria-busy={loadingDetail}
-          >
-            <PanelHead title={detail?.event.title ?? t.detail} />
-            <PanelBody>
-              {loadingDetail ? (
-                <p role="status">{t.loadDetails}</p>
-              ) : detail ? (
-                <div className={adminStyles.section}>
-                  <CreditRoundControls
-                    key={detail.publicId}
-                    round={detail}
-                    onChanged={async () => {
-                      setDetail(await fetchManagedHostingRound(detail.publicId, true));
-                      await load();
-                    }}
-                  />
-                  <section className={adminStyles.section} aria-label={t.summary}>
-                    <h3>{t.summary}</h3>
-                    <dl className="hosting-facts">
-                      <Fact label={t.mode} value={modeLabel(locale, detail.mode)} />
-                      <Fact
-                        label={t.registered}
-                        value={String(detail.event.registeredParticipantCount)}
+          <ul className="ss-rows">
+            {rounds.map((round) => (
+              <li key={round.publicId}>
+                <DetailDrawer
+                  open={openId === round.publicId}
+                  onOpenChange={(next) => {
+                    if (!next) close();
+                  }}
+                  wide
+                  title={detail?.event.title ?? round.event.title}
+                  description={modeLabel(locale, round.mode)}
+                  closeLabel={t.closeDetails}
+                  trigger={
+                    <DetailTrigger
+                      aria-label={`${t.openDetails}: ${round.event.title}`}
+                      onClick={() => void open(round)}
+                    >
+                      <span className="adm-resource-row">
+                        <span className="adm-resource-row__title" title={round.event.title}>
+                          {round.event.title}
+                        </span>
+                        {/* Etiketli değerler: eskiden ham "24/30" yazıyordu ve
+                            hangi sayının ne olduğu anlaşılmıyordu. */}
+                        <span className="adm-resource-row__meta">
+                          {t.registered}: {round.event.registeredParticipantCount}
+                        </span>
+                        <span className="adm-resource-row__meta">
+                          {t.closes}: {formatDateTime(round.closesAt, locale)}
+                        </span>
+                      </span>
+                      <StatusBadge status={round.status} messages={messages} />
+                    </DetailTrigger>
+                  }
+                  loading={loadingDetail}
+                  loadingLabel={t.loadDetails}
+                  error={detailError}
+                  {...(detailError
+                    ? {
+                        onRetry: () => void open(round),
+                        retryLabel: messages.shell.retry,
+                      }
+                    : {})}
+                >
+                  {detail ? (
+                    <div className={adminStyles.details}>
+                      {/* Etkinliğin ne olduğu ve neye ihtiyaç duyduğu her
+                          sekmede görünür kalır; sekmeler bunun altındaki
+                          alternatif bölümlerdir. */}
+                      <section className={adminStyles.section} aria-label={t.summary}>
+                        <h3>{t.summary}</h3>
+                        <dl className="hosting-facts">
+                          <Fact label={t.mode} value={modeLabel(locale, detail.mode)} />
+                          <Fact
+                            label={t.registered}
+                            value={String(detail.event.registeredParticipantCount)}
+                          />
+                          <Fact label={t.capacity} value={String(detail.minimumCapacity)} />
+                          <Fact label={t.round} value={adminStatusLabel(locale, detail.status)} />
+                          <Fact label={t.closes} value={formatDateTime(detail.closesAt, locale)} />
+                        </dl>
+                        <strong>{t.facilities}</strong>
+                        <FacilityChips
+                          locale={locale}
+                          facilities={detail.requiredFacilities}
+                          emptyLabel={t.facilities}
+                          admin
+                        />
+                      </section>
+                      <TabStrip
+                        label={t.tabs}
+                        items={tabs.map((item) => ({
+                          id: item.id,
+                          label: item.label,
+                          ...(item.count === undefined ? {} : { count: item.count }),
+                          active: tab === item.id,
+                          onSelect: () => setTab(item.id),
+                        }))}
                       />
-                      <Fact label={t.capacity} value={String(detail.minimumCapacity)} />
-                      <Fact label={t.round} value={adminStatusLabel(locale, detail.status)} />
-                      <Fact label={t.closes} value={formatDateTime(detail.closesAt, locale)} />
-                    </dl>
-                    <strong>{t.facilities}</strong>
-                    <FacilityChips
-                      locale={locale}
-                      facilities={detail.requiredFacilities}
-                      emptyLabel={t.facilities}
-                      admin
-                    />
-                  </section>
-                  <section className={adminStyles.section} aria-label={t.offers}>
-                    <h3>{t.offers}</h3>
-                    <p className={adminStyles.help}>
-                      {detail.mode === 'sealed_hosting_bid' ? t.sealedHelp : t.freeHelp}
-                    </p>
-                    {candidates?.length ? (
-                      <>
-                        {!assignmentBlocksSelection ? (
-                          <div className={adminStyles.decision}>
-                            <label className="ss-label">
-                              {t.reason}
-                              <textarea
-                                className="ss-textarea"
-                                value={reason}
-                                onChange={(event) => setReason(event.target.value)}
-                                rows={2}
-                                maxLength={1000}
-                                required
-                                aria-describedby="admin-hosting-reason-help"
-                              />
-                            </label>
-                            <p id="admin-hosting-reason-help" className={adminStyles.help}>
-                              {t.reasonHelp}
-                            </p>
-                          </div>
-                        ) : null}
-                        <div className="hosting-candidates">
-                          {candidates.map((candidate) => (
-                            <OfferCard
-                              key={candidate.publicId}
-                              locale={locale}
-                              offer={candidate}
-                              admin
-                              action={
-                                <button
-                                  type="button"
-                                  className="ss-button ss-button--primary"
-                                  aria-label={`${t.choose}: ${candidate.venueIdentity.displayName}`}
-                                  disabled={
-                                    busy ||
-                                    assignmentBlocksSelection ||
-                                    (detail.financialModel === 'participation_credits' &&
-                                      (detail.status !== 'closed' ||
-                                        candidate.status !== 'submitted'))
-                                  }
-                                  onClick={() => void choose(candidate.publicId)}
-                                >
-                                  {busy ? t.selecting : t.choose}
-                                </button>
-                              }
-                            />
-                          ))}
-                        </div>
-                      </>
-                    ) : (
-                      <EmptyBlock inline title={t.noOffers} description={t.noOffersHelp} />
-                    )}
-                  </section>
-                  {detail.assignment ? (
-                    <section className={adminStyles.section} aria-label={t.result}>
-                      <h3>{t.result}</h3>
-                      <div className="hosting-assignment">
-                        <strong>
-                          {t.assignment}: {detail.assignment.officialVenue.displayName}
-                        </strong>
-                        <span>{t[detail.assignment.status]}</span>
-                        <span>
-                          {t.payment}: {adminPaymentLabel(locale, detail.assignment.paymentState)}
-                        </span>
-                        <span>
-                          {t.benefit}: {detail.assignment.participantBenefit || t.unspecified}
-                        </span>
-                        {detail.assignment.financialBidAmountKurus ? (
-                          <span>
-                            {t.amount}:{' '}
-                            {formatMoney(detail.assignment.financialBidAmountKurus, locale)}
-                          </span>
-                        ) : null}
-                      </div>
-                    </section>
+                      {actionError ? <InlineAlert>{actionError}</InlineAlert> : null}
+                      {tab === 'offers' ? (
+                        <section className={adminStyles.section} aria-label={t.offers}>
+                          <h3>{t.offers}</h3>
+                          <p className={adminStyles.help}>
+                            {detail.mode === 'sealed_hosting_bid' ? t.sealedHelp : t.freeHelp}
+                          </p>
+                          {candidates?.length ? (
+                            <>
+                              {!assignmentBlocksSelection ? (
+                                <div className={adminStyles.decision}>
+                                  <label className="ss-label">
+                                    {t.reason}
+                                    <textarea
+                                      className="ss-textarea"
+                                      value={reason}
+                                      onChange={(event) => setReason(event.target.value)}
+                                      rows={2}
+                                      maxLength={1000}
+                                      required
+                                      aria-describedby="admin-hosting-reason-help"
+                                    />
+                                  </label>
+                                  <p id="admin-hosting-reason-help" className={adminStyles.help}>
+                                    {t.reasonHelp}
+                                  </p>
+                                </div>
+                              ) : null}
+                              <div className="hosting-candidates">
+                                {candidates.map((candidate) => (
+                                  <OfferCard
+                                    key={candidate.publicId}
+                                    locale={locale}
+                                    offer={candidate}
+                                    admin
+                                    action={
+                                      <button
+                                        type="button"
+                                        className="ss-button ss-button--primary"
+                                        aria-label={`${t.choose}: ${candidate.venueIdentity.displayName}`}
+                                        disabled={
+                                          busy ||
+                                          assignmentBlocksSelection ||
+                                          (detail.financialModel === 'participation_credits' &&
+                                            (detail.status !== 'closed' ||
+                                              candidate.status !== 'submitted'))
+                                        }
+                                        onClick={() => void choose(candidate.publicId)}
+                                      >
+                                        {busy ? t.selecting : t.choose}
+                                      </button>
+                                    }
+                                  />
+                                ))}
+                              </div>
+                            </>
+                          ) : (
+                            <EmptyBlock inline title={t.noOffers} description={t.noOffersHelp} />
+                          )}
+                        </section>
+                      ) : null}
+                      {tab === 'result' ? (
+                        <section className={adminStyles.section} aria-label={t.result}>
+                          <h3>{t.result}</h3>
+                          {detail.assignment ? (
+                            <div className="hosting-assignment">
+                              <strong>
+                                {t.assignment}: {detail.assignment.officialVenue.displayName}
+                              </strong>
+                              <span>{t[detail.assignment.status]}</span>
+                              <span>
+                                {t.payment}:{' '}
+                                {adminPaymentLabel(locale, detail.assignment.paymentState)}
+                              </span>
+                              <span>
+                                {t.benefit}: {detail.assignment.participantBenefit || t.unspecified}
+                              </span>
+                              {detail.assignment.financialBidAmountKurus ? (
+                                <span>
+                                  {t.amount}:{' '}
+                                  {formatMoney(detail.assignment.financialBidAmountKurus, locale)}
+                                </span>
+                              ) : null}
+                            </div>
+                          ) : (
+                            <EmptyBlock inline title={t.noResult} description={t.noResultHelp} />
+                          )}
+                        </section>
+                      ) : null}
+                      {tab === 'credits' ? (
+                        <CreditRoundControls
+                          key={detail.publicId}
+                          locale={locale}
+                          round={detail}
+                          onChanged={async () => {
+                            setDetail(await fetchManagedHostingRound(detail.publicId, true));
+                            await load();
+                          }}
+                        />
+                      ) : null}
+                    </div>
                   ) : null}
-                </div>
-              ) : (
-                <EmptyBlock inline title={t.selectRound} description={t.selectHelp} />
-              )}
-            </PanelBody>
-          </section>
-        </div>
-      )}
+                </DetailDrawer>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
     </div>
   );
 }
@@ -1154,13 +1194,30 @@ function adminHostingError(locale: Locale, error: unknown, fallback: string): st
 }
 
 function adminStatusLabel(locale: Locale, status: string): string {
-  const labels: Record<string, string> = {
-    open: 'Teklifler alınıyor',
-    closed: 'Teklif süresi bitti',
-    awarded: 'Ev sahibi kesinleşti',
-    winner_selected: 'İşletme seçildi',
+  // Bu etiketler yöneticiye sürecin ne anlama geldiğini söyler; diğer diller
+  // için de tanımlıdır (önce yalnız Türkçe yazıldığı için en/de ham koda
+  // düşüyordu).
+  const labels: Record<Locale, Record<string, string>> = {
+    tr: {
+      open: 'Teklifler alınıyor',
+      closed: 'Teklif süresi bitti',
+      awarded: 'Ev sahibi kesinleşti',
+      winner_selected: 'İşletme seçildi',
+    },
+    en: {
+      open: 'Offers being accepted',
+      closed: 'Offer period ended',
+      awarded: 'Host confirmed',
+      winner_selected: 'Business selected',
+    },
+    de: {
+      open: 'Angebote werden angenommen',
+      closed: 'Angebotsfrist beendet',
+      awarded: 'Gastgeber bestätigt',
+      winner_selected: 'Unternehmen ausgewählt',
+    },
   };
-  return (locale === 'tr' ? labels[status] : undefined) ?? statusLabel(locale, status);
+  return labels[locale][status] ?? statusLabel(locale, status);
 }
 
 function adminPaymentLabel(locale: Locale, status: string): string {
@@ -1321,6 +1378,10 @@ export function hostingModeText(locale: Locale) {
       closes: 'Kapanış',
       createRound: 'Round oluştur',
       openRound: 'Tekliflere aç',
+      loadFailed: 'Ev sahipliği round bilgisi yüklenemedi.',
+      createFailed: 'Round oluşturulamadı.',
+      reopenFailed: 'İhale yeniden açılamadı.',
+      reopenReason: 'Yeniden katılım',
     },
     en: {
       label: 'Hosting mode',
@@ -1337,6 +1398,10 @@ export function hostingModeText(locale: Locale) {
       closes: 'Closes',
       createRound: 'Create round',
       openRound: 'Open for offers',
+      loadFailed: 'The hosting round could not be loaded.',
+      createFailed: 'The round could not be created.',
+      reopenFailed: 'The bid could not be reopened.',
+      reopenReason: 'Re-participation',
     },
     de: {
       label: 'Gastgebermodell',
@@ -1353,6 +1418,10 @@ export function hostingModeText(locale: Locale) {
       closes: 'Ende',
       createRound: 'Runde erstellen',
       openRound: 'Für Angebote öffnen',
+      loadFailed: 'Die Gastgeberrunde konnte nicht geladen werden.',
+      createFailed: 'Die Runde konnte nicht erstellt werden.',
+      reopenFailed: 'Die Ausschreibung konnte nicht erneut geöffnet werden.',
+      reopenReason: 'Erneute Teilnahme',
     },
   }[locale];
 }

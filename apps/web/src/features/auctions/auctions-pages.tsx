@@ -3,9 +3,11 @@
 import type {
   AdminAuction,
   AdminAuctionBid,
+  AuctionStatus,
   BusinessAuction,
   MyAuctionBid,
 } from '@sosyospark/contracts/auctions';
+import { auctionStatusSchema } from '@sosyospark/contracts/auctions';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { AuctionCard } from '../../components/entity-cards';
@@ -36,6 +38,8 @@ import {
   TabNav,
 } from '../../components/ui';
 import { adminAuctionPath, authPath } from '../auth/routes';
+import { AdminFilterBar, statusOptions } from '../admin/admin-filter-bar';
+import { LoadMoreButton } from '../admin/admin-queue';
 import { usePanelLinks } from '../operator/operator-links';
 import { getMessages, type Locale } from '../locale';
 import {
@@ -217,7 +221,7 @@ export function MyAuctionBidsPage({ locale }: { locale: Locale }) {
                     </span>
                     <span className="ss-row__meta" suppressHydrationWarning>
                       {bid.amountKurus === null
-                        ? 'Katılım Hakkı'
+                        ? t.participationCredits
                         : formatMoney(bid.amountKurus, locale)}{' '}
                       · {formatDateTime(bid.submittedAt, locale)} · {t.closesAt}{' '}
                       {formatDateTime(bid.auctionClosesAt, locale)}
@@ -226,7 +230,7 @@ export function MyAuctionBidsPage({ locale }: { locale: Locale }) {
                   <div className="ss-row__aside">
                     <span className="ss-money">
                       {bid.amountKurus === null
-                        ? 'Katılım Hakkı'
+                        ? t.participationCredits
                         : formatMoney(bid.amountKurus, locale)}
                     </span>
                     <StatusBadge status={bid.status} messages={messages} />
@@ -248,6 +252,7 @@ export function AdminAuctionsPage({ locale }: { locale: Locale }) {
   const [auctions, setAuctions] = useState<AdminAuction[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [status, setStatus] = useState('');
   const [forbidden, setForbidden] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -256,7 +261,11 @@ export function AdminAuctionsPage({ locale }: { locale: Locale }) {
       if (cursor) setLoadingMore(true);
       setError(null);
       try {
-        const result = await fetchAdminAuctions({ limit: 20, ...(cursor ? { cursor } : {}) });
+        const result = await fetchAdminAuctions({
+          limit: 20,
+          ...(cursor ? { cursor } : {}),
+          ...(status ? { status: status as AuctionStatus } : {}),
+        });
         setAuctions((current) =>
           cursor && current ? [...current, ...result.auctions] : result.auctions,
         );
@@ -274,7 +283,7 @@ export function AdminAuctionsPage({ locale }: { locale: Locale }) {
         setLoadingMore(false);
       }
     },
-    [t.error],
+    [t.error, status],
   );
 
   useEffect(() => {
@@ -304,67 +313,90 @@ export function AdminAuctionsPage({ locale }: { locale: Locale }) {
           title={messages.shell.forbiddenTitle}
           description={messages.shell.forbiddenBody}
         />
-      ) : error ? (
-        <Panel>
-          <PanelBody>
-            <ErrorBlock
-              title={error}
-              actions={<RetryButton label={messages.shell.retry} onClick={() => void load()} />}
-            />
-          </PanelBody>
-        </Panel>
-      ) : auctions === null ? (
-        <Panel>
-          <RowSkeleton count={4} />
-        </Panel>
-      ) : auctions.length === 0 ? (
-        <EmptyBlock icon={<IconGavel size={24} />} title={t.empty} />
       ) : (
-        <Panel>
-          <PanelHead title={t.admin} description={`${auctions.length} ${t.auctionsListed}`} />
-          <ul className="ss-rows">
-            {auctions.map((auction) => (
-              <li key={auction.publicId}>
-                <div className="ss-row">
-                  <div className="ss-row__main">
-                    <span className="ss-row__title">
-                      <Link href={adminAuctionPath(locale, auction.publicId)}>
-                        {auction.eventTitle}
-                      </Link>
-                    </span>
-                    <span className="ss-row__meta" suppressHydrationWarning>
-                      <IconClock size={14} /> {formatDateTime(auction.closesAt, locale)} ·{' '}
-                      {auction.bidSummaryVisible
-                        ? `${t.bidCount}: ${auction.bidCount ?? 0}`
-                        : t.hidden}
-                    </span>
-                  </div>
-                  <div className="ss-row__aside">
-                    <StatusBadge status={auction.status} messages={messages} />
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-          {nextCursor ? (
-            <PanelBody>
-              <button
-                type="button"
-                className="ss-button ss-button--secondary ss-button--sm"
-                disabled={loadingMore}
-                onClick={() => void load(nextCursor)}
-              >
-                {loadingMore
-                  ? messages.shell.loading
-                  : locale === 'tr'
-                    ? 'Daha fazla göster'
-                    : locale === 'en'
-                      ? 'Load more'
-                      : 'Mehr laden'}
-              </button>
-            </PanelBody>
-          ) : null}
-        </Panel>
+        <>
+          {/* Durum filtresi listeden önce gelir: kullanıcı hangi kayıtları
+              gördüğünü her zaman bilir. */}
+          <AdminFilterBar
+            filters={[
+              {
+                id: 'status',
+                label: t.filterStatus,
+                value: status,
+                options: statusOptions(
+                  auctionStatusSchema.options,
+                  messages,
+                  t.allStatuses,
+                  t.unknownStatus,
+                ),
+                onChange: setStatus,
+              },
+            ]}
+          />
+          {error ? (
+            <Panel>
+              <PanelBody>
+                <ErrorBlock
+                  title={error}
+                  actions={<RetryButton label={messages.shell.retry} onClick={() => void load()} />}
+                />
+              </PanelBody>
+            </Panel>
+          ) : auctions === null ? (
+            <Panel>
+              <RowSkeleton count={4} />
+            </Panel>
+          ) : auctions.length === 0 ? (
+            <EmptyBlock
+              icon={<IconGavel size={24} />}
+              title={status ? t.emptyFiltered : t.empty}
+              {...(status
+                ? {
+                    actions: (
+                      <button
+                        type="button"
+                        className="ss-button ss-button--secondary ss-button--sm"
+                        onClick={() => setStatus('')}
+                      >
+                        {t.clearFilter}
+                      </button>
+                    ),
+                  }
+                : {})}
+            />
+          ) : (
+            <Panel>
+              <PanelHead title={t.admin} description={`${auctions.length} ${t.auctionsListed}`} />
+              <ul className="ss-rows">
+                {auctions.map((auction) => (
+                  <li key={auction.publicId}>
+                    <div className="ss-row">
+                      <div className="ss-row__main">
+                        <span className="ss-row__title">
+                          <Link href={adminAuctionPath(locale, auction.publicId)}>
+                            {auction.eventTitle}
+                          </Link>
+                        </span>
+                        <span className="ss-row__meta" suppressHydrationWarning>
+                          <IconClock size={14} /> {formatDateTime(auction.closesAt, locale)} ·{' '}
+                          {auction.bidSummaryVisible
+                            ? `${t.bidCount}: ${auction.bidCount ?? 0}`
+                            : t.hidden}
+                        </span>
+                      </div>
+                      <div className="ss-row__aside">
+                        <StatusBadge status={auction.status} messages={messages} />
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              {nextCursor ? (
+                <LoadMoreButton t={t} loading={loadingMore} onClick={() => void load(nextCursor)} />
+              ) : null}
+            </Panel>
+          )}
+        </>
       )}
     </div>
   );
@@ -616,7 +648,7 @@ export function AdminAuctionDetailPage({ locale, publicId }: { locale: Locale; p
                     <div className="ss-row__aside">
                       <span className="ss-money">
                         {auction.requiredParticipationCredits
-                          ? `${auction.requiredParticipationCredits} Katılım Hakkı`
+                          ? `${auction.requiredParticipationCredits} ${t.participationCredits}`
                           : bid.amountKurus
                             ? formatMoney(bid.amountKurus, locale)
                             : t.hiddenBid}

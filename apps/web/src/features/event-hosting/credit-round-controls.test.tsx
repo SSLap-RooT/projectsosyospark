@@ -8,6 +8,7 @@ describe('Credit auction admin controls', () => {
   it('locks requirements after first participation and exposes explicit reopening', () => {
     render(
       <CreditRoundControls
+        locale="tr"
         round={{
           ...hostingRound,
           financialModel: 'participation_credits',
@@ -38,7 +39,7 @@ describe('Credit auction admin controls', () => {
         }),
     );
     vi.stubGlobal('fetch', fetcher);
-    render(<CreditRoundControls round={updated} onChanged={vi.fn()} />);
+    render(<CreditRoundControls locale="tr" round={updated} onChanged={vi.fn()} />);
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
@@ -47,7 +48,9 @@ describe('Credit auction admin controls', () => {
     expect(JSON.parse(String(init.body))).toEqual({ requiredParticipationCredits: 3 });
   });
   it('does not change legacy admin controls', () => {
-    const { container } = render(<CreditRoundControls round={hostingRound} onChanged={vi.fn()} />);
+    const { container } = render(
+      <CreditRoundControls locale="tr" round={hostingRound} onChanged={vi.fn()} />,
+    );
     expect(container).toBeEmptyDOMElement();
   });
 });

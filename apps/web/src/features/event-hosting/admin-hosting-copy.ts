@@ -7,10 +7,6 @@ export const adminHostingCopy = {
     rounds: '1. Etkinliği seçin',
     listHelp:
       'İncelemek istediğiniz etkinliğe dokunun. Teklifler ve seçim durumu ayrıntı bölümünde açılır.',
-    detail: 'Etkinlik ayrıntıları',
-    selectRound: 'İncelemek için bir etkinlik seçin',
-    selectHelp:
-      'Etkinlik listesinden seçim yaptığınızda mekân ihtiyacını, gelen teklifleri ve varsa seçilen işletmeyi burada görebilirsiniz.',
     empty: 'Gösterilecek ev sahipliği süreci yok',
     emptyHelp:
       'Yetkiniz kapsamındaki etkinlikler için bir teklif süreci başlatıldığında burada görünür.',
@@ -68,6 +64,26 @@ export const adminHostingCopy = {
     notClosed: 'Ev sahibi seçebilmek için teklif süresinin sona ermesi gerekir.',
     selectionForbidden: 'Bu etkinlik için ev sahibi seçme yetkiniz yok.',
     loadDetails: 'Etkinlik ve teklifler yükleniyor…',
+    openDetails: 'Ayrıntıları aç',
+    closeDetails: 'Kapat',
+    tabs: 'Ev sahipliği ayrıntı bölümleri',
+    tabOffers: 'Teklifler',
+    tabResult: 'Sonuç',
+    tabCredits: 'Katılım Hakkı',
+    noResult: 'Bu etkinlik için henüz ev sahibi seçilmedi',
+    noResultHelp:
+      'Teklifler bölümünden bir işletme seçtiğinizde seçim ve ödeme durumu burada görünür.',
+    creditsTitle: 'Katılım Hakkı koşulları',
+    creditsLabel: 'Gerekli Katılım Hakkı',
+    creditsHelp:
+      'İhaleye katılan her işletmeden bu kadar Katılım Hakkı geçici olarak ayrılır. Kazananın hakkı kullanılır, diğer işletmelerin hakları geri açılır.',
+    creditsLocked: 'İlk işletme katıldığı için miktar değiştirilemez.',
+    creditsSave: 'Kaydet',
+    reopenLabel: 'Yeni son katılım zamanı',
+    reopenHelp: 'Tüketilmiş haklar geri verilmez. İşletmeler yeniden katılıp hak ayırmalıdır.',
+    reopenAction: 'Yeniden Katılıma Aç',
+    reopenReason: 'Yeniden katılım',
+    actionFailed: 'İşlem tamamlanamadı. Lütfen tekrar deneyin.',
   },
   en: {
     adminTitle: 'Choose hosts for events',
@@ -75,10 +91,6 @@ export const adminHostingCopy = {
       'Review events within your authority, compare business offers and choose a host with a reason.',
     rounds: '1. Choose an event',
     listHelp: 'Select an event to view its offers and selection status in the details section.',
-    detail: 'Event details',
-    selectRound: 'Choose an event to review',
-    selectHelp:
-      'Select an event from the list to see venue requirements, offers and any selected business here.',
     empty: 'No hosting processes to display',
     emptyHelp:
       'Events within your authority appear here when a hosting offer process has been started.',
@@ -136,6 +148,26 @@ export const adminHostingCopy = {
     notClosed: 'The offer period must end before a host can be selected.',
     selectionForbidden: 'You do not have permission to select a host for this event.',
     loadDetails: 'Loading event and offers…',
+    openDetails: 'Open details',
+    closeDetails: 'Close',
+    tabs: 'Hosting detail sections',
+    tabOffers: 'Offers',
+    tabResult: 'Result',
+    tabCredits: 'Participation right',
+    noResult: 'No host has been selected for this event yet',
+    noResultHelp:
+      'Choose a business in the Offers section to see the selection and payment status here.',
+    creditsTitle: 'Participation right requirements',
+    creditsLabel: 'Required participation rights',
+    creditsHelp:
+      'This many participation rights are reserved temporarily from every bidding business. The winner’s right is consumed and the others are released.',
+    creditsLocked: 'The amount cannot change because the first business has already joined.',
+    creditsSave: 'Save',
+    reopenLabel: 'New participation deadline',
+    reopenHelp: 'Consumed rights are not returned. Businesses must join again and reserve rights.',
+    reopenAction: 'Reopen for participation',
+    reopenReason: 'Reopening participation',
+    actionFailed: 'The action could not be completed. Please try again.',
   },
   de: {
     adminTitle: 'Gastgeber für Veranstaltungen auswählen',
@@ -144,10 +176,6 @@ export const adminHostingCopy = {
     rounds: '1. Veranstaltung auswählen',
     listHelp:
       'Wählen Sie eine Veranstaltung, um Angebote und Auswahlstatus im Detailbereich zu sehen.',
-    detail: 'Veranstaltungsdetails',
-    selectRound: 'Wählen Sie eine Veranstaltung zur Prüfung',
-    selectHelp:
-      'Nach der Auswahl sehen Sie hier Anforderungen, Angebote und das gegebenenfalls ausgewählte Unternehmen.',
     empty: 'Keine Gastgeberverfahren vorhanden',
     emptyHelp:
       'Veranstaltungen in Ihrem Zuständigkeitsbereich erscheinen hier, sobald ein Angebotsverfahren begonnen wurde.',
@@ -204,5 +232,27 @@ export const adminHostingCopy = {
     notClosed: 'Die Angebotsfrist muss vor der Gastgeberauswahl enden.',
     selectionForbidden: 'Sie dürfen für diese Veranstaltung keinen Gastgeber auswählen.',
     loadDetails: 'Veranstaltung und Angebote werden geladen…',
+    openDetails: 'Details öffnen',
+    closeDetails: 'Schließen',
+    tabs: 'Detailbereiche der Gastgeberauswahl',
+    tabOffers: 'Angebote',
+    tabResult: 'Ergebnis',
+    tabCredits: 'Teilnahmerecht',
+    noResult: 'Für diese Veranstaltung wurde noch kein Gastgeber gewählt',
+    noResultHelp:
+      'Wählen Sie im Bereich „Angebote“ ein Unternehmen, um Auswahl- und Zahlungsstatus hier zu sehen.',
+    creditsTitle: 'Anforderungen an das Teilnahmerecht',
+    creditsLabel: 'Erforderliche Teilnahmerechte',
+    creditsHelp:
+      'So viele Teilnahmerechte werden von jedem bietenden Unternehmen vorübergehend reserviert. Das Recht des Gewinners wird verbraucht, die übrigen werden freigegeben.',
+    creditsLocked:
+      'Der Wert kann nicht geändert werden, da das erste Unternehmen bereits teilgenommen hat.',
+    creditsSave: 'Speichern',
+    reopenLabel: 'Neue Teilnahmefrist',
+    reopenHelp:
+      'Verbrauchte Rechte werden nicht zurückgegeben. Unternehmen müssen erneut teilnehmen und Rechte reservieren.',
+    reopenAction: 'Erneut für Teilnahme öffnen',
+    reopenReason: 'Erneute Teilnahme',
+    actionFailed: 'Die Aktion konnte nicht abgeschlossen werden. Bitte erneut versuchen.',
   },
 } as const;

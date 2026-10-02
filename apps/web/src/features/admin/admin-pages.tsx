@@ -1,7 +1,6 @@
 'use client';
 import { AdminBroadcasts } from '../support/admin-support';
 
-import type { Event, Group, OrganizationManage } from '@sosyospark/contracts';
 import { AdminBadgesPage } from './admin-badges-page';
 import { AdminUserManagement } from './admin-user-management';
 import { AdminResourceManagement } from './admin-resource-management';
@@ -9,21 +8,9 @@ import { AdminChatRulesPage } from './admin-chat-rules-page';
 import { AdminCommunityApplicationsPage } from '../governance/governance-pages';
 import { AdminSurveyPage } from '../survey/survey-pages';
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { formatDateTime, formatMoney } from '../../components/format';
-import {
-  IconAlert,
-  IconBan,
-  IconCalendar,
-  IconCheck,
-  IconClose,
-  IconEdit,
-  IconFlag,
-  IconInbox,
-  IconMapPin,
-  IconSearch,
-  IconUsers,
-} from '../../components/icons';
+import { IconCheck, IconClose, IconSearch, IconUsers } from '../../components/icons';
 import { StatusBadge } from '../../components/status-badge';
 import {
   EmptyBlock,
@@ -34,41 +21,30 @@ import {
   MetricRow,
   Panel,
   PanelBody,
-  PanelFoot,
   PanelHead,
   RetryButton,
   RowSkeleton,
   StatusTag,
+  TabStrip,
   UserAvatar,
 } from '../../components/ui';
-import {
-  authPath,
-  eventPath,
-  groupPath,
-  organizationPath,
-  type AuthRouteKey,
-} from '../auth/routes';
+import { authPath } from '../auth/routes';
 import { getMessages, type Locale } from '../locale';
+import { AdminPageHeader } from './admin-page-header';
+import { copy, metricLabel, metricRoutes } from './admin-copy';
+import { DecisionBar, LoadMoreButton, QueueShell, useQueue } from './admin-queue';
+import { EventQueue, GroupQueue, LocationChangeQueue, OrganizationQueue } from './admin-approvals';
+import { ReportsView, SanctionsView } from './admin-moderation';
 import { adminLabels } from './admin-nav';
 import { eventCategoryDisplay } from '../events/events-pages';
 import {
   AdminApiError,
-  assignReport,
   decideAppeal,
-  decideEvent,
-  decideGroup,
-  decideLocationChangeRequest,
-  decideOrganization,
-  dismissReport,
   fetchAdminDashboard,
   fetchAdminPremiumPlans,
   fetchAdminUsers,
   fetchAppeals,
   fetchAudit,
-  fetchPendingEvents,
-  fetchPendingGroups,
-  fetchPendingOrganizations,
-  fetchLocationChangeRequests,
   fetchPremiumSettings,
   fetchAdminGroupCategories,
   createAdminGroupCategory,
@@ -76,13 +52,8 @@ import {
   fetchAdminEventCategories,
   createAdminEventCategory,
   updateAdminEventCategory,
-  fetchReports,
-  fetchSanctions,
-  resolveReport,
-  revokeSanction,
   updateAdminPremiumPlan,
   updatePremiumSettings,
-  type ApprovalDecision,
 } from './admin-api';
 
 export type View =
@@ -111,339 +82,20 @@ export type View =
 
 type Dashboard = Awaited<ReturnType<typeof fetchAdminDashboard>>;
 type AdminUser = Awaited<ReturnType<typeof fetchAdminUsers>>['users'][number];
-type LocationChange = Awaited<ReturnType<typeof fetchLocationChangeRequests>>[number];
-type Report = Awaited<ReturnType<typeof fetchReports>>['reports'][number];
-type Sanction = Awaited<ReturnType<typeof fetchSanctions>>['sanctions'][number];
 type Appeal = Awaited<ReturnType<typeof fetchAppeals>>['appeals'][number];
 type AuditEvent =
   Awaited<ReturnType<typeof fetchAudit>>['events'][number] | Dashboard['recentAudit'][number];
 type PremiumPlan = Awaited<ReturnType<typeof fetchAdminPremiumPlans>>[number];
 type PremiumSettings = Awaited<ReturnType<typeof fetchPremiumSettings>>;
 
-const copy = {
-  tr: {
-    lead: 'Platform yönetimi, onay kuyrukları ve moderasyon.',
-    search: 'Ara',
-    searchPlaceholder: 'İsim, kullanıcı adı veya e-posta ile ara',
-    emptyQueue: 'Bu kuyrukta bekleyen kayıt yok.',
-    emptyAudit: 'Henüz işlem kaydı yok.',
-    emptyUsers: 'Aramaya uygun kullanıcı bulunamadı.',
-    clearSearch: 'Temizle',
-    statusFilter: 'Durum',
-    allStatuses: 'Tüm durumlar',
-    statusActive: 'Aktif',
-    statusSuspended: 'Askıya alınmış',
-    statusDisabled: 'Devre dışı',
-    usersListed: 'kullanıcı listelendi',
-    itemsListed: 'öğe listelendi',
-    loadMore: 'Daha fazla göster',
-    loading: 'Yükleniyor…',
-    currentLocation: 'Mevcut konum',
-    requestedLocation: 'Talep edilen konum',
-    requestedAt: 'Talep tarihi',
-    approve: 'Onayla',
-    reject: 'Reddet',
-    requestChanges: 'Düzeltme iste',
-    suspend: 'Askıya al',
-    cancel: 'İptal et',
-    reason: 'Gerekçe',
-    reasonRequired: 'Bu işlem için gerekçe gir.',
-    assign: 'Üstlen',
-    resolve: 'İşlem yapıldı',
-    dismiss: 'Kapat',
-    revoke: 'Yaptırımı kaldır',
-    approveAppeal: 'İtirazı kabul et',
-    rejectAppeal: 'İtirazı reddet',
-    userAppeal: 'Kullanıcı itirazı',
-    reviewNote: 'İnceleme notu',
-    recent: 'Son işlemler',
-    premiumSettings: 'Premium limitleri',
-    premiumPlans: 'Premium planları',
-    auditUnknownAction: 'Sistem işlemi',
-    unknownType: 'Kayıt',
-    unknownReason: 'Belirtilmedi',
-    auditUnknownTarget: 'Kayıt',
-    premiumPlansLead: 'Kullanıcılara sunulan premium paketleri ve fiyatlarını yönetin.',
-    emptyPremiumPlans: 'Tanımlı premium plan yok.',
-    standardGroups: 'Standart grup limiti',
-    premiumGroups: 'Premium grup limiti',
-    standardMedia: 'Standart medya limiti',
-    premiumMedia: 'Premium medya limiti',
-    save: 'Kaydet',
-    saved: 'Kaydedildi.',
-    activate: 'Yayına al',
-    deactivate: 'Yayından çıkar',
-    categoryActive: 'Aktif',
-    categoryInactive: 'Pasif',
-    newCategory: 'Yeni kategori',
-    categoryName: 'Kategori adı',
-    categorySlug: 'Kategori kısa adı',
-    categoryPosition: 'Sıra',
-    moveUp: 'Yukarı taşı',
-    moveDown: 'Aşağı taşı',
-    price: 'Fiyat',
-    duration: 'Süre (gün)',
-    monthly: 'Aylık',
-    yearly: 'Yıllık',
-    premium: 'Premium',
-    reportSummary: 'şikâyet',
-    open: 'açık',
-    error: 'İşlem tamamlanamadı.',
-    loadError: 'Yönetim verileri yüklenemedi.',
-    metrics: {
-      totalUsers: 'Kullanıcı',
-      activeUsers: 'Aktif kullanıcı',
-      premiumUsers: 'Premium üye',
-      pendingOrganizations: 'Bekleyen kuruluş',
-      pendingBusinesses: 'Bekleyen işletme',
-      pendingInstitutions: 'Bekleyen kurum',
-      pendingCommunityApplications: 'Bekleyen yönetici başvurusu',
-      pendingCampaigns: 'Bekleyen kampanya',
-      pendingGroups: 'Bekleyen grup',
-      pendingEvents: 'Bekleyen etkinlik',
-      openReports: 'Açık şikâyet',
-      activeSanctions: 'Aktif yaptırım',
-      pendingAppeals: 'Bekleyen itiraz',
-      pendingAds: 'Bekleyen reklam',
-      openAuctions: 'Açık ihale',
-      pendingEftRequests: 'Bekleyen EFT',
-      pendingEft: 'Bekleyen EFT',
-    } as Record<string, string>,
-  },
-  en: {
-    lead: 'Platform administration, approval queues and moderation.',
-    search: 'Search',
-    searchPlaceholder: 'Search by name, username or email',
-    emptyQueue: 'Nothing is waiting in this queue.',
-    emptyAudit: 'No activity recorded yet.',
-    emptyUsers: 'No users matched the search.',
-    clearSearch: 'Clear',
-    statusFilter: 'Status',
-    allStatuses: 'All statuses',
-    statusActive: 'Active',
-    statusSuspended: 'Suspended',
-    statusDisabled: 'Disabled',
-    usersListed: 'users listed',
-    itemsListed: 'items listed',
-    loadMore: 'Show more',
-    loading: 'Loading…',
-    currentLocation: 'Current location',
-    requestedLocation: 'Requested location',
-    requestedAt: 'Requested at',
-    approve: 'Approve',
-    reject: 'Reject',
-    requestChanges: 'Request changes',
-    suspend: 'Suspend',
-    cancel: 'Cancel',
-    reason: 'Reason',
-    reasonRequired: 'Enter a reason for this action.',
-    assign: 'Take',
-    resolve: 'Action taken',
-    dismiss: 'Dismiss',
-    revoke: 'Revoke sanction',
-    approveAppeal: 'Accept appeal',
-    rejectAppeal: 'Reject appeal',
-    userAppeal: 'User appeal',
-    reviewNote: 'Review note',
-    recent: 'Recent actions',
-    premiumSettings: 'Premium limits',
-    premiumPlans: 'Premium plans',
-    auditUnknownAction: 'System action',
-    unknownType: 'Record',
-    unknownReason: 'Not specified',
-    auditUnknownTarget: 'Record',
-    premiumPlansLead: 'Manage the premium packages offered to users and their prices.',
-    emptyPremiumPlans: 'No premium plans are defined.',
-    standardGroups: 'Standard group limit',
-    premiumGroups: 'Premium group limit',
-    standardMedia: 'Standard media limit',
-    premiumMedia: 'Premium media limit',
-    save: 'Save',
-    saved: 'Saved.',
-    activate: 'Publish',
-    deactivate: 'Unpublish',
-    categoryActive: 'Active',
-    categoryInactive: 'Inactive',
-    newCategory: 'New category',
-    categoryName: 'Category name',
-    categorySlug: 'Category slug',
-    categoryPosition: 'Order',
-    moveUp: 'Move up',
-    moveDown: 'Move down',
-    price: 'Price',
-    duration: 'Duration (days)',
-    monthly: 'Monthly',
-    yearly: 'Yearly',
-    premium: 'Premium',
-    reportSummary: 'reports',
-    open: 'open',
-    error: 'Action could not be completed.',
-    loadError: 'Administration data could not be loaded.',
-    metrics: {
-      totalUsers: 'Users',
-      activeUsers: 'Active users',
-      premiumUsers: 'Premium members',
-      pendingOrganizations: 'Pending organizations',
-      pendingBusinesses: 'Pending businesses',
-      pendingInstitutions: 'Pending institutions',
-      pendingCommunityApplications: 'Pending manager applications',
-      pendingCampaigns: 'Pending campaigns',
-      pendingGroups: 'Pending groups',
-      pendingEvents: 'Pending events',
-      openReports: 'Open reports',
-      activeSanctions: 'Active sanctions',
-      pendingAppeals: 'Pending appeals',
-      pendingAds: 'Pending ads',
-      openAuctions: 'Open auctions',
-      pendingEftRequests: 'Pending transfers',
-      pendingEft: 'Pending transfers',
-    } as Record<string, string>,
-  },
-  de: {
-    lead: 'Plattformverwaltung, Freigaben und Moderation.',
-    search: 'Suchen',
-    searchPlaceholder: 'Nach Name, Benutzername oder E-Mail suchen',
-    emptyQueue: 'In dieser Warteschlange ist nichts offen.',
-    emptyAudit: 'Noch keine Aktivitäten erfasst.',
-    emptyUsers: 'Keine Nutzer gefunden.',
-    clearSearch: 'Zurücksetzen',
-    statusFilter: 'Status',
-    allStatuses: 'Alle Status',
-    statusActive: 'Aktiv',
-    statusSuspended: 'Gesperrt',
-    statusDisabled: 'Deaktiviert',
-    usersListed: 'Nutzer aufgelistet',
-    itemsListed: 'Einträge gelistet',
-    loadMore: 'Mehr anzeigen',
-    loading: 'Wird geladen…',
-    currentLocation: 'Aktueller Standort',
-    requestedLocation: 'Beantragter Standort',
-    requestedAt: 'Beantragt am',
-    approve: 'Freigeben',
-    reject: 'Ablehnen',
-    requestChanges: 'Änderungen anfordern',
-    suspend: 'Sperren',
-    cancel: 'Abbrechen',
-    reason: 'Begründung',
-    reasonRequired: 'Bitte eine Begründung eingeben.',
-    assign: 'Übernehmen',
-    resolve: 'Maßnahme ergriffen',
-    dismiss: 'Schließen',
-    revoke: 'Sanktion aufheben',
-    approveAppeal: 'Einspruch annehmen',
-    rejectAppeal: 'Einspruch ablehnen',
-    userAppeal: 'Nutzer-Einspruch',
-    reviewNote: 'Prüfnotiz',
-    recent: 'Letzte Aktionen',
-    premiumSettings: 'Premium-Limits',
-    premiumPlans: 'Premium-Tarife',
-    auditUnknownAction: 'Systemvorgang',
-    unknownType: 'Eintrag',
-    unknownReason: 'Nicht angegeben',
-    auditUnknownTarget: 'Eintrag',
-    premiumPlansLead: 'Verwalten Sie die Premium-Pakete und ihre Preise.',
-    emptyPremiumPlans: 'Es sind keine Premium-Tarife definiert.',
-    standardGroups: 'Standard-Gruppenlimit',
-    premiumGroups: 'Premium-Gruppenlimit',
-    standardMedia: 'Standard-Medienlimit',
-    premiumMedia: 'Premium-Medienlimit',
-    save: 'Speichern',
-    saved: 'Gespeichert.',
-    activate: 'Veröffentlichen',
-    deactivate: 'Zurückziehen',
-    categoryActive: 'Aktiv',
-    categoryInactive: 'Inaktiv',
-    newCategory: 'Neue Kategorie',
-    categoryName: 'Kategoriename',
-    categorySlug: 'Kategorie-Slug',
-    categoryPosition: 'Reihenfolge',
-    moveUp: 'Nach oben',
-    moveDown: 'Nach unten',
-    price: 'Preis',
-    duration: 'Dauer (Tage)',
-    monthly: 'Monatlich',
-    yearly: 'Jährlich',
-    premium: 'Premium',
-    reportSummary: 'Meldungen',
-    open: 'offen',
-    error: 'Aktion konnte nicht abgeschlossen werden.',
-    loadError: 'Verwaltungsdaten konnten nicht geladen werden.',
-    metrics: {
-      totalUsers: 'Nutzer',
-      activeUsers: 'Aktive Nutzer',
-      premiumUsers: 'Premium-Mitglieder',
-      pendingOrganizations: 'Offene Organisationen',
-      pendingBusinesses: 'Offene Unternehmen',
-      pendingInstitutions: 'Offene Institutionen',
-      pendingCommunityApplications: 'Offene Verwalterbewerbungen',
-      pendingCampaigns: 'Offene Kampagnen',
-      pendingGroups: 'Offene Gruppen',
-      pendingEvents: 'Offene Veranstaltungen',
-      openReports: 'Offene Meldungen',
-      activeSanctions: 'Aktive Sanktionen',
-      pendingAppeals: 'Offene Einsprüche',
-      pendingAds: 'Offene Anzeigen',
-      openAuctions: 'Offene Ausschreibungen',
-      pendingEftRequests: 'Offene Überweisungen',
-      pendingEft: 'Offene Überweisungen',
-    } as Record<string, string>,
-  },
-} as const;
-
-type AdminCopy = (typeof copy)[Locale];
-
-function metricLabel(t: AdminCopy, key: string): string {
-  return t.metrics[key] ?? key.replace(/([A-Z])/g, ' $1').toLowerCase();
-}
-
-/** Panel metriklerini ilgili yönetim sayfasına bağlar. */
-const metricRoutes: Record<string, AuthRouteKey> = {
-  totalUsers: 'adminUsers',
-  activeUsers: 'adminUsers',
-  premiumUsers: 'adminUsers',
-  pendingOrganizations: 'adminOrganizations',
-  pendingBusinesses: 'adminBusinesses',
-  pendingInstitutions: 'adminInstitutions',
-  pendingCommunityApplications: 'adminCommunityApplications',
-  pendingCampaigns: 'adminCampaigns',
-  pendingGroups: 'adminGroups',
-  pendingEvents: 'adminEvents',
-  openReports: 'adminReports',
-  activeSanctions: 'adminSanctions',
-  pendingAppeals: 'adminAppeals',
-  pendingAds: 'adminAds',
-  openAuctions: 'adminAuctions',
-  pendingEftRequests: 'adminFinanceEft',
-  pendingEft: 'adminFinanceEft',
-};
-
 export function AdminPage({ locale, view }: { locale: Locale; view: View }) {
   const t = copy[locale];
   const labels = adminLabels(locale);
-  const title =
-    view === 'survey'
-      ? { tr: 'İlgi Alanları', en: 'Interests', de: 'Interessen' }[locale]
-      : labels.nav[view];
+  const lead = view === 'badges' ? t.badgesLead : view === 'survey' ? t.surveyLead : t.lead;
 
   return (
     <div className="ss-page">
-      <header className="ss-head">
-        <div className="ss-head__text">
-          <span className="ss-head__eyebrow">{labels.tag}</span>
-          <h1 className="ss-head__title">{title}</h1>
-          <p className="ss-head__lead">
-            {view === 'badges'
-              ? locale === 'tr'
-                ? 'Kullanıcıların etkinlik ve topluluk katkılarıyla kazanacağı rozetleri yönetin.'
-                : t.lead
-              : view === 'survey'
-                ? locale === 'tr'
-                  ? 'Sosyal profilde kullanılan ilgi alanlarını, soruları ve eşleştirme etkilerini yönetin.'
-                  : t.lead
-                : t.lead}
-          </p>
-        </div>
-      </header>
+      <AdminPageHeader locale={locale} title={labels.nav[view]} lead={lead} />
 
       {view === 'dashboard' ? <DashboardView locale={locale} /> : null}
       {view === 'users' ? <UsersView locale={locale} /> : null}
@@ -464,19 +116,9 @@ export function AdminPage({ locale, view }: { locale: Locale; view: View }) {
       {view === 'communityDistrict' ? (
         <AdminCommunityApplicationsPage locale={locale} role="district_representative" />
       ) : null}
-      {view === 'groups' ? (
-        <>
-          <AdminResourceManagement key="groups" kind="groups" locale={locale} />
-          <GroupQueue locale={locale} />
-        </>
-      ) : null}
+      {view === 'groups' ? <ResourceTabs kind="groups" locale={locale} /> : null}
       {view === 'groupCategories' ? <GroupCategoriesView locale={locale} /> : null}
-      {view === 'events' ? (
-        <>
-          <AdminResourceManagement key="events" kind="events" locale={locale} />
-          <EventQueue locale={locale} />
-        </>
-      ) : null}
+      {view === 'events' ? <ResourceTabs kind="events" locale={locale} /> : null}
       {view === 'eventCategories' ? <EventCategoriesView locale={locale} /> : null}
       {view === 'premium' ? <PremiumAdminView locale={locale} /> : null}
       {view === 'badges' ? <AdminBadgesPage locale={locale} /> : null}
@@ -487,203 +129,43 @@ export function AdminPage({ locale, view }: { locale: Locale; view: View }) {
   );
 }
 
-type QueuePage<T> = { items: T[]; nextCursor: string | null };
-
-function useQueue<T>(loader: (cursor?: string) => Promise<QueuePage<T>>, errorText: string) {
-  const [items, setItems] = useState<T[] | null>(null);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [forbidden, setForbidden] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  // Yükleyici her render'da yeni bir fonksiyon olabilir; kimliğine bağlanmak
-  // sonsuz döngü yaratırdı, bu yüzden güncel referans saklanır.
-  const loaderRef = useRef(loader);
-  loaderRef.current = loader;
-
-  const refresh = useCallback(async () => {
-    setError(null);
-    setForbidden(false);
-    try {
-      const page = await loaderRef.current();
-      setItems(page.items);
-      setNextCursor(page.nextCursor);
-    } catch (err) {
-      setItems([]);
-      setNextCursor(null);
-      if (err instanceof AdminApiError && err.status === 403) setForbidden(true);
-      else setError(errorText);
-    }
-  }, [errorText]);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
-  const loadMore = useCallback(async () => {
-    const cursor = nextCursor;
-    if (!cursor) return;
-    setLoadingMore(true);
-    setError(null);
-    try {
-      const page = await loaderRef.current(cursor);
-      setItems((current) => [...(current ?? []), ...page.items]);
-      setNextCursor(page.nextCursor);
-    } catch {
-      setError(errorText);
-    } finally {
-      setLoadingMore(false);
-    }
-  }, [errorText, nextCursor]);
-
-  // İşlenen kaydı listeden düşürür. Tam yenileme, yüklenmiş sayfaları
-  // sıfırlayacağı için sayfalama korunur.
-  const remove = useCallback((predicate: (item: T) => boolean) => {
-    setItems((current) => (current ? current.filter((item) => !predicate(item)) : current));
-  }, []);
-
-  const run = useCallback(
-    async (action: () => Promise<unknown>, after?: () => void) => {
-      setBusy(true);
-      setError(null);
-      try {
-        await action();
-        if (after) after();
-        else await refresh();
-      } catch {
-        setError(errorText);
-      } finally {
-        setBusy(false);
-      }
-    },
-    [errorText, refresh],
-  );
-
-  return {
-    items,
-    nextCursor,
-    loadingMore,
-    forbidden,
-    error,
-    busy,
-    refresh,
-    loadMore,
-    remove,
-    run,
-    setError,
-  };
-}
-
-function QueueShell({
-  locale,
-  title,
-  forbidden,
-  error,
-  items,
-  emptyTitle,
-  onRetry,
-  children,
-}: {
-  locale: Locale;
-  title: string;
-  forbidden: boolean;
-  error: string | null;
-  items: unknown[] | null;
-  emptyTitle: string;
-  onRetry: () => void;
-  children: ReactNode;
-}) {
-  const messages = getMessages(locale);
+/**
+ * Grup ve etkinlik sayfaları iki listeyi üst üste yığıyordu: onay bekleyenler
+ * ve tüm kayıtlar. Aynı kayıtların iki farklı listesi kafa karıştırdığı için
+ * bölümler sekmeye çevrildi; her sekme tek bir liste gösterir.
+ */
+function ResourceTabs({ kind, locale }: { kind: 'groups' | 'events'; locale: Locale }) {
   const t = copy[locale];
-  if (forbidden) {
-    return (
-      <ForbiddenBlock
-        title={messages.shell.forbiddenTitle}
-        description={messages.shell.forbiddenBody}
-      />
-    );
-  }
-  // Hata varken liste boşaltıldığı için "kayıt yok" mesajı yanıltıcı olur;
-  // hata ve boş durum asla aynı anda gösterilmez.
+  const [tab, setTab] = useState<'pending' | 'all'>('pending');
   return (
-    <Panel>
-      <PanelHead
-        title={title}
-        description={items && !error ? `${items.length} ${t.itemsListed}` : undefined}
+    <>
+      <TabStrip
+        label={adminLabels(locale).nav[kind]}
+        items={[
+          {
+            id: 'pending',
+            label: t.pendingSection,
+            active: tab === 'pending',
+            onSelect: () => setTab('pending'),
+          },
+          {
+            id: 'all',
+            label: t.recordsSection,
+            active: tab === 'all',
+            onSelect: () => setTab('all'),
+          },
+        ]}
       />
-      {error ? (
-        <PanelBody>
-          <ErrorBlock
-            title={error}
-            actions={<RetryButton label={messages.shell.retry} onClick={onRetry} />}
-          />
-        </PanelBody>
-      ) : items === null ? (
-        <RowSkeleton count={4} />
-      ) : items.length === 0 ? (
-        <PanelBody>
-          <EmptyBlock inline icon={<IconInbox size={24} />} title={emptyTitle} />
-        </PanelBody>
+      {tab === 'pending' ? (
+        kind === 'groups' ? (
+          <GroupQueue locale={locale} />
+        ) : (
+          <EventQueue locale={locale} />
+        )
       ) : (
-        children
+        <AdminResourceManagement key={kind} kind={kind} locale={locale} />
       )}
-    </Panel>
-  );
-}
-
-function DecisionBar({
-  t,
-  busy,
-  reason,
-  onReason,
-  actions,
-}: {
-  t: AdminCopy;
-  busy: boolean;
-  reason: string;
-  onReason: (value: string) => void;
-  actions: ReactNode;
-}) {
-  return (
-    <div className="adm-decision">
-      <label className="ss-label ss-label--inline">
-        <span className="ss-sr-only">{t.reason}</span>
-        <input
-          className="ss-control"
-          value={reason}
-          placeholder={t.reason}
-          disabled={busy}
-          suppressHydrationWarning
-          onChange={(event) => onReason(event.target.value)}
-        />
-      </label>
-      <div className="ss-btn-row">{actions}</div>
-    </div>
-  );
-}
-
-/** Kuyruk listelerinin altındaki ortak "daha fazla göster" düğmesi. */
-function LoadMoreButton({
-  t,
-  loading,
-  onClick,
-}: {
-  t: AdminCopy;
-  loading: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <PanelFoot>
-      <button
-        type="button"
-        className="ss-button ss-button--secondary ss-button--sm"
-        disabled={loading}
-        onClick={onClick}
-      >
-        {loading ? t.loading : t.loadMore}
-      </button>
-    </PanelFoot>
+    </>
   );
 }
 
@@ -888,7 +370,7 @@ function UsersView({ locale }: { locale: Locale }) {
 
       <Panel>
         <PanelHead
-          title={adminLabels(locale).nav.users}
+          title={t.usersSection}
           description={
             loading ? undefined : `${users.length} ${t.usersListed}${nextCursor ? '…' : ''}`
           }
@@ -960,271 +442,6 @@ function UsersView({ locale }: { locale: Locale }) {
         />
       ) : null}
     </>
-  );
-}
-
-function LocationChangeQueue({ locale }: { locale: Locale }) {
-  const t = copy[locale];
-  const messages = getMessages(locale);
-  const labels = adminLabels(locale);
-  const [reasons, setReasons] = useState<Record<string, string>>({});
-  const queue = useQueue<LocationChange>(
-    async () => ({ items: await fetchLocationChangeRequests(), nextCursor: null }),
-    t.error,
-  );
-
-  function decide(requestId: string, decision: 'approve' | 'reject') {
-    // Gerekçe yalnızca red kararında gönderilir; onayda anlamsızdır.
-    const reason = decision === 'reject' ? (reasons[requestId] ?? '').trim() : '';
-    void queue.run(async () => {
-      await decideLocationChangeRequest(requestId, decision, reason || undefined);
-      setReasons((current) => {
-        const next = { ...current };
-        delete next[requestId];
-        return next;
-      });
-    });
-  }
-
-  return (
-    <QueueShell
-      locale={locale}
-      title={labels.nav.locationChanges}
-      forbidden={queue.forbidden}
-      error={queue.error}
-      items={queue.items}
-      emptyTitle={t.emptyQueue}
-      onRetry={() => void queue.refresh()}
-    >
-      <ul className="ss-rows">
-        {(queue.items ?? []).map((request) => (
-          <li key={request.id}>
-            <div className="adm-case">
-              <div className="adm-case__head">
-                <div className="user-row">
-                  <UserAvatar name={request.displayName} size="md" />
-                  <div className="user-row__text">
-                    <span className="user-row__name">{request.displayName}</span>
-                    <span className="user-row__handle">@{request.username}</span>
-                    <span className="user-row__meta">
-                      <IconMapPin size={14} /> {t.currentLocation}: {request.current.provinceName} /{' '}
-                      {request.current.districtName}
-                    </span>
-                    <span className="user-row__meta">
-                      {t.requestedLocation}: {request.requested.provinceName} /{' '}
-                      {request.requested.districtName}
-                    </span>
-                    <span className="user-row__meta">
-                      {t.requestedAt}: {formatDateTime(request.createdAt, locale)}
-                    </span>
-                  </div>
-                </div>
-                <StatusBadge status={request.status} messages={messages} />
-              </div>
-              {request.status === 'pending' ? (
-                <DecisionBar
-                  t={t}
-                  busy={queue.busy}
-                  reason={reasons[request.id] ?? ''}
-                  onReason={(value) =>
-                    setReasons((current) => ({ ...current, [request.id]: value }))
-                  }
-                  actions={
-                    <>
-                      <button
-                        type="button"
-                        className="ss-button ss-button--primary ss-button--sm"
-                        disabled={queue.busy}
-                        onClick={() => decide(request.id, 'approve')}
-                      >
-                        <IconCheck size={16} />
-                        {t.approve}
-                      </button>
-                      <button
-                        type="button"
-                        className="ss-button ss-button--ghost ss-button--sm"
-                        disabled={queue.busy}
-                        onClick={() => decide(request.id, 'reject')}
-                      >
-                        <IconClose size={16} />
-                        {t.reject}
-                      </button>
-                    </>
-                  }
-                />
-              ) : null}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </QueueShell>
-  );
-}
-
-function OrganizationQueue({
-  locale,
-  type,
-}: {
-  locale: Locale;
-  type?: 'business' | 'institution';
-}) {
-  const t = copy[locale];
-  const messages = getMessages(locale);
-  const labels = adminLabels(locale);
-  // Gerekçe satır bazlı tutulur; tek bir state paylaşılırsa bir satıra yazılan
-  // metin bütün satırların kutusuna yansır ve yanlış kayda işlenir.
-  const [reasons, setReasons] = useState<Record<string, string>>({});
-  const [items, setItems] = useState<OrganizationManage[] | null>(null);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [forbidden, setForbidden] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const load = useCallback(
-    async (cursor?: string) => {
-      if (cursor) setLoadingMore(true);
-      setError(null);
-      try {
-        const response = await fetchPendingOrganizations({
-          limit: 20,
-          ...(cursor ? { cursor } : {}),
-          ...(type ? { type } : {}),
-        });
-        setItems((current) =>
-          cursor && current ? [...current, ...response.organizations] : response.organizations,
-        );
-        setNextCursor(response.nextCursor);
-      } catch (err) {
-        // 403 yalnızca ilk yüklemede tüm sayfayı kapatır; "daha fazla"
-        // isteğindeki hata sessizce yutulmaz, kullanıcıya bildirilir.
-        if (!cursor && err instanceof AdminApiError && err.status === 403) {
-          setForbidden(true);
-        } else {
-          if (!cursor) setItems([]);
-          setError(t.error);
-        }
-      } finally {
-        setLoadingMore(false);
-      }
-    },
-    [t.error, type],
-  );
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  async function decide(publicId: string, decision: ApprovalDecision) {
-    const reason = (reasons[publicId] ?? '').trim();
-    if (decision !== 'approve' && !reason) {
-      setError(t.reasonRequired);
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      // Onayda gerekçe anlamsızdır; yalnızca red/düzeltme kararında gönderilir.
-      await decideOrganization(publicId, decision, decision === 'approve' ? undefined : reason);
-      setReasons((current) => {
-        const next = { ...current };
-        delete next[publicId];
-        return next;
-      });
-      // Karar verilen kaydı listeden düşür; sayfa başına dönmek yüklenen
-      // diğer sayfaları kaybettirirdi.
-      setItems((current) =>
-        current ? current.filter((item) => item.publicId !== publicId) : current,
-      );
-    } catch {
-      setError(t.error);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <QueueShell
-      locale={locale}
-      title={
-        type === 'institution'
-          ? labels.nav.institutions
-          : type === 'business'
-            ? labels.nav.businesses
-            : labels.nav.organizations
-      }
-      forbidden={forbidden}
-      error={error}
-      items={items}
-      emptyTitle={t.emptyQueue}
-      onRetry={() => void load()}
-    >
-      <ul className="ss-rows">
-        {(items ?? []).map((organization) => (
-          <li key={organization.publicId}>
-            <div className="adm-case">
-              <div className="adm-case__head">
-                <div className="ss-row__main">
-                  <span className="ss-row__title">{organization.legalName}</span>
-                  <span className="ss-row__meta">
-                    {organization.profiles[0] ? (
-                      <Link href={organizationPath(locale, organization.profiles[0].slug)}>
-                        {organization.profiles[0].displayName}
-                      </Link>
-                    ) : null}
-                    {' · '}
-                    {formatDateTime(organization.submittedAt, locale)}
-                  </span>
-                </div>
-                <StatusBadge status={organization.status} messages={messages} />
-              </div>
-              <DecisionBar
-                t={t}
-                busy={busy}
-                reason={reasons[organization.publicId] ?? ''}
-                onReason={(value) =>
-                  setReasons((current) => ({ ...current, [organization.publicId]: value }))
-                }
-                actions={
-                  <>
-                    <button
-                      type="button"
-                      className="ss-button ss-button--primary ss-button--sm"
-                      disabled={busy}
-                      onClick={() => decide(organization.publicId, 'approve')}
-                    >
-                      <IconCheck size={16} />
-                      {t.approve}
-                    </button>
-                    <button
-                      type="button"
-                      className="ss-button ss-button--secondary ss-button--sm"
-                      disabled={busy}
-                      onClick={() => decide(organization.publicId, 'request-changes')}
-                    >
-                      <IconEdit size={16} />
-                      {t.requestChanges}
-                    </button>
-                    <button
-                      type="button"
-                      className="ss-button ss-button--ghost ss-button--sm"
-                      disabled={busy}
-                      onClick={() => decide(organization.publicId, 'reject')}
-                    >
-                      <IconClose size={16} />
-                      {t.reject}
-                    </button>
-                  </>
-                }
-              />
-            </div>
-          </li>
-        ))}
-      </ul>
-      {nextCursor ? (
-        <LoadMoreButton t={t} loading={loadingMore} onClick={() => void load(nextCursor)} />
-      ) : null}
-    </QueueShell>
   );
 }
 
@@ -1647,366 +864,9 @@ function EventCategoriesView({ locale }: { locale: Locale }) {
   );
 }
 
-function GroupQueue({ locale }: { locale: Locale }) {
-  const t = copy[locale];
-  const messages = getMessages(locale);
-  const labels = adminLabels(locale);
-  const [reason, setReason] = useState('');
-  const queue = useQueue<Group>((cursor) => fetchPendingGroups(cursor), t.error);
-
-  function decide(publicId: string, decision: ApprovalDecision) {
-    if (decision !== 'approve' && !reason.trim()) {
-      queue.setError(t.reasonRequired);
-      return;
-    }
-    void queue.run(
-      () => decideGroup(publicId, decision, reason.trim() || undefined),
-      () => queue.remove((item) => item.publicId === publicId),
-    );
-    setReason('');
-  }
-
-  return (
-    <QueueShell
-      locale={locale}
-      title={labels.nav.groups}
-      forbidden={queue.forbidden}
-      error={queue.error}
-      items={queue.items}
-      emptyTitle={t.emptyQueue}
-      onRetry={() => void queue.refresh()}
-    >
-      <ul className="ss-rows">
-        {(queue.items ?? []).map((group) => (
-          <li key={group.publicId}>
-            <div className="adm-case">
-              <div className="adm-case__head">
-                <div className="ss-row__main">
-                  <span className="ss-row__title">
-                    <Link href={groupPath(locale, group.slug)}>{group.name}</Link>
-                  </span>
-                  <span className="ss-row__meta ss-clamp-2">{group.description}</span>
-                </div>
-                <StatusBadge status={group.status} messages={messages} />
-              </div>
-              <DecisionBar
-                t={t}
-                busy={queue.busy}
-                reason={reason}
-                onReason={setReason}
-                actions={
-                  <>
-                    <button
-                      type="button"
-                      className="ss-button ss-button--primary ss-button--sm"
-                      disabled={queue.busy}
-                      onClick={() => decide(group.publicId, 'approve')}
-                    >
-                      <IconCheck size={16} />
-                      {t.approve}
-                    </button>
-                    <button
-                      type="button"
-                      className="ss-button ss-button--secondary ss-button--sm"
-                      disabled={queue.busy}
-                      onClick={() => decide(group.publicId, 'request-changes')}
-                    >
-                      <IconEdit size={16} />
-                      {t.requestChanges}
-                    </button>
-                    <button
-                      type="button"
-                      className="ss-button ss-button--ghost ss-button--sm"
-                      disabled={queue.busy}
-                      onClick={() => decide(group.publicId, 'reject')}
-                    >
-                      <IconClose size={16} />
-                      {t.reject}
-                    </button>
-                  </>
-                }
-              />
-            </div>
-          </li>
-        ))}
-      </ul>
-      {queue.nextCursor ? (
-        <LoadMoreButton t={t} loading={queue.loadingMore} onClick={() => void queue.loadMore()} />
-      ) : null}
-    </QueueShell>
-  );
-}
-
-function EventQueue({ locale }: { locale: Locale }) {
-  const t = copy[locale];
-  const messages = getMessages(locale);
-  const labels = adminLabels(locale);
-  const [reason, setReason] = useState('');
-  const queue = useQueue<Event>((cursor) => fetchPendingEvents(cursor), t.error);
-
-  function decide(publicId: string, decision: ApprovalDecision | 'cancel') {
-    if (decision !== 'approve' && !reason.trim()) {
-      queue.setError(t.reasonRequired);
-      return;
-    }
-    void queue.run(
-      () => decideEvent(publicId, decision, reason.trim() || undefined),
-      () => queue.remove((item) => item.publicId === publicId),
-    );
-    setReason('');
-  }
-
-  return (
-    <QueueShell
-      locale={locale}
-      title={labels.nav.events}
-      forbidden={queue.forbidden}
-      error={queue.error}
-      items={queue.items}
-      emptyTitle={t.emptyQueue}
-      onRetry={() => void queue.refresh()}
-    >
-      <ul className="ss-rows">
-        {(queue.items ?? []).map((event) => (
-          <li key={event.publicId}>
-            <div className="adm-case">
-              <div className="adm-case__head">
-                <div className="ss-row__main">
-                  <span className="ss-row__title">
-                    <Link href={eventPath(locale, event.slug)}>{event.title}</Link>
-                  </span>
-                  <span className="ss-row__meta" suppressHydrationWarning>
-                    <IconCalendar size={14} /> {formatDateTime(event.startsAt, locale)} ·{' '}
-                    {event.venueName} · {event.organizer.displayName}
-                  </span>
-                </div>
-                <StatusBadge status={event.status} messages={messages} />
-              </div>
-              <DecisionBar
-                t={t}
-                busy={queue.busy}
-                reason={reason}
-                onReason={setReason}
-                actions={
-                  <>
-                    <button
-                      type="button"
-                      className="ss-button ss-button--primary ss-button--sm"
-                      disabled={queue.busy}
-                      onClick={() => decide(event.publicId, 'approve')}
-                    >
-                      <IconCheck size={16} />
-                      {t.approve}
-                    </button>
-                    <button
-                      type="button"
-                      className="ss-button ss-button--secondary ss-button--sm"
-                      disabled={queue.busy}
-                      onClick={() => decide(event.publicId, 'request-changes')}
-                    >
-                      <IconEdit size={16} />
-                      {t.requestChanges}
-                    </button>
-                    <button
-                      type="button"
-                      className="ss-button ss-button--ghost ss-button--sm"
-                      disabled={queue.busy}
-                      onClick={() => decide(event.publicId, 'reject')}
-                    >
-                      <IconClose size={16} />
-                      {t.reject}
-                    </button>
-                  </>
-                }
-              />
-            </div>
-          </li>
-        ))}
-      </ul>
-      {queue.nextCursor ? (
-        <LoadMoreButton t={t} loading={queue.loadingMore} onClick={() => void queue.loadMore()} />
-      ) : null}
-    </QueueShell>
-  );
-}
-
-function ReportsView({ locale }: { locale: Locale }) {
-  const t = copy[locale];
-  const messages = getMessages(locale);
-  const labels = adminLabels(locale);
-  const [reasons, setReasons] = useState<Record<string, string>>({});
-  const queue = useQueue<Report>(async (cursor) => {
-    const page = await fetchReports({ limit: 20, ...(cursor ? { cursor } : {}) });
-    return { items: page.reports, nextCursor: page.nextCursor };
-  }, t.error);
-
-  return (
-    <QueueShell
-      locale={locale}
-      title={labels.nav.reports}
-      forbidden={queue.forbidden}
-      error={queue.error}
-      items={queue.items}
-      emptyTitle={t.emptyQueue}
-      onRetry={() => void queue.refresh()}
-    >
-      <ul className="ss-rows">
-        {(queue.items ?? []).map((report) => (
-          <li key={report.publicId}>
-            <div className="adm-case">
-              <div className="adm-case__head">
-                <div className="ss-row__main">
-                  <span className="ss-row__title">
-                    <IconFlag size={16} /> {messages.states[report.targetType] ?? t.unknownType}
-                  </span>
-                  <span className="ss-row__meta ss-clamp-2">
-                    {report.targetSummary ?? '—'} ·{' '}
-                    {messages.states[report.reasonCode] ?? t.unknownReason}
-                  </span>
-                </div>
-                <StatusBadge status={report.status} messages={messages} />
-              </div>
-              {/* Kapanmış şikâyetler yeniden işlenemez. */}
-              {report.status === 'resolved' || report.status === 'dismissed' ? null : (
-                <DecisionBar
-                  t={t}
-                  busy={queue.busy}
-                  reason={reasons[report.publicId] ?? ''}
-                  onReason={(value) =>
-                    setReasons((current) => ({ ...current, [report.publicId]: value }))
-                  }
-                  actions={
-                    <>
-                      <button
-                        type="button"
-                        className="ss-button ss-button--secondary ss-button--sm"
-                        disabled={queue.busy}
-                        onClick={() => void queue.run(() => assignReport(report.publicId))}
-                      >
-                        {t.assign}
-                      </button>
-                      <button
-                        type="button"
-                        className="ss-button ss-button--primary ss-button--sm"
-                        disabled={queue.busy}
-                        onClick={() => {
-                          const reason = (reasons[report.publicId] ?? '').trim();
-                          void queue.run(() => resolveReport(report.publicId, reason || undefined));
-                        }}
-                      >
-                        <IconCheck size={16} />
-                        {t.resolve}
-                      </button>
-                      <button
-                        type="button"
-                        className="ss-button ss-button--ghost ss-button--sm"
-                        disabled={queue.busy}
-                        onClick={() => void queue.run(() => dismissReport(report.publicId))}
-                      >
-                        {t.dismiss}
-                      </button>
-                    </>
-                  }
-                />
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
-      {queue.nextCursor ? (
-        <LoadMoreButton t={t} loading={queue.loadingMore} onClick={() => void queue.loadMore()} />
-      ) : null}
-    </QueueShell>
-  );
-}
-
-function SanctionsView({ locale }: { locale: Locale }) {
-  const t = copy[locale];
-  const messages = getMessages(locale);
-  const labels = adminLabels(locale);
-  const [reasons, setReasons] = useState<Record<string, string>>({});
-  const queue = useQueue<Sanction>(async (cursor) => {
-    const page = await fetchSanctions({ limit: 20, ...(cursor ? { cursor } : {}) });
-    return { items: page.sanctions, nextCursor: page.nextCursor };
-  }, t.error);
-
-  return (
-    <QueueShell
-      locale={locale}
-      title={labels.nav.sanctions}
-      forbidden={queue.forbidden}
-      error={queue.error}
-      items={queue.items}
-      emptyTitle={t.emptyQueue}
-      onRetry={() => void queue.refresh()}
-    >
-      <ul className="ss-rows">
-        {(queue.items ?? []).map((sanction) => (
-          <li key={sanction.publicId}>
-            <div className="adm-case">
-              <div className="adm-case__head">
-                <div className="ss-row__main">
-                  <span className="ss-row__title">
-                    <IconBan size={16} /> {messages.states[sanction.sanctionType] ?? t.unknownType}
-                    {sanction.restrictionScope
-                      ? ` (${messages.states[sanction.restrictionScope] ?? t.unknownType})`
-                      : ''}
-                  </span>
-                  <span className="ss-row__meta ss-clamp-2">
-                    {messages.states[sanction.reasonCode] ?? t.unknownReason}
-                    {sanction.adminNote ? ` · ${sanction.adminNote}` : ''}
-                  </span>
-                </div>
-                <StatusBadge status={sanction.status} messages={messages} />
-              </div>
-              {sanction.status === 'active' ? (
-                <DecisionBar
-                  t={t}
-                  busy={queue.busy}
-                  reason={reasons[sanction.publicId] ?? ''}
-                  onReason={(value) =>
-                    setReasons((current) => ({ ...current, [sanction.publicId]: value }))
-                  }
-                  actions={
-                    <button
-                      type="button"
-                      className="ss-button ss-button--ghost ss-button--sm"
-                      disabled={queue.busy}
-                      onClick={() => {
-                        const reason = (reasons[sanction.publicId] ?? '').trim();
-                        if (!reason) {
-                          queue.setError(t.reasonRequired);
-                          return;
-                        }
-                        void queue.run(() => revokeSanction(sanction.publicId, reason));
-                        setReasons((current) => {
-                          const next = { ...current };
-                          delete next[sanction.publicId];
-                          return next;
-                        });
-                      }}
-                    >
-                      <IconAlert size={16} />
-                      {t.revoke}
-                    </button>
-                  }
-                />
-              ) : null}
-            </div>
-          </li>
-        ))}
-      </ul>
-      {queue.nextCursor ? (
-        <LoadMoreButton t={t} loading={queue.loadingMore} onClick={() => void queue.loadMore()} />
-      ) : null}
-    </QueueShell>
-  );
-}
-
 function AppealsView({ locale }: { locale: Locale }) {
   const t = copy[locale];
   const messages = getMessages(locale);
-  const labels = adminLabels(locale);
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const queue = useQueue<Appeal>(async (cursor) => {
     const page = await fetchAppeals({ limit: 20, ...(cursor ? { cursor } : {}) });
@@ -2033,7 +893,7 @@ function AppealsView({ locale }: { locale: Locale }) {
   return (
     <QueueShell
       locale={locale}
-      title={labels.nav.appeals}
+      heading={t.recordsSection}
       forbidden={queue.forbidden}
       error={queue.error}
       items={queue.items}
@@ -2103,7 +963,6 @@ function AppealsView({ locale }: { locale: Locale }) {
 
 function AuditView({ locale }: { locale: Locale }) {
   const t = copy[locale];
-  const labels = adminLabels(locale);
   const [events, setEvents] = useState<AuditEvent[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -2141,7 +1000,7 @@ function AuditView({ locale }: { locale: Locale }) {
   return (
     <QueueShell
       locale={locale}
-      title={labels.nav.audit}
+      heading={t.recordsSection}
       forbidden={forbidden}
       error={error}
       items={events}

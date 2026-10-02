@@ -660,4 +660,39 @@ describe('API auctions integration technical acceptance', () => {
     expect(JSON.stringify(businessView.body)).not.toContain(low.profilePublicId);
     expect(JSON.stringify(businessView.body)).not.toContain('11000');
   });
+
+  it('filters the admin auction list by status and rejects unknown statuses', async () => {
+    const admin = await signedInAt('filteradmin');
+    await makePlatformRole(admin.userId, 'super_admin');
+    const draft = await createAuction(admin);
+    const opened = await createAuction(admin);
+    await openAuction(admin, opened.publicId);
+
+    const ids = (body: unknown) =>
+      (body as { auctions: { publicId: string; status: string }[] }).auctions;
+
+    const drafts = await admin.agent.get('/api/v1/admin/auctions?status=draft&limit=30');
+    expect(drafts.status).toBe(200);
+    expect(drafts.headers['cache-control']).toContain('no-store');
+    expect(ids(drafts.body).every((auction) => auction.status === 'draft')).toBe(true);
+    expect(ids(drafts.body).map((auction) => auction.publicId)).toContain(draft.publicId);
+    expect(ids(drafts.body).map((auction) => auction.publicId)).not.toContain(opened.publicId);
+
+    const open = await admin.agent.get('/api/v1/admin/auctions?status=open&limit=30');
+    expect(open.status).toBe(200);
+    expect(ids(open.body).every((auction) => auction.status === 'open')).toBe(true);
+    expect(ids(open.body).map((auction) => auction.publicId)).toContain(opened.publicId);
+    expect(ids(open.body).map((auction) => auction.publicId)).not.toContain(draft.publicId);
+
+    // Filtresiz liste her iki ihaleyi de içerir.
+    const all = await admin.agent.get('/api/v1/admin/auctions?limit=30');
+    expect(all.status).toBe(200);
+    expect(ids(all.body).map((auction) => auction.publicId)).toEqual(
+      expect.arrayContaining([draft.publicId, opened.publicId]),
+    );
+
+    // Tanımsız durum sessizce yok sayılmaz; istek reddedilir.
+    const unknown = await admin.agent.get('/api/v1/admin/auctions?status=not_a_status');
+    expect(unknown.status).toBe(400);
+  });
 });

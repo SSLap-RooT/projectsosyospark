@@ -1,6 +1,7 @@
 import type { ManagedEventHostingRound } from '@sosyospark/contracts';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { adminHostingCopy } from './admin-hosting-copy';
 import { AdminHostingPage } from './event-hosting-pages';
 import {
   hostingAssignment,
@@ -20,34 +21,49 @@ const response = (body: unknown, status = 200) =>
 const failure = (code: string, status = 403) =>
   response({ code, message: 'Request rejected', requestId: 'hosting-test' }, status);
 
+const t = adminHostingCopy.tr;
+
 beforeEach(() => {
   network.mockReset();
   vi.stubGlobal('fetch', network);
   vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: false }));
-  Element.prototype.scrollIntoView ??= () => undefined;
-  vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => undefined);
 });
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
+/** Listeyi yükler, satıra tıklar ve açılan ayrıntı panelini döndürür. */
 async function openRound(round: ManagedEventHostingRound = hostingRound) {
   network.mockResolvedValueOnce(response({ rounds: [round] }));
   network.mockResolvedValueOnce(response({ round }));
   render(<AdminHostingPage locale="tr" />);
-  fireEvent.click(await screen.findByRole('button', { name: new RegExp(round.event.title) }));
-  return screen.findByRole('region', { name: round.event.title });
+  fireEvent.click(
+    await screen.findByRole('button', { name: `${t.openDetails}: ${round.event.title}` }),
+  );
+  const dialog = await screen.findByRole('dialog', { name: round.event.title });
+  // Panel, ayrıntı isteği çözülmeden önce de açılır; özet bölümü ancak veri
+  // geldiğinde çizildiği için testler bunu bekler.
+  await within(dialog).findByRole('region', { name: t.summary });
+  return dialog;
+}
+
+function openTab(label: string) {
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${label}`) }));
 }
 
 describe('admin hosting page', () => {
-  it('explains the purpose and empty scope without showing an empty two-column workflow', async () => {
+  it('explains the purpose and empty scope without showing an empty workflow', async () => {
     network.mockResolvedValueOnce(response({ rounds: [] }));
     render(<AdminHostingPage locale="tr" />);
     expect(screen.getAllByText('Etkinlikler için ev sahibi seçimi')).toHaveLength(1);
     expect(await screen.findByText('Gösterilecek ev sahipliği süreci yok')).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: '1. Etkinliği seçin' })).not.toBeInTheDocument();
+    // Boş kapsamda açılacak bir kayıt yok: ne panel ne de satır tetikleyicisi.
+    expect(screen.getByRole('region', { name: '1. Etkinliği seçin' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Ayrıntıları aç/ })).not.toBeInTheDocument();
     expect(network).toHaveBeenCalledExactlyOnceWith(
       '/api/v1/admin/event-hosting/rounds',
       expect.objectContaining({ cache: 'no-store', credentials: 'include' }),
@@ -55,15 +71,19 @@ describe('admin hosting page', () => {
   });
 
   it('uses labelled numbers and separates requirements, offers and the reason', async () => {
-    const detail = await openRound();
-    expect(detail).toHaveFocus();
-    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
-    const list = screen.getByRole('region', { name: '1. Etkinliği seçin' });
-    expect(within(list).getByText('Kayıtlı katılımcı: 24')).toBeInTheDocument();
-    expect(within(list).queryByText('24/30')).not.toBeInTheDocument();
-    expect(within(list).getByRole('button')).toHaveAttribute('aria-pressed', 'true');
+    network.mockResolvedValueOnce(response({ rounds: [hostingRound] }));
+    network.mockResolvedValueOnce(response({ round: hostingRound }));
+    render(<AdminHostingPage locale="tr" />);
+    const trigger = await screen.findByRole('button', {
+      name: `${t.openDetails}: ${hostingRound.event.title}`,
+    });
+    // Satır ham "24/30" yerine etiketli sayı gösterir.
+    expect(trigger).toHaveTextContent('Kayıtlı katılımcı: 24');
+    expect(trigger).not.toHaveTextContent('24/30');
+    fireEvent.click(trigger);
+    const detail = await screen.findByRole('dialog', { name: hostingRound.event.title });
     expect(
-      within(detail).getByRole('region', { name: 'Etkinlik ve mekân ihtiyacı' }),
+      await within(detail).findByRole('region', { name: 'Etkinlik ve mekân ihtiyacı' }),
     ).toBeInTheDocument();
     const offers = within(detail).getByRole('region', {
       name: '2. Teklifleri karşılaştırın ve seçim yapın',
@@ -78,22 +98,32 @@ describe('admin hosting page', () => {
     ]);
   });
 
-  it('scrolls the selected detail into view on mobile', async () => {
-    vi.mocked(window.matchMedia).mockReturnValue({ matches: true } as MediaQueryList);
+  it('keeps the round summary visible while the admin switches between tabs', async () => {
     const detail = await openRound();
-    expect(detail).toHaveFocus();
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+    const summary = within(detail).getByRole('region', { name: 'Etkinlik ve mekân ihtiyacı' });
+    expect(within(summary).getByText('Mekânda gereken en az kapasite')).toBeInTheDocument();
+
+    openTab(t.tabResult);
+    expect(
+      within(detail).getByRole('region', { name: 'Etkinlik ve mekân ihtiyacı' }),
+    ).toBeInTheDocument();
+    expect(
+      within(detail).queryByRole('region', { name: '2. Teklifleri karşılaştırın ve seçim yapın' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(detail).getByText('Bu etkinlik için henüz ev sahibi seçilmedi'),
+    ).toBeInTheDocument();
   });
 
   it('keeps the required trimmed reason and original host selection payload', async () => {
-    await openRound();
-    const choose = screen.getByRole('button', { name: 'Bu işletmeyi seç: Park Kafe' });
+    const detail = await openRound();
+    const choose = within(detail).getByRole('button', { name: 'Bu işletmeyi seç: Park Kafe' });
     fireEvent.click(choose);
-    expect(screen.getByRole('alert')).toHaveTextContent(
+    expect(within(detail).getByRole('alert')).toHaveTextContent(
       'İşletmeyi seçmeden önce seçim gerekçenizi yazın.',
     );
     expect(network).toHaveBeenCalledTimes(2);
-    fireEvent.change(screen.getByRole('textbox', { name: 'Seçim gerekçesi' }), {
+    fireEvent.change(within(detail).getByRole('textbox', { name: 'Seçim gerekçesi' }), {
       target: { value: '  Konumu ve kapasitesi uygun.  ' },
     });
     const assigned = { ...hostingRound, assignment: hostingAssignment, status: 'awarded' };
@@ -102,9 +132,11 @@ describe('admin hosting page', () => {
       .mockResolvedValueOnce(response({ round: assigned }))
       .mockResolvedValueOnce(response({ rounds: [assigned] }));
     fireEvent.click(choose);
+    // Seçimden sonra panel sonucu gösterir.
     const result = await screen.findByRole('region', { name: 'Seçim ve ödeme durumu' });
     expect(within(result).getByText('Ev sahipliği kesinleşti')).toBeInTheDocument();
     expect(within(result).getByText('Ödeme durumu: Ödeme gerekmiyor')).toBeInTheDocument();
+    openTab(t.tabOffers);
     expect(screen.getByRole('button', { name: 'Bu işletmeyi seç: Park Kafe' })).toBeDisabled();
     expect(screen.queryByRole('textbox', { name: 'Seçim gerekçesi' })).not.toBeInTheDocument();
     const [url, init] = network.mock.calls[2]!;
@@ -117,18 +149,18 @@ describe('admin hosting page', () => {
   });
 
   it('uses readable facility and eligibility labels for sealed offers', async () => {
-    await openRound(sealedRound);
-    const offer = screen.getByRole('article', { name: 'Park Kafe' });
+    const detail = await openRound(sealedRound);
+    const offer = within(detail).getByRole('article', { name: 'Park Kafe' });
     expect(within(offer).getByText('Şartları karşılamıyor')).toBeInTheDocument();
     expect(
       within(offer).getByText('Karşılanmayan imkân şartları: Çocuk alanı, Servis Türü'),
     ).toBeInTheDocument();
     expect(offer).not.toHaveTextContent('hasKidsArea');
-    expect(screen.getByText(/yalnız süper yöneticiye açılır/)).toBeInTheDocument();
+    expect(within(detail).getByText(/yalnız süper yöneticiye açılır/)).toBeInTheDocument();
   });
 
   it('does not describe a payment-pending selection as an official assignment', async () => {
-    await openRound({
+    const detail = await openRound({
       ...sealedRound,
       assignment: {
         ...hostingAssignment,
@@ -137,17 +169,23 @@ describe('admin hosting page', () => {
         financialBidAmountKurus: hostingBid.hostingFeeOfferKurus,
       },
     });
-    const result = screen.getByRole('region', { name: 'Seçim ve ödeme durumu' });
+    openTab(t.tabResult);
+    const result = within(detail).getByRole('region', { name: 'Seçim ve ödeme durumu' });
     expect(within(result).getByText('Ödeme bekleyen seçim')).toBeInTheDocument();
     expect(result).not.toHaveTextContent('Ev sahipliği kesinleşti');
-    expect(screen.getByRole('button', { name: 'Bu işletmeyi seç: Park Kafe' })).toBeDisabled();
+    openTab(t.tabOffers);
+    expect(
+      within(detail).getByRole('button', { name: 'Bu işletmeyi seç: Park Kafe' }),
+    ).toBeDisabled();
   });
 
   it('explains missing offers and unspecified facility requirements', async () => {
-    await openRound({ ...hostingRound, offers: [], requiredFacilities: {} });
-    expect(screen.getByText('Bu etkinlik için henüz teklif yok')).toBeInTheDocument();
-    expect(screen.getByText('Özel bir mekân imkânı şartı belirtilmemiş.')).toBeInTheDocument();
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    const detail = await openRound({ ...hostingRound, offers: [], requiredFacilities: {} });
+    expect(within(detail).getByText('Bu etkinlik için henüz teklif yok')).toBeInTheDocument();
+    expect(
+      within(detail).getByText('Özel bir mekân imkânı şartı belirtilmemiş.'),
+    ).toBeInTheDocument();
+    expect(within(detail).queryByRole('textbox')).not.toBeInTheDocument();
   });
 
   it('reports a list load error without pretending the scope is empty', async () => {
@@ -169,11 +207,18 @@ describe('admin hosting page', () => {
       .mockResolvedValueOnce(response({ round: hostingRound }));
     render(<AdminHostingPage locale="tr" />);
     fireEvent.click(
-      await screen.findByRole('button', { name: new RegExp(hostingRound.event.title) }),
+      await screen.findByRole('button', {
+        name: `${t.openDetails}: ${hostingRound.event.title}`,
+      }),
     );
     await screen.findByRole('article', { name: 'Park Kafe' });
+    // Panel modal: başka bir etkinliğe geçmeden önce kapatılır.
+    fireEvent.click(screen.getByRole('button', { name: t.closeDetails }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     network.mockResolvedValueOnce(failure(code));
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(sealedRound.event.title) }));
+    fireEvent.click(
+      screen.getByRole('button', { name: `${t.openDetails}: ${sealedRound.event.title}` }),
+    );
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
     expect(screen.queryByRole('article', { name: 'Park Kafe' })).not.toBeInTheDocument();
     expect(
@@ -182,18 +227,42 @@ describe('admin hosting page', () => {
   });
 
   it('shows a selection permission error without reporting success', async () => {
-    await openRound();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Seçim gerekçesi' }), {
+    const detail = await openRound();
+    fireEvent.change(within(detail).getByRole('textbox', { name: 'Seçim gerekçesi' }), {
       target: { value: 'Uygun mekân.' },
     });
     network.mockResolvedValueOnce(failure('EVENT_HOSTING_WINNER_SELECTION_FORBIDDEN'));
-    fireEvent.click(screen.getByRole('button', { name: 'Bu işletmeyi seç: Park Kafe' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(
+    fireEvent.click(within(detail).getByRole('button', { name: 'Bu işletmeyi seç: Park Kafe' }));
+    expect(await within(detail).findByRole('alert')).toHaveTextContent(
       'Bu etkinlik için ev sahibi seçme yetkiniz yok.',
     );
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Bu işletmeyi seç: Park Kafe' })).toBeEnabled(),
+      expect(
+        within(detail).getByRole('button', { name: 'Bu işletmeyi seç: Park Kafe' }),
+      ).toBeEnabled(),
     );
+  });
+
+  it('shows participation right settings on their own tab for credit auctions', async () => {
+    const detail = await openRound({
+      ...hostingRound,
+      financialModel: 'participation_credits',
+      requiredParticipationCredits: 3,
+      participationLocked: true,
+    });
+    // Ayar bölümü teklif listesinin üstüne yığılmaz; kendi sekmesinde durur.
+    expect(within(detail).queryByRole('region', { name: t.creditsTitle })).not.toBeInTheDocument();
+    openTab(t.tabCredits);
+    const credits = within(detail).getByRole('region', { name: t.creditsTitle });
+    expect(within(credits).getByRole('spinbutton', { name: t.creditsLabel })).toBeDisabled();
+    expect(within(credits).getByText(t.creditsLocked)).toBeInTheDocument();
+  });
+
+  it('closes the detail panel without leaving the list behind', async () => {
+    const detail = await openRound();
+    fireEvent.click(within(detail).getByRole('button', { name: t.closeDetails }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('region', { name: '1. Etkinliği seçin' })).toBeInTheDocument();
   });
 });

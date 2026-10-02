@@ -25,15 +25,21 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const label = (item: Group | Event) => ('title' in item ? item.title : item.name);
+
+/**
+ * Listeyi yükler ve kaydın ayrıntı panelini açar.
+ *
+ * Ayrıntı, liste yanıtındaki kaydın tamamından çizilir; bu yüzden açılış
+ * yalnızca tek bir ağ isteği (liste) harcar.
+ */
 async function openResource(item: Group | Event = group) {
-  const isEvent = 'title' in item;
-  network
-    .mockResolvedValueOnce(response({ [isEvent ? 'events' : 'groups']: [item], nextCursor: null }))
-    .mockResolvedValueOnce(response({ [isEvent ? 'event' : 'group']: item }));
-  render(<AdminResourceManagement kind={isEvent ? 'events' : 'groups'} locale="en" />);
+  const kind = 'title' in item ? 'events' : 'groups';
+  network.mockResolvedValueOnce(response({ [kind]: [item], nextCursor: null }));
+  render(<AdminResourceManagement kind={kind === 'events' ? 'events' : 'groups'} locale="en" />);
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('button', { name: 'Details / edit' }));
-  await screen.findByRole('region', { name: 'Details / edit' });
+  await user.click(await screen.findByRole('button', { name: `Open details: ${label(item)}` }));
+  await screen.findByRole('dialog', { name: label(item) });
   return user;
 }
 
@@ -49,7 +55,7 @@ describe('admin resource management through the real API helpers', () => {
         nextCursor: null,
       }),
     );
-    await user.click(screen.getByRole('button', { name: 'Load more' }));
+    await user.click(screen.getByRole('button', { name: 'Show more' }));
     expect(await screen.findByText('Second group')).toBeInTheDocument();
     expect(screen.getByText(group.name)).toBeInTheDocument();
     expect(new URL(String(network.mock.calls[1]![0])).searchParams.get('cursor')).toBe(publicId);
@@ -57,11 +63,26 @@ describe('admin resource management through the real API helpers', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'archived');
     expect(await screen.findByText('No records found.')).toBeInTheDocument();
     expect(screen.queryByText(group.name)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument();
     expect(Object.fromEntries(new URL(String(network.mock.calls[2]![0])).searchParams)).toEqual({
       limit: '20',
       status: 'archived',
     });
+  });
+
+  it('renders the full record in the drawer without a second request', async () => {
+    await openResource(event);
+    const dialog = within(screen.getByRole('dialog', { name: event.title }));
+    expect(dialog.getByText(event.description, { selector: 'p' })).toBeInTheDocument();
+    expect(dialog.getByText(event.organizer.displayName)).toBeInTheDocument();
+    expect(dialog.getByText('Local park')).toBeInTheDocument();
+    expect(dialog.getByText('4 / 20')).toBeInTheDocument();
+    expect(dialog.getByRole('link', { name: 'Open page' })).toHaveAttribute(
+      'href',
+      '/en/events/community-walk',
+    );
+    // Yalnızca liste çağrısı yapıldı; ayrıntı için ek istek yok.
+    expect(network).toHaveBeenCalledTimes(1);
   });
 
   it.each(['groups', 'events'] as const)(
@@ -69,13 +90,14 @@ describe('admin resource management through the real API helpers', () => {
     async (kind) => {
       const item = kind === 'groups' ? group : event;
       const user = await openResource(item);
-      const name = screen.getByRole('textbox', { name: 'Name / title' });
+      const dialog = within(screen.getByRole('dialog', { name: label(item) }));
+      const name = dialog.getByRole('textbox', { name: 'Name / title' });
       expect(name).toBeEnabled();
       await user.clear(name);
       await user.type(name, '  Updated walk  ');
       if (kind === 'events') {
-        await user.clear(screen.getByRole('textbox', { name: 'Summary' }));
-        await user.type(screen.getByRole('textbox', { name: 'Agenda' }), 'Meet at the gate');
+        await user.clear(dialog.getByRole('textbox', { name: 'Summary' }));
+        await user.type(dialog.getByRole('textbox', { name: 'Agenda' }), 'Meet at the gate');
       }
       const updated =
         kind === 'groups'
@@ -84,12 +106,11 @@ describe('admin resource management through the real API helpers', () => {
       network
         .mockResolvedValueOnce(response({ [kind === 'groups' ? 'group' : 'event']: updated }))
         .mockResolvedValueOnce(response({ [kind]: [updated], nextCursor: null }));
-      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
       expect(await screen.findByText('Changes saved.')).toBeInTheDocument();
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
-      expect(network.mock.calls[2]![0]).toBe(`/api/v1/admin/${kind}/${publicId}`);
-      expect(network.mock.calls[2]![1]?.method).toBe('PATCH');
-      expect(JSON.parse(String(network.mock.calls[2]![1]?.body))).toEqual({
+      expect(network.mock.calls[1]![0]).toBe(`/api/v1/admin/${kind}/${publicId}`);
+      expect(network.mock.calls[1]![1]?.method).toBe('PATCH');
+      expect(JSON.parse(String(network.mock.calls[1]![1]?.body))).toEqual({
         description: item.description,
         categorySlug: item.category.slug,
         ...(kind === 'groups'
@@ -101,37 +122,54 @@ describe('admin resource management through the real API helpers', () => {
               participantNotes: null,
             }),
       });
-      expect(await screen.findByText('Updated walk')).toBeInTheDocument();
+      // Liste sunucudan tazelenir; satır ve panel yeni adı gösterir.
+      await waitFor(() =>
+        expect(screen.getAllByText('Updated walk').length).toBeGreaterThanOrEqual(1),
+      );
+      const refresh = new URL(String(network.mock.calls[2]![0]));
+      expect(refresh.pathname).toBe(`/api/v1/admin/${kind}`);
+      expect(refresh.searchParams.get('limit')).toBe('20');
     },
   );
 
   it.each(['groups', 'events'] as const)(
     'requires a trimmed reason before destructive %s actions',
     async (kind) => {
-      const user = await openResource(kind === 'groups' ? group : event);
+      const item = kind === 'groups' ? group : event;
+      const user = await openResource(item);
       const action = kind === 'groups' ? 'Remove group (archive)' : 'Cancel event';
-      await user.click(screen.getByRole('button', { name: action }));
+      await user.click(
+        within(screen.getByRole('dialog', { name: label(item) })).getByRole('button', {
+          name: action,
+        }),
+      );
       let dialog = within(screen.getByRole('dialog', { name: action }));
       expect(dialog.getByRole('button', { name: 'Confirm' })).toBeDisabled();
       await user.type(dialog.getByRole('textbox', { name: 'Reason' }), '   ');
       expect(dialog.getByRole('button', { name: 'Confirm' })).toBeDisabled();
-      expect(network).toHaveBeenCalledTimes(2);
+      expect(network).toHaveBeenCalledTimes(1);
       await user.click(dialog.getByRole('button', { name: 'Back' }));
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: action }));
+      expect(screen.queryByRole('dialog', { name: action })).not.toBeInTheDocument();
+      await user.click(
+        within(screen.getByRole('dialog', { name: label(item) })).getByRole('button', {
+          name: action,
+        }),
+      );
       dialog = within(screen.getByRole('dialog', { name: action }));
       expect(dialog.getByRole('textbox', { name: 'Reason' })).toHaveValue('');
       await user.type(dialog.getByRole('textbox', { name: 'Reason' }), '  Weather  ');
       const updated =
         kind === 'groups' ? { ...group, status: 'archived' } : { ...event, status: 'cancelled' };
-      network
-        .mockResolvedValueOnce(response({ [kind === 'groups' ? 'group' : 'event']: updated }))
-        .mockResolvedValueOnce(response({ [kind]: [updated], nextCursor: null }));
+      network.mockResolvedValueOnce(response({ [kind === 'groups' ? 'group' : 'event']: updated }));
       await user.click(dialog.getByRole('button', { name: 'Confirm' }));
-      expect(await screen.findByText('This record is read-only.')).toBeInTheDocument();
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
-      expect(network.mock.calls[2]).toEqual([
+      expect(await screen.findByText('Changes saved.')).toBeInTheDocument();
+      // İşlenen kayıt listeden düşer ve panel kapanır; liste yeniden çekilmez.
+      await waitFor(() =>
+        expect(screen.queryByRole('dialog', { name: label(item) })).not.toBeInTheDocument(),
+      );
+      expect(screen.queryByText(label(item))).not.toBeInTheDocument();
+      expect(network).toHaveBeenCalledTimes(2);
+      expect(network.mock.calls[1]).toEqual([
         `/api/v1/admin/${kind}/${publicId}${kind === 'events' ? '/cancel' : ''}`,
         expect.objectContaining({
           method: kind === 'groups' ? 'DELETE' : 'POST',
@@ -142,14 +180,17 @@ describe('admin resource management through the real API helpers', () => {
   );
 
   it.each(['archived', 'suspended'] as const)('keeps %s groups read-only', async (status) => {
-    const user = await openResource({ ...group, status });
-    expect(screen.getByText('This record is read-only.')).toBeInTheDocument();
-    for (const textbox of screen.getAllByRole('textbox')) expect(textbox).toBeDisabled();
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await openResource({ ...group, status });
+    const dialog = within(screen.getByRole('dialog', { name: group.name }));
     expect(
-      screen.queryByRole('button', { name: 'Remove group (archive)' }),
+      dialog.getByText('This record is read-only; its status cannot be changed.'),
+    ).toBeInTheDocument();
+    for (const textbox of dialog.getAllByRole('textbox')) expect(textbox).toBeDisabled();
+    expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(
+      dialog.queryByRole('button', { name: 'Remove group (archive)' }),
     ).not.toBeInTheDocument();
-    expect(network).toHaveBeenCalledTimes(2);
+    expect(network).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -162,26 +203,28 @@ describe('admin resource management through the real API helpers', () => {
     'suspended',
   ] as const)('does not offer cancellation for %s events', async (status) => {
     await openResource({ ...event, status });
-    expect(screen.queryByRole('button', { name: 'Cancel event' })).not.toBeInTheDocument();
+    const dialog = within(screen.getByRole('dialog', { name: event.title }));
+    expect(dialog.queryByRole('button', { name: 'Cancel event' })).not.toBeInTheDocument();
     if (['completed', 'cancelled', 'suspended'].includes(status)) {
-      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+      expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
     } else {
-      expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+      expect(dialog.getByRole('button', { name: 'Save' })).toBeEnabled();
     }
   });
 
   it.each([-1, 0, 1])('enforces the event end boundary at offset %i ms', async (offset) => {
     vi.mocked(Date.now).mockReturnValue(new Date(event.endsAt).getTime() + offset);
     await openResource(event);
-    const save = screen.getByRole('button', { name: 'Save' });
+    const dialog = within(screen.getByRole('dialog', { name: event.title }));
+    const save = dialog.getByRole('button', { name: 'Save' });
     if (offset < 0) {
       expect(save).toBeEnabled();
-      expect(screen.getByRole('button', { name: 'Cancel event' })).toBeEnabled();
+      expect(dialog.getByRole('button', { name: 'Cancel event' })).toBeEnabled();
     } else {
       expect(save).toBeDisabled();
-      expect(screen.queryByRole('button', { name: 'Cancel event' })).not.toBeInTheDocument();
-      fireEvent.submit(save.closest('form')!);
-      expect(network).toHaveBeenCalledTimes(2);
+      expect(dialog.queryByRole('button', { name: 'Cancel event' })).not.toBeInTheDocument();
+      fireEvent.submit(document.getElementById('admin-resource-events')!);
+      expect(network).toHaveBeenCalledTimes(1);
     }
   });
 
@@ -189,43 +232,65 @@ describe('admin resource management through the real API helpers', () => {
     ['tr', 'Onay bekliyor'],
     ['en', 'Pending approval'],
     ['de', 'Wartet auf Freigabe'],
-  ] as const)('translates status labels in %s', async (locale, label) => {
+  ] as const)('translates status labels in %s', async (locale, text) => {
     network.mockResolvedValueOnce(
       response({ groups: [{ ...group, status: 'pending_approval' }], nextCursor: null }),
     );
     render(<AdminResourceManagement kind="groups" locale={locale} />);
     const list = await screen.findByRole('list');
-    expect(await within(list).findByText(label)).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: label })).toHaveValue('pending_approval');
+    expect(await within(list).findByText(text)).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: text })).toHaveValue('pending_approval');
     expect(screen.queryByText('pending_approval')).not.toBeInTheDocument();
   });
 
-  it.each([403, 500])('shows a safe list error for HTTP %i and supports retry', async (status) => {
-    network.mockResolvedValueOnce(errorResponse(status));
-    render(<AdminResourceManagement kind="groups" locale="en" />);
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      status === 403 ? 'You cannot manage this resource.' : 'Action could not be completed.',
+  it('never renders the raw category key', async () => {
+    network.mockResolvedValueOnce(
+      response({
+        groups: [{ ...group, category: { slug: 'unknown', nameKey: 'groups.categories.unknown' } }],
+        nextCursor: null,
+      }),
     );
+    render(<AdminResourceManagement kind="groups" locale="en" />);
+    expect(await screen.findByText('Unknown')).toBeInTheDocument();
+    expect(screen.queryByText('groups.categories.unknown')).not.toBeInTheDocument();
+  });
+
+  it('hides the whole page when the list is forbidden', async () => {
+    network.mockResolvedValueOnce(errorResponse(403));
+    render(<AdminResourceManagement kind="groups" locale="en" />);
+    expect(await screen.findByText('You do not have access')).toBeInTheDocument();
+    expect(screen.queryByText('Internal diagnostic')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Status' })).not.toBeInTheDocument();
+  });
+
+  it('shows a safe list error for HTTP 500 and supports retry', async () => {
+    network.mockResolvedValueOnce(errorResponse(500));
+    render(<AdminResourceManagement kind="groups" locale="en" />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Action could not be completed.');
     expect(screen.queryByText('Internal diagnostic')).not.toBeInTheDocument();
     network.mockResolvedValueOnce(response({ groups: [group], nextCursor: null }));
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Refresh' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText(group.name)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('does not open an editable detail when the API denies access', async () => {
-    network
-      .mockResolvedValueOnce(response({ events: [event], nextCursor: null }))
-      .mockResolvedValueOnce(errorResponse(403));
-    render(<AdminResourceManagement kind="events" locale="en" />);
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Details / edit' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('You cannot manage this resource.');
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  it('keeps the drawer open and reports a forbidden save', async () => {
+    const user = await openResource(event);
+    const dialog = within(screen.getByRole('dialog', { name: event.title }));
+    network.mockResolvedValueOnce(errorResponse(403));
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('You cannot manage this resource.');
+    expect(screen.queryByText('Changes saved.')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: event.title })).toBeInTheDocument();
   });
 
   it('retains the entered reason after a failed cancellation and permits retry', async () => {
     const user = await openResource(event);
-    await user.click(screen.getByRole('button', { name: 'Cancel event' }));
+    await user.click(
+      within(screen.getByRole('dialog', { name: event.title })).getByRole('button', {
+        name: 'Cancel event',
+      }),
+    );
     const dialog = within(screen.getByRole('dialog', { name: 'Cancel event' }));
     await user.type(dialog.getByRole('textbox', { name: 'Reason' }), 'Weather');
     network.mockResolvedValueOnce(errorResponse(500));
@@ -234,26 +299,23 @@ describe('admin resource management through the real API helpers', () => {
     expect(dialog.getByRole('textbox', { name: 'Reason' })).toHaveValue('Weather');
     expect(dialog.getByRole('button', { name: 'Confirm' })).toBeEnabled();
     expect(screen.queryByText('Changes saved.')).not.toBeInTheDocument();
-    expect(network).toHaveBeenCalledTimes(3);
-    network
-      .mockResolvedValueOnce(response({ event: { ...event, status: 'cancelled' } }))
-      .mockResolvedValueOnce(
-        response({ events: [{ ...event, status: 'cancelled' }], nextCursor: null }),
-      );
+    expect(network).toHaveBeenCalledTimes(2);
+    network.mockResolvedValueOnce(response({ event: { ...event, status: 'cancelled' } }));
     await user.click(dialog.getByRole('button', { name: 'Confirm' }));
     expect(await screen.findByText('Changes saved.')).toBeInTheDocument();
   });
 
   it('retains edits and does not report success when saving fails', async () => {
     const user = await openResource(group);
-    const name = screen.getByRole('textbox', { name: 'Name / title' });
+    const dialog = within(screen.getByRole('dialog', { name: group.name }));
+    const name = dialog.getByRole('textbox', { name: 'Name / title' });
     await user.clear(name);
     await user.type(name, 'Unsaved changes');
     network.mockRejectedValueOnce(new TypeError('Network unavailable'));
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Action could not be completed.');
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Action could not be completed.');
     expect(name).toHaveValue('Unsaved changes');
     expect(screen.queryByText('Changes saved.')).not.toBeInTheDocument();
-    expect(network).toHaveBeenCalledTimes(3);
+    expect(network).toHaveBeenCalledTimes(2);
   });
 });

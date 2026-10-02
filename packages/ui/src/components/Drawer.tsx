@@ -17,6 +17,12 @@ export interface DrawerProps {
   side?: 'left' | 'right';
   closeLabel?: string;
   className?: string;
+  /**
+   * Radix kapanışta odağı tetikleyiciye döndürür. Tetikleyici (ör. karar
+   * verilince listeden düşen bir satır) artık yoksa çağıran taraf odağı
+   * anlamlı bir yere taşıyabilir.
+   */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 export function Drawer({
@@ -30,13 +36,17 @@ export function Drawer({
   side = 'left',
   closeLabel = 'Kapat',
   className,
+  onCloseAutoFocus,
 }: DrawerProps) {
   return (
     <DialogPrimitive.Root {...omitUndefined({ open, defaultOpen, onOpenChange })}>
       {trigger ? <DialogPrimitive.Trigger asChild>{trigger}</DialogPrimitive.Trigger> : null}
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="ss-overlay" />
-        <DialogPrimitive.Content className={cn('ss-drawer', `ss-drawer--${side}`, className)}>
+        <DialogPrimitive.Content
+          className={cn('ss-drawer', `ss-drawer--${side}`, className)}
+          {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
+        >
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem' }}>
             <DialogPrimitive.Title className="ss-drawer__title">{title}</DialogPrimitive.Title>
             <DialogPrimitive.Close asChild>

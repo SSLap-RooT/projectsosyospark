@@ -58,9 +58,6 @@ export const interestCopy = {
     duplicate:
       'Bu adla oluşturulmuş bir kayıt olabilir. Listeyi kontrol edin veya farklı bir ad kullanın.',
     sensitive: 'Bu ilgi alanı mevcut içerik kuralları nedeniyle eklenemiyor.',
-    advanced: 'Kategori ve anket ayarları',
-    advancedHelp:
-      'Kategorileri, sosyal profil sorularını, cevapları ve eşleştirme etkilerini buradan yönetin.',
     moveUp: 'Yukarı taşı',
     moveDown: 'Aşağı taşı',
   },
@@ -119,8 +116,6 @@ export const interestCopy = {
     missing: 'This record is no longer available. Refresh the list and try again.',
     duplicate: 'A record with this name may already exist. Check the list or use another name.',
     sensitive: 'This interest cannot be added under the existing content rules.',
-    advanced: 'Category and survey settings',
-    advancedHelp: 'Manage categories, social profile questions, answers and matching effects here.',
     moveUp: 'Move up',
     moveDown: 'Move down',
   },
@@ -180,8 +175,6 @@ export const interestCopy = {
     duplicate:
       'Ein Eintrag mit diesem Namen könnte bereits bestehen. Prüfen Sie die Liste oder ändern Sie den Namen.',
     sensitive: 'Dieses Interesse ist nach den bestehenden Inhaltsregeln nicht zulässig.',
-    advanced: 'Kategorie- und Umfrageeinstellungen',
-    advancedHelp: 'Verwalten Sie Kategorien, Sozialprofil-Fragen, Antworten und Matching-Effekte.',
     moveUp: 'Nach oben',
     moveDown: 'Nach unten',
   },
