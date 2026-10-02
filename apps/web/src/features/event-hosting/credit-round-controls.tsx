@@ -3,15 +3,25 @@
 import { useState, type FormEvent } from 'react';
 import type { ManagedEventHostingRound } from '@sosyospark/contracts';
 import { updateAuction } from '../auctions/auctions-api';
+import type { Locale } from '../locale';
+import { adminHostingCopy } from './admin-hosting-copy';
 import { openHostingRound } from './event-hosting-api';
 
+/**
+ * Katılım Hakkı ile yürüyen ev sahipliği ihalelerinde miktar ve yeniden
+ * katılım ayarları. Metinler üç dilde `adminHostingCopy`'den gelir; daha önce
+ * sabit Türkçe yazıldığı için diğer dillerde anlaşılmıyordu.
+ */
 export function CreditRoundControls({
+  locale,
   round,
   onChanged,
 }: {
+  locale: Locale;
   round: ManagedEventHostingRound;
   onChanged: () => Promise<void>;
 }) {
+  const t = adminHostingCopy[locale];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (round.financialModel !== 'participation_credits') return null;
@@ -30,21 +40,21 @@ export function CreditRoundControls({
       else
         await openHostingRound(
           round.publicId,
-          'Yeniden katılım',
+          t.reopenReason,
           new Date(String(data.get('closesAt'))).toISOString(),
         );
       await onChanged();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'İşlem tamamlanamadı.');
+      setError(caught instanceof Error ? caught.message : t.actionFailed);
     } finally {
       setBusy(false);
     }
   }
   return (
-    <section aria-label="Katılım Hakkı koşulları">
+    <section aria-label={t.creditsTitle}>
       <form className="ss-form" onSubmit={(event) => void submit(event, 'credits')}>
         <label className="ss-label">
-          Gerekli Katılım Hakkı
+          {t.creditsLabel}
           <input
             key={round.publicId}
             type="number"
@@ -56,27 +66,24 @@ export function CreditRoundControls({
             disabled={round.participationLocked || busy}
           />
         </label>
-        <p>
-          İhaleye katılan her işletmeden bu kadar Katılım Hakkı geçici olarak ayrılır. Kazananın
-          hakkı kullanılır, diğer işletmelerin hakları geri açılır.
-        </p>
+        <p>{t.creditsHelp}</p>
         {round.participationLocked ? (
-          <p>İlk işletme katıldığı için miktar değiştirilemez.</p>
+          <p>{t.creditsLocked}</p>
         ) : (
           <button className="ss-button ss-button--primary" type="submit" disabled={busy}>
-            Kaydet
+            {t.creditsSave}
           </button>
         )}
       </form>
       {reopen ? (
         <form className="ss-form" onSubmit={(event) => void submit(event, 'reopen')}>
           <label className="ss-label">
-            Yeni son katılım zamanı
+            {t.reopenLabel}
             <input name="closesAt" type="datetime-local" required />
           </label>
-          <p>Tüketilmiş haklar geri verilmez. İşletmeler yeniden katılıp hak ayırmalıdır.</p>
+          <p>{t.reopenHelp}</p>
           <button className="ss-button ss-button--primary" type="submit" disabled={busy}>
-            Yeniden Katılıma Aç
+            {t.reopenAction}
           </button>
         </form>
       ) : null}

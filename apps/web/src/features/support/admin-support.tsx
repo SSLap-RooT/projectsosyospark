@@ -9,15 +9,25 @@ import {
   type ContactTicket,
 } from '@sosyospark/contracts';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { InlineAlert, Panel, PanelBody, PanelHead, StatusTag } from '../../components/ui';
+import {
+  EmptyBlock,
+  ErrorBlock,
+  InlineAlert,
+  Panel,
+  PanelBody,
+  PanelHead,
+  RetryButton,
+  StatusTag,
+} from '../../components/ui';
 import { formatDate } from '../../components/format';
-import type { Locale } from '../locale';
+import { getMessages, type Locale } from '../locale';
 import { supportRequest } from './support-api';
 import { supportCopy } from './support-copy';
 import styles from './support.module.css';
 
 export function AdminBroadcasts({ locale }: { locale: Locale }) {
   const t = supportCopy[locale];
+  const messages = getMessages(locale);
   const [history, setHistory] = useState<Broadcast[] | null>(null);
   const [count, setCount] = useState(0);
   const [subject, setSubject] = useState('');
@@ -25,16 +35,26 @@ export function AdminBroadcasts({ locale }: { locale: Locale }) {
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [sent, setSent] = useState<number | null>(null);
   const attempt = useRef<{ key: string; subject: string; body: string } | null>(null);
   const refresh = useCallback(async () => {
-    const result = broadcastsResponseSchema.parse(await supportRequest('support/admin/broadcasts'));
-    setHistory(result.broadcasts);
-    setCount(result.audienceCount);
-  }, []);
+    setLoadError('');
+    try {
+      const result = broadcastsResponseSchema.parse(
+        await supportRequest('support/admin/broadcasts'),
+      );
+      setHistory(result.broadcasts);
+      setCount(result.audienceCount);
+    } catch {
+      // Gönderim geçmişi okunamazsa form kalıcı olarak kilitli kalmamalı;
+      // hata ayrı gösterilir ve yeniden deneme yolu sunulur.
+      setLoadError(t.historyLoadError);
+    }
+  }, [t.historyLoadError]);
   useEffect(() => {
-    void refresh().catch(() => setError(t.error));
-  }, [refresh, t.error]);
+    void refresh();
+  }, [refresh]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -75,14 +95,13 @@ export function AdminBroadcasts({ locale }: { locale: Locale }) {
   return (
     <div className={styles.stack}>
       <Panel>
+        <PanelHead title={t.broadcast} description={t.broadcastLead} />
         <PanelBody>
-          <h2>{t.broadcast}</h2>
-          <p>{t.broadcastLead}</p>
-          <p>
+          <p className={styles.audience}>
             {t.audience}: {count}
           </p>
           <form className={styles.form} onSubmit={(e) => void submit(e)}>
-            <fieldset disabled={busy || history === null}>
+            <fieldset disabled={busy}>
               <label>
                 {t.subject}
                 <input
@@ -118,51 +137,70 @@ export function AdminBroadcasts({ locale }: { locale: Locale }) {
             </fieldset>
           </form>
           {sent !== null ? (
-            <p role="status">
+            <InlineAlert tone="success">
               {t.sent} {sent}
-            </p>
+            </InlineAlert>
           ) : null}
           {error ? <InlineAlert>{error}</InlineAlert> : null}
         </PanelBody>
       </Panel>
-      <h2>{t.history}</h2>
-      {history === null ? (
-        <p>{t.loading}</p>
-      ) : !history.length ? (
-        <p>{t.empty}</p>
-      ) : (
-        history.map((item) => (
-          <Panel key={item.publicId}>
-            <PanelBody>
-              <h3>{item.subject}</h3>
-              <p>
+      <Panel>
+        <PanelHead title={t.history} />
+        {loadError ? (
+          <PanelBody>
+            <ErrorBlock
+              title={loadError}
+              actions={<RetryButton label={messages.shell.retry} onClick={() => void refresh()} />}
+            />
+          </PanelBody>
+        ) : history === null ? (
+          <PanelBody>
+            <p className={styles.muted}>{t.loading}</p>
+          </PanelBody>
+        ) : !history.length ? (
+          <PanelBody>
+            <EmptyBlock title={t.empty} />
+          </PanelBody>
+        ) : (
+          history.map((item) => (
+            <PanelBody key={item.publicId}>
+              <h3 className="ss-row__title">{item.subject}</h3>
+              <p className="ss-row__meta">
                 {formatDate(item.createdAt, locale)} · {item.recipientCount}
               </p>
               <p className={styles.body}>{item.body}</p>
             </PanelBody>
-          </Panel>
-        ))
-      )}
+          ))
+        )}
+      </Panel>
     </div>
   );
 }
 
 export function AdminContactTickets({ locale }: { locale: Locale }) {
   const t = supportCopy[locale];
+  const messages = getMessages(locale);
   const [tickets, setTickets] = useState<ContactTicket[] | null>(null);
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  // Yalnız işlem gören talep kilitlenir; tüm liste değil.
+  const [busyId, setBusyId] = useState<string | null>(null);
   const refresh = useCallback(async () => {
-    setTickets(
-      contactTicketsResponseSchema.parse(await supportRequest('support/admin/tickets')).tickets,
-    );
-  }, []);
+    setLoadError('');
+    try {
+      setTickets(
+        contactTicketsResponseSchema.parse(await supportRequest('support/admin/tickets')).tickets,
+      );
+    } catch {
+      setLoadError(t.ticketsLoadError);
+    }
+  }, [t.ticketsLoadError]);
   useEffect(() => {
-    void refresh().catch(() => setError(t.error));
-  }, [refresh, t.error]);
+    void refresh();
+  }, [refresh]);
   async function resolve(ticket: ContactTicket) {
-    if (busy) return;
-    setBusy(true);
+    if (busyId) return;
+    setBusyId(ticket.publicId);
     setError('');
     try {
       await supportRequest(
@@ -174,7 +212,7 @@ export function AdminContactTickets({ locale }: { locale: Locale }) {
     } catch {
       setError(t.error);
     } finally {
-      setBusy(false);
+      setBusyId(null);
     }
   }
   return (
@@ -182,18 +220,31 @@ export function AdminContactTickets({ locale }: { locale: Locale }) {
       <header className="ss-head">
         <div className="ss-head__text">
           <h1 className="ss-head__title">{t.tickets}</h1>
-          <p className="ss-head__lead">
-            {locale === 'tr'
-              ? 'Kullanıcılar tarafından iletilen iletişim ve destek taleplerini inceleyin.'
-              : t.lead}
-          </p>
+          <p className="ss-head__lead">{t.ticketsLead}</p>
         </div>
       </header>
       {error ? <InlineAlert>{error}</InlineAlert> : null}
-      {tickets === null ? (
-        <p>{t.loading}</p>
+      {loadError ? (
+        <Panel>
+          <PanelBody>
+            <ErrorBlock
+              title={loadError}
+              actions={<RetryButton label={messages.shell.retry} onClick={() => void refresh()} />}
+            />
+          </PanelBody>
+        </Panel>
+      ) : tickets === null ? (
+        <Panel>
+          <PanelBody>
+            <p className={styles.muted}>{t.loading}</p>
+          </PanelBody>
+        </Panel>
       ) : !tickets.length ? (
-        <p>{t.empty}</p>
+        <Panel>
+          <PanelBody>
+            <EmptyBlock title={t.empty} />
+          </PanelBody>
+        </Panel>
       ) : (
         tickets.map((ticket) => (
           <Panel key={ticket.publicId}>
@@ -205,7 +256,7 @@ export function AdminContactTickets({ locale }: { locale: Locale }) {
               )}`}
             />
             <PanelBody>
-              <div className="ss-row__aside" style={{ marginBottom: 'var(--space-sm)' }}>
+              <div className={styles.row}>
                 <StatusTag tone={ticket.resolved ? 'success' : 'warning'}>
                   {ticket.resolved ? t.resolved : t.open}
                 </StatusTag>
@@ -215,8 +266,9 @@ export function AdminContactTickets({ locale }: { locale: Locale }) {
               </p>
               <p className={styles.body}>{ticket.body}</p>
               <button
+                type="button"
                 className="ss-button ss-button--secondary ss-button--sm"
-                disabled={busy}
+                disabled={busyId !== null}
                 onClick={() => void resolve(ticket)}
               >
                 {ticket.resolved ? t.reopen : t.resolve}

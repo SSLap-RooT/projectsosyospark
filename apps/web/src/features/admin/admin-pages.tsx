@@ -1,7 +1,6 @@
 'use client';
 import { AdminBroadcasts } from '../support/admin-support';
 
-import type { Event, Group, OrganizationManage } from '@sosyospark/contracts';
 import { AdminBadgesPage } from './admin-badges-page';
 import { AdminUserManagement } from './admin-user-management';
 import { AdminResourceManagement } from './admin-resource-management';
@@ -9,21 +8,9 @@ import { AdminChatRulesPage } from './admin-chat-rules-page';
 import { AdminCommunityApplicationsPage } from '../governance/governance-pages';
 import { AdminSurveyPage } from '../survey/survey-pages';
 import Link from 'next/link';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { formatDateTime, formatMoney } from '../../components/format';
-import {
-  IconAlert,
-  IconBan,
-  IconCalendar,
-  IconCheck,
-  IconClose,
-  IconEdit,
-  IconFlag,
-  IconInbox,
-  IconMapPin,
-  IconSearch,
-  IconUsers,
-} from '../../components/icons';
+import { IconCheck, IconClose, IconSearch, IconUsers } from '../../components/icons';
 import { StatusBadge } from '../../components/status-badge';
 import {
   EmptyBlock,
@@ -38,30 +25,26 @@ import {
   RetryButton,
   RowSkeleton,
   StatusTag,
+  TabStrip,
   UserAvatar,
 } from '../../components/ui';
-import { eventPath, groupPath, organizationPath } from '../auth/routes';
+import { authPath } from '../auth/routes';
 import { getMessages, type Locale } from '../locale';
+import { AdminPageHeader } from './admin-page-header';
+import { copy, metricLabel, metricRoutes } from './admin-copy';
+import { DecisionBar, LoadMoreButton, QueueShell, useQueue } from './admin-queue';
+import { EventQueue, GroupQueue, LocationChangeQueue, OrganizationQueue } from './admin-approvals';
+import { ReportsView, SanctionsView } from './admin-moderation';
 import { adminLabels } from './admin-nav';
 import { eventCategoryDisplay } from '../events/events-pages';
 import {
   AdminApiError,
-  assignReport,
   decideAppeal,
-  decideEvent,
-  decideGroup,
-  decideLocationChangeRequest,
-  decideOrganization,
-  dismissReport,
   fetchAdminDashboard,
   fetchAdminPremiumPlans,
   fetchAdminUsers,
   fetchAppeals,
   fetchAudit,
-  fetchPendingEvents,
-  fetchPendingGroups,
-  fetchPendingOrganizations,
-  fetchLocationChangeRequests,
   fetchPremiumSettings,
   fetchAdminGroupCategories,
   createAdminGroupCategory,
@@ -69,13 +52,8 @@ import {
   fetchAdminEventCategories,
   createAdminEventCategory,
   updateAdminEventCategory,
-  fetchReports,
-  fetchSanctions,
-  resolveReport,
-  revokeSanction,
   updateAdminPremiumPlan,
   updatePremiumSettings,
-  type ApprovalDecision,
 } from './admin-api';
 
 export type View =
@@ -104,282 +82,20 @@ export type View =
 
 type Dashboard = Awaited<ReturnType<typeof fetchAdminDashboard>>;
 type AdminUser = Awaited<ReturnType<typeof fetchAdminUsers>>['users'][number];
-type LocationChange = Awaited<ReturnType<typeof fetchLocationChangeRequests>>[number];
-type Report = Awaited<ReturnType<typeof fetchReports>>['reports'][number];
-type Sanction = Awaited<ReturnType<typeof fetchSanctions>>['sanctions'][number];
 type Appeal = Awaited<ReturnType<typeof fetchAppeals>>['appeals'][number];
 type AuditEvent =
   Awaited<ReturnType<typeof fetchAudit>>['events'][number] | Dashboard['recentAudit'][number];
 type PremiumPlan = Awaited<ReturnType<typeof fetchAdminPremiumPlans>>[number];
 type PremiumSettings = Awaited<ReturnType<typeof fetchPremiumSettings>>;
 
-const copy = {
-  tr: {
-    lead: 'Platform yönetimi, onay kuyrukları ve moderasyon.',
-    search: 'Ara',
-    searchPlaceholder: 'İsim, kullanıcı adı veya e-posta ile ara',
-    emptyQueue: 'Bu kuyrukta bekleyen kayıt yok.',
-    emptyUsers: 'Aramaya uygun kullanıcı bulunamadı.',
-    clearSearch: 'Temizle',
-    statusFilter: 'Durum',
-    allStatuses: 'Tüm durumlar',
-    statusActive: 'Aktif',
-    statusSuspended: 'Askıya alınmış',
-    statusDisabled: 'Devre dışı',
-    usersListed: 'kullanıcı listelendi',
-    loadMore: 'Daha fazla göster',
-    loading: 'Yükleniyor…',
-    currentLocation: 'Mevcut konum',
-    requestedLocation: 'Talep edilen konum',
-    requestedAt: 'Talep tarihi',
-    approve: 'Onayla',
-    reject: 'Reddet',
-    requestChanges: 'Düzeltme istendi',
-    suspend: 'Askıya al',
-    cancel: 'İptal et',
-    reason: 'Gerekçe',
-    reasonRequired: 'Bu işlem için gerekçe gir.',
-    assign: 'Üstlen',
-    resolve: 'İşlem yapıldı',
-    dismiss: 'Kapat',
-    revoke: 'Yaptırımı kaldır',
-    approveAppeal: 'İtirazı kabul et',
-    rejectAppeal: 'İtirazı reddet',
-    recent: 'Son işlemler',
-    premiumSettings: 'Premium limitleri',
-    premiumPlans: 'Premium planları',
-    standardGroups: 'Standart grup limiti',
-    premiumGroups: 'Premium grup limiti',
-    standardMedia: 'Standart medya limiti',
-    premiumMedia: 'Premium medya limiti',
-    save: 'Kaydet',
-    saved: 'Kaydedildi.',
-    activate: 'Yayına al',
-    deactivate: 'Yayından çıkar',
-    categoryActive: 'Aktif',
-    categoryInactive: 'Pasif',
-    newCategory: 'Yeni kategori',
-    categoryName: 'Kategori adı',
-    categorySlug: 'Kategori kısa adı',
-    categoryPosition: 'Sıra',
-    price: 'Fiyat',
-    duration: 'Süre (gün)',
-    monthly: 'Aylık',
-    yearly: 'Yıllık',
-    premium: 'Premium',
-    reportSummary: 'şikâyet',
-    open: 'açık',
-    error: 'İşlem tamamlanamadı.',
-    loadError: 'Yönetim verileri yüklenemedi.',
-    metrics: {
-      totalUsers: 'Kullanıcı',
-      activeUsers: 'Aktif kullanıcı',
-      premiumUsers: 'Premium üye',
-      pendingOrganizations: 'Bekleyen kuruluş',
-      pendingBusinesses: 'Bekleyen işletme',
-      pendingInstitutions: 'Bekleyen kurum',
-      pendingCommunityApplications: 'Bekleyen yönetici başvurusu',
-      pendingCampaigns: 'Bekleyen kampanya',
-      pendingGroups: 'Bekleyen grup',
-      pendingEvents: 'Bekleyen etkinlik',
-      openReports: 'Açık şikâyet',
-      activeSanctions: 'Aktif yaptırım',
-      pendingAppeals: 'Bekleyen itiraz',
-      pendingAds: 'Bekleyen reklam',
-      openAuctions: 'Açık ihale',
-      pendingEftRequests: 'Bekleyen EFT',
-      pendingEft: 'Bekleyen EFT',
-    } as Record<string, string>,
-  },
-  en: {
-    lead: 'Platform administration, approval queues and moderation.',
-    search: 'Search',
-    searchPlaceholder: 'Search by name, username or email',
-    emptyQueue: 'Nothing is waiting in this queue.',
-    emptyUsers: 'No users matched the search.',
-    clearSearch: 'Clear',
-    statusFilter: 'Status',
-    allStatuses: 'All statuses',
-    statusActive: 'Active',
-    statusSuspended: 'Suspended',
-    statusDisabled: 'Disabled',
-    usersListed: 'users listed',
-    loadMore: 'Show more',
-    loading: 'Loading…',
-    currentLocation: 'Current location',
-    requestedLocation: 'Requested location',
-    requestedAt: 'Requested at',
-    approve: 'Approve',
-    reject: 'Reject',
-    requestChanges: 'Request changes',
-    suspend: 'Suspend',
-    cancel: 'Cancel',
-    reason: 'Reason',
-    reasonRequired: 'Enter a reason for this action.',
-    assign: 'Take',
-    resolve: 'Action taken',
-    dismiss: 'Dismiss',
-    revoke: 'Revoke sanction',
-    approveAppeal: 'Accept appeal',
-    rejectAppeal: 'Reject appeal',
-    recent: 'Recent actions',
-    premiumSettings: 'Premium limits',
-    premiumPlans: 'Premium plans',
-    standardGroups: 'Standard group limit',
-    premiumGroups: 'Premium group limit',
-    standardMedia: 'Standard media limit',
-    premiumMedia: 'Premium media limit',
-    save: 'Save',
-    saved: 'Saved.',
-    activate: 'Publish',
-    deactivate: 'Unpublish',
-    categoryActive: 'Active',
-    categoryInactive: 'Inactive',
-    newCategory: 'New category',
-    categoryName: 'Category name',
-    categorySlug: 'Category slug',
-    categoryPosition: 'Order',
-    price: 'Price',
-    duration: 'Duration (days)',
-    monthly: 'Monthly',
-    yearly: 'Yearly',
-    premium: 'Premium',
-    reportSummary: 'reports',
-    open: 'open',
-    error: 'Action could not be completed.',
-    loadError: 'Administration data could not be loaded.',
-    metrics: {
-      totalUsers: 'Users',
-      activeUsers: 'Active users',
-      premiumUsers: 'Premium members',
-      pendingOrganizations: 'Pending organizations',
-      pendingBusinesses: 'Pending businesses',
-      pendingInstitutions: 'Pending institutions',
-      pendingCommunityApplications: 'Pending manager applications',
-      pendingCampaigns: 'Pending campaigns',
-      pendingGroups: 'Pending groups',
-      pendingEvents: 'Pending events',
-      openReports: 'Open reports',
-      activeSanctions: 'Active sanctions',
-      pendingAppeals: 'Pending appeals',
-      pendingAds: 'Pending ads',
-      openAuctions: 'Open auctions',
-      pendingEftRequests: 'Pending transfers',
-      pendingEft: 'Pending transfers',
-    } as Record<string, string>,
-  },
-  de: {
-    lead: 'Plattformverwaltung, Freigaben und Moderation.',
-    search: 'Suchen',
-    searchPlaceholder: 'Nach Name, Benutzername oder E-Mail suchen',
-    emptyQueue: 'In dieser Warteschlange ist nichts offen.',
-    emptyUsers: 'Keine Nutzer gefunden.',
-    clearSearch: 'Zurücksetzen',
-    statusFilter: 'Status',
-    allStatuses: 'Alle Status',
-    statusActive: 'Aktiv',
-    statusSuspended: 'Gesperrt',
-    statusDisabled: 'Deaktiviert',
-    usersListed: 'Nutzer aufgelistet',
-    loadMore: 'Mehr anzeigen',
-    loading: 'Wird geladen…',
-    currentLocation: 'Aktueller Standort',
-    requestedLocation: 'Beantragter Standort',
-    requestedAt: 'Beantragt am',
-    approve: 'Freigeben',
-    reject: 'Ablehnen',
-    requestChanges: 'Änderungen anfordern',
-    suspend: 'Sperren',
-    cancel: 'Abbrechen',
-    reason: 'Begründung',
-    reasonRequired: 'Bitte eine Begründung eingeben.',
-    assign: 'Übernehmen',
-    resolve: 'Maßnahme ergriffen',
-    dismiss: 'Schließen',
-    revoke: 'Sanktion aufheben',
-    approveAppeal: 'Einspruch annehmen',
-    rejectAppeal: 'Einspruch ablehnen',
-    recent: 'Letzte Aktionen',
-    premiumSettings: 'Premium-Limits',
-    premiumPlans: 'Premium-Tarife',
-    standardGroups: 'Standard-Gruppenlimit',
-    premiumGroups: 'Premium-Gruppenlimit',
-    standardMedia: 'Standard-Medienlimit',
-    premiumMedia: 'Premium-Medienlimit',
-    save: 'Speichern',
-    saved: 'Gespeichert.',
-    activate: 'Veröffentlichen',
-    deactivate: 'Zurückziehen',
-    categoryActive: 'Aktiv',
-    categoryInactive: 'Inaktiv',
-    newCategory: 'Neue Kategorie',
-    categoryName: 'Kategoriename',
-    categorySlug: 'Kategorie-Slug',
-    categoryPosition: 'Reihenfolge',
-    price: 'Preis',
-    duration: 'Dauer (Tage)',
-    monthly: 'Monatlich',
-    yearly: 'Jährlich',
-    premium: 'Premium',
-    reportSummary: 'Meldungen',
-    open: 'offen',
-    error: 'Aktion konnte nicht abgeschlossen werden.',
-    loadError: 'Verwaltungsdaten konnten nicht geladen werden.',
-    metrics: {
-      totalUsers: 'Nutzer',
-      activeUsers: 'Aktive Nutzer',
-      premiumUsers: 'Premium-Mitglieder',
-      pendingOrganizations: 'Offene Organisationen',
-      pendingBusinesses: 'Offene Unternehmen',
-      pendingInstitutions: 'Offene Institutionen',
-      pendingCommunityApplications: 'Offene Verwalterbewerbungen',
-      pendingCampaigns: 'Offene Kampagnen',
-      pendingGroups: 'Offene Gruppen',
-      pendingEvents: 'Offene Veranstaltungen',
-      openReports: 'Offene Meldungen',
-      activeSanctions: 'Aktive Sanktionen',
-      pendingAppeals: 'Offene Einsprüche',
-      pendingAds: 'Offene Anzeigen',
-      openAuctions: 'Offene Ausschreibungen',
-      pendingEftRequests: 'Offene Überweisungen',
-      pendingEft: 'Offene Überweisungen',
-    } as Record<string, string>,
-  },
-} as const;
-
-type AdminCopy = (typeof copy)[Locale];
-
-function metricLabel(t: AdminCopy, key: string): string {
-  return t.metrics[key] ?? key.replace(/([A-Z])/g, ' $1').toLowerCase();
-}
-
 export function AdminPage({ locale, view }: { locale: Locale; view: View }) {
   const t = copy[locale];
   const labels = adminLabels(locale);
-  const title =
-    view === 'survey'
-      ? { tr: 'İlgi Alanları', en: 'Interests', de: 'Interessen' }[locale]
-      : labels.nav[view];
+  const lead = view === 'badges' ? t.badgesLead : view === 'survey' ? t.surveyLead : t.lead;
 
   return (
     <div className="ss-page">
-      <header className="ss-head">
-        <div className="ss-head__text">
-          <span className="ss-head__eyebrow">{labels.tag}</span>
-          <h1 className="ss-head__title">{title}</h1>
-          <p className="ss-head__lead">
-            {view === 'badges'
-              ? locale === 'tr'
-                ? 'Kullanıcıların etkinlik ve topluluk katkılarıyla kazanacağı rozetleri yönetin.'
-                : t.lead
-              : view === 'survey'
-                ? locale === 'tr'
-                  ? 'Sosyal profilde kullanılan ilgi alanlarını, soruları ve eşleştirme etkilerini yönetin.'
-                  : t.lead
-                : t.lead}
-          </p>
-        </div>
-      </header>
+      <AdminPageHeader locale={locale} title={labels.nav[view]} lead={lead} />
 
       {view === 'dashboard' ? <DashboardView locale={locale} /> : null}
       {view === 'users' ? <UsersView locale={locale} /> : null}
@@ -400,19 +116,9 @@ export function AdminPage({ locale, view }: { locale: Locale; view: View }) {
       {view === 'communityDistrict' ? (
         <AdminCommunityApplicationsPage locale={locale} role="district_representative" />
       ) : null}
-      {view === 'groups' ? (
-        <>
-          <AdminResourceManagement key="groups" kind="groups" locale={locale} />
-          <GroupQueue locale={locale} />
-        </>
-      ) : null}
+      {view === 'groups' ? <ResourceTabs kind="groups" locale={locale} /> : null}
       {view === 'groupCategories' ? <GroupCategoriesView locale={locale} /> : null}
-      {view === 'events' ? (
-        <>
-          <AdminResourceManagement key="events" kind="events" locale={locale} />
-          <EventQueue locale={locale} />
-        </>
-      ) : null}
+      {view === 'events' ? <ResourceTabs kind="events" locale={locale} /> : null}
       {view === 'eventCategories' ? <EventCategoriesView locale={locale} /> : null}
       {view === 'premium' ? <PremiumAdminView locale={locale} /> : null}
       {view === 'badges' ? <AdminBadgesPage locale={locale} /> : null}
@@ -423,135 +129,43 @@ export function AdminPage({ locale, view }: { locale: Locale; view: View }) {
   );
 }
 
-function useQueue<T>(loader: () => Promise<T[]>, errorText: string) {
-  const [items, setItems] = useState<T[] | null>(null);
-  const [forbidden, setForbidden] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const refresh = useCallback(async () => {
-    try {
-      setItems(await loader());
-    } catch (err) {
-      setItems([]);
-      if (err instanceof AdminApiError && err.status === 403) setForbidden(true);
-      else setError(errorText);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [errorText]);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
-  const run = useCallback(
-    async (action: () => Promise<unknown>) => {
-      setBusy(true);
-      setError(null);
-      try {
-        await action();
-        await refresh();
-      } catch {
-        setError(errorText);
-      } finally {
-        setBusy(false);
-      }
-    },
-    [errorText, refresh],
-  );
-
-  return { items, forbidden, error, busy, refresh, run, setError };
-}
-
-function QueueShell({
-  locale,
-  title,
-  forbidden,
-  error,
-  items,
-  emptyTitle,
-  onRetry,
-  children,
-}: {
-  locale: Locale;
-  title: string;
-  forbidden: boolean;
-  error: string | null;
-  items: unknown[] | null;
-  emptyTitle: string;
-  onRetry: () => void;
-  children: ReactNode;
-}) {
-  const messages = getMessages(locale);
-  if (forbidden) {
-    return (
-      <ForbiddenBlock
-        title={messages.shell.forbiddenTitle}
-        description={messages.shell.forbiddenBody}
-      />
-    );
-  }
+/**
+ * Grup ve etkinlik sayfaları iki listeyi üst üste yığıyordu: onay bekleyenler
+ * ve tüm kayıtlar. Aynı kayıtların iki farklı listesi kafa karıştırdığı için
+ * bölümler sekmeye çevrildi; her sekme tek bir liste gösterir.
+ */
+function ResourceTabs({ kind, locale }: { kind: 'groups' | 'events'; locale: Locale }) {
+  const t = copy[locale];
+  const [tab, setTab] = useState<'pending' | 'all'>('pending');
   return (
     <>
-      {error ? <InlineAlert>{error}</InlineAlert> : null}
-      <Panel>
-        <PanelHead
-          title={title}
-          description={
-            items
-              ? `${items.length} ${
-                  locale === 'tr'
-                    ? 'öğe listelendi'
-                    : locale === 'en'
-                      ? 'items listed'
-                      : 'Einträge gelistet'
-                }`
-              : undefined
-          }
-        />
-        {items === null ? (
-          <RowSkeleton count={4} />
-        ) : items.length === 0 ? (
-          <PanelBody>
-            <EmptyBlock inline icon={<IconInbox size={24} />} title={emptyTitle} />
-          </PanelBody>
+      <TabStrip
+        label={adminLabels(locale).nav[kind]}
+        items={[
+          {
+            id: 'pending',
+            label: t.pendingSection,
+            active: tab === 'pending',
+            onSelect: () => setTab('pending'),
+          },
+          {
+            id: 'all',
+            label: t.recordsSection,
+            active: tab === 'all',
+            onSelect: () => setTab('all'),
+          },
+        ]}
+      />
+      {tab === 'pending' ? (
+        kind === 'groups' ? (
+          <GroupQueue locale={locale} />
         ) : (
-          children
-        )}
-      </Panel>
-      {error ? <RetryButton label={messages.shell.retry} onClick={onRetry} /> : null}
+          <EventQueue locale={locale} />
+        )
+      ) : (
+        <AdminResourceManagement key={kind} kind={kind} locale={locale} />
+      )}
     </>
-  );
-}
-
-function DecisionBar({
-  t,
-  busy,
-  reason,
-  onReason,
-  actions,
-}: {
-  t: AdminCopy;
-  busy: boolean;
-  reason: string;
-  onReason: (value: string) => void;
-  actions: ReactNode;
-}) {
-  return (
-    <div className="adm-decision">
-      <label className="ss-label ss-label--inline">
-        <span className="ss-sr-only">{t.reason}</span>
-        <input
-          className="ss-control"
-          value={reason}
-          placeholder={t.reason}
-          disabled={busy}
-          suppressHydrationWarning
-          onChange={(event) => onReason(event.target.value)}
-        />
-      </label>
-      <div className="ss-btn-row">{actions}</div>
-    </div>
   );
 }
 
@@ -606,14 +220,28 @@ function DashboardView({ locale }: { locale: Locale }) {
   return (
     <>
       <MetricRow>
-        {Object.entries(data.summary).map(([key, value]) => (
-          <Metric key={key} label={metricLabel(t, key)} value={String(value)} />
-        ))}
+        {Object.entries(data.summary).map(([key, value]) => {
+          const route = metricRoutes[key];
+          const metric = <Metric label={metricLabel(t, key)} value={String(value)} />;
+          return route ? (
+            <Link key={key} className="ss-metric-link" href={authPath(locale, route)}>
+              {metric}
+            </Link>
+          ) : (
+            <div key={key}>{metric}</div>
+          );
+        })}
       </MetricRow>
 
       <Panel>
         <PanelHead title={t.recent} />
-        <AuditList events={data.recentAudit} locale={locale} />
+        {data.recentAudit.length === 0 ? (
+          <PanelBody>
+            <EmptyBlock title={t.emptyAudit} />
+          </PanelBody>
+        ) : (
+          <AuditList events={data.recentAudit} locale={locale} />
+        )}
       </Panel>
     </>
   );
@@ -742,7 +370,7 @@ function UsersView({ locale }: { locale: Locale }) {
 
       <Panel>
         <PanelHead
-          title={adminLabels(locale).nav.users}
+          title={t.usersSection}
           description={
             loading ? undefined : `${users.length} ${t.usersListed}${nextCursor ? '…' : ''}`
           }
@@ -781,8 +409,7 @@ function UsersView({ locale }: { locale: Locale }) {
                       ) : null}
                       {user.activeSanctions.map((sanction) => (
                         <StatusTag key={sanction.publicId} tone="danger" outline>
-                          {messages.states[sanction.sanctionType] ??
-                            sanction.sanctionType.replace(/_/g, ' ')}
+                          {messages.states[sanction.sanctionType] ?? t.unknownType}
                         </StatusTag>
                       ))}
                       <StatusBadge status={user.accountStatus} messages={messages} />
@@ -818,262 +445,6 @@ function UsersView({ locale }: { locale: Locale }) {
   );
 }
 
-function LocationChangeQueue({ locale }: { locale: Locale }) {
-  const t = copy[locale];
-  const messages = getMessages(locale);
-  const labels = adminLabels(locale);
-  const [reason, setReason] = useState('');
-  const queue = useQueue<LocationChange>(() => fetchLocationChangeRequests(), t.error);
-
-  function decide(requestId: string, decision: 'approve' | 'reject') {
-    void queue.run(() =>
-      decideLocationChangeRequest(
-        requestId,
-        decision,
-        decision === 'reject' ? reason.trim() || undefined : undefined,
-      ),
-    );
-    setReason('');
-  }
-
-  return (
-    <QueueShell
-      locale={locale}
-      title={labels.nav.locationChanges}
-      forbidden={queue.forbidden}
-      error={queue.error}
-      items={queue.items}
-      emptyTitle={t.emptyQueue}
-      onRetry={() => void queue.refresh()}
-    >
-      <ul className="ss-rows">
-        {(queue.items ?? []).map((request) => (
-          <li key={request.id}>
-            <div className="adm-case">
-              <div className="adm-case__head">
-                <div className="user-row">
-                  <UserAvatar name={request.displayName} size="md" />
-                  <div className="user-row__text">
-                    <span className="user-row__name">{request.displayName}</span>
-                    <span className="user-row__handle">@{request.username}</span>
-                    <span className="user-row__meta">
-                      <IconMapPin size={14} /> {t.currentLocation}: {request.current.provinceName} /{' '}
-                      {request.current.districtName}
-                    </span>
-                    <span className="user-row__meta">
-                      {t.requestedLocation}: {request.requested.provinceName} /{' '}
-                      {request.requested.districtName}
-                    </span>
-                    <span className="user-row__meta">
-                      {t.requestedAt}: {formatDateTime(request.createdAt, locale)}
-                    </span>
-                  </div>
-                </div>
-                <StatusBadge status={request.status} messages={messages} />
-              </div>
-              {request.status === 'pending' ? (
-                <DecisionBar
-                  t={t}
-                  busy={queue.busy}
-                  reason={reason}
-                  onReason={setReason}
-                  actions={
-                    <>
-                      <button
-                        type="button"
-                        className="ss-button ss-button--primary ss-button--sm"
-                        disabled={queue.busy}
-                        onClick={() => decide(request.id, 'approve')}
-                      >
-                        <IconCheck size={16} />
-                        {t.approve}
-                      </button>
-                      <button
-                        type="button"
-                        className="ss-button ss-button--ghost ss-button--sm"
-                        disabled={queue.busy}
-                        onClick={() => decide(request.id, 'reject')}
-                      >
-                        <IconClose size={16} />
-                        {t.reject}
-                      </button>
-                    </>
-                  }
-                />
-              ) : null}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </QueueShell>
-  );
-}
-
-function OrganizationQueue({
-  locale,
-  type,
-}: {
-  locale: Locale;
-  type?: 'business' | 'institution';
-}) {
-  const t = copy[locale];
-  const messages = getMessages(locale);
-  const labels = adminLabels(locale);
-  const [reason, setReason] = useState('');
-  const [items, setItems] = useState<OrganizationManage[] | null>(null);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [forbidden, setForbidden] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const load = useCallback(
-    async (cursor?: string) => {
-      if (cursor) setLoadingMore(true);
-      setError(null);
-      try {
-        const response = await fetchPendingOrganizations({
-          limit: 20,
-          ...(cursor ? { cursor } : {}),
-          ...(type ? { type } : {}),
-        });
-        setItems((current) =>
-          cursor && current ? [...current, ...response.organizations] : response.organizations,
-        );
-        setNextCursor(response.nextCursor);
-      } catch (err) {
-        if (!cursor) {
-          setItems([]);
-          if (err instanceof AdminApiError && err.status === 403) setForbidden(true);
-          else setError(t.error);
-        }
-      } finally {
-        setLoadingMore(false);
-      }
-    },
-    [t.error, type],
-  );
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  async function decide(publicId: string, decision: ApprovalDecision | 'suspend') {
-    if (decision !== 'approve' && !reason.trim()) {
-      setError(t.reasonRequired);
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      await decideOrganization(publicId, decision, reason.trim() || undefined);
-      setReason('');
-      await load();
-    } catch {
-      setError(t.error);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <QueueShell
-      locale={locale}
-      title={
-        type === 'institution'
-          ? labels.nav.institutions
-          : type === 'business'
-            ? labels.nav.businesses
-            : labels.nav.businesses
-      }
-      forbidden={forbidden}
-      error={error}
-      items={items}
-      emptyTitle={t.emptyQueue}
-      onRetry={() => void load()}
-    >
-      <ul className="ss-rows">
-        {(items ?? []).map((organization) => (
-          <li key={organization.publicId}>
-            <div className="adm-case">
-              <div className="adm-case__head">
-                <div className="ss-row__main">
-                  <span className="ss-row__title">{organization.legalName}</span>
-                  <span className="ss-row__meta">
-                    {organization.profiles[0] ? (
-                      <Link href={organizationPath(locale, organization.profiles[0].slug)}>
-                        {organization.profiles[0].displayName}
-                      </Link>
-                    ) : null}
-                    {' · '}
-                    {formatDateTime(organization.submittedAt, locale)}
-                  </span>
-                </div>
-                <StatusBadge status={organization.status} messages={messages} />
-              </div>
-              <DecisionBar
-                t={t}
-                busy={busy}
-                reason={reason}
-                onReason={setReason}
-                actions={
-                  <>
-                    <button
-                      type="button"
-                      className="ss-button ss-button--primary ss-button--sm"
-                      disabled={busy}
-                      onClick={() => decide(organization.publicId, 'approve')}
-                    >
-                      <IconCheck size={16} />
-                      {t.approve}
-                    </button>
-                    <button
-                      type="button"
-                      className="ss-button ss-button--secondary ss-button--sm"
-                      disabled={busy}
-                      onClick={() => decide(organization.publicId, 'request-changes')}
-                    >
-                      <IconEdit size={16} />
-                      {t.requestChanges}
-                    </button>
-                    <button
-                      type="button"
-                      className="ss-button ss-button--ghost ss-button--sm"
-                      disabled={busy}
-                      onClick={() => decide(organization.publicId, 'reject')}
-                    >
-                      <IconClose size={16} />
-                      {t.reject}
-                    </button>
-                  </>
-                }
-              />
-            </div>
-          </li>
-        ))}
-      </ul>
-      {nextCursor ? (
-        <div style={{ padding: 'var(--space-md) var(--space-lg)' }}>
-          <button
-            type="button"
-            className="ss-button ss-button--secondary ss-button--sm"
-            disabled={loadingMore}
-            onClick={() => void load(nextCursor)}
-          >
-            {loadingMore
-              ? messages.shell.loading
-              : locale === 'tr'
-                ? 'Daha fazla göster'
-                : locale === 'en'
-                  ? 'Load more'
-                  : 'Mehr laden'}
-          </button>
-        </div>
-      ) : null}
-    </QueueShell>
-  );
-}
-
 function GroupCategoriesView({ locale }: { locale: Locale }) {
   const t = copy[locale];
   const labels = adminLabels(locale);
@@ -1082,8 +453,11 @@ function GroupCategoriesView({ locale }: { locale: Locale }) {
   >(null);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
+  const [busySlug, setBusySlug] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
   async function refresh() {
+    setError(null);
     try {
       setItems(await fetchAdminGroupCategories());
       setForbidden(false);
@@ -1099,6 +473,43 @@ function GroupCategoriesView({ locale }: { locale: Locale }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** Tek bir kategoriyi günceller; hata sessizce yutulmaz ve satır kilitlenir. */
+  async function apply(
+    slug: string,
+    patch: { nameKey?: string; active?: boolean; position?: number },
+  ) {
+    if (busySlug) return;
+    setBusySlug(slug);
+    setError(null);
+    try {
+      setItems(await updateAdminGroupCategory(slug, patch));
+    } catch {
+      setError(t.error);
+    } finally {
+      setBusySlug(null);
+    }
+  }
+
+  async function create(form: HTMLFormElement) {
+    if (creating) return;
+    const data = new FormData(form);
+    setCreating(true);
+    setError(null);
+    try {
+      setItems(
+        await createAdminGroupCategory({
+          slug: String(data.get('slug') ?? ''),
+          nameKey: String(data.get('nameKey') ?? ''),
+        }),
+      );
+      form.reset();
+    } catch {
+      setError(t.error);
+    } finally {
+      setCreating(false);
+    }
+  }
+
   if (forbidden) {
     return <ForbiddenBlock title={labels.nav.groupCategories} description={t.error} />;
   }
@@ -1112,34 +523,49 @@ function GroupCategoriesView({ locale }: { locale: Locale }) {
           className="ss-form"
           onSubmit={(event) => {
             event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            void createAdminGroupCategory({
-              slug: String(form.get('slug') ?? ''),
-              nameKey: String(form.get('nameKey') ?? ''),
-            })
-              .then(setItems)
-              .catch(() => setError(t.error));
-            event.currentTarget.reset();
+            void create(event.currentTarget);
           }}
         >
           <div className="ss-form__grid">
             <label className="ss-label">
               {t.categorySlug}
-              <input name="slug" required minLength={2} suppressHydrationWarning />
+              <input
+                className="ss-control"
+                name="slug"
+                required
+                minLength={2}
+                disabled={creating}
+                suppressHydrationWarning
+              />
             </label>
             <label className="ss-label">
               {t.categoryName}
-              <input name="nameKey" required minLength={2} suppressHydrationWarning />
+              <input
+                className="ss-control"
+                name="nameKey"
+                required
+                minLength={2}
+                disabled={creating}
+                suppressHydrationWarning
+              />
             </label>
           </div>
-          <button type="submit" className="ss-button ss-button--primary ss-button--sm">
-            {t.newCategory}
+          <button
+            type="submit"
+            className="ss-button ss-button--primary ss-button--sm"
+            disabled={creating}
+          >
+            {creating ? t.loading : t.newCategory}
           </button>
         </form>
       </PanelBody>
       {items === null ? (
         <PanelBody>
           <RowSkeleton />
+        </PanelBody>
+      ) : items.length === 0 ? (
+        <PanelBody>
+          <EmptyBlock title={t.emptyQueue} />
         </PanelBody>
       ) : (
         <ul className="ss-rows">
@@ -1150,18 +576,18 @@ function GroupCategoriesView({ locale }: { locale: Locale }) {
                 onSubmit={(event) => {
                   event.preventDefault();
                   const nameKey = String(new FormData(event.currentTarget).get('nameKey') ?? '');
-                  void updateAdminGroupCategory(item.slug, { nameKey })
-                    .then(setItems)
-                    .catch(() => setError(t.error));
+                  void apply(item.slug, { nameKey });
                 }}
               >
                 <div className="ss-row__main">
                   <input
+                    className="ss-control"
                     name="nameKey"
                     defaultValue={item.nameKey}
                     required
                     minLength={2}
-                    aria-label={item.slug}
+                    aria-label={t.categoryName}
+                    disabled={busySlug === item.slug}
                     suppressHydrationWarning
                   />
                   <span className="ss-row__meta">
@@ -1171,39 +597,36 @@ function GroupCategoriesView({ locale }: { locale: Locale }) {
                     </StatusTag>
                   </span>
                 </div>
-                <button type="submit" className="ss-button ss-button--ghost ss-button--sm">
+                <button
+                  type="submit"
+                  className="ss-button ss-button--ghost ss-button--sm"
+                  disabled={busySlug === item.slug}
+                >
                   {t.save}
                 </button>
                 <button
                   type="button"
                   className="ss-button ss-button--ghost ss-button--sm"
-                  onClick={() =>
-                    void updateAdminGroupCategory(item.slug, { active: !item.active }).then(
-                      setItems,
-                    )
-                  }
+                  disabled={busySlug === item.slug}
+                  onClick={() => void apply(item.slug, { active: !item.active })}
                 >
                   {item.active ? t.deactivate : t.activate}
                 </button>
                 <button
                   type="button"
                   className="ss-button ss-button--ghost ss-button--sm"
-                  onClick={() =>
-                    void updateAdminGroupCategory(item.slug, {
-                      position: Math.max(0, item.position - 1),
-                    }).then(setItems)
-                  }
+                  aria-label={t.moveUp}
+                  disabled={busySlug === item.slug || item.position <= 0}
+                  onClick={() => void apply(item.slug, { position: item.position - 1 })}
                 >
                   ↑
                 </button>
                 <button
                   type="button"
                   className="ss-button ss-button--ghost ss-button--sm"
-                  onClick={() =>
-                    void updateAdminGroupCategory(item.slug, { position: item.position + 1 }).then(
-                      setItems,
-                    )
-                  }
+                  aria-label={t.moveDown}
+                  disabled={busySlug === item.slug}
+                  onClick={() => void apply(item.slug, { position: item.position + 1 })}
                 >
                   ↓
                 </button>
@@ -1216,6 +639,14 @@ function GroupCategoriesView({ locale }: { locale: Locale }) {
   );
 }
 
+/**
+ * Tohumlanmış kategoriler adlarını `events.categories.spor` gibi çeviri
+ * anahtarı olarak saklar; yöneticinin elle girdiği adlar ise düz metindir.
+ */
+function isTranslationKey(value: string): boolean {
+  return /^[a-z0-9_]+(\.[a-z0-9_]+)+$/.test(value);
+}
+
 function EventCategoriesView({ locale }: { locale: Locale }) {
   const t = copy[locale];
   const labels = adminLabels(locale);
@@ -1224,12 +655,14 @@ function EventCategoriesView({ locale }: { locale: Locale }) {
   >(null);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
+  const [busySlug, setBusySlug] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
 
   async function refresh() {
+    setError(null);
     try {
       setItems(await fetchAdminEventCategories());
       setForbidden(false);
-      setError(null);
     } catch (caught) {
       if (caught instanceof AdminApiError && caught.status === 403) setForbidden(true);
       else setError(t.error);
@@ -1241,6 +674,44 @@ function EventCategoriesView({ locale }: { locale: Locale }) {
     void refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  async function apply(
+    slug: string,
+    patch: { nameKey?: string; active?: boolean; position?: number },
+  ) {
+    if (busySlug) return;
+    setBusySlug(slug);
+    setError(null);
+    try {
+      setItems(await updateAdminEventCategory(slug, patch));
+    } catch {
+      setError(t.error);
+    } finally {
+      setBusySlug(null);
+    }
+  }
+
+  async function create(form: HTMLFormElement) {
+    if (creating) return;
+    const data = new FormData(form);
+    const position = String(data.get('position') ?? '').trim();
+    setCreating(true);
+    setError(null);
+    try {
+      setItems(
+        await createAdminEventCategory({
+          slug: String(data.get('slug') ?? ''),
+          nameKey: String(data.get('nameKey') ?? ''),
+          ...(position ? { position: Number(position) } : {}),
+        }),
+      );
+      form.reset();
+    } catch {
+      setError(t.error);
+    } finally {
+      setCreating(false);
+    }
+  }
 
   if (forbidden) {
     return <ForbiddenBlock title={labels.nav.eventCategories} description={t.error} />;
@@ -1255,56 +726,63 @@ function EventCategoriesView({ locale }: { locale: Locale }) {
           className="ss-form"
           onSubmit={(event) => {
             event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            const position = String(form.get('position') ?? '').trim();
-            void createAdminEventCategory({
-              slug: String(form.get('slug') ?? ''),
-              nameKey: String(form.get('nameKey') ?? ''),
-              ...(position ? { position: Number(position) } : {}),
-            })
-              .then((categories) => {
-                setItems(categories);
-                setError(null);
-                event.currentTarget.reset();
-              })
-              .catch(() => setError(t.error));
+            void create(event.currentTarget);
           }}
         >
           <div className="ss-form__grid">
             <label className="ss-label">
               {t.categorySlug}
               <input
+                className="ss-control"
                 name="slug"
                 required
                 minLength={2}
                 maxLength={80}
                 pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                disabled={creating}
                 suppressHydrationWarning
               />
             </label>
             <label className="ss-label">
               {t.categoryName}
               <input
+                className="ss-control"
                 name="nameKey"
                 required
                 minLength={2}
                 maxLength={120}
+                disabled={creating}
                 suppressHydrationWarning
               />
             </label>
             <label className="ss-label">
               {t.categoryPosition}
-              <input name="position" type="number" min={0} max={1000} />
+              <input
+                className="ss-control"
+                name="position"
+                type="number"
+                min={0}
+                max={1000}
+                disabled={creating}
+              />
             </label>
           </div>
-          <button type="submit" className="ss-button ss-button--primary ss-button--sm">
-            {t.newCategory}
+          <button
+            type="submit"
+            className="ss-button ss-button--primary ss-button--sm"
+            disabled={creating}
+          >
+            {creating ? t.loading : t.newCategory}
           </button>
         </form>
       </PanelBody>
       {items === null ? (
         <PanelBody>
           <RowSkeleton />
+        </PanelBody>
+      ) : items.length === 0 ? (
+        <PanelBody>
+          <EmptyBlock title={t.emptyQueue} />
         </PanelBody>
       ) : (
         <ul className="ss-rows">
@@ -1314,30 +792,36 @@ function EventCategoriesView({ locale }: { locale: Locale }) {
                 className="ss-row"
                 onSubmit={(event) => {
                   event.preventDefault();
-                  const form = new FormData(event.currentTarget);
-                  void updateAdminEventCategory(item.slug, {
-                    nameKey: String(form.get('nameKey') ?? ''),
-                    position: Number(form.get('position') ?? item.position),
-                  })
-                    .then((categories) => {
-                      setItems(categories);
-                      setError(null);
-                    })
-                    .catch(() => setError(t.error));
+                  const data = new FormData(event.currentTarget);
+                  const nameKey = data.get('nameKey');
+                  void apply(item.slug, {
+                    ...(typeof nameKey === 'string' && nameKey ? { nameKey } : {}),
+                    position: Number(data.get('position') ?? item.position),
+                  });
                 }}
               >
                 <div className="ss-row__main">
-                  <input
-                    name="nameKey"
-                    defaultValue={eventCategoryDisplay(locale, item.slug, item.nameKey)}
-                    required
-                    minLength={2}
-                    maxLength={120}
-                    aria-label={`${item.slug} ${t.categoryName}`}
-                    suppressHydrationWarning
-                  />
+                  {/* Tohumlanmış kategorilerin adı çeviri anahtarıdır; düzenlenirse
+                      bütün diller için geçerli tek bir metne dönüşür. Bu yüzden
+                      yalnızca sonradan eklenen kategorilerin adı düzenlenebilir. */}
+                  {isTranslationKey(item.nameKey) ? (
+                    <span className="ss-row__title">
+                      {eventCategoryDisplay(locale, item.slug, item.nameKey)}
+                    </span>
+                  ) : (
+                    <input
+                      className="ss-control"
+                      name="nameKey"
+                      defaultValue={item.nameKey}
+                      required
+                      minLength={2}
+                      maxLength={120}
+                      aria-label={t.categoryName}
+                      disabled={busySlug === item.slug}
+                      suppressHydrationWarning
+                    />
+                  )}
                   <span className="ss-row__meta">
-                    {item.slug} ·{' '}
                     <StatusTag tone={item.active ? 'brand' : 'neutral'} plain>
                       {item.active ? t.categoryActive : t.categoryInactive}
                     </StatusTag>
@@ -1346,28 +830,28 @@ function EventCategoriesView({ locale }: { locale: Locale }) {
                 <label className="ss-label admin-category-position">
                   {t.categoryPosition}
                   <input
+                    className="ss-control"
                     name="position"
                     type="number"
                     min={0}
                     max={1000}
                     defaultValue={item.position}
-                    aria-label={`${item.slug} ${t.categoryPosition}`}
+                    aria-label={t.categoryPosition}
+                    disabled={busySlug === item.slug}
                   />
                 </label>
-                <button type="submit" className="ss-button ss-button--secondary ss-button--sm">
+                <button
+                  type="submit"
+                  className="ss-button ss-button--secondary ss-button--sm"
+                  disabled={busySlug === item.slug}
+                >
                   {t.save}
                 </button>
                 <button
                   type="button"
                   className="ss-button ss-button--ghost ss-button--sm"
-                  onClick={() =>
-                    void updateAdminEventCategory(item.slug, { active: !item.active })
-                      .then((categories) => {
-                        setItems(categories);
-                        setError(null);
-                      })
-                      .catch(() => setError(t.error))
-                  }
+                  disabled={busySlug === item.slug}
+                  onClick={() => void apply(item.slug, { active: !item.active })}
                 >
                   {item.active ? t.deactivate : t.activate}
                 </button>
@@ -1380,344 +864,36 @@ function EventCategoriesView({ locale }: { locale: Locale }) {
   );
 }
 
-function GroupQueue({ locale }: { locale: Locale }) {
-  const t = copy[locale];
-  const messages = getMessages(locale);
-  const labels = adminLabels(locale);
-  const [reason, setReason] = useState('');
-  const queue = useQueue<Group>(() => fetchPendingGroups(20), t.error);
-
-  function decide(publicId: string, decision: ApprovalDecision) {
-    if (decision !== 'approve' && !reason.trim()) {
-      queue.setError(t.reasonRequired);
-      return;
-    }
-    void queue.run(() => decideGroup(publicId, decision, reason.trim() || undefined));
-    setReason('');
-  }
-
-  return (
-    <QueueShell
-      locale={locale}
-      title={labels.nav.groups}
-      forbidden={queue.forbidden}
-      error={queue.error}
-      items={queue.items}
-      emptyTitle={t.emptyQueue}
-      onRetry={() => void queue.refresh()}
-    >
-      <ul className="ss-rows">
-        {(queue.items ?? []).map((group) => (
-          <li key={group.publicId}>
-            <div className="adm-case">
-              <div className="adm-case__head">
-                <div className="ss-row__main">
-                  <span className="ss-row__title">
-                    <Link href={groupPath(locale, group.slug)}>{group.name}</Link>
-                  </span>
-                  <span className="ss-row__meta ss-clamp-2">{group.description}</span>
-                </div>
-                <StatusBadge status={group.status} messages={messages} />
-              </div>
-              <DecisionBar
-                t={t}
-                busy={queue.busy}
-                reason={reason}
-                onReason={setReason}
-                actions={
-                  <>
-                    <button
-                      type="button"
-                      className="ss-button ss-button--primary ss-button--sm"
-                      disabled={queue.busy}
-                      onClick={() => decide(group.publicId, 'approve')}
-                    >
-                      <IconCheck size={16} />
-                      {t.approve}
-                    </button>
-                    <button
-                      type="button"
-                      className="ss-button ss-button--secondary ss-button--sm"
-                      disabled={queue.busy}
-                      onClick={() => decide(group.publicId, 'request-changes')}
-                    >
-                      <IconEdit size={16} />
-                      {t.requestChanges}
-                    </button>
-                    <button
-                      type="button"
-                      className="ss-button ss-button--ghost ss-button--sm"
-                      disabled={queue.busy}
-                      onClick={() => decide(group.publicId, 'reject')}
-                    >
-                      <IconClose size={16} />
-                      {t.reject}
-                    </button>
-                  </>
-                }
-              />
-            </div>
-          </li>
-        ))}
-      </ul>
-    </QueueShell>
-  );
-}
-
-function EventQueue({ locale }: { locale: Locale }) {
-  const t = copy[locale];
-  const messages = getMessages(locale);
-  const labels = adminLabels(locale);
-  const [reason, setReason] = useState('');
-  const queue = useQueue<Event>(() => fetchPendingEvents(20), t.error);
-
-  function decide(publicId: string, decision: ApprovalDecision | 'cancel') {
-    if (decision !== 'approve' && !reason.trim()) {
-      queue.setError(t.reasonRequired);
-      return;
-    }
-    void queue.run(() => decideEvent(publicId, decision, reason.trim() || undefined));
-    setReason('');
-  }
-
-  return (
-    <QueueShell
-      locale={locale}
-      title={labels.nav.events}
-      forbidden={queue.forbidden}
-      error={queue.error}
-      items={queue.items}
-      emptyTitle={t.emptyQueue}
-      onRetry={() => void queue.refresh()}
-    >
-      <ul className="ss-rows">
-        {(queue.items ?? []).map((event) => (
-          <li key={event.publicId}>
-            <div className="adm-case">
-              <div className="adm-case__head">
-                <div className="ss-row__main">
-                  <span className="ss-row__title">
-                    <Link href={eventPath(locale, event.slug)}>{event.title}</Link>
-                  </span>
-                  <span className="ss-row__meta" suppressHydrationWarning>
-                    <IconCalendar size={14} /> {formatDateTime(event.startsAt, locale)} ·{' '}
-                    {event.venueName} · {event.organizer.displayName}
-                  </span>
-                </div>
-                <StatusBadge status={event.status} messages={messages} />
-              </div>
-              <DecisionBar
-                t={t}
-                busy={queue.busy}
-                reason={reason}
-                onReason={setReason}
-                actions={
-                  <>
-                    <button
-                      type="button"
-                      className="ss-button ss-button--primary ss-button--sm"
-                      disabled={queue.busy}
-                      onClick={() => decide(event.publicId, 'approve')}
-                    >
-                      <IconCheck size={16} />
-                      {t.approve}
-                    </button>
-                    <button
-                      type="button"
-                      className="ss-button ss-button--secondary ss-button--sm"
-                      disabled={queue.busy}
-                      onClick={() => decide(event.publicId, 'request-changes')}
-                    >
-                      <IconEdit size={16} />
-                      {t.requestChanges}
-                    </button>
-                    <button
-                      type="button"
-                      className="ss-button ss-button--ghost ss-button--sm"
-                      disabled={queue.busy}
-                      onClick={() => decide(event.publicId, 'reject')}
-                    >
-                      <IconClose size={16} />
-                      {t.reject}
-                    </button>
-                  </>
-                }
-              />
-            </div>
-          </li>
-        ))}
-      </ul>
-    </QueueShell>
-  );
-}
-
-function ReportsView({ locale }: { locale: Locale }) {
-  const t = copy[locale];
-  const messages = getMessages(locale);
-  const labels = adminLabels(locale);
-  const [reason, setReason] = useState('');
-  const queue = useQueue<Report>(async () => (await fetchReports({ limit: 20 })).reports, t.error);
-
-  return (
-    <QueueShell
-      locale={locale}
-      title={labels.nav.reports}
-      forbidden={queue.forbidden}
-      error={queue.error}
-      items={queue.items}
-      emptyTitle={t.emptyQueue}
-      onRetry={() => void queue.refresh()}
-    >
-      <ul className="ss-rows">
-        {(queue.items ?? []).map((report) => (
-          <li key={report.publicId}>
-            <div className="adm-case">
-              <div className="adm-case__head">
-                <div className="ss-row__main">
-                  <span className="ss-row__title">
-                    <IconFlag size={16} />{' '}
-                    {messages.states[report.targetType] ?? report.targetType.replace(/_/g, ' ')}
-                  </span>
-                  <span className="ss-row__meta ss-clamp-2">
-                    {report.targetSummary ?? '—'} ·{' '}
-                    {messages.states[report.reasonCode] ?? report.reasonCode.replace(/_/g, ' ')}
-                  </span>
-                </div>
-                <StatusBadge status={report.status} messages={messages} />
-              </div>
-              <DecisionBar
-                t={t}
-                busy={queue.busy}
-                reason={reason}
-                onReason={setReason}
-                actions={
-                  <>
-                    <button
-                      type="button"
-                      className="ss-button ss-button--secondary ss-button--sm"
-                      disabled={queue.busy}
-                      onClick={() => void queue.run(() => assignReport(report.publicId))}
-                    >
-                      {t.assign}
-                    </button>
-                    <button
-                      type="button"
-                      className="ss-button ss-button--primary ss-button--sm"
-                      disabled={queue.busy}
-                      onClick={() =>
-                        void queue.run(() =>
-                          resolveReport(report.publicId, reason.trim() || undefined),
-                        )
-                      }
-                    >
-                      <IconCheck size={16} />
-                      {t.resolve}
-                    </button>
-                    <button
-                      type="button"
-                      className="ss-button ss-button--ghost ss-button--sm"
-                      disabled={queue.busy}
-                      onClick={() => void queue.run(() => dismissReport(report.publicId))}
-                    >
-                      {t.dismiss}
-                    </button>
-                  </>
-                }
-              />
-            </div>
-          </li>
-        ))}
-      </ul>
-    </QueueShell>
-  );
-}
-
-function SanctionsView({ locale }: { locale: Locale }) {
-  const t = copy[locale];
-  const messages = getMessages(locale);
-  const labels = adminLabels(locale);
-  const [reason, setReason] = useState('');
-  const queue = useQueue<Sanction>(
-    async () => (await fetchSanctions({ limit: 20 })).sanctions,
-    t.error,
-  );
-
-  return (
-    <QueueShell
-      locale={locale}
-      title={labels.nav.sanctions}
-      forbidden={queue.forbidden}
-      error={queue.error}
-      items={queue.items}
-      emptyTitle={t.emptyQueue}
-      onRetry={() => void queue.refresh()}
-    >
-      <ul className="ss-rows">
-        {(queue.items ?? []).map((sanction) => (
-          <li key={sanction.publicId}>
-            <div className="adm-case">
-              <div className="adm-case__head">
-                <div className="ss-row__main">
-                  <span className="ss-row__title">
-                    <IconBan size={16} />{' '}
-                    {messages.states[sanction.sanctionType] ??
-                      sanction.sanctionType.replace(/_/g, ' ')}
-                    {sanction.restrictionScope
-                      ? ` (${messages.states[sanction.restrictionScope] ?? sanction.restrictionScope})`
-                      : ''}
-                  </span>
-                  <span className="ss-row__meta ss-clamp-2">
-                    {messages.states[sanction.reasonCode] ?? sanction.reasonCode.replace(/_/g, ' ')}
-                    {sanction.adminNote ? ` · ${sanction.adminNote}` : ''}
-                  </span>
-                </div>
-                <StatusBadge status={sanction.status} messages={messages} />
-              </div>
-              {sanction.status === 'active' ? (
-                <DecisionBar
-                  t={t}
-                  busy={queue.busy}
-                  reason={reason}
-                  onReason={setReason}
-                  actions={
-                    <button
-                      type="button"
-                      className="ss-button ss-button--ghost ss-button--sm"
-                      disabled={queue.busy}
-                      onClick={() => {
-                        if (!reason.trim()) {
-                          queue.setError(t.reasonRequired);
-                          return;
-                        }
-                        void queue.run(() => revokeSanction(sanction.publicId, reason.trim()));
-                        setReason('');
-                      }}
-                    >
-                      <IconAlert size={16} />
-                      {t.revoke}
-                    </button>
-                  }
-                />
-              ) : null}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </QueueShell>
-  );
-}
-
 function AppealsView({ locale }: { locale: Locale }) {
   const t = copy[locale];
   const messages = getMessages(locale);
-  const labels = adminLabels(locale);
-  const [reason, setReason] = useState('');
-  const queue = useQueue<Appeal>(async () => (await fetchAppeals({ limit: 20 })).appeals, t.error);
+  const [reasons, setReasons] = useState<Record<string, string>>({});
+  const queue = useQueue<Appeal>(async (cursor) => {
+    const page = await fetchAppeals({ limit: 20, ...(cursor ? { cursor } : {}) });
+    return { items: page.appeals, nextCursor: page.nextCursor };
+  }, t.error);
+
+  function decide(publicId: string, action: 'approve' | 'reject') {
+    const reason = (reasons[publicId] ?? '').trim();
+    if (action === 'reject' && !reason) {
+      queue.setError(t.reasonRequired);
+      return;
+    }
+    void queue.run(async () => {
+      await decideAppeal(publicId, action, reason || undefined);
+      // Gerekçe yalnızca işlem başarılı olduğunda temizlenir.
+      setReasons((current) => {
+        const next = { ...current };
+        delete next[publicId];
+        return next;
+      });
+    });
+  }
 
   return (
     <QueueShell
       locale={locale}
-      title={labels.nav.appeals}
+      heading={t.recordsSection}
       forbidden={queue.forbidden}
       error={queue.error}
       items={queue.items}
@@ -1731,14 +907,12 @@ function AppealsView({ locale }: { locale: Locale }) {
               <div className="adm-case__head">
                 <div className="ss-row__main">
                   <span className="ss-row__title">
-                    {locale === 'tr' ? 'Kullanıcı İtirazı' : labels.nav.appeals} ·{' '}
-                    <small>{formatDateTime(appeal.createdAt, locale)}</small>
+                    {t.userAppeal} · {formatDateTime(appeal.createdAt, locale)}
                   </span>
                   <span className="ss-row__meta ss-clamp-2">{appeal.message}</span>
                   {appeal.reviewNote ? (
                     <span className="ss-row__meta">
-                      {locale === 'tr' ? 'İnceleme notu: ' : 'Review note: '}
-                      {appeal.reviewNote}
+                      {t.reviewNote}: {appeal.reviewNote}
                     </span>
                   ) : null}
                 </div>
@@ -1748,20 +922,17 @@ function AppealsView({ locale }: { locale: Locale }) {
                 <DecisionBar
                   t={t}
                   busy={queue.busy}
-                  reason={reason}
-                  onReason={setReason}
+                  reason={reasons[appeal.publicId] ?? ''}
+                  onReason={(value) =>
+                    setReasons((current) => ({ ...current, [appeal.publicId]: value }))
+                  }
                   actions={
                     <>
                       <button
                         type="button"
                         className="ss-button ss-button--primary ss-button--sm"
                         disabled={queue.busy}
-                        onClick={() => {
-                          void queue.run(() =>
-                            decideAppeal(appeal.publicId, 'approve', reason.trim() || undefined),
-                          );
-                          setReason('');
-                        }}
+                        onClick={() => decide(appeal.publicId, 'approve')}
                       >
                         <IconCheck size={16} />
                         {t.approveAppeal}
@@ -1770,16 +941,7 @@ function AppealsView({ locale }: { locale: Locale }) {
                         type="button"
                         className="ss-button ss-button--ghost ss-button--sm"
                         disabled={queue.busy}
-                        onClick={() => {
-                          if (!reason.trim()) {
-                            queue.setError(t.reasonRequired);
-                            return;
-                          }
-                          void queue.run(() =>
-                            decideAppeal(appeal.publicId, 'reject', reason.trim()),
-                          );
-                          setReason('');
-                        }}
+                        onClick={() => decide(appeal.publicId, 'reject')}
                       >
                         <IconClose size={16} />
                         {t.rejectAppeal}
@@ -1792,14 +954,15 @@ function AppealsView({ locale }: { locale: Locale }) {
           </li>
         ))}
       </ul>
+      {queue.nextCursor ? (
+        <LoadMoreButton t={t} loading={queue.loadingMore} onClick={() => void queue.loadMore()} />
+      ) : null}
     </QueueShell>
   );
 }
 
 function AuditView({ locale }: { locale: Locale }) {
   const t = copy[locale];
-  const messages = getMessages(locale);
-  const labels = adminLabels(locale);
   const [events, setEvents] = useState<AuditEvent[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -1817,10 +980,11 @@ function AuditView({ locale }: { locale: Locale }) {
         );
         setNextCursor(response.nextCursor);
       } catch (err) {
-        if (!cursor) {
-          setEvents([]);
-          if (err instanceof AdminApiError && err.status === 403) setForbidden(true);
-          else setError(t.error);
+        if (!cursor && err instanceof AdminApiError && err.status === 403) {
+          setForbidden(true);
+        } else {
+          if (!cursor) setEvents([]);
+          setError(t.error);
         }
       } finally {
         setLoadingMore(false);
@@ -1836,7 +1000,7 @@ function AuditView({ locale }: { locale: Locale }) {
   return (
     <QueueShell
       locale={locale}
-      title={labels.nav.audit}
+      heading={t.recordsSection}
       forbidden={forbidden}
       error={error}
       items={events}
@@ -1845,22 +1009,7 @@ function AuditView({ locale }: { locale: Locale }) {
     >
       <AuditList events={events ?? []} locale={locale} />
       {nextCursor ? (
-        <div style={{ padding: 'var(--space-md) var(--space-lg)' }}>
-          <button
-            type="button"
-            className="ss-button ss-button--secondary ss-button--sm"
-            disabled={loadingMore}
-            onClick={() => void load(nextCursor)}
-          >
-            {loadingMore
-              ? messages.shell.loading
-              : locale === 'tr'
-                ? 'Daha fazla göster'
-                : locale === 'en'
-                  ? 'Load more'
-                  : 'Mehr laden'}
-          </button>
-        </div>
+        <LoadMoreButton t={t} loading={loadingMore} onClick={() => void load(nextCursor)} />
       ) : null}
     </QueueShell>
   );
@@ -1972,11 +1121,14 @@ const AUDIT_ACTION_LABELS: Record<Locale, Record<string, string>> = {
 };
 
 function auditActionLabel(action: string, locale: Locale): string {
-  return AUDIT_ACTION_LABELS[locale][action] ?? action.replace(/[._]/g, ' ');
+  // Ham teknik kod (ör. "hosting.official_host.finalized") kullanıcıya
+  // gösterilmez; karşılığı yoksa nötr bir etiket kullanılır.
+  return AUDIT_ACTION_LABELS[locale][action] ?? copy[locale].auditUnknownAction;
 }
 
 function AuditList({ events, locale }: { events: AuditEvent[]; locale: Locale }) {
   const messages = getMessages(locale);
+  const t = copy[locale];
   return (
     <ul className="adm-audit">
       {events.map((event) => (
@@ -1985,7 +1137,7 @@ function AuditList({ events, locale }: { events: AuditEvent[]; locale: Locale })
           <div className="adm-audit__body">
             <span className="adm-audit__action">{auditActionLabel(event.action, locale)}</span>
             <span className="adm-audit__meta" suppressHydrationWarning>
-              {messages.states[event.targetType] ?? event.targetType.replace(/_/g, ' ')} ·{' '}
+              {messages.states[event.targetType] ?? t.auditUnknownTarget} ·{' '}
               {formatDateTime(event.createdAt, locale)}
             </span>
           </div>
@@ -1998,7 +1150,6 @@ function AuditList({ events, locale }: { events: AuditEvent[]; locale: Locale })
 function PremiumAdminView({ locale }: { locale: Locale }) {
   const t = copy[locale];
   const messages = getMessages(locale);
-  const labels = adminLabels(locale);
   const [settings, setSettings] = useState<PremiumSettings | null>(null);
   const [plans, setPlans] = useState<PremiumPlan[] | null>(null);
   const [forbidden, setForbidden] = useState(false);
@@ -2007,6 +1158,7 @@ function PremiumAdminView({ locale }: { locale: Locale }) {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
+    setError(null);
     try {
       const [nextSettings, nextPlans] = await Promise.all([
         fetchPremiumSettings(),
@@ -2015,7 +1167,7 @@ function PremiumAdminView({ locale }: { locale: Locale }) {
       setSettings(nextSettings);
       setPlans(nextPlans);
     } catch (err) {
-      setPlans([]);
+      // Ağ/sunucu hatası "yetkiniz yok" olarak gösterilmemeli.
       if (err instanceof AdminApiError && err.status === 403) setForbidden(true);
       else setError(t.loadError);
     }
@@ -2057,13 +1209,19 @@ function PremiumAdminView({ locale }: { locale: Locale }) {
 
   return (
     <>
-      {error ? <InlineAlert>{error}</InlineAlert> : null}
+      {/* Yükleme hatası kendi bloğunda gösterilir; burada yalnız işlem hataları kalır. */}
+      {error && settings !== null ? <InlineAlert>{error}</InlineAlert> : null}
       {notice ? <InlineAlert tone="success">{notice}</InlineAlert> : null}
 
       <Panel>
         <PanelHead title={t.premiumSettings} />
         <PanelBody>
-          {settings === null ? (
+          {settings === null && error ? (
+            <ErrorBlock
+              title={error}
+              actions={<RetryButton label={messages.shell.retry} onClick={() => void load()} />}
+            />
+          ) : settings === null ? (
             <RowSkeleton count={2} />
           ) : (
             <form
@@ -2128,9 +1286,13 @@ function PremiumAdminView({ locale }: { locale: Locale }) {
       </Panel>
 
       <Panel>
-        <PanelHead title={t.premiumPlans} description={labels.nav.premium} />
+        <PanelHead title={t.premiumPlans} description={t.premiumPlansLead} />
         {plans === null ? (
           <RowSkeleton count={2} />
+        ) : plans.length === 0 ? (
+          <PanelBody>
+            <EmptyBlock inline title={t.emptyPremiumPlans} />
+          </PanelBody>
         ) : (
           <ul className="ss-rows">
             {plans.map((plan) => (
@@ -2141,8 +1303,7 @@ function PremiumAdminView({ locale }: { locale: Locale }) {
                       {plan.code === 'monthly' ? t.monthly : t.yearly}
                     </span>
                     <span className="ss-row__meta">
-                      {t.duration}: {plan.durationDays}{' '}
-                      {locale === 'tr' ? 'gün' : locale === 'en' ? 'days' : 'Tage'}
+                      {t.duration}: {plan.durationDays}
                     </span>
                   </div>
                   <div className="ss-row__aside">

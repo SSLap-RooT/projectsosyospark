@@ -9,6 +9,7 @@ import {
   type AuctionEligibility,
   type AuctionEligibilityCheck,
   type AuctionRequiredFacilities,
+  type AuctionStatus,
   type BusinessAuction,
   type CreateAuctionRequest,
   type DisqualifyAuctionBidRequest,
@@ -267,11 +268,15 @@ export class AuctionsService {
     };
   }
 
-  async listAdmin(scope: ViewerScope, input: { limit: number; cursor?: string | undefined }) {
+  async listAdmin(
+    scope: ViewerScope,
+    input: { limit: number; cursor?: string | undefined; status?: AuctionStatus | undefined },
+  ) {
     this.assertSuperAdmin(scope);
     const rows = await this.database.sql<AuctionRow[]>`
       ${this.auctionSelect()}
       where (${input.cursor ?? null}::uuid is null or ea.public_id < ${input.cursor ?? null}::uuid)
+        and (${input.status ?? null}::text is null or ea.status::text = ${input.status ?? null})
       order by ea.created_at desc, ea.public_id desc
       limit ${input.limit}
     `;

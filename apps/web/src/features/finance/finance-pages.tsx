@@ -8,10 +8,13 @@ import { IconBank, IconCheck, IconClose } from '../../components/icons';
 import { StatusBadge } from '../../components/status-badge';
 import {
   EmptyBlock,
+  ErrorBlock,
   ForbiddenBlock,
+  InlineAlert,
   Panel,
   PanelBody,
   PanelHead,
+  RetryButton,
   RowSkeleton,
   StatusTag,
 } from '../../components/ui';
@@ -20,6 +23,7 @@ import {
   approveEft,
   fetchAdminEftRequests,
   fetchProviders,
+  FinanceApiError,
   rejectEft,
   updateProvider,
 } from './finance-api';
@@ -27,7 +31,6 @@ import {
 const copy = {
   tr: {
     transferLead: 'Tarihsel EFT bildirimleri. Yeni bakiye yüklemesi sunulmaz.',
-    topUpLead: 'Kart ödemesi sağlayıcı sayfasında tamamlanır.',
     adminFinanceLead: 'EFT bildirimlerini onayla ve ödeme sağlayıcılarını yönet.',
     adminFinance: 'Finans yönetimi',
     eft: 'EFT bildirimleri',
@@ -38,10 +41,23 @@ const copy = {
     disable: 'Kapat',
     environment: 'Ortam',
     emptyEft: 'Bekleyen EFT bildirimi yok.',
+    eftLoadError: 'EFT bildirimleri yüklenemedi.',
+    eftActionError: 'İşlem tamamlanamadı. Lütfen tekrar deneyin.',
+    requestsListed: 'talep listelendi',
+    providersListed: 'sağlayıcı listelendi',
+    rejectReasonDefault: 'Yönetim tarafından reddedildi',
+    providerUnknown: 'Bilinmeyen sağlayıcı',
+    providersLead: 'Kart ödemesi sağlayıcılarını görüntüle ve aç/kapat.',
+    providerSaved: 'Sağlayıcı güncellendi.',
+    providerError: 'Sağlayıcı güncellenemedi.',
+    providersLoadError: 'Ödeme sağlayıcıları yüklenemedi.',
+    emptyProviders: 'Tanımlı ödeme sağlayıcısı yok.',
+    envProduction: 'Canlı',
+    envTest: 'Test',
+    retiredService: 'Bu hizmet artık sunulmuyor.',
   },
   en: {
     transferLead: 'Historical bank transfer notices. Balance top-ups are no longer available.',
-    topUpLead: 'Card payments are completed on the provider page.',
     adminFinanceLead: 'Review bank transfer notices and manage payment providers.',
     adminFinance: 'Finance administration',
     eft: 'Bank transfer notices',
@@ -52,10 +68,23 @@ const copy = {
     disable: 'Disable',
     environment: 'Environment',
     emptyEft: 'No pending bank transfer notices.',
+    eftLoadError: 'Bank transfer notices could not be loaded.',
+    eftActionError: 'The action could not be completed. Please try again.',
+    requestsListed: 'requests listed',
+    providersListed: 'providers listed',
+    rejectReasonDefault: 'Rejected by management',
+    providerUnknown: 'Unknown provider',
+    providersLead: 'View card payment providers and switch them on or off.',
+    providerSaved: 'Provider updated.',
+    providerError: 'The provider could not be updated.',
+    providersLoadError: 'Payment providers could not be loaded.',
+    emptyProviders: 'No payment providers are configured.',
+    envProduction: 'Live',
+    envTest: 'Test',
+    retiredService: 'This service is no longer offered.',
   },
   de: {
     transferLead: 'Historische Überweisungsmeldungen. Keine Guthabenaufladung.',
-    topUpLead: 'Kartenzahlungen werden auf der Anbieterseite abgeschlossen.',
     adminFinanceLead: 'EFT-Meldungen prüfen und Zahlungsanbieter verwalten.',
     adminFinance: 'Finanzverwaltung',
     eft: 'Überweisungsmeldungen',
@@ -66,12 +95,42 @@ const copy = {
     disable: 'Deaktivieren',
     environment: 'Umgebung',
     emptyEft: 'Keine offenen Überweisungsmeldungen.',
+    eftLoadError: 'Überweisungsmeldungen konnten nicht geladen werden.',
+    eftActionError: 'Die Aktion konnte nicht abgeschlossen werden. Bitte erneut versuchen.',
+    requestsListed: 'Meldungen gelistet',
+    providersListed: 'Anbieter gelistet',
+    rejectReasonDefault: 'Von der Verwaltung abgelehnt',
+    providerUnknown: 'Unbekannter Anbieter',
+    providersLead: 'Zahlungsanbieter anzeigen und ein- oder ausschalten.',
+    providerSaved: 'Anbieter aktualisiert.',
+    providerError: 'Der Anbieter konnte nicht aktualisiert werden.',
+    providersLoadError: 'Zahlungsanbieter konnten nicht geladen werden.',
+    emptyProviders: 'Es sind keine Zahlungsanbieter eingerichtet.',
+    envProduction: 'Live',
+    envTest: 'Test',
+    retiredService: 'Dieser Dienst wird nicht mehr angeboten.',
   },
 } as const;
 
-export function WalletPage({ locale }: { locale?: Locale }) {
-  void locale;
-  return <p>Bu hizmet artık sunulmuyor.</p>;
+// Sağlayıcı kodları sözleşmeden gelir; tanımadığımız bir kod gelirse ham kod
+// gösterilmez, yerelleştirilmiş "bilinmeyen sağlayıcı" metni kullanılır.
+const PROVIDER_LABELS: Record<string, string> = {
+  paytr: 'PayTR',
+  iyzico: 'iyzico',
+  shopier: 'Shopier',
+};
+
+export function WalletPage({ locale = 'tr' }: { locale?: Locale }) {
+  const t = copy[locale];
+  return (
+    <div className="ss-page">
+      <Panel>
+        <PanelBody>
+          <EmptyBlock title={t.retiredService} />
+        </PanelBody>
+      </Panel>
+    </div>
+  );
 }
 export const WalletTransactionsPage = WalletPage;
 export const WalletTopupPage = WalletPage;
@@ -124,7 +183,7 @@ export function AdminProvidersPage({ locale = 'tr' }: { locale?: Locale }) {
       <header className="ss-head">
         <div className="ss-head__text">
           <h1 className="ss-head__title">{t.providers}</h1>
-          <p className="ss-head__lead">{t.topUpLead}</p>
+          <p className="ss-head__lead">{t.providersLead}</p>
         </div>
       </header>
       <ProviderList locale={locale} />
@@ -139,25 +198,33 @@ function EftQueue({ locale }: { locale: Locale }) {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [forbidden, setForbidden] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const refresh = useCallback(async (cursor?: string) => {
-    if (cursor) setLoadingMore(true);
-    try {
-      const response = await fetchAdminEftRequests({ limit: 20, ...(cursor ? { cursor } : {}) });
-      setRequests((current) =>
-        cursor && current ? [...current, ...response.requests] : response.requests,
-      );
-      setNextCursor(response.nextCursor);
-    } catch {
-      if (!cursor) {
-        setRequests([]);
-        setForbidden(true);
+  const refresh = useCallback(
+    async (cursor?: string) => {
+      if (cursor) setLoadingMore(true);
+      setError(null);
+      try {
+        const response = await fetchAdminEftRequests({ limit: 20, ...(cursor ? { cursor } : {}) });
+        setRequests((current) =>
+          cursor && current ? [...current, ...response.requests] : response.requests,
+        );
+        setNextCursor(response.nextCursor);
+      } catch (err) {
+        // Ağ/sunucu hatası "yetkiniz yok" olarak gösterilmemeli.
+        if (!cursor && err instanceof FinanceApiError && err.status === 403) {
+          setForbidden(true);
+        } else {
+          if (!cursor) setRequests([]);
+          setError(t.eftLoadError);
+        }
+      } finally {
+        setLoadingMore(false);
       }
-    } finally {
-      setLoadingMore(false);
-    }
-  }, []);
+    },
+    [t.eftLoadError],
+  );
 
   useEffect(() => {
     void refresh();
@@ -166,9 +233,12 @@ function EftQueue({ locale }: { locale: Locale }) {
   async function run(action: () => Promise<unknown>) {
     if (busy) return;
     setBusy(true);
+    setError(null);
     try {
       await action();
       await refresh();
+    } catch {
+      setError(t.eftActionError);
     } finally {
       setBusy(false);
     }
@@ -183,26 +253,22 @@ function EftQueue({ locale }: { locale: Locale }) {
     );
   }
 
-  const rejectReason =
-    locale === 'tr'
-      ? 'Yönetim tarafından reddedildi'
-      : locale === 'en'
-        ? 'Rejected by management'
-        : 'Von der Verwaltung abgelehnt';
+  const rejectReason = t.rejectReasonDefault;
 
   return (
     <Panel>
       <PanelHead
         title={t.eft}
-        description={
-          requests
-            ? `${requests.length} ${
-                locale === 'tr' ? 'talep listelendi' : locale === 'en' ? 'requests' : 'Einträge'
-              }`
-            : undefined
-        }
+        description={requests && !error ? `${requests.length} ${t.requestsListed}` : undefined}
       />
-      {requests === null ? (
+      {error ? (
+        <PanelBody>
+          <ErrorBlock
+            title={error}
+            actions={<RetryButton label={messages.shell.retry} onClick={() => void refresh()} />}
+          />
+        </PanelBody>
+      ) : requests === null ? (
         <RowSkeleton count={3} />
       ) : requests.length === 0 ? (
         <PanelBody>
@@ -281,76 +347,97 @@ function ProviderList({ locale }: { locale: Locale }) {
   const messages = getMessages(locale);
   const [providers, setProviders] = useState<ProviderConfig[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
 
   const refresh = useCallback(async () => {
+    setError(null);
     try {
       setProviders(await fetchProviders());
     } catch {
+      // Hata boş listeyle karıştırılmamalı; kullanıcı yeniden deneyebilmeli.
       setProviders([]);
+      setError(t.providersLoadError);
     }
-  }, []);
+  }, [t.providersLoadError]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
+  async function toggle(provider: ProviderConfig) {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    setSaved(false);
+    try {
+      await updateProvider(provider.provider, { enabled: !provider.enabled });
+      await refresh();
+      setSaved(true);
+    } catch {
+      setError(t.providerError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <Panel>
-      <PanelHead title={t.providers} />
-      {providers === null ? (
+      <PanelHead
+        title={t.providers}
+        description={providers && !error ? `${providers.length} ${t.providersListed}` : undefined}
+      />
+      {error ? (
+        <PanelBody>
+          <ErrorBlock
+            title={error}
+            actions={<RetryButton label={messages.shell.retry} onClick={() => void refresh()} />}
+          />
+        </PanelBody>
+      ) : providers === null ? (
         <RowSkeleton count={2} />
+      ) : providers.length === 0 ? (
+        <PanelBody>
+          <EmptyBlock inline title={t.emptyProviders} />
+        </PanelBody>
       ) : (
-        <ul className="ss-rows">
-          {providers.map((provider) => (
-            <li key={provider.provider}>
-              <div className="ss-row">
-                <div className="ss-row__main">
-                  <span className="ss-row__title">
-                    {provider.provider === 'paytr'
-                      ? 'PayTR'
-                      : provider.provider === 'iyzico'
-                        ? 'iyzico'
-                        : 'Shopier'}
-                  </span>
-                  <span className="ss-row__meta">
-                    {t.environment}:{' '}
-                    {provider.environment === 'live'
-                      ? locale === 'tr'
-                        ? 'Canlı ortam'
-                        : locale === 'en'
-                          ? 'Live'
-                          : 'Live-Umgebung'
-                      : locale === 'tr'
-                        ? 'Test ortamı'
-                        : locale === 'en'
-                          ? 'Test'
-                          : 'Test-Umgebung'}
-                  </span>
+        <>
+          {saved ? (
+            <PanelBody>
+              <InlineAlert tone="success">{t.providerSaved}</InlineAlert>
+            </PanelBody>
+          ) : null}
+          <ul className="ss-rows">
+            {providers.map((provider) => (
+              <li key={provider.provider}>
+                <div className="ss-row">
+                  <div className="ss-row__main">
+                    <span className="ss-row__title">
+                      {PROVIDER_LABELS[provider.provider] ?? t.providerUnknown}
+                    </span>
+                    <span className="ss-row__meta">
+                      {t.environment}:{' '}
+                      {provider.environment === 'live' ? t.envProduction : t.envTest}
+                    </span>
+                  </div>
+                  <div className="ss-row__aside">
+                    <StatusTag tone={provider.enabled ? 'success' : 'neutral'}>
+                      {provider.enabled ? messages.states.active : messages.states.disabled}
+                    </StatusTag>
+                    <button
+                      type="button"
+                      className="ss-button ss-button--secondary ss-button--sm"
+                      disabled={busy}
+                      onClick={() => void toggle(provider)}
+                    >
+                      {provider.enabled ? t.disable : t.enable}
+                    </button>
+                  </div>
                 </div>
-                <div className="ss-row__aside">
-                  <StatusTag tone={provider.enabled ? 'success' : 'neutral'}>
-                    {provider.enabled
-                      ? (messages.states.active ?? 'Aktif')
-                      : (messages.states.disabled ?? 'Devre dışı')}
-                  </StatusTag>
-                  <button
-                    type="button"
-                    className="ss-button ss-button--secondary ss-button--sm"
-                    disabled={busy}
-                    onClick={() => {
-                      setBusy(true);
-                      void updateProvider(provider.provider, { enabled: !provider.enabled })
-                        .then(refresh)
-                        .finally(() => setBusy(false));
-                    }}
-                  >
-                    {provider.enabled ? t.disable : t.enable}
-                  </button>
-                </div>
-              </div>
-            </li>
-          ))}
-        </ul>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </Panel>
   );

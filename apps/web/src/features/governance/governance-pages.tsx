@@ -52,6 +52,8 @@ const copy = {
     approve: 'Onayla',
     reject: 'Reddet',
     rejectReason: 'Red gerekçesi',
+    applicationsListed: 'başvuru listelendi',
+    unknownStatus: 'Bilinmeyen durum',
     error: 'Başvuru tamamlanamadı.',
     loadError: 'Başvurular yüklenemedi.',
     noGroup: 'Önce bir gruba katılmalısın.',
@@ -83,6 +85,8 @@ const copy = {
     approve: 'Approve',
     reject: 'Reject',
     rejectReason: 'Rejection reason',
+    applicationsListed: 'applications listed',
+    unknownStatus: 'Unknown status',
     error: 'The application could not be completed.',
     loadError: 'Applications could not be loaded.',
     noGroup: 'Join a group first.',
@@ -114,6 +118,8 @@ const copy = {
     approve: 'Genehmigen',
     reject: 'Ablehnen',
     rejectReason: 'Ablehnungsgrund',
+    applicationsListed: 'Bewerbungen gelistet',
+    unknownStatus: 'Unbekannter Status',
     error: 'Die Bewerbung konnte nicht abgeschlossen werden.',
     loadError: 'Bewerbungen konnten nicht geladen werden.',
     noGroup: 'Tritt zuerst einer Gruppe bei.',
@@ -350,7 +356,9 @@ export function AdminCommunityApplicationsPage({
   const t = copy[locale];
   const [items, setItems] = useState<CommunityApplication[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [reason, setReason] = useState('');
+  // Gerekçe satır bazlı tutulur; tek state paylaşılırsa bir başvuruya yazılan
+  // metin bütün satırlara taşınır.
+  const [reasons, setReasons] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
   async function load() {
@@ -359,7 +367,8 @@ export function AdminCommunityApplicationsPage({
       const result = await fetchAdminCommunityApplications(role);
       setItems(result.applications);
     } catch {
-      setItems([]);
+      // Liste boşaltılmaz: hata durumunda "yeniden dene" ekranı gösterilebilsin.
+      setItems(null);
       setError(t.loadError);
     }
   }
@@ -371,20 +380,22 @@ export function AdminCommunityApplicationsPage({
 
   async function decide(publicId: string, action: 'approve' | 'reject') {
     if (busy) return;
-    if (action === 'reject' && reason.trim().length < 1) {
+    const reason = (reasons[publicId] ?? '').trim();
+    if (action === 'reject' && !reason) {
       setError(t.rejectReason);
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      await decideCommunityApplication(
-        publicId,
-        action,
-        action === 'reject' ? reason.trim() : undefined,
-      );
-      setReason('');
-      await load();
+      await decideCommunityApplication(publicId, action, action === 'reject' ? reason : undefined);
+      // Karar verilen başvuruyu listeden düşür.
+      setItems((current) => current?.filter((item) => item.publicId !== publicId) ?? current);
+      setReasons((current) => {
+        const next = { ...current };
+        delete next[publicId];
+        return next;
+      });
     } catch {
       setError(t.error);
     } finally {
@@ -410,26 +421,12 @@ export function AdminCommunityApplicationsPage({
   return (
     <div className="ss-stack">
       {error ? <InlineAlert>{error}</InlineAlert> : null}
-      <label className="ss-label">
-        {t.rejectReason}
-        <input
-          className="ss-control"
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-          placeholder={t.rejectReason}
-        />
-      </label>
       {items.length === 0 ? (
         <EmptyBlock title={t.emptyAdmin} description={t.lead} />
       ) : (
         <>
-          <p className="ss-caption" style={{ margin: 0 }}>
-            {items.length}{' '}
-            {locale === 'tr'
-              ? 'başvuru listelendi'
-              : locale === 'en'
-                ? 'applications listed'
-                : 'Bewerbungen gelistet'}
+          <p className="ss-caption">
+            {items.length} {t.applicationsListed}
           </p>
           <ul className="ss-rows">
             {items.map((item) => (
@@ -443,18 +440,40 @@ export function AdminCommunityApplicationsPage({
                   <strong>
                     {item.applicant.displayName} @{item.applicant.username}
                   </strong>
-                  <p className="ss-head__lead" style={{ margin: 0 }}>
+                  <p className="ss-row__meta">
                     {t.roles[item.role]} · {scopeLabel(item)}
                   </p>
-                  <p className="ss-head__lead" style={{ margin: 0 }}>
+                  <p className="ss-row__meta">
                     {item.applicant.districtName ?? item.applicant.provinceName} ·{' '}
-                    {messages.states[item.applicant.accountStatus] ?? item.applicant.accountStatus}{' '}
-                    · {formatDateTime(item.createdAt, locale)}
+                    {messages.states[item.applicant.accountStatus] ?? t.unknownStatus} ·{' '}
+                    {formatDateTime(item.createdAt, locale)}
                   </p>
-                  <p className="ss-head__lead">{item.statement}</p>
-                  {item.experience ? <p className="ss-head__lead">{item.experience}</p> : null}
+                  <p className="ss-row__meta">
+                    {t.statement}: {item.statement}
+                  </p>
+                  {item.experience ? (
+                    <p className="ss-row__meta">
+                      {t.experience}: {item.experience}
+                    </p>
+                  ) : null}
                 </div>
                 <div className="ss-btn-row">
+                  <label className="ss-label ss-label--inline">
+                    <span className="ss-sr-only">{t.rejectReason}</span>
+                    <input
+                      className="ss-control"
+                      value={reasons[item.publicId] ?? ''}
+                      onChange={(event) =>
+                        setReasons((current) => ({
+                          ...current,
+                          [item.publicId]: event.target.value,
+                        }))
+                      }
+                      placeholder={t.rejectReason}
+                      disabled={busy}
+                      suppressHydrationWarning
+                    />
+                  </label>
                   <button
                     type="button"
                     className="ss-button ss-button--primary ss-button--sm"

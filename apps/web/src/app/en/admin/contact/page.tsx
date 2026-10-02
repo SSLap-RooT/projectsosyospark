@@ -3,7 +3,7 @@ import { AdminContactTickets } from '../../../../features/support/admin-support'
 
 export default function Page() {
   return (
-    <AdminShell locale="en" active="systemMessages" returnPath="/en/admin/contact">
+    <AdminShell locale="en" active="contact" returnPath="/en/admin/contact">
       <AdminContactTickets locale="en" />
     </AdminShell>
   );

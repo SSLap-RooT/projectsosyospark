@@ -24,11 +24,19 @@ export function AdminBadgeForm({
   locale,
   busy,
   run,
+  formId,
+  showActions = true,
 }: {
   badge?: BadgeDefinition;
   locale: Locale;
   busy: boolean;
   run: BadgeFormAction;
+  /**
+   * Çekmece altbilgisindeki kaydet düğmesi formu bu kimlikle gönderir.
+   * Verilmezse form kendi düğmesini taşır.
+   */
+  formId?: string;
+  showActions?: boolean;
 }) {
   const t = badgeFormCopy[locale];
   const id = useId();
@@ -96,7 +104,12 @@ export function AdminBadgeForm({
   }
 
   return (
-    <form className="ss-form ss-form--wide" noValidate onSubmit={(event) => void submit(event)}>
+    <form
+      {...(formId ? { id: formId } : {})}
+      className="ss-form ss-form--wide"
+      noValidate
+      onSubmit={(event) => void submit(event)}
+    >
       <fieldset className={styles.section}>
         <legend>{t.details}</legend>
         <label className="ss-label">
@@ -202,11 +215,13 @@ export function AdminBadgeForm({
           </p>
         </>
       ) : null}
-      <div className={`ss-form__actions ${styles.actions}`}>
-        <button type="submit" className="ss-button ss-button--primary" disabled={busy}>
-          {busy ? t.saving : badge ? t.save : t.add}
-        </button>
-      </div>
+      {showActions ? (
+        <div className={`ss-form__actions ${styles.actions}`}>
+          <button type="submit" className="ss-button ss-button--primary" disabled={busy}>
+            {busy ? t.saving : badge ? t.save : t.add}
+          </button>
+        </div>
+      ) : null}
     </form>
   );
 }
@@ -216,11 +231,16 @@ export function AdminBadgeIconForm({
   locale,
   busy,
   run,
+  formId,
+  showActions = true,
 }: {
   badge: BadgeDefinition;
   locale: Locale;
   busy: boolean;
   run: BadgeFormAction;
+  /** Çekmece altbilgisindeki yükleme düğmesi formu bu kimlikle gönderir. */
+  formId?: string;
+  showActions?: boolean;
 }) {
   const t = badgeFormCopy[locale];
   const id = useId();
@@ -229,7 +249,8 @@ export function AdminBadgeIconForm({
   const [fileName, setFileName] = useState('');
   return (
     <form
-      className={`ss-form ss-form--wide ${styles.upload}`}
+      {...(formId ? { id: formId } : {})}
+      className="ss-form ss-form--wide"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -291,11 +312,13 @@ export function AdminBadgeIconForm({
           <InlineAlert>{error}</InlineAlert>
         </div>
       ) : null}
-      <div className={`ss-form__actions ${styles.actions}`}>
-        <button type="submit" className="ss-button ss-button--secondary" disabled={busy}>
-          {t.upload}
-        </button>
-      </div>
+      {showActions ? (
+        <div className={`ss-form__actions ${styles.actions}`}>
+          <button type="submit" className="ss-button ss-button--secondary" disabled={busy}>
+            {t.upload}
+          </button>
+        </div>
+      ) : null}
     </form>
   );
 }

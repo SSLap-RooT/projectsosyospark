@@ -34,6 +34,8 @@ const copy = {
     appealsLead: 'Hesabına uygulanan kararlara yaptığın itirazlar.',
     emptyReports: 'Henüz bir bildirim göndermedin.',
     emptyReportsBody: 'Kural dışı bir içerik gördüğünde gönderi menüsünden şikâyet edebilirsin.',
+    unknownType: 'Kayıt',
+    unknownReason: 'Belirtilmedi',
     emptyAppeals: 'Henüz itiraz göndermedin.',
     newAppeal: 'Yeni itiraz',
     referenceLabel: 'Karar referansı',
@@ -57,6 +59,8 @@ const copy = {
     appealsLead: 'Appeals you filed against decisions on your account.',
     emptyReports: 'You have not reported anything yet.',
     emptyReportsBody: 'When you see content that breaks the rules, report it from the post menu.',
+    unknownType: 'Record',
+    unknownReason: 'Not specified',
     emptyAppeals: 'You have not filed an appeal yet.',
     newAppeal: 'New appeal',
     referenceLabel: 'Decision reference',
@@ -80,6 +84,8 @@ const copy = {
     appealsLead: 'Einsprüche gegen Entscheidungen zu deinem Konto.',
     emptyReports: 'Du hast noch nichts gemeldet.',
     emptyReportsBody: 'Melde regelwidrige Inhalte über das Menü des Beitrags.',
+    unknownType: 'Eintrag',
+    unknownReason: 'Nicht angegeben',
     emptyAppeals: 'Du hast noch keinen Einspruch eingelegt.',
     newAppeal: 'Neuer Einspruch',
     referenceLabel: 'Entscheidungsreferenz',
@@ -192,16 +198,16 @@ export function MyReportsPage({ locale = 'tr' }: { locale?: Locale }) {
                   <div className="ss-row">
                     <div className="ss-row__main">
                       <span className="ss-row__title">
-                        {messages.states[report.targetType] ?? report.targetType}
+                        {messages.states[report.targetType] ?? t.unknownType}
                         {' · '}
-                        {messages.states[report.reasonCode] ?? report.reasonCode}
+                        {messages.states[report.reasonCode] ?? t.unknownReason}
                       </span>
                       <span className="ss-row__meta" suppressHydrationWarning>
                         {t.reportedAt}: {formatDateTime(report.createdAt, locale)}
                       </span>
                       {report.resolutionCode ? (
                         <span className="ss-row__meta">
-                          {messages.states[report.resolutionCode] ?? report.resolutionCode}
+                          {messages.states[report.resolutionCode] ?? t.unknownReason}
                         </span>
                       ) : null}
                     </div>

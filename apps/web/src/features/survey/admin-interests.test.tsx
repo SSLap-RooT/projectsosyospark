@@ -255,25 +255,54 @@ describe('interest page integration', () => {
     });
   }
 
-  it('keeps advanced settings collapsed and synchronizes renamed mapping labels', async () => {
+  it('keeps each list on its own tab and synchronizes renamed mapping labels', async () => {
     pageNetwork();
     render(<AdminSurveyPage locale="tr" />);
     await screen.findByRole('button', { name: `${t.edit}: ${usedInterest.name}` });
-    const details = screen.getByText(t.advanced).closest('details')!;
-    expect(details).not.toHaveAttribute('open');
+    // Kategoriler, sorular ve seçenekler aynı sayfaya yığılmaz; her biri kendi
+    // sekmesinde durur ve varsayılan sekme ilgi alanlarıdır.
+    const optionsTab = screen.getByRole('button', { name: /^Cevap seçenekleri/ });
+    expect(optionsTab).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByText('Bisiklet · 3/5')).not.toBeInTheDocument();
     expect(document.querySelector('[name="slug"]')).toBeNull();
     const dialog = await edit(usedInterest.name);
     fireEvent.change(dialog.getByLabelText(t.name), { target: { value: 'Yeni Ad' } });
     fireEvent.click(dialog.getByRole('button', { name: t.save }));
     await screen.findByText(t.saved);
-    fireEvent.click(screen.getByText(t.advanced));
-    expect(within(details).getByText('Yeni Ad · 3/5')).toBeInTheDocument();
-    expect(within(details).queryByText('Bisiklet · 3/5')).not.toBeInTheDocument();
+    fireEvent.click(optionsTab);
+    expect(optionsTab).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Yeni Ad · 3/5')).toBeInTheDocument();
+    expect(screen.queryByText('Bisiklet · 3/5')).not.toBeInTheDocument();
     expect(
       network.mock.calls
         .filter(([, init]) => !init?.method)
         .every(([, init]) => init?.cache === 'no-store'),
     ).toBe(true);
+  });
+
+  it('gives every list its own tab and accessible reorder controls', async () => {
+    pageNetwork();
+    render(<AdminSurveyPage locale="tr" />);
+    await screen.findByRole('button', { name: `${t.edit}: ${usedInterest.name}` });
+
+    fireEvent.click(screen.getByRole('button', { name: /^İlgi kategorileri/ }));
+    expect(screen.getByText(natureCategory.name)).toBeInTheDocument();
+    // Ok glifi yerine gerçek düğme: ekran okuyucu hangi kaydı taşıdığını bilir.
+    expect(
+      screen.getByRole('button', { name: `${t.moveUp}: ${natureCategory.name}` }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: `${t.moveDown}: ${natureCategory.name}` }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByRole('button', { name: `${t.edit}: ${usedInterest.name}` }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Sosyal Profil Soruları/ }));
+    expect(screen.getByDisplayValue(surveyQuestion.prompt)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Cevap seçenekleri/ }));
+    expect(screen.getByDisplayValue(surveyOption.label)).toBeInTheDocument();
   });
 
   it('hides management controls on forbidden responses', async () => {
@@ -282,7 +311,8 @@ describe('interest page integration', () => {
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: t.add })).not.toBeInTheDocument(),
     );
-    expect(screen.queryByText(t.advanced)).not.toBeInTheDocument();
+    // Sekme çubuğu da yönetim yüzeyidir; yetkisiz kullanıcıya görünmez.
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
   });
 
   it('offers retry after a load failure', async () => {

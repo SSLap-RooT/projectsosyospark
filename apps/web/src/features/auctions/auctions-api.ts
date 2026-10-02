@@ -17,6 +17,7 @@ import {
   selectAuctionWinnerRequestSchema,
   updateAuctionRequestSchema,
   type AuctionBidRequest,
+  type AuctionStatus,
   type BusinessAuction,
   type CreateAuctionRequest,
   type SelectAuctionWinnerRequest,
@@ -128,7 +129,11 @@ export async function fetchMyAuctionBids(query?: { limit?: number; cursor?: stri
   return myAuctionBidsResponseSchema.parse(await json(url('/api/v1/auction-bids/mine', query)));
 }
 
-export async function fetchAdminAuctions(query?: { limit?: number; cursor?: string }) {
+export async function fetchAdminAuctions(query?: {
+  limit?: number;
+  cursor?: string;
+  status?: AuctionStatus;
+}) {
   return adminAuctionsResponseSchema.parse(await json(url('/api/v1/admin/auctions', query)));
 }
 

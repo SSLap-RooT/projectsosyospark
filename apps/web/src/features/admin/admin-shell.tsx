@@ -13,6 +13,7 @@ import {
   visibleAdminNavGroups,
   type AdminNavKey,
 } from './admin-nav';
+import { AdminNavScroll } from './admin-nav-scroll';
 
 export type { AdminNavKey } from './admin-nav';
 export { adminLabels } from './admin-nav';
@@ -51,6 +52,9 @@ export async function AdminShell({
 
   return (
     <div className="adm">
+      <a className="adm-skip" href="#admin-main">
+        {labels.skipToContent}
+      </a>
       <header className="adm-topbar">
         <div className="adm-topbar__inner">
           <Link className="adm-topbar__brand" href={authPath(locale, 'adminDashboard')}>
@@ -69,19 +73,7 @@ export async function AdminShell({
 
       <div className="adm-body">
         <nav className="adm-nav" aria-label={labels.console}>
-          <div className="adm-nav__scroll">
-            {user.platformRole === 'super_admin' ? (
-              <Link
-                className="adm-nav__link"
-                href={locale === 'tr' ? '/yonetim/iletisim' : `/${locale}/admin/contact`}
-              >
-                {locale === 'tr'
-                  ? 'İletişim talepleri'
-                  : locale === 'en'
-                    ? 'Contact requests'
-                    : 'Kontaktanfragen'}
-              </Link>
-            ) : null}
+          <AdminNavScroll active={active}>
             {groups.map((group) => (
               <div key={group.caption}>
                 <p className="adm-nav__caption">{labels.sections[group.caption]}</p>
@@ -101,7 +93,7 @@ export async function AdminShell({
                 </ul>
               </div>
             ))}
-          </div>
+          </AdminNavScroll>
         </nav>
 
         <main className="adm-main" id="admin-main" tabIndex={-1}>

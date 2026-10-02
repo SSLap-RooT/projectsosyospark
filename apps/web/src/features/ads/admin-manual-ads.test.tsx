@@ -78,16 +78,16 @@ describe('manual ad management', () => {
       );
       render(<AdminAdsPage locale="tr" />);
       const actor = userEvent.setup();
-      await screen.findByText(/İşlem tamamlanamadı/);
+      await screen.findByText(/Reklam listesi yüklenemedi/);
       expect(screen.getByRole('button', { name: 'Kaydet' })).toBeDisabled();
       expect(screen.queryByText('Yükleniyor…')).not.toBeInTheDocument();
       vi.mocked(supportRequest).mockImplementation(async (path) =>
         path.endsWith('/businesses') ? { businesses: [] } : { ads: [] },
       );
-      await actor.click(screen.getByRole('button', { name: 'Yeniden dene' }));
+      await actor.click(screen.getByRole('button', { name: 'Tekrar dene' }));
       expect(await screen.findByText('Henüz kayıt yok.')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Kaydet' })).toBeEnabled();
-      expect(screen.queryByText(/İşlem tamamlanamadı/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Reklam listesi yüklenemedi/)).not.toBeInTheDocument();
     },
   );
 });

@@ -1,8 +1,8 @@
+/* Ayrıntı panelinin gövdesi: sekmeler ve altındaki tek bölüm alt alta durur. */
 .details {
   display: grid;
   gap: 1rem;
   min-width: 0;
-  scroll-margin-top: 5rem;
 }
 
 .section {
@@ -39,10 +39,4 @@
 .page :global(.hosting-offer__action .ss-button) {
   min-height: var(--ss-touch-min);
   white-space: normal;
-}
-
-@media (max-width: 767px) {
-  .page :global(.hosting-round-list) {
-    max-height: 16rem;
-  }
 }

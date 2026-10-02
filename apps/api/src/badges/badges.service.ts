@@ -13,6 +13,7 @@ import type { ViewerScope } from '../locations/viewer-scope.js';
 import { validateAndCleanImage } from '../posts/image-safety.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
 import { DATABASE_CLIENT } from '../tokens.js';
+import { createBadgeIconImage } from './badge-icon-image.js';
 
 type BadgeDefinitionRow = {
   id: string;
@@ -192,6 +193,7 @@ export class BadgesService {
     if (body.length > BADGE_ICON_MAX_BYTES) {
       throw badgeError('BADGE_ICON_TOO_LARGE', HttpStatus.PAYLOAD_TOO_LARGE);
     }
+    // İçerik türü ile dosya imzası uyuşmazsa dönüştürmeye hiç girilmez.
     let safe: ReturnType<typeof validateAndCleanImage>;
     try {
       safe = validateAndCleanImage(body);
@@ -201,10 +203,15 @@ export class BadgesService {
     if (safe.mimeType !== declared) {
       throw badgeError('BADGE_ICON_CONTENT_TYPE_MISMATCH', HttpStatus.BAD_REQUEST);
     }
-    const extension =
-      safe.mimeType === 'image/png' ? 'png' : safe.mimeType === 'image/webp' ? 'webp' : 'jpg';
-    const key = this.storage.createBadgeImageKey(current.slug, extension);
-    await this.storage.putObject({ key, body: safe.buffer, mimeType: safe.mimeType });
+    // Tek biçim: yüklenen jpeg/png/webp girdisi webp'ye çevrilip öyle saklanır.
+    let webp: Buffer;
+    try {
+      webp = (await createBadgeIconImage(body)).webp;
+    } catch {
+      throw badgeError('BADGE_ICON_INVALID_IMAGE', HttpStatus.BAD_REQUEST);
+    }
+    const key = this.storage.createBadgeImageKey(current.slug, 'webp');
+    await this.storage.putObject({ key, body: webp, mimeType: 'image/webp' });
     const now = new Date().toISOString();
     const rows = await this.database.sql<BadgeDefinitionRow[]>`
       update badge_definitions

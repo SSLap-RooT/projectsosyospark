@@ -4,16 +4,18 @@ import type { ChatBlockedTerm } from '@sosyospark/contracts';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   EmptyBlock,
+  ErrorBlock,
   ForbiddenBlock,
   InlineAlert,
   Note,
   Panel,
   PanelBody,
   PanelHead,
+  RetryButton,
   RowSkeleton,
   StatusTag,
 } from '../../components/ui';
-import type { Locale } from '../locale';
+import { getMessages, type Locale } from '../locale';
 import { adminLabels } from './admin-nav';
 import {
   AdminApiError,
@@ -33,9 +35,13 @@ const copy = {
     deactivate: 'Pasif et',
     empty: 'Henüz yasaklı kelime yok.',
     error: 'İşlem tamamlanamadı.',
+    loadError: 'Yasaklı kelimeler yüklenemedi.',
     duplicate: 'Bu kelime zaten listede.',
     active: 'Aktif',
     inactive: 'Pasif',
+    languageTr: 'Türkçe',
+    languageEn: 'İngilizce',
+    languageDe: 'Almanca',
   },
   en: {
     lead: 'Manage blocked words here. Link, phone, and 5-second wait rules are system policy and cannot be changed here.',
@@ -47,9 +53,13 @@ const copy = {
     deactivate: 'Deactivate',
     empty: 'No blocked words yet.',
     error: 'The action could not be completed.',
+    loadError: 'Blocked words could not be loaded.',
     duplicate: 'This word is already on the list.',
     active: 'Active',
     inactive: 'Inactive',
+    languageTr: 'Turkish',
+    languageEn: 'English',
+    languageDe: 'German',
   },
   de: {
     lead: 'Verwalte gesperrte Wörter hier. Link-, Telefon- und 5-Sekunden-Regeln sind Systempolitik und können hier nicht geändert werden.',
@@ -61,30 +71,48 @@ const copy = {
     deactivate: 'Deaktivieren',
     empty: 'Noch keine gesperrten Wörter.',
     error: 'Die Aktion konnte nicht abgeschlossen werden.',
+    loadError: 'Gesperrte Wörter konnten nicht geladen werden.',
     duplicate: 'Dieses Wort steht bereits auf der Liste.',
     active: 'Aktiv',
     inactive: 'Inaktiv',
+    languageTr: 'Türkisch',
+    languageEn: 'Englisch',
+    languageDe: 'Deutsch',
   },
 } as const;
+
+// Dil kodları sözleşmeden gelir; görünen etiketler arayüz diline çevrilir.
+const TERM_LOCALES = ['tr', 'en', 'de'] as const;
+type TermLocale = (typeof TERM_LOCALES)[number];
 
 export function AdminChatRulesPage({ locale }: { locale: Locale }) {
   const t = copy[locale];
   const labels = adminLabels(locale);
+  const messages = getMessages(locale);
   const [items, setItems] = useState<ChatBlockedTerm[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const languageLabel = useCallback(
+    (value: string) =>
+      value === 'tr' ? t.languageTr : value === 'en' ? t.languageEn : t.languageDe,
+    [t.languageTr, t.languageEn, t.languageDe],
+  );
 
   const refresh = useCallback(async () => {
+    setLoadError(null);
+    setError(null);
     try {
       setItems(await fetchChatBlockedTerms());
       setForbidden(false);
-      setError(null);
     } catch (caught) {
+      // Liste boşaltılmaz; hata durumunda "kayıt yok" mesajı yanıltıcı olur.
       if (caught instanceof AdminApiError && caught.status === 403) setForbidden(true);
-      else setError(t.error);
-      setItems([]);
+      else setLoadError(t.loadError);
     }
-  }, [t.error]);
+  }, [t.loadError]);
 
   useEffect(() => {
     void refresh();
@@ -94,10 +122,19 @@ export function AdminChatRulesPage({ locale }: { locale: Locale }) {
     return <ForbiddenBlock title={labels.nav.chatRules} description={t.error} />;
   }
 
+  function errorLabel(caught: unknown): string {
+    return caught instanceof AdminApiError && caught.code === 'CHAT_TERM_DUPLICATE'
+      ? t.duplicate
+      : t.error;
+  }
+
   async function onCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     const form = event.currentTarget;
     const data = new FormData(form);
+    setBusy(true);
+    setError(null);
     try {
       const term = await createChatBlockedTerm({
         term: String(data.get('term') ?? ''),
@@ -105,20 +142,20 @@ export function AdminChatRulesPage({ locale }: { locale: Locale }) {
         active: true,
       });
       setItems((current) => [...(current ?? []), term].sort(byTerm));
-      setError(null);
       form.reset();
     } catch (caught) {
-      setError(
-        caught instanceof AdminApiError && caught.code === 'CHAT_TERM_DUPLICATE'
-          ? t.duplicate
-          : t.error,
-      );
+      setError(errorLabel(caught));
+    } finally {
+      setBusy(false);
     }
   }
 
   async function onSave(publicId: string, event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     const data = new FormData(event.currentTarget);
+    setBusy(true);
+    setError(null);
     try {
       const term = await updateChatBlockedTerm(publicId, {
         term: String(data.get('term') ?? ''),
@@ -127,25 +164,26 @@ export function AdminChatRulesPage({ locale }: { locale: Locale }) {
       setItems((current) =>
         (current ?? []).map((item) => (item.publicId === publicId ? term : item)),
       );
-      setError(null);
     } catch (caught) {
-      setError(
-        caught instanceof AdminApiError && caught.code === 'CHAT_TERM_DUPLICATE'
-          ? t.duplicate
-          : t.error,
-      );
+      setError(errorLabel(caught));
+    } finally {
+      setBusy(false);
     }
   }
 
   async function onToggle(item: ChatBlockedTerm) {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
     try {
       const term = await updateChatBlockedTerm(item.publicId, { active: !item.active });
       setItems((current) =>
         (current ?? []).map((row) => (row.publicId === item.publicId ? term : row)),
       );
-      setError(null);
     } catch {
       setError(t.error);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -165,24 +203,38 @@ export function AdminChatRulesPage({ locale }: { locale: Locale }) {
                 required
                 minLength={2}
                 maxLength={64}
+                disabled={busy}
                 suppressHydrationWarning
               />
             </label>
             <label className="ss-label">
               {t.locale}
-              <select className="ss-control" name="locale" defaultValue="tr">
-                <option value="tr">Türkçe (tr)</option>
-                <option value="en">İngilizce (en)</option>
-                <option value="de">Almanca (de)</option>
+              <select className="ss-control" name="locale" defaultValue="tr" disabled={busy}>
+                {TERM_LOCALES.map((code: TermLocale) => (
+                  <option key={code} value={code}>
+                    {languageLabel(code)}
+                  </option>
+                ))}
               </select>
             </label>
           </div>
-          <button type="submit" className="ss-button ss-button--primary ss-button--sm">
+          <button
+            type="submit"
+            className="ss-button ss-button--primary ss-button--sm"
+            disabled={busy}
+          >
             {t.add}
           </button>
         </form>
       </PanelBody>
-      {items === null ? (
+      {loadError ? (
+        <PanelBody>
+          <ErrorBlock
+            title={loadError}
+            actions={<RetryButton label={messages.shell.retry} onClick={() => void refresh()} />}
+          />
+        </PanelBody>
+      ) : items === null ? (
         <PanelBody>
           <RowSkeleton />
         </PanelBody>
@@ -204,6 +256,7 @@ export function AdminChatRulesPage({ locale }: { locale: Locale }) {
                     minLength={2}
                     maxLength={64}
                     aria-label={t.term}
+                    disabled={busy}
                     suppressHydrationWarning
                   />
                   <span className="ss-row__meta">
@@ -212,20 +265,30 @@ export function AdminChatRulesPage({ locale }: { locale: Locale }) {
                       name="locale"
                       defaultValue={item.locale}
                       aria-label={t.locale}
+                      disabled={busy}
                     >
-                      <option value="tr">Türkçe (tr)</option>
-                      <option value="en">İngilizce (en)</option>
-                      <option value="de">Almanca (de)</option>
+                      {TERM_LOCALES.map((code: TermLocale) => (
+                        <option key={code} value={code}>
+                          {languageLabel(code)}
+                        </option>
+                      ))}
                     </select>
-                    <StatusTag>{item.active ? t.active : t.inactive}</StatusTag>
+                    <StatusTag tone={item.active ? 'success' : 'neutral'}>
+                      {item.active ? t.active : t.inactive}
+                    </StatusTag>
                   </span>
                 </div>
-                <button type="submit" className="ss-button ss-button--ghost ss-button--sm">
+                <button
+                  type="submit"
+                  className="ss-button ss-button--ghost ss-button--sm"
+                  disabled={busy}
+                >
                   {t.save}
                 </button>
                 <button
                   type="button"
                   className="ss-button ss-button--ghost ss-button--sm"
+                  disabled={busy}
                   onClick={() => void onToggle(item)}
                 >
                   {item.active ? t.deactivate : t.activate}

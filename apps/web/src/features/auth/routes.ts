@@ -84,6 +84,7 @@ export type AuthRouteKey =
   | 'adminFinanceEft'
   | 'adminFinanceProviders'
   | 'adminSystemMessages'
+  | 'adminContact'
   | 'adminChatRules'
   | 'myShowcase'
   | 'showcaseConversations';
@@ -167,6 +168,7 @@ const AUTH_PATHS: Record<Locale, Record<AuthRouteKey, string>> = {
     adminFinanceEft: '/yonetim/finans/eft',
     adminFinanceProviders: '/yonetim/finans/odeme-saglayicilari',
     adminSystemMessages: '/yonetim/sistem-mesajlari',
+    adminContact: '/yonetim/iletisim',
     adminChatRules: '/yonetim/moderasyon/sohbet-kurallari',
     events: '/etkinlikler',
     createEvent: '/etkinlikler/olustur',
@@ -255,6 +257,7 @@ const AUTH_PATHS: Record<Locale, Record<AuthRouteKey, string>> = {
     adminFinanceEft: '/en/admin/finance/eft',
     adminFinanceProviders: '/en/admin/finance/payment-providers',
     adminSystemMessages: '/en/admin/system-messages',
+    adminContact: '/en/admin/contact',
     adminChatRules: '/en/admin/moderation/chat-rules',
     events: '/en/events',
     createEvent: '/en/events/create',
@@ -343,6 +346,7 @@ const AUTH_PATHS: Record<Locale, Record<AuthRouteKey, string>> = {
     adminFinanceEft: '/de/admin/finanzen/eft',
     adminFinanceProviders: '/de/admin/finanzen/zahlungsanbieter',
     adminSystemMessages: '/de/admin/systemnachrichten',
+    adminContact: '/de/admin/contact',
     adminChatRules: '/de/admin/moderation/chat-regeln',
     events: '/de/veranstaltungen',
     createEvent: '/de/veranstaltungen/erstellen',

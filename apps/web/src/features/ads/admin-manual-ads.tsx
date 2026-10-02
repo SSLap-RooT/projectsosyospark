@@ -8,8 +8,16 @@ import {
   type ManualAdInput,
 } from '@sosyospark/contracts';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { InlineAlert, Panel, PanelBody, PanelHead } from '../../components/ui';
-import type { Locale } from '../locale';
+import {
+  EmptyBlock,
+  ErrorBlock,
+  InlineAlert,
+  Panel,
+  PanelBody,
+  PanelHead,
+  RetryButton,
+} from '../../components/ui';
+import { getMessages, type Locale } from '../locale';
 import { supportRequest } from '../support/support-api';
 import { supportCopy } from '../support/support-copy';
 import styles from '../support/support.module.css';
@@ -24,6 +32,7 @@ const empty: ManualAdInput = {
 
 export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
   const t = supportCopy[locale];
+  const messages = getMessages(locale);
   const [ads, setAds] = useState<ManualAd[] | null>(null);
   const [businesses, setBusinesses] = useState<
     Array<{ publicId: string; name: string; location: string }>
@@ -33,6 +42,9 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // Yükleme hatası kaydetme hatasından ayrı tutulur: biri listeyi, diğeri
+  // formu ilgilendirir ve kullanıcıya farklı mesajla gösterilir.
+  const [loadError, setLoadError] = useState('');
   const [saved, setSaved] = useState(false);
   const [fileKey, setFileKey] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -49,15 +61,15 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
   }, []);
   const load = useCallback(async () => {
     setLoading(true);
-    setError('');
+    setLoadError('');
     try {
       await refresh();
     } catch {
-      setError(t.error);
+      setLoadError(t.adsLoadError);
     } finally {
       setLoading(false);
     }
-  }, [refresh, t.error]);
+  }, [refresh, t.adsLoadError]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -116,16 +128,13 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
         </div>
       </header>
       {error ? <InlineAlert>{error}</InlineAlert> : null}
-      {error && ads === null && !loading ? (
-        <button className="ss-button ss-button--secondary" onClick={() => void load()}>
-          {locale === 'tr' ? 'Yeniden dene' : locale === 'en' ? 'Try again' : 'Erneut versuchen'}
-        </button>
-      ) : null}
-      {saved ? <p role="status">{t.saved}</p> : null}
+      {saved ? <InlineAlert tone="success">{t.saved}</InlineAlert> : null}
       <Panel>
         <PanelHead title={editing ? t.edit : t.newAd} />
         <PanelBody>
           <form className={styles.form} onSubmit={(e) => void submit(e)}>
+            {/* İşletme listesi yüklenmeden form açılmaz: boş seçim kutusuyla
+                yarım bir form sunulmamalı. */}
             <fieldset disabled={busy || ads === null}>
               <label className="ss-label">
                 {t.business}
@@ -194,7 +203,7 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
                   onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                 />
               </label>
-              <p>{t.imageHint}</p>
+              <p className={styles.muted}>{t.imageHint}</p>
               <label className={styles.check}>
                 <input
                   type="checkbox"
@@ -217,23 +226,43 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
           </form>
         </PanelBody>
       </Panel>
-      {loading ? (
+      {loadError ? (
+        <Panel>
+          <PanelBody>
+            <ErrorBlock
+              title={loadError}
+              actions={<RetryButton label={messages.shell.retry} onClick={() => void load()} />}
+            />
+          </PanelBody>
+        </Panel>
+      ) : loading ? (
         <p role="status">{t.loading}</p>
       ) : ads === null ? null : !ads.length ? (
-        <p>{t.empty}</p>
+        <Panel>
+          <PanelBody>
+            <EmptyBlock title={t.empty} />
+          </PanelBody>
+        </Panel>
       ) : (
         ads.map((ad) => (
           <Panel key={ad.publicId}>
             <PanelBody>
               {ad.imageUrl ? (
-                <img className={styles.image} src={ad.imageUrl} alt={ad.title} />
+                <img
+                  className={styles.image}
+                  src={ad.imageUrl}
+                  alt={ad.title}
+                  loading="lazy"
+                  decoding="async"
+                />
               ) : null}
-              <h2>{ad.title}</h2>
-              <p>
+              <h2 className="ss-row__title">{ad.title}</h2>
+              <p className="ss-row__meta">
                 {ad.organizationName} · {ad.active ? t.active : t.inactive}
               </p>
               <p className={styles.body}>{ad.body}</p>
               <button
+                type="button"
                 className="ss-button ss-button--secondary"
                 disabled={busy}
                 onClick={() => {

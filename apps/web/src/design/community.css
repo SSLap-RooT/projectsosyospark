@@ -2148,6 +2148,15 @@
   line-height: 1.45;
 }
 
+/* Form doğrulama mesajı: alanın hemen altında ve ekran okuyucuya duyurulur. */
+.auction-field-error {
+  margin: 0.3rem 0 0;
+  color: var(--ss-color-danger, #b42318);
+  font-size: var(--ss-font-size-sm);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
 @media (min-width: 640px) {
   .auction-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -20,11 +20,30 @@ import {
 import { createAuction, updateAuction } from './auctions-api';
 import { FACILITY_BOOLS, categoryLabel, text, toDatetimeLocal } from './auction-shared';
 
+/*
+ * İhale oluşturma/düzenleme formu dört adımlı bir sihirbazdır. Adımlar
+ * yalnızca görsel değildir: her adım kendi alanlarını doğrular, hatalıysa
+ * ilerlemez. Aksi hâlde gizlenen adımdaki zorunlu alanlar tarayıcı
+ * doğrulamasından kaçar ve kaydetme sunucudan genel bir hata ile dönerdi.
+ */
+
+const DESCRIPTION_MIN = 40;
+const DESCRIPTION_MAX = 8000;
+const BENEFIT_TITLE_MAX = 160;
+const BENEFIT_DESCRIPTION_MAX = 1000;
+const BENEFIT_MAX_COUNT = 20;
+const CAPACITY_MAX = 1_000_000;
+const PAYMENT_HOURS_MAX = 168;
+const LAST_STEP = 3;
+
 const emptyBenefit = (): AuctionCodeHolderBenefit => ({ title: '', description: '' });
 
 function facilitiesFrom(value: AuctionRequiredFacilities | undefined): AuctionRequiredFacilities {
   return { ...(value ?? {}) };
 }
+
+/** Alan adı → hata mesajı. Alan adları girdilerin `name` özniteliğiyle aynıdır. */
+type FieldErrors = Record<string, string>;
 
 export function AuctionAdminForm({
   locale,
@@ -41,6 +60,8 @@ export function AuctionAdminForm({
   const [step, setStep] = useState(0);
   const [events, setEvents] = useState<Event[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [focusTarget, setFocusTarget] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [eventPublicId, setEventPublicId] = useState(existing?.eventPublicId ?? '');
   const [organizationDescription, setOrganizationDescription] = useState(
@@ -67,6 +88,14 @@ export function AuctionAdminForm({
       .catch(() => undefined);
   }, []);
 
+  // Adım değişince hatalı alan görünür olduktan sonra odaklanır.
+  useEffect(() => {
+    if (!focusTarget) return;
+    const field = document.querySelector<HTMLElement>(`[name="${focusTarget}"]`);
+    field?.focus();
+    setFocusTarget(null);
+  }, [focusTarget, step]);
+
   const selectedEvent = events.find((item) => item.publicId === eventPublicId) ?? null;
 
   function toggleFacility(key: BusinessFacilityBooleanKey, on: boolean) {
@@ -78,14 +107,99 @@ export function AuctionAdminForm({
     });
   }
 
+  /**
+   * Adımın kendi alanlarını durumdan doğrular; gizli adımlar DOM'da olmadığı
+   * için doğrulama girdilere değil state'e dayanır.
+   */
+  function validateStep(index: number): FieldErrors {
+    const next: FieldErrors = {};
+    if (index === 0) {
+      if (!existing && !eventPublicId) next.eventPublicId = t.selectEvent;
+      const description = organizationDescription.trim();
+      if (!description) next.organizationDescription = t.requiredField;
+      else if (description.length < DESCRIPTION_MIN)
+        next.organizationDescription = t.descriptionTooShort;
+      else if (description.length > DESCRIPTION_MAX)
+        next.organizationDescription = t.descriptionTooShort;
+    }
+    if (index === 1) {
+      if (!Number.isInteger(minimumCapacity) || minimumCapacity < 1)
+        next.minimumCapacity = t.invalidNumber;
+      else if (minimumCapacity > CAPACITY_MAX) next.minimumCapacity = t.capacityRange;
+      if (!Number.isInteger(requiredParticipationCredits) || requiredParticipationCredits < 1)
+        next.requiredParticipationCredits = t.creditsRange;
+    }
+    if (index === 2) {
+      if (benefits.length > BENEFIT_MAX_COUNT) next.benefits = t.tooManyBenefits;
+      else {
+        for (const [position, benefit] of benefits.entries()) {
+          const title = benefit.title.trim();
+          const description = benefit.description.trim();
+          // Tamamen boş satırlar kaydederken atlanır; yarım satır hatadır.
+          if (!title && !description) continue;
+          if (!title || !description) next.benefits = t.benefitIncomplete;
+          else if (title.length > BENEFIT_TITLE_MAX) next.benefits = t.benefitTitleTooLong;
+          else if (description.length > BENEFIT_DESCRIPTION_MAX)
+            next.benefits = t.benefitDescriptionTooLong;
+          if (next.benefits) {
+            setFocusTarget(`benefit-title-${position}`);
+            break;
+          }
+        }
+      }
+    }
+    if (index === 3) {
+      const opens = opensAt ? new Date(opensAt) : null;
+      const closes = closesAt ? new Date(closesAt) : null;
+      if (!opens || Number.isNaN(opens.getTime())) next.opensAt = t.invalidDates;
+      if (!closes || Number.isNaN(closes.getTime())) next.closesAt = t.invalidDates;
+      if (!next.opensAt && !next.closesAt && opens && closes && closes <= opens)
+        next.closesAt = t.closesBeforeOpens;
+      if (
+        existing?.financialModel === 'legacy_money' &&
+        (!Number.isInteger(paymentWindowHours) ||
+          paymentWindowHours < 1 ||
+          paymentWindowHours > PAYMENT_HOURS_MAX)
+      )
+        next.paymentWindowHours = t.paymentHoursRange;
+    }
+    return next;
+  }
+
+  function revealErrors(index: number, stepErrors: FieldErrors) {
+    setErrors(stepErrors);
+    if (index !== step) setStep(index);
+    const field = Object.keys(stepErrors)[0];
+    if (field) setFocusTarget(field);
+  }
+
   async function save(formEvent: FormEvent<HTMLFormElement>) {
     formEvent.preventDefault();
-    if (busy || step < 3) {
-      if (step < 3) setStep((value) => Math.min(3, value + 1));
+    if (busy) return;
+    setError(null);
+
+    // "Devam" yalnızca açık adımı doğrular; kaydetmeden önce tüm adımlar
+    // yeniden kontrol edilir, çünkü gizli adımların alanları DOM'da değildir.
+    const currentErrors = validateStep(step);
+    if (Object.keys(currentErrors).length > 0) {
+      revealErrors(step, currentErrors);
       return;
     }
+    if (step < LAST_STEP) {
+      setErrors({});
+      setStep(step + 1);
+      return;
+    }
+    for (let index = 0; index < LAST_STEP; index += 1) {
+      const stepErrors = validateStep(index);
+      if (Object.keys(stepErrors).length > 0) {
+        revealErrors(index, stepErrors);
+        return;
+      }
+    }
+
     setBusy(true);
-    setError(null);
+    setErrors({});
     const payload = {
       requiredParticipationCredits,
       scope: scope === 'district' ? ('district' as const) : ('province' as const),
@@ -112,41 +226,39 @@ export function AuctionAdminForm({
     }
   }
 
+  function fieldError(name: string) {
+    const message = errors[name];
+    return message ? (
+      <p className="auction-field-error" role="alert">
+        {message}
+      </p>
+    ) : null;
+  }
+
   return (
     <form
       className="ss-form ss-form--wizard auction-admin-form"
+      noValidate
       onSubmit={(event) => void save(event)}
     >
       {error ? <InlineAlert>{error}</InlineAlert> : null}
       <ol className="ss-steps">
         {steps.map((label, index) => (
-          <li key={label} className={index === step ? 'is-active' : index < step ? 'is-done' : ''}>
+          <li
+            key={label}
+            className={index === step ? 'is-active' : index < step ? 'is-done' : ''}
+            aria-current={index === step ? 'step' : undefined}
+          >
             {label}
           </li>
         ))}
       </ol>
+      {/* Alan hataları kendi başına duyurulur; bu özet yalnızca neden
+          ilerlenmediğini açıklar, bu yüzden canlı bölge değildir. */}
+      {Object.keys(errors).length > 0 ? <p className="auction-field-error">{t.fixErrors}</p> : null}
 
       {step === 0 ? (
         <fieldset className="ss-fieldset">
-          <label className="ss-label">
-            Gerekli Katılım Hakkı
-            <input
-              type="number"
-              min={1}
-              step={1}
-              required
-              value={requiredParticipationCredits}
-              disabled={existing?.participationLocked}
-              onChange={(event) => setRequiredParticipationCredits(Number(event.target.value))}
-            />
-          </label>
-          <p>
-            İhaleye katılan her işletmeden bu kadar Katılım Hakkı geçici olarak ayrılır. Kazananın
-            hakkı kullanılır, diğer işletmelerin hakları geri açılır.
-          </p>
-          {existing?.participationLocked ? (
-            <p>İlk işletme katıldığı için gerekli Katılım Hakkı değiştirilemez.</p>
-          ) : null}
           <legend>{t.stepOrg}</legend>
           <label className="ss-label">
             {t.event}
@@ -156,6 +268,7 @@ export function AuctionAdminForm({
               disabled={Boolean(existing)}
               value={eventPublicId}
               suppressHydrationWarning
+              aria-invalid={Boolean(errors.eventPublicId)}
               onChange={(event) => setEventPublicId(event.target.value)}
             >
               <option value="">{t.event}</option>
@@ -166,6 +279,7 @@ export function AuctionAdminForm({
               ))}
             </select>
           </label>
+          {fieldError('eventPublicId')}
           {selectedEvent || existing ? (
             <dl className="auction-facts">
               <div>
@@ -223,15 +337,17 @@ export function AuctionAdminForm({
           <label className="ss-label">
             {t.orgDescription}
             <textarea
+              name="organizationDescription"
               rows={8}
-              required={step === 0}
-              minLength={40}
+              required
               value={organizationDescription}
               suppressHydrationWarning
+              aria-invalid={Boolean(errors.organizationDescription)}
               onChange={(event) => setOrganizationDescription(event.target.value)}
             />
             <span className="ss-help">{t.orgDescriptionHelp}</span>
           </label>
+          {fieldError('organizationDescription')}
         </fieldset>
       ) : null}
 
@@ -241,14 +357,43 @@ export function AuctionAdminForm({
           <label className="ss-label">
             {t.capacity}
             <input
+              name="minimumCapacity"
               type="number"
               min={1}
+              max={CAPACITY_MAX}
+              step={1}
               required
               value={minimumCapacity}
               suppressHydrationWarning
+              aria-invalid={Boolean(errors.minimumCapacity)}
               onChange={(event) => setMinimumCapacity(Number(event.target.value))}
             />
+            <span className="ss-help">{t.minCapacity.replace('{n}', String(minimumCapacity))}</span>
           </label>
+          {fieldError('minimumCapacity')}
+          <label className="ss-label">
+            {t.credits}
+            <input
+              name="requiredParticipationCredits"
+              type="number"
+              min={1}
+              step={1}
+              required
+              value={requiredParticipationCredits}
+              disabled={existing?.participationLocked}
+              suppressHydrationWarning
+              aria-invalid={Boolean(errors.requiredParticipationCredits)}
+              aria-describedby="auction-credits-help"
+              onChange={(event) => setRequiredParticipationCredits(Number(event.target.value))}
+            />
+            <span className="ss-help" id="auction-credits-help">
+              {t.creditsHelp}
+            </span>
+          </label>
+          {existing?.participationLocked ? (
+            <p className="auction-doc__muted">{t.creditsLocked}</p>
+          ) : null}
+          {fieldError('requiredParticipationCredits')}
           <div className="auction-facility-picks">
             {FACILITY_BOOLS.map((key) => (
               <label key={key} className="auction-check-label">
@@ -295,6 +440,8 @@ export function AuctionAdminForm({
                 <label className="ss-label">
                   {t.benefitTitle}
                   <input
+                    name={`benefit-title-${index}`}
+                    maxLength={BENEFIT_TITLE_MAX}
                     value={item.title}
                     suppressHydrationWarning
                     onChange={(event) =>
@@ -309,7 +456,9 @@ export function AuctionAdminForm({
                 <label className="ss-label">
                   {t.benefitDescription}
                   <textarea
+                    name={`benefit-description-${index}`}
                     rows={3}
+                    maxLength={BENEFIT_DESCRIPTION_MAX}
                     value={item.description}
                     suppressHydrationWarning
                     onChange={(event) =>
@@ -336,14 +485,17 @@ export function AuctionAdminForm({
               </li>
             ))}
           </ul>
-          <button
-            type="button"
-            className="ss-button ss-button--secondary ss-button--sm"
-            onClick={() => setBenefits((current) => [...current, emptyBenefit()])}
-          >
-            <IconPlus size={16} />
-            {t.addBenefit}
-          </button>
+          {benefits.length < BENEFIT_MAX_COUNT ? (
+            <button
+              type="button"
+              className="ss-button ss-button--secondary ss-button--sm"
+              onClick={() => setBenefits((current) => [...current, emptyBenefit()])}
+            >
+              <IconPlus size={16} />
+              {t.addBenefit}
+            </button>
+          ) : null}
+          {fieldError('benefits')}
         </fieldset>
       ) : null}
 
@@ -367,20 +519,24 @@ export function AuctionAdminForm({
             <label className="ss-label">
               {t.opensAt}
               <input
+                name="opensAt"
                 type="datetime-local"
                 required
                 value={opensAt}
                 suppressHydrationWarning
+                aria-invalid={Boolean(errors.opensAt)}
                 onChange={(event) => setOpensAt(event.target.value)}
               />
             </label>
             <label className="ss-label">
               {t.closesAt}
               <input
+                name="closesAt"
                 type="datetime-local"
                 required
                 value={closesAt}
                 suppressHydrationWarning
+                aria-invalid={Boolean(errors.closesAt)}
                 onChange={(event) => setClosesAt(event.target.value)}
               />
             </label>
@@ -388,16 +544,21 @@ export function AuctionAdminForm({
               <label className="ss-label">
                 {t.paymentHours}
                 <input
+                  name="paymentWindowHours"
                   type="number"
                   min={1}
-                  max={168}
+                  max={PAYMENT_HOURS_MAX}
                   value={paymentWindowHours}
                   suppressHydrationWarning
+                  aria-invalid={Boolean(errors.paymentWindowHours)}
                   onChange={(event) => setPaymentWindowHours(Number(event.target.value))}
                 />
               </label>
             ) : null}
           </div>
+          {fieldError('opensAt')}
+          {fieldError('closesAt')}
+          {fieldError('paymentWindowHours')}
         </fieldset>
       ) : null}
 
@@ -406,13 +567,17 @@ export function AuctionAdminForm({
           <button
             type="button"
             className="ss-button ss-button--secondary"
-            onClick={() => setStep((value) => Math.max(0, value - 1))}
+            onClick={() => {
+              setErrors({});
+              setError(null);
+              setStep((value) => Math.max(0, value - 1));
+            }}
           >
             {t.back}
           </button>
         ) : null}
         <button type="submit" className="ss-button ss-button--primary" disabled={busy}>
-          {step < 3 ? t.next : t.save}
+          {step < LAST_STEP ? t.next : t.save}
         </button>
       </div>
     </form>

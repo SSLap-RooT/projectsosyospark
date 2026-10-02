@@ -26,19 +26,6 @@
   overflow-wrap: anywhere;
 }
 
-.status {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 1rem;
-}
-
-.upload {
-  margin-top: 1.5rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--ss-color-border-subtle);
-}
-
 .filePicker {
   display: flex;
   align-items: center;

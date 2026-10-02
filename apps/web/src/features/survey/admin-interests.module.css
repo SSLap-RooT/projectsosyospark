@@ -35,18 +35,17 @@
   align-items: center;
 }
 
-.advanced {
+.fieldset {
+  display: block;
+  border: 0;
+  padding: 0;
+  margin: 0;
   min-width: 0;
 }
 
-.advanced > summary {
-  cursor: pointer;
-  min-height: var(--ss-touch-min);
-  padding: 0.75rem;
-  font-weight: var(--ss-font-weight-semibold);
-}
-
-.advanced :global(.ss-row) {
+/* Kategori satırları dar ekranda taşmasın; liste artık katlanır bölümün
+   değil, sekme içeriğinin parçası. */
+.fieldset :global(.ss-row) {
   flex-wrap: wrap;
   overflow-wrap: anywhere;
 }

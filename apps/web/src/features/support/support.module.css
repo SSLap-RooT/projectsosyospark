@@ -61,6 +61,22 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.muted {
+  margin: 0;
+  color: var(--ss-color-text-muted);
+  font-size: var(--ss-font-size-sm);
+}
+.audience {
+  margin: 0 0 1rem;
+  font-weight: var(--ss-font-weight-semibold);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
 .image {
   width: 100%;
   max-width: 24rem;
