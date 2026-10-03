@@ -514,3 +514,36 @@ describe('admin group persistence and audit', () => {
     expect(calls.filter(({ text }) => /^(update|insert)/.test(text))).toEqual([]);
   });
 });
+
+describe('locked expired event decisions', () => {
+  it.each([true, false])('requires admin scope for expired rejection: %s', async (authorized) => {
+    const { event, events, calls } = setup();
+    event.status = 'pending_approval';
+    event.endsAt = now;
+    const result = events.transitionEvent({
+      eventId: event.id,
+      actorUserId: scope.userId,
+      fromStatus: 'pending_approval',
+      toStatus: 'rejected',
+      reason: 'Expired',
+      now,
+      directPublish: false,
+      ...(authorized ? { adminScope: scope } : {}),
+    });
+    if (authorized) {
+      await expect(result).resolves.toBe(true);
+      expect(calls.some(({ text }) => text.startsWith('insert into event_status_history'))).toBe(
+        true,
+      );
+      expect(calls.some(({ text }) => text.startsWith('insert into admin_audit_events'))).toBe(
+        true,
+      );
+    } else {
+      await expect(result).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'EVENT_ENDED_READ_ONLY' },
+      });
+      expect(calls.some(({ text }) => /^(update|insert)/.test(text))).toBe(false);
+    }
+  });
+});

@@ -448,3 +448,46 @@ describe('admin event cancellation', () => {
     expect(events.findByPublicIdForAdmin).toHaveBeenCalledOnce();
   });
 });
+
+describe('expired pending event decisions', () => {
+  it.each([-1, 0, 1])('allows authorized rejection at end offset %s ms', async (offset) => {
+    const { event, eventService, events } = setup();
+    event.status = 'pending_approval';
+    vi.setSystemTime(end.getTime() + offset);
+    await eventService.adminDecision(scope, event.publicId, 'reject', {
+      reason: 'Expired application',
+    });
+    expect(events.transitionEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fromStatus: 'pending_approval',
+        toStatus: 'rejected',
+        adminScope: scope,
+      }),
+    );
+  });
+
+  it.each(['approve', 'request-changes'] as const)('blocks expired %s', async (action) => {
+    const { event, eventService, events } = setup();
+    event.status = 'pending_approval';
+    vi.setSystemTime(end);
+    await expect(
+      eventService.adminDecision(scope, event.publicId, action, { reason: 'Reviewed' }),
+    ).rejects.toMatchObject({ status: 409, response: { code: 'EVENT_ENDED_READ_ONLY' } });
+    expect(events.transitionEvent).not.toHaveBeenCalled();
+  });
+
+  it('preserves geographic authority for rejection', async () => {
+    const { event, eventService, events } = setup();
+    event.status = 'pending_approval';
+    vi.setSystemTime(end);
+    await expect(
+      eventService.adminDecision(
+        { ...scope, adminDistrictId: 'elsewhere' },
+        event.publicId,
+        'reject',
+        { reason: 'Expired' },
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(events.transitionEvent).not.toHaveBeenCalled();
+  });
+});

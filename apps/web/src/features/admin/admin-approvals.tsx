@@ -4,12 +4,15 @@ import type {
   Event,
   Group,
   LocationChangeRequestStatus,
+  OrganizationDocument,
+  OrganizationDocumentType,
   OrganizationManage,
+  OrganizationType,
 } from '@sosyospark/contracts';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { DetailDrawer, DetailTrigger } from '../../components/detail-drawer';
-import { formatDateTime } from '../../components/format';
+import { formatDateTime, formatFileSize } from '../../components/format';
 import { IconCalendar, IconCheck, IconClose, IconEdit, IconMapPin } from '../../components/icons';
 import { StatusBadge } from '../../components/status-badge';
 import {
@@ -24,6 +27,7 @@ import { eventPath, groupPath, organizationPath, publicUserPath } from '../auth/
 import { getMessages, type Locale } from '../locale';
 import { approvalsCopy } from './admin-approvals-copy';
 import { copy } from './admin-copy';
+import { adminErrorDescriber, adminErrorText } from './admin-error';
 import { AdminFilterBar, statusOptions } from './admin-filter-bar';
 import { eventCategoryName, groupCategoryName } from './admin-labels';
 import {
@@ -40,9 +44,13 @@ import {
   decideLocationChangeRequest,
   decideOrganization,
   fetchLocationChangeRequests,
+  fetchOrganizationDocuments,
   fetchPendingEvents,
   fetchPendingGroups,
   fetchPendingOrganizations,
+  fetchActiveOrganizations,
+  organizationDocumentContentUrl,
+  reviewOrganizationDocument,
   type ApprovalDecision,
 } from './admin-api';
 
@@ -74,7 +82,7 @@ export function LocationChangeQueue({ locale }: { locale: Locale }) {
       nextCursor: null,
     }),
     t.error,
-    { key: status },
+    { key: status, describeError: adminErrorDescriber(locale) },
   );
 
   const active = (queue.items ?? []).find((item) => item.id === openId) ?? null;
@@ -279,6 +287,22 @@ export function LocationChangeQueue({ locale }: { locale: Locale }) {
 
 /* ------------------------------------------------------- kuruluş başvuruları */
 
+/**
+ * Arka ucun onay ön koşulu: işletmede vergi levhası, diğer türlerde resmî
+ * yetki belgesi kabul edilmiş olmalı (`requiredAcceptedDocumentExists`).
+ * Arayüz bu kuralı yalnızca önceden uyarır; zorunlu uygulama arka uçtadır.
+ */
+function requiredDocumentType(type: OrganizationType): OrganizationDocumentType {
+  return type === 'business' ? 'tax_certificate' : 'official_authorization';
+}
+
+function documentTone(status: OrganizationDocument['status']) {
+  if (status === 'accepted') return 'success' as const;
+  if (status === 'rejected') return 'danger' as const;
+  if (status === 'superseded') return 'neutral' as const;
+  return 'warning' as const;
+}
+
 export function OrganizationQueue({
   locale,
   type,
@@ -286,27 +310,142 @@ export function OrganizationQueue({
   locale: Locale;
   type?: 'business' | 'institution';
 }) {
+  const c = approvalsCopy[locale];
+  const t = copy[locale];
+  const [status, setStatus] = useState<'pending_approval' | 'active'>('pending_approval');
+  return (
+    <>
+      <AdminFilterBar
+        filters={[
+          {
+            id: 'organization-status',
+            label: c.organizationStatus,
+            value: status,
+            options: [
+              { value: 'pending_approval', label: t.pendingSection },
+              { value: 'active', label: c.activeOrganizations },
+            ],
+            onChange: (value) => setStatus(value === 'active' ? 'active' : 'pending_approval'),
+          },
+        ]}
+      />
+      <OrganizationStatusQueue
+        key={`${type ?? 'all'}:${status}`}
+        locale={locale}
+        status={status}
+        {...(type ? { type } : {})}
+      />
+    </>
+  );
+}
+
+function OrganizationStatusQueue({
+  locale,
+  type,
+  status,
+}: {
+  locale: Locale;
+  type?: 'business' | 'institution';
+  status: 'pending_approval' | 'active';
+}) {
   const t = copy[locale];
   const c = approvalsCopy[locale];
   const messages = getMessages(locale);
   const [openId, setOpenId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [documents, setDocuments] = useState<OrganizationDocument[] | null>(null);
+  const [documentsError, setDocumentsError] = useState<string | null>(null);
   const reasons = useRowReasons();
 
-  const queue = useQueue<OrganizationManage>(async (cursor) => {
-    const page = await fetchPendingOrganizations({
-      limit: 20,
-      ...(cursor ? { cursor } : {}),
-      ...(type ? { type } : {}),
-    });
-    return { items: page.organizations, nextCursor: page.nextCursor };
-  }, t.error);
+  const queue = useQueue<OrganizationManage>(
+    async (cursor) => {
+      const page = await (
+        status === 'active' ? fetchActiveOrganizations : fetchPendingOrganizations
+      )({
+        limit: 20,
+        ...(cursor ? { cursor } : {}),
+        ...(type ? { type } : {}),
+      });
+      return { items: page.organizations, nextCursor: page.nextCursor };
+    },
+    t.error,
+    { describeError: adminErrorDescriber(locale) },
+  );
 
-  function decide(organization: OrganizationManage, decision: ApprovalDecision) {
+  const openOrganization = (queue.items ?? []).find((item) => item.publicId === openId) ?? null;
+  const requiredDocument = openOrganization ? requiredDocumentType(openOrganization.type) : null;
+  const requiredAccepted =
+    documents?.some(
+      (document) => document.documentType === requiredDocument && document.status === 'accepted',
+    ) ?? false;
+  // Belgeler yüklenene kadar onay engellenmez; kararı arka uç zaten doğrular.
+  const approveBlocked = documents !== null && !requiredAccepted;
+
+  const loadDocuments = useCallback(
+    async (organizationPublicId: string) => fetchOrganizationDocuments(organizationPublicId),
+    [],
+  );
+
+  // Drawer açıldığında belgeler çekilir; onay ön koşulu buradan görünür olur.
+  useEffect(() => {
+    if (!openId) {
+      setDocuments(null);
+      setDocumentsError(null);
+      return;
+    }
+    let cancelled = false;
+    setDocuments(null);
+    setDocumentsError(null);
+    void (async () => {
+      try {
+        const found = await loadDocuments(openId);
+        if (!cancelled) setDocuments(found);
+      } catch (cause) {
+        if (!cancelled) setDocumentsError(adminErrorText(locale, cause, t.error));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [loadDocuments, locale, openId, t.error]);
+
+  function review(
+    organization: OrganizationManage,
+    document: OrganizationDocument,
+    action: 'accept' | 'reject',
+  ) {
     const reason = reasons.get(organization.publicId).trim();
-    // Onayda gerekçe anlamsızdır; yalnızca ret/düzeltme kararında zorunludur.
+    if (action === 'reject' && !reason) {
+      setDocumentsError(c.documentRejectReasonRequired);
+      return;
+    }
+    setDocumentsError(null);
+    void queue.run(
+      () =>
+        reviewOrganizationDocument(
+          document.publicId,
+          action,
+          action === 'reject' ? reason : undefined,
+        ),
+      async () => {
+        setDocuments(await fetchOrganizationDocuments(organization.publicId));
+      },
+      (cause) => setDocumentsError(adminErrorText(locale, cause, t.error)),
+    );
+  }
+
+  function decide(
+    organization: OrganizationManage,
+    decision: ApprovalDecision | 'suspend' | 'close',
+  ) {
+    const reason = reasons.get(organization.publicId).trim();
+    // Diğer kararlar için gerekçe zorunludur.
     if (decision !== 'approve' && !reason) {
       setFormError(t.reasonRequired);
+      return;
+    }
+    if (decision === 'approve' && approveBlocked) {
+      setFormError(c.requiredDocumentMissing);
       return;
     }
     setFormError(null);
@@ -328,7 +467,7 @@ export function OrganizationQueue({
   return (
     <QueueShell
       locale={locale}
-      heading={t.pendingSection}
+      heading={status === 'active' ? c.activeOrganizations : t.pendingSection}
       forbidden={queue.forbidden}
       error={queue.error}
       items={queue.items}
@@ -375,41 +514,67 @@ export function OrganizationQueue({
                 footer={
                   <>
                     {formError ? <InlineAlert>{formError}</InlineAlert> : null}
+                    {/* Onay, kabul edilmiş bir zorunlu belgeye bağlıdır; engel
+                        düğmeye basıldıktan sonra değil, öncesinde görünmelidir. */}
+                    {organization.status === 'pending_approval' && !formError && approveBlocked ? (
+                      <InlineAlert>{c.requiredDocumentMissing}</InlineAlert>
+                    ) : null}
                     <DecisionBar
                       t={t}
                       busy={queue.busy}
                       reason={reasons.get(organization.publicId)}
                       onReason={(value) => reasons.set(organization.publicId, value)}
                       actions={
-                        <>
-                          <button
-                            type="button"
-                            className="ss-button ss-button--primary ss-button--sm"
-                            disabled={queue.busy}
-                            onClick={() => decide(organization, 'approve')}
-                          >
-                            <IconCheck size={16} />
-                            {t.approve}
-                          </button>
-                          <button
-                            type="button"
-                            className="ss-button ss-button--secondary ss-button--sm"
-                            disabled={queue.busy}
-                            onClick={() => decide(organization, 'request-changes')}
-                          >
-                            <IconEdit size={16} />
-                            {t.requestChanges}
-                          </button>
-                          <button
-                            type="button"
-                            className="ss-button ss-button--ghost ss-button--sm"
-                            disabled={queue.busy}
-                            onClick={() => decide(organization, 'reject')}
-                          >
-                            <IconClose size={16} />
-                            {t.reject}
-                          </button>
-                        </>
+                        organization.status === 'active' ? (
+                          <>
+                            <button
+                              type="button"
+                              className="ss-button ss-button--secondary ss-button--sm"
+                              disabled={queue.busy}
+                              onClick={() => decide(organization, 'suspend')}
+                            >
+                              {t.suspend}
+                            </button>
+                            <button
+                              type="button"
+                              className="ss-button ss-button--ghost ss-button--sm"
+                              disabled={queue.busy}
+                              onClick={() => decide(organization, 'close')}
+                            >
+                              {c.closeOrganization}
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className="ss-button ss-button--primary ss-button--sm"
+                              disabled={queue.busy || approveBlocked}
+                              onClick={() => decide(organization, 'approve')}
+                            >
+                              <IconCheck size={16} />
+                              {t.approve}
+                            </button>
+                            <button
+                              type="button"
+                              className="ss-button ss-button--secondary ss-button--sm"
+                              disabled={queue.busy}
+                              onClick={() => decide(organization, 'request-changes')}
+                            >
+                              <IconEdit size={16} />
+                              {t.requestChanges}
+                            </button>
+                            <button
+                              type="button"
+                              className="ss-button ss-button--ghost ss-button--sm"
+                              disabled={queue.busy}
+                              onClick={() => decide(organization, 'reject')}
+                            >
+                              <IconClose size={16} />
+                              {t.reject}
+                            </button>
+                          </>
+                        )
                       }
                     />
                   </>
@@ -500,6 +665,74 @@ export function OrganizationQueue({
                     </p>
                   </section>
                 ))}
+
+                <section>
+                  <h3 className="adm-detail__title">{c.documentsSection}</h3>
+                  {documentsError ? <InlineAlert>{documentsError}</InlineAlert> : null}
+                  {documents === null && !documentsError ? (
+                    <p className="adm-detail__text">{t.loading}</p>
+                  ) : documents?.length === 0 ? (
+                    <p className="adm-detail__text">{c.documentsEmpty}</p>
+                  ) : (
+                    <ul className="adm-documents">
+                      {(documents ?? []).map((document) => {
+                        const isRequired = document.documentType === requiredDocument;
+                        return (
+                          <li key={document.publicId} className="adm-documents__item">
+                            <div className="adm-documents__head">
+                              <span className="adm-documents__name">
+                                {c.documentTypes[document.documentType]}
+                                {isRequired ? (
+                                  <StatusTag tone="info" plain>
+                                    {c.documentRequired}
+                                  </StatusTag>
+                                ) : null}
+                              </span>
+                              <StatusTag tone={documentTone(document.status)}>
+                                {c.documentStatuses[document.status]}
+                              </StatusTag>
+                            </div>
+                            <p className="adm-documents__meta">
+                              {document.mimeType} · {formatFileSize(document.sizeBytes)} ·{' '}
+                              <span suppressHydrationWarning>
+                                {formatDateTime(document.createdAt, locale)}
+                              </span>
+                            </p>
+                            {document.rejectionReason ? (
+                              <p className="adm-detail__text">{document.rejectionReason}</p>
+                            ) : null}
+                            <div className="ss-btn-row">
+                              <a
+                                className="ss-button ss-button--secondary ss-button--sm"
+                                href={organizationDocumentContentUrl(document.publicId)}
+                                target="_blank"
+                                rel="noreferrer noopener"
+                              >
+                                {c.documentOpen}
+                              </a>
+                              <button
+                                type="button"
+                                className="ss-button ss-button--primary ss-button--sm"
+                                disabled={queue.busy || document.status === 'accepted'}
+                                onClick={() => review(organization, document, 'accept')}
+                              >
+                                {c.documentAccept}
+                              </button>
+                              <button
+                                type="button"
+                                className="ss-button ss-button--ghost ss-button--sm"
+                                disabled={queue.busy || document.status === 'rejected'}
+                                onClick={() => review(organization, document, 'reject')}
+                              >
+                                {c.documentReject}
+                              </button>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
               </DetailDrawer>
             </li>
           );
@@ -522,7 +755,9 @@ export function GroupQueue({ locale }: { locale: Locale }) {
   const [formError, setFormError] = useState<string | null>(null);
   const reasons = useRowReasons();
 
-  const queue = useQueue<Group>((cursor) => fetchPendingGroups(cursor), t.error);
+  const queue = useQueue<Group>((cursor) => fetchPendingGroups(cursor), t.error, {
+    describeError: adminErrorDescriber(locale),
+  });
 
   function decide(group: Group, decision: ApprovalDecision) {
     const reason = reasons.get(group.publicId).trim();
@@ -679,9 +914,15 @@ export function EventQueue({ locale }: { locale: Locale }) {
   const [formError, setFormError] = useState<string | null>(null);
   const reasons = useRowReasons();
 
-  const queue = useQueue<Event>((cursor) => fetchPendingEvents(cursor), t.error);
+  const queue = useQueue<Event>((cursor) => fetchPendingEvents(cursor), t.error, {
+    describeError: adminErrorDescriber(locale),
+  });
 
   function decide(event: Event, decision: ApprovalDecision) {
+    if (decision !== 'reject' && new Date(event.endsAt).getTime() <= Date.now()) {
+      setFormError(c.expiredPendingEvent);
+      return;
+    }
     const reason = reasons.get(event.publicId).trim();
     if (decision !== 'approve' && !reason) {
       setFormError(t.reasonRequired);
@@ -735,6 +976,9 @@ export function EventQueue({ locale }: { locale: Locale }) {
               footer={
                 <>
                   {formError ? <InlineAlert>{formError}</InlineAlert> : null}
+                  {new Date(event.endsAt).getTime() <= Date.now() ? (
+                    <InlineAlert>{c.expiredPendingEvent}</InlineAlert>
+                  ) : null}
                   <DecisionBar
                     t={t}
                     busy={queue.busy}
@@ -745,7 +989,7 @@ export function EventQueue({ locale }: { locale: Locale }) {
                         <button
                           type="button"
                           className="ss-button ss-button--primary ss-button--sm"
-                          disabled={queue.busy}
+                          disabled={queue.busy || new Date(event.endsAt).getTime() <= Date.now()}
                           onClick={() => decide(event, 'approve')}
                         >
                           <IconCheck size={16} />
@@ -754,7 +998,7 @@ export function EventQueue({ locale }: { locale: Locale }) {
                         <button
                           type="button"
                           className="ss-button ss-button--secondary ss-button--sm"
-                          disabled={queue.busy}
+                          disabled={queue.busy || new Date(event.endsAt).getTime() <= Date.now()}
                           onClick={() => decide(event, 'request-changes')}
                         >
                           <IconEdit size={16} />

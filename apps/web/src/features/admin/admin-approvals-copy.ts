@@ -29,6 +29,11 @@ export const approvalsCopy = {
 
     // --- kuruluş (işletme / kurum) ---
     applicationSection: 'Başvuru bilgileri',
+    organizationStatus: 'Kuruluş durumu',
+    activeOrganizations: 'Aktif kuruluşlar',
+    closeOrganization: 'Kuruluşu kapat',
+    expiredPendingEvent:
+      'Bu etkinliğin bitiş tarihi geçti. Başvuruyu gerekçe girerek reddedebilirsiniz; onay ve düzeltme isteği artık kullanılamaz.',
     organizationProfiles: 'Profiller',
     legalName: 'Ticari unvan',
     registrationNumber: 'Sicil / vergi numarası',
@@ -42,6 +47,29 @@ export const approvalsCopy = {
     amenities: 'Olanaklar',
     noAmenities: 'Olanak belirtilmedi',
     openProfilePage: 'Profili aç',
+
+    // --- kuruluş belgeleri ---
+    documentsSection: 'Belgeler',
+    documentsLoadError: 'Belgeler yüklenemedi.',
+    documentsEmpty: 'Bu kuruluşa yüklenmiş belge yok.',
+    documentRequired: 'Onay için zorunlu',
+    documentOpen: 'Belgeyi aç',
+    documentAccept: 'Kabul et',
+    documentReject: 'Reddet',
+    documentRejectReasonRequired: 'Belgeyi reddetmek için gerekçe gir.',
+    requiredDocumentMissing: 'Onaydan önce zorunlu belgenin kabul edilmesi gerekir.',
+    documentTypes: {
+      tax_certificate: 'Vergi levhası',
+      official_authorization: 'Resmî yetki belgesi',
+      registration_document: 'Kayıt belgesi',
+      other: 'Diğer belge',
+    },
+    documentStatuses: {
+      pending: 'İnceleniyor',
+      accepted: 'Kabul edildi',
+      rejected: 'Reddedildi',
+      superseded: 'Geçersiz kılındı',
+    },
 
     // --- grup ---
     groupSection: 'Grup bilgileri',
@@ -92,6 +120,11 @@ export const approvalsCopy = {
     profileUnavailable: 'The user profile could not be loaded.',
 
     applicationSection: 'Application detail',
+    organizationStatus: 'Organization status',
+    activeOrganizations: 'Active organizations',
+    closeOrganization: 'Close organization',
+    expiredPendingEvent:
+      'This event has ended. You can reject the application with a reason; approval and change requests are no longer available.',
     organizationProfiles: 'Profiles',
     legalName: 'Legal name',
     registrationNumber: 'Registration / tax number',
@@ -105,6 +138,28 @@ export const approvalsCopy = {
     amenities: 'Amenities',
     noAmenities: 'No amenities listed',
     openProfilePage: 'Open profile',
+
+    documentsSection: 'Documents',
+    documentsLoadError: 'Documents could not be loaded.',
+    documentsEmpty: 'No documents have been uploaded for this organization.',
+    documentRequired: 'Required for approval',
+    documentOpen: 'Open document',
+    documentAccept: 'Accept',
+    documentReject: 'Reject',
+    documentRejectReasonRequired: 'Enter a reason to reject the document.',
+    requiredDocumentMissing: 'The required document must be accepted before approval.',
+    documentTypes: {
+      tax_certificate: 'Tax certificate',
+      official_authorization: 'Official authorization',
+      registration_document: 'Registration document',
+      other: 'Other document',
+    },
+    documentStatuses: {
+      pending: 'Under review',
+      accepted: 'Accepted',
+      rejected: 'Rejected',
+      superseded: 'Superseded',
+    },
 
     groupSection: 'Group detail',
     groupMembers: 'Members',
@@ -153,6 +208,11 @@ export const approvalsCopy = {
     profileUnavailable: 'Das Nutzerprofil konnte nicht geladen werden.',
 
     applicationSection: 'Antragsdetails',
+    organizationStatus: 'Organisationsstatus',
+    activeOrganizations: 'Aktive Organisationen',
+    closeOrganization: 'Organisation schließen',
+    expiredPendingEvent:
+      'Diese Veranstaltung ist beendet. Sie können den Antrag mit einer Begründung ablehnen; Freigabe und Änderungsanfragen sind nicht mehr möglich.',
     organizationProfiles: 'Profile',
     legalName: 'Rechtlicher Name',
     registrationNumber: 'Register- / Steuernummer',
@@ -166,6 +226,28 @@ export const approvalsCopy = {
     amenities: 'Ausstattung',
     noAmenities: 'Keine Ausstattung angegeben',
     openProfilePage: 'Profil öffnen',
+
+    documentsSection: 'Dokumente',
+    documentsLoadError: 'Dokumente konnten nicht geladen werden.',
+    documentsEmpty: 'Für diese Organisation wurden keine Dokumente hochgeladen.',
+    documentRequired: 'Für die Freigabe erforderlich',
+    documentOpen: 'Dokument öffnen',
+    documentAccept: 'Akzeptieren',
+    documentReject: 'Ablehnen',
+    documentRejectReasonRequired: 'Bitte eine Begründung für die Ablehnung eingeben.',
+    requiredDocumentMissing: 'Vor der Freigabe muss das erforderliche Dokument akzeptiert werden.',
+    documentTypes: {
+      tax_certificate: 'Steuerbescheinigung',
+      official_authorization: 'Offizielle Bevollmächtigung',
+      registration_document: 'Registrierungsdokument',
+      other: 'Sonstiges Dokument',
+    },
+    documentStatuses: {
+      pending: 'In Prüfung',
+      accepted: 'Akzeptiert',
+      rejected: 'Abgelehnt',
+      superseded: 'Ersetzt',
+    },
 
     groupSection: 'Gruppendetails',
     groupMembers: 'Mitglieder',

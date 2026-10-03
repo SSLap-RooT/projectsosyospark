@@ -16,6 +16,7 @@ import {
 import { getMessages, type Locale } from '../locale';
 import { AdminApiError, fetchAdminUser } from './admin-api';
 import { copy } from './admin-copy';
+import { isStaleAdminError } from './admin-error';
 
 /*
  * Onay kuyruğu iskeleti ve karar kontrolleri.
@@ -35,6 +36,12 @@ export interface QueueOptions {
   key?: string;
   /** false iken yükleme yapılmaz (ör. üst sekme henüz açılmadıysa). */
   enabled?: boolean;
+  /**
+   * Yazma hatasını, arka ucun `code`/durum bilgisinden yerelleştirilmiş bir
+   * metne çevirir. Verilmezse (veya `null` dönerse) `errorText` kullanılır.
+   * Bkz. `admin-error.ts`.
+   */
+  describeError?: (cause: unknown) => string | null;
 }
 
 export function useQueue<T>(
@@ -42,7 +49,7 @@ export function useQueue<T>(
   errorText: string,
   options: QueueOptions = {},
 ) {
-  const { key = '', enabled = true } = options;
+  const { key = '', enabled = true, describeError } = options;
   const [items, setItems] = useState<T[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -103,7 +110,11 @@ export function useQueue<T>(
   const run = useCallback(
     async (
       action: () => Promise<unknown>,
-      after?: () => void,
+      /**
+       * Başarı sonrası yerel güncelleme. Asenkron olabilir (ör. drawer'ın
+       * bağlı listesini sunucudan tazelemek); `run` çözülmesini bekler.
+       */
+      after?: () => void | Promise<void>,
       /**
        * Çağıran, hatayı listenin üstünde değil kendi yüzeyinde (ör. drawer
        * altbilgisinde) göstermek isterse buradan yakalar. Verilmezse hata
@@ -115,16 +126,22 @@ export function useQueue<T>(
       setError(null);
       try {
         await action();
-        if (after) after();
+        if (after) await after();
         else await refresh();
       } catch (cause) {
-        if (onError) onError(cause);
-        else setError(errorText);
+        if (onError) {
+          onError(cause);
+        } else {
+          // Kayıt başka bir yönetici tarafından değiştirildiyse liste tazelenir;
+          // yoksa yönetici artık geçersiz bir satırda ısrar eder.
+          if (isStaleAdminError(cause)) await refresh();
+          setError(describeError?.(cause) ?? errorText);
+        }
       } finally {
         setBusy(false);
       }
     },
-    [errorText, refresh],
+    [describeError, errorText, refresh],
   );
 
   return {

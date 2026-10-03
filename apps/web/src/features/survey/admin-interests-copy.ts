@@ -57,6 +57,8 @@ export const interestCopy = {
     missing: 'Kayıt artık bulunamıyor. Listeyi yenileyip tekrar deneyin.',
     duplicate:
       'Bu adla oluşturulmuş bir kayıt olabilir. Listeyi kontrol edin veya farklı bir ad kullanın.',
+    duplicateQuestion:
+      'Bu soru zaten mevcut. Soru listesini kontrol edin veya farklı bir soru yazın.',
     sensitive: 'Bu ilgi alanı mevcut içerik kuralları nedeniyle eklenemiyor.',
     moveUp: 'Yukarı taşı',
     moveDown: 'Aşağı taşı',
@@ -115,6 +117,8 @@ export const interestCopy = {
     forbidden: 'Only authorized platform administrators can perform this action.',
     missing: 'This record is no longer available. Refresh the list and try again.',
     duplicate: 'A record with this name may already exist. Check the list or use another name.',
+    duplicateQuestion:
+      'This question already exists. Check the question list or enter a different question.',
     sensitive: 'This interest cannot be added under the existing content rules.',
     moveUp: 'Move up',
     moveDown: 'Move down',
@@ -174,6 +178,8 @@ export const interestCopy = {
     missing: 'Dieser Eintrag ist nicht mehr vorhanden. Laden Sie die Liste erneut.',
     duplicate:
       'Ein Eintrag mit diesem Namen könnte bereits bestehen. Prüfen Sie die Liste oder ändern Sie den Namen.',
+    duplicateQuestion:
+      'Diese Frage ist bereits vorhanden. Prüfen Sie die Fragenliste oder geben Sie eine andere Frage ein.',
     sensitive: 'Dieses Interesse ist nach den bestehenden Inhaltsregeln nicht zulässig.',
     moveUp: 'Nach oben',
     moveDown: 'Nach unten',
@@ -190,6 +196,7 @@ export function interestError(locale: Locale, error: unknown): string {
   if (error.status === 403 || error.status === 401) return t.forbidden;
   if (error.code === 'SURVEY_INTEREST_IN_USE') return t.inUse;
   if (error.code === 'SURVEY_INTEREST_EXISTS') return t.duplicate;
+  if (error.code === 'SURVEY_QUESTION_EXISTS') return t.duplicateQuestion;
   if (error.code === 'SURVEY_SENSITIVE_TAXONOMY') return t.sensitive;
   if (error.status === 404) return t.missing;
   return t.error;

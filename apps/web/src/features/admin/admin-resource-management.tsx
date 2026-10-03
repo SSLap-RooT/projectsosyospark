@@ -27,6 +27,7 @@ import {
   updateAdminEvent,
   updateAdminGroup,
 } from './admin-api';
+import { adminErrorText } from './admin-error';
 import { LoadMoreButton, QueueShell, useQueue } from './admin-queue';
 
 const copy = {
@@ -196,7 +197,9 @@ export function AdminResourceManagement({
   const [confirmId, setConfirmId] = useState<string | null>(null);
 
   const errorText = (cause: unknown) =>
-    cause instanceof AdminApiError && cause.status === 403 ? t.forbidden : t.error;
+    cause instanceof AdminApiError && cause.status === 403
+      ? t.forbidden
+      : adminErrorText(locale, cause, t.error);
 
   const queue = useQueue<Resource>(
     async (cursor) => {
@@ -215,7 +218,7 @@ export function AdminResourceManagement({
       return { items: result.events, nextCursor: result.nextCursor };
     },
     t.error,
-    { key: status },
+    { key: status, describeError: errorText },
   );
 
   const items = queue.items ?? [];

@@ -447,6 +447,51 @@
   text-decoration: underline;
 }
 
+/* Kuruluş belgeleri: onay ön koşulu burada karara bağlanır. */
+.adm-documents {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.adm-documents__item {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.75rem;
+  border: 1px solid var(--ss-color-border-subtle);
+  border-radius: var(--ss-radius-md);
+}
+
+.adm-documents__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.adm-documents__name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  font-weight: var(--ss-font-weight-semibold);
+}
+
+.adm-documents__meta {
+  margin: 0;
+  color: var(--ss-color-text-muted);
+  font-size: var(--ss-font-size-2xs);
+  overflow-wrap: anywhere;
+}
+
+/* Dokunma hedefi 44px'in altına düşmesin. */
+.adm-documents .ss-button {
+  min-height: 2.75rem;
+}
+
 .adm-filterbar__actions {
   margin-left: auto;
 }
@@ -595,6 +640,13 @@
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* Eylem ve yanındaki yetki notu tek sütunda sağa hizalanır. */
+.adm-user-sanction__action {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: end;
 }
 
 .adm-user-post {

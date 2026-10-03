@@ -123,9 +123,12 @@ export async function fetchAdminEftRequests(query?: { limit?: number; cursor?: s
   );
 }
 
-export async function approveEft(publicId: string) {
-  await json(`/api/v1/admin/finance/eft-requests/${publicId}/approve`, { method: 'POST' });
-}
+/*
+ * EFT onayı kaldırıldı: TL cüzdanı kapatıldığı için arka uç onay ucunda her
+ * isteğe 410 `TL_WALLET_RETIRED` döner ve kaydı değiştirmez. Çağrısı olmayan
+ * bir istemci yardımcısı bırakmak, düğmeyi yeniden bu uca bağlamaya davetiye
+ * olurdu; bu yüzden yardımcı da kaldırıldı. Bekleyen bildirim yalnız reddedilir.
+ */
 
 export async function rejectEft(publicId: string, reason: string) {
   await json(`/api/v1/admin/finance/eft-requests/${publicId}/reject`, {

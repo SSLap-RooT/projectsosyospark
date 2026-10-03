@@ -444,7 +444,7 @@ export class SurveyService {
 
   async adminCreateQuestion(scope: ViewerScope, input: AdminSurveyQuestionRequest) {
     this.assertAdmin(scope);
-    await this.database.sql`
+    const [created] = await this.database.sql<{ public_id: string }[]>`
       insert into survey_questions (slug, prompt, help_text, kind, required, active, position)
       values (
         ${input.slug},
@@ -455,7 +455,12 @@ export class SurveyService {
         ${input.active ?? true},
         ${input.position ?? 0}
       )
+      on conflict (slug, version) do nothing
+      returning public_id
     `;
+    if (!created) {
+      throw surveyError('SURVEY_QUESTION_EXISTS', HttpStatus.CONFLICT, 'Question already exists');
+    }
     return this.adminQuestions(scope);
   }
 

@@ -322,6 +322,121 @@ describe('API organizations integration technical acceptance', () => {
     return { invitation, token: token! };
   }
 
+  it('lists whole active organizations within decision scope and supports suspend/close', async () => {
+    const admin = await signedInAt('activeadmin');
+    await makePlatformRole({
+      userId: admin.userId,
+      role: 'province_admin',
+      provinceId: antalyaProvinceId,
+    });
+    const districtAdmin = await signedInAt('activedistrict');
+    await makePlatformRole({
+      userId: districtAdmin.userId,
+      role: 'district_admin',
+      provinceId: antalyaProvinceId,
+      districtId: muratpasaDistrictId,
+    });
+    const owner = await signedInAt('activeowner');
+    const first = await createOrganization(owner);
+    const branch = await owner.agent
+      .post(`/api/v1/organizations/${first.publicId}/profiles`)
+      .set('Origin', ORIGIN)
+      .send({
+        displayName: nextOrgName('Active branch'),
+        provinceId: antalyaProvinceId,
+        districtId: kepezDistrictId,
+      });
+    expect(branch.status).toBe(201);
+    const doc = await uploadDocument(owner, first.publicId);
+    await submit(owner, first.publicId);
+    await acceptDocument(admin, doc.publicId);
+    await approveOrganization(admin, first.publicId);
+    const secondOwner = await signedInAt('activesecond');
+    const second = await createActiveOrganization(secondOwner, admin);
+    const draft = await createOrganization(await signedInAt('activedraft'));
+    const institutionOwner = await signedInAt('activeinstitution');
+    const institution = await createOrganization(institutionOwner, { type: 'institution' });
+    const institutionDoc = await uploadDocument(
+      institutionOwner,
+      institution.publicId,
+      'official_authorization',
+    );
+    await submit(institutionOwner, institution.publicId);
+    await acceptDocument(admin, institutionDoc.publicId);
+    await approveOrganization(admin, institution.publicId);
+
+    const seen: OrganizationManage[] = [];
+    let cursor: string | null = null;
+    do {
+      const page = await admin.agent
+        .get('/api/v1/admin/organizations/active')
+        .query({ type: 'business', limit: 1, ...(cursor ? { cursor } : {}) });
+      expect(page.status).toBe(200);
+      expect(page.headers['cache-control']).toContain('no-store');
+      expect(page.body.organizations.length).toBeLessThanOrEqual(1);
+      seen.push(...page.body.organizations);
+      cursor = page.body.nextCursor;
+      expect(seen.length).toBeLessThan(100);
+    } while (cursor);
+    const ids = seen.map((org) => org.publicId);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toEqual([...ids].sort().reverse());
+    expect(ids).toEqual(expect.arrayContaining([first.publicId, second.publicId]));
+    expect(ids).not.toContain(draft.publicId);
+    expect(ids).not.toContain(institution.publicId);
+    expect(seen.find((org) => org.publicId === first.publicId)?.profiles).toHaveLength(2);
+
+    const districtList = await districtAdmin.agent
+      .get('/api/v1/admin/organizations/active')
+      .query({ limit: 50 });
+    expect(districtList.status).toBe(200);
+    expect(
+      districtList.body.organizations.map((org: OrganizationManage) => org.publicId),
+    ).not.toContain(first.publicId);
+    expect(
+      districtList.body.organizations.map((org: OrganizationManage) => org.publicId),
+    ).toContain(second.publicId);
+    const forbidden = await districtAdmin.agent
+      .post(`/api/v1/admin/organizations/${first.publicId}/suspend`)
+      .set('Origin', ORIGIN)
+      .send({ reason: 'Outside scope' });
+    expect(forbidden.status).toBe(404);
+    const memberList = await owner.agent.get('/api/v1/admin/organizations/active');
+    expect(memberList.body.organizations).toEqual([]);
+    const outsider = await signedInAt('activeoutside', izmirProvinceId, konakDistrictId);
+    await makePlatformRole({
+      userId: outsider.userId,
+      role: 'province_admin',
+      provinceId: izmirProvinceId,
+    });
+    const outsideList = await outsider.agent.get('/api/v1/admin/organizations/active');
+    expect(
+      outsideList.body.organizations.map((org: OrganizationManage) => org.publicId),
+    ).not.toContain(first.publicId);
+
+    for (const [org, action, status] of [
+      [first, 'suspend', 'suspended'],
+      [second, 'close', 'closed'],
+    ] as const) {
+      const decision = await admin.agent
+        .post(`/api/v1/admin/organizations/${org.publicId}/${action}`)
+        .set('Origin', ORIGIN)
+        .send({ reason: 'Administrative review' });
+      expect(decision.status).toBe(201);
+      expect(decision.body.organization.status).toBe(status);
+      expect(
+        decision.body.organization.profiles.every(
+          (profile: { status: string }) => profile.status === status,
+        ),
+      ).toBe(true);
+    }
+    const after = await admin.agent.get('/api/v1/admin/organizations/active').query({ limit: 50 });
+    expect(after.status).toBe(200);
+    const afterIds = after.body.organizations.map((org: OrganizationManage) => org.publicId);
+    expect(afterIds).not.toContain(first.publicId);
+    expect(afterIds).not.toContain(second.publicId);
+  });
+
   it('1-18. enforces application state transitions, required documents, body claims and history', async () => {
     const owner = await signedInAt('owner');
     const admin = await signedInAt('super');
@@ -382,6 +497,24 @@ describe('API organizations integration technical acceptance', () => {
       .send({});
     expect(unacceptedApprove.status).toBe(400);
     expect(unacceptedApprove.body.code).toBe('ORGANIZATION_REQUIRED_DOCUMENT_NOT_ACCEPTED');
+
+    // Onay, kabul edilmiş bir zorunlu belgeye bağlı olduğu için yöneticinin
+    // belgeleri listeleyebildiği bir uç şarttır; aksi hâlde onay hiç tamamlanamaz.
+    const adminDocuments = await admin.agent.get(
+      `/api/v1/admin/organizations/${org.publicId}/documents`,
+    );
+    expect(adminDocuments.status).toBe(200);
+    // Yüklenen bütün belgeler listelenir; zorunlu olan henüz kabul edilmemiştir.
+    const listedRequired = adminDocuments.body.documents.find(
+      (document: { publicId: string }) => document.publicId === required.publicId,
+    );
+    expect(listedRequired).toMatchObject({ documentType: 'tax_certificate', status: 'pending' });
+
+    // Yönetici ucu kuruluş sahibine açılmaz; yetki arka uçta uygulanır.
+    const ownerDocuments = await owner.agent.get(
+      `/api/v1/admin/organizations/${org.publicId}/documents`,
+    );
+    expect(ownerDocuments.status).toBe(404);
 
     await acceptDocument(admin, required.publicId);
     const active = await approveOrganization(admin, org.publicId);

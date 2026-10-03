@@ -275,6 +275,40 @@ export class OrganizationsRepository {
     `;
   }
 
+  async activeForAdmin(
+    scope: ViewerScope,
+    limit: number,
+    cursor?: string,
+    type?: OrganizationType,
+  ) {
+    // Page organizations, then fetch all profiles. Decisions affect every profile,
+    // so every profile must be active and inside the administrator's scope.
+    return this.database.sql<OrganizationProfileRow[]>`
+      with eligible as (
+        select o.id, o.public_id
+        from organizations o
+        where o.status = 'active'
+          and (${type ?? null}::organization_type is null or o.type = ${type ?? null})
+          and (${cursor ?? null}::uuid is null or o.public_id < ${cursor ?? null}::uuid)
+          and exists (select 1 from organization_profiles p where p.organization_id = o.id)
+          and not exists (
+            select 1 from organization_profiles p
+            where p.organization_id = o.id
+              and (p.status <> 'active' or not coalesce((
+                ${scope.platformRole} = 'super_admin'
+                or (${scope.platformRole} = 'province_admin' and p.province_id = ${scope.adminProvinceId})
+                or (${scope.platformRole} = 'district_admin' and p.province_id = ${scope.adminProvinceId} and p.district_id = ${scope.adminDistrictId})
+              ), false))
+          )
+        order by o.public_id desc
+        limit ${limit}
+      )
+      ${this.baseSelect(scope.userId)}
+      where o.id in (select id from eligible)
+      order by o.public_id desc, op.created_at asc, op.public_id asc
+    `;
+  }
+
   async organizationType(publicId: string) {
     const rows = await this.database.sql<
       { id: string; type: OrganizationType; ownerUserId: string }[]
@@ -561,6 +595,19 @@ export class OrganizationsRepository {
     `;
   }
 
+  /**
+   * Yönetici görünümü: kuruluşa üye olmayan bir yönetici belgeleri görebilsin
+   * diye üyelik koşulu uygulanmaz. Yetki, servis katmanındaki
+   * `canAdminModerateOrganization` ile verilir; `viewerRole` burada null kalır.
+   */
+  async documentsForAdmin(publicId: string) {
+    return this.database.sql<OrganizationDocumentRow[]>`
+      ${this.documentSelect(null)}
+      where o.public_id = ${publicId}
+      order by od.created_at desc
+    `;
+  }
+
   async documentByPublicId(publicId: string, userId: string) {
     const rows = await this.database.sql<OrganizationDocumentRow[]>`
       ${this.documentSelect(userId)}
@@ -840,7 +887,7 @@ export class OrganizationsRepository {
     `;
   }
 
-  private documentSelect(userId: string) {
+  private documentSelect(userId: string | null) {
     return this.database.sql`
       select od.id, od.public_id as "publicId", od.organization_id as "organizationId",
         o.public_id as "organizationPublicId", od.profile_id as "profileId",

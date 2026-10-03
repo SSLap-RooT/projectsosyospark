@@ -29,6 +29,7 @@ import { validateAndCleanImage } from '../posts/image-safety.js';
 import {
   assertEventTransitionAllowed,
   canAdminModerateEvent,
+  canRejectPendingEvent,
   canCancelOwnParticipation,
   canDirectPublishAsPlatformAdmin,
   canEditEvent,
@@ -1009,7 +1010,9 @@ export class EventsService {
     toStatus: EventRow['status'],
     reason?: string,
   ) {
-    if (toStatus !== 'completed') this.assertEventEditable(event);
+    if (toStatus !== 'completed' && !canRejectPendingEvent(scope, event, toStatus)) {
+      this.assertEventEditable(event);
+    }
     if (
       !assertEventTransitionAllowed({
         from: event.status,

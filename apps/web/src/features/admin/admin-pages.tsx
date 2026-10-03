@@ -32,6 +32,7 @@ import { authPath } from '../auth/routes';
 import { getMessages, type Locale } from '../locale';
 import { AdminPageHeader } from './admin-page-header';
 import { copy, metricLabel, metricRoutes } from './admin-copy';
+import { adminErrorDescriber } from './admin-error';
 import { DecisionBar, LoadMoreButton, QueueShell, useQueue } from './admin-queue';
 import { EventQueue, GroupQueue, LocationChangeQueue, OrganizationQueue } from './admin-approvals';
 import { ReportsView, SanctionsView } from './admin-moderation';
@@ -868,10 +869,14 @@ function AppealsView({ locale }: { locale: Locale }) {
   const t = copy[locale];
   const messages = getMessages(locale);
   const [reasons, setReasons] = useState<Record<string, string>>({});
-  const queue = useQueue<Appeal>(async (cursor) => {
-    const page = await fetchAppeals({ limit: 20, ...(cursor ? { cursor } : {}) });
-    return { items: page.appeals, nextCursor: page.nextCursor };
-  }, t.error);
+  const queue = useQueue<Appeal>(
+    async (cursor) => {
+      const page = await fetchAppeals({ limit: 20, ...(cursor ? { cursor } : {}) });
+      return { items: page.appeals, nextCursor: page.nextCursor };
+    },
+    t.error,
+    { describeError: adminErrorDescriber(locale) },
+  );
 
   function decide(publicId: string, action: 'approve' | 'reject') {
     const reason = (reasons[publicId] ?? '').trim();

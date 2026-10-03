@@ -32,6 +32,9 @@ export const moderationCopy = {
     resolvedAt: 'Sonuçlanma tarihi',
     closedNotice: 'Bu şikâyet kapatıldı; yeniden işlenemez.',
     decisionNote: 'Karar notu',
+    removeMessage: 'Mesajı kaldır',
+    removeMessageHint:
+      'Mesajı kaldır, ihlal içeren mesajı siler ve şikâyeti sonuçlandırır. Gerekçe notu zorunludur.',
 
     // --- yaptırımlar ---
     issueSanction: 'Yaptırım ver',
@@ -47,6 +50,8 @@ export const moderationCopy = {
     sanctionType: 'Yaptırım türü',
     restrictionScope: 'Kısıtlanan alan',
     scopeNone: 'Alan kısıtlaması yok',
+    superAdminOnly:
+      'Kalıcı kapatma yalnız süper yönetici tarafından verilebilir ve kaldırılabilir.',
     reasonCode: 'Gerekçe kodu',
     adminNote: 'Yönetici notu',
     adminNotePlaceholder: 'Kararın gerekçesini kullanıcıya gösterilecek şekilde yazın',
@@ -93,6 +98,9 @@ export const moderationCopy = {
     resolvedAt: 'Resolved at',
     closedNotice: 'This report is closed and cannot be actioned again.',
     decisionNote: 'Decision note',
+    removeMessage: 'Remove message',
+    removeMessageHint:
+      'Remove message deletes the offending message and resolves the report. A decision note is required.',
 
     issueSanction: 'Issue sanction',
     issueSanctionLead:
@@ -107,6 +115,7 @@ export const moderationCopy = {
     sanctionType: 'Sanction type',
     restrictionScope: 'Restricted area',
     scopeNone: 'No scope restriction',
+    superAdminOnly: 'Permanent closure can only be issued and revoked by a super admin.',
     reasonCode: 'Reason code',
     adminNote: 'Admin note',
     adminNotePlaceholder: 'Write the rationale shown to the user',
@@ -153,6 +162,9 @@ export const moderationCopy = {
     resolvedAt: 'Abgeschlossen am',
     closedNotice: 'Diese Meldung ist abgeschlossen und kann nicht erneut bearbeitet werden.',
     decisionNote: 'Entscheidungsnotiz',
+    removeMessage: 'Nachricht entfernen',
+    removeMessageHint:
+      '„Nachricht entfernen“ löscht die beanstandete Nachricht und schließt die Meldung ab. Eine Begründung ist erforderlich.',
 
     issueSanction: 'Sanktion verhängen',
     issueSanctionLead:
@@ -167,6 +179,8 @@ export const moderationCopy = {
     sanctionType: 'Sanktionsart',
     restrictionScope: 'Eingeschränkter Bereich',
     scopeNone: 'Keine Bereichseinschränkung',
+    superAdminOnly:
+      'Die dauerhafte Sperre kann nur von einem Super-Admin vergeben und aufgehoben werden.',
     reasonCode: 'Grundcode',
     adminNote: 'Admin-Notiz',
     adminNotePlaceholder: 'Begründung eingeben, die dem Nutzer angezeigt wird',

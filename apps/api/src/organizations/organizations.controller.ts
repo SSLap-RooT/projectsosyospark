@@ -977,6 +977,38 @@ export class AdminOrganizationsController {
     );
   }
 
+  @Get('active')
+  @UseGuards(SessionGuard)
+  async active(
+    @Query(new ZodValidationPipe(organizationsCursorQuerySchema)) query: unknown,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    return organizationMineResponseSchema.parse(
+      await this.organizations.adminActive(scope, organizationsCursorQuerySchema.parse(query)),
+    );
+  }
+
+  /**
+   * Onay kararı, kabul edilmiş bir zorunlu belgeye bağlıdır; yöneticinin
+   * belgeleri görüp karara bağlayabilmesi için liste ucu gerekir.
+   */
+  @Get(':publicId/documents')
+  @UseGuards(SessionGuard)
+  async documents(
+    @Param('publicId') publicId: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    return organizationDocumentsResponseSchema.parse(
+      await this.organizations.adminDocuments(scope, publicId),
+    );
+  }
+
   @Post(':publicId/approve')
   @UseGuards(OriginGuard, SessionGuard)
   async approve(

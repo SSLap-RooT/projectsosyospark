@@ -297,6 +297,72 @@ describe('API events integration technical acceptance', () => {
     `;
   }
 
+  it('rejects expired pending applications with history while preserving expiry and scope guards', async () => {
+    const owner = await signedInAt('expiredowner');
+    const admin = await signedInAt('expiredadmin');
+    await makePlatformRole({
+      userId: admin.userId,
+      role: 'district_admin',
+      provinceId: antalyaProvinceId,
+      districtId: muratpasaDistrictId,
+    });
+    const outsider = await signedInAt('expiredoutside', antalyaProvinceId, kepezDistrictId);
+    await makePlatformRole({
+      userId: outsider.userId,
+      role: 'district_admin',
+      provinceId: antalyaProvinceId,
+      districtId: kepezDistrictId,
+    });
+    const event = await createEvent(owner);
+    expect(
+      (await owner.agent.post(`/api/v1/events/${event.slug}/submit`).set('Origin', ORIGIN)).status,
+    ).toBe(201);
+    await created.db
+      .sql`update events set starts_at = ${PAST_START}, ends_at = ${PAST_END}, registration_deadline = ${PAST_DEADLINE} where public_id = ${event.publicId}`;
+    for (const action of ['approve', 'request-changes']) {
+      const result = await admin.agent
+        .post(`/api/v1/admin/events/${event.publicId}/${action}`)
+        .set('Origin', ORIGIN)
+        .send({ reason: 'Reviewed' });
+      expect(result.status).toBe(409);
+      expect(result.body.code).toBe('EVENT_ENDED_READ_ONLY');
+    }
+    const denied = await outsider.agent
+      .post(`/api/v1/admin/events/${event.publicId}/reject`)
+      .set('Origin', ORIGIN)
+      .send({ reason: 'Expired' });
+    expect(denied.status).toBe(403);
+    const rejected = await admin.agent
+      .post(`/api/v1/admin/events/${event.publicId}/reject`)
+      .set('Origin', ORIGIN)
+      .send({ reason: 'Application expired' });
+    expect(rejected.status).toBe(201);
+    expect(rejected.body.event.status).toBe('rejected');
+    expect(rejected.headers['cache-control']).toContain('no-store');
+    const history = await created.db.sql<
+      { from_status: string; to_status: string; reason: string }[]
+    >`
+      select h.from_status, h.to_status, h.reason from event_status_history h join events e on e.id = h.event_id
+      where e.public_id = ${event.publicId} and h.to_status = 'rejected'`;
+    expect(history).toEqual([
+      { from_status: 'pending_approval', to_status: 'rejected', reason: 'Application expired' },
+    ]);
+    const audit = await created.db.sql<
+      { action: string }[]
+    >`select action from admin_audit_events where target_public_id = ${event.publicId} and action = 'event.moderate'`;
+    expect(audit).toHaveLength(1);
+    const retry = await admin.agent
+      .post(`/api/v1/admin/events/${event.publicId}/reject`)
+      .set('Origin', ORIGIN)
+      .send({ reason: 'Again' });
+    expect(retry.status).toBe(409);
+    const edit = await owner.agent
+      .patch(`/api/v1/events/${event.slug}`)
+      .set('Origin', ORIGIN)
+      .send({ title: 'Reopen expired event' });
+    expect(edit.status).toBe(409);
+  });
+
   it('01. verifies organizer creation, strict client payload rejection, state machine, admin scope and history', async () => {
     const owner = await signedInAt('owner');
     const superAdmin = await signedInAt('super');

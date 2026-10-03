@@ -35,6 +35,7 @@ import {
   moderationReportsResponseSchema,
   moderationSanctionResponseSchema,
   moderationSanctionsResponseSchema,
+  removeReportedMessageSchema,
   resolveModerationReportSchema,
   eventResponseSchema,
   eventsResponseSchema,
@@ -51,6 +52,8 @@ import {
   updateGroupCategoryRequestSchema,
   updateEventCategoryRequestSchema,
   locationChangeRequestResponseSchema,
+  organizationDocumentResponseSchema,
+  organizationDocumentsResponseSchema,
   organizationManageResponseSchema,
   organizationMineResponseSchema,
   premiumPlansResponseSchema,
@@ -80,6 +83,11 @@ export class AdminApiError extends Error {
     readonly code: string,
     message: string,
     readonly status: number,
+    /**
+     * Arka ucun hataya eklediği makine okunur ayrıntılar (örn. konum değişikliği
+     * bekleme süresinin kalan gün sayısı). Mesaj üretmek için kullanılır.
+     */
+    readonly details?: Record<string, unknown>,
   ) {
     super(message);
     this.name = 'AdminApiError';
@@ -90,7 +98,12 @@ async function parseError(response: Response): Promise<AdminApiError> {
   try {
     const parsed = apiErrorResponseSchema.safeParse(await response.json());
     if (parsed.success)
-      return new AdminApiError(parsed.data.code, parsed.data.message, response.status);
+      return new AdminApiError(
+        parsed.data.code,
+        parsed.data.message,
+        response.status,
+        parsed.data.details,
+      );
   } catch {
     // fallback below
   }
@@ -251,6 +264,22 @@ export async function resolveReport(publicId: string, note?: string) {
   ).report;
 }
 
+/**
+ * Şikâyete konu mesajı siler ve şikâyeti sonuçlandırır.
+ *
+ * `resolveReport` yalnız sonuç kodu yazar; ihlal içeren mesajı kaldırmanın tek
+ * yolu bu uçtur, bu yüzden panelde ayrı bir eylem olarak sunulur.
+ */
+export async function removeReportedMessage(publicId: string, resolutionNote: string) {
+  const body = removeReportedMessageSchema.parse({ resolutionNote });
+  return moderationReportResponseSchema.parse(
+    await json(`/api/v1/admin/moderation/reports/${publicId}/remove-message`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  ).report;
+}
+
 export async function fetchSanctions(query?: { cursor?: string; limit?: number }) {
   return moderationSanctionsResponseSchema.parse(
     await json(url('/api/v1/admin/moderation/sanctions', query)),
@@ -335,6 +364,41 @@ export async function fetchPendingOrganizations(query?: {
   return organizationMineResponseSchema.parse(
     await json(url('/api/v1/admin/organizations/pending', query ?? { limit: 20 })),
   );
+}
+
+export async function fetchActiveOrganizations(query?: {
+  limit?: number;
+  cursor?: string;
+  type?: 'business' | 'institution';
+}) {
+  return organizationMineResponseSchema.parse(
+    await json(url('/api/v1/admin/organizations/active', query ?? { limit: 20 })),
+  );
+}
+
+/** Onay ön koşulu kabul edilmiş bir zorunlu belge olduğu için liste şarttır. */
+export async function fetchOrganizationDocuments(organizationPublicId: string) {
+  return organizationDocumentsResponseSchema.parse(
+    await json(`/api/v1/admin/organizations/${organizationPublicId}/documents`),
+  ).documents;
+}
+
+export async function reviewOrganizationDocument(
+  documentPublicId: string,
+  action: 'accept' | 'reject',
+  reason?: string,
+) {
+  return organizationDocumentResponseSchema.parse(
+    await json(`/api/v1/admin/organization-documents/${documentPublicId}/${action}`, {
+      method: 'POST',
+      body: JSON.stringify(reason ? { reason } : {}),
+    }),
+  ).document;
+}
+
+/** Belge içeriği ikili (PDF/görsel) döner; önizleme için doğrudan URL kullanılır. */
+export function organizationDocumentContentUrl(documentPublicId: string): string {
+  return `/api/v1/admin/organization-documents/${documentPublicId}`;
 }
 
 export async function decideOrganization(
