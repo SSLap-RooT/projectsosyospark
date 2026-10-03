@@ -235,6 +235,12 @@ export async function fetchReports(query?: { status?: string; cursor?: string; l
   );
 }
 
+export async function fetchReport(publicId: string) {
+  return moderationReportResponseSchema.parse(
+    await json(`/api/v1/admin/moderation/reports/${publicId}`),
+  ).report;
+}
+
 export async function assignReport(publicId: string) {
   return moderationReportResponseSchema.parse(
     await json(`/api/v1/admin/moderation/reports/${publicId}/assign`, { method: 'POST' }),

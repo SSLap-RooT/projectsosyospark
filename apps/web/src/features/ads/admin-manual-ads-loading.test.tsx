@@ -82,7 +82,7 @@ describe('manual ad initial load and retry lifecycle', () => {
     expect(screen.queryByText('Yükleniyor…')).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Tekrar dene' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Kaydet' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Yeni reklam' })).toBeEnabled();
     rerender(<AdminAdsPage locale="tr" />);
     await expectNoAutomaticRetry(1);
   });
@@ -104,7 +104,7 @@ describe('manual ad initial load and retry lifecycle', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent('Reklam listesi yüklenemedi.');
       expect(screen.queryByText('private error details')).not.toBeInTheDocument();
       expect(screen.queryByText('Yükleniyor…')).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Kaydet' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Yeni reklam' })).toBeDisabled();
       expect(screen.getByRole('button', { name: 'Tekrar dene' })).toBeEnabled();
       // The other endpoint succeeding must not expose a partially loaded form.
       expect(screen.queryByRole('heading', { name: ad.title })).not.toBeInTheDocument();
@@ -151,7 +151,7 @@ describe('manual ad initial load and retry lifecycle', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Yükleniyor…');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Tekrar dene' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Kaydet' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Yeni reklam' })).toBeDisabled();
     expectRequestsPerEndpoint(2);
     await act(async () => {
       completeBusinesses(json(businesses));
@@ -159,7 +159,7 @@ describe('manual ad initial load and retry lifecycle', () => {
     await screen.findByRole('heading', { name: ad.title });
     expect(screen.queryByText('Yükleniyor…')).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Kaydet' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Yeni reklam' })).toBeEnabled();
     await expectNoAutomaticRetry(2);
   });
 });

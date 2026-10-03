@@ -150,7 +150,7 @@ export const badgeFormCopy = {
     save: 'Değişiklikleri kaydet',
     saving: 'Kaydediliyor…',
     createHelp:
-      'Önce rozetin adını ve kazanma koşulunu belirleyin. Oluşturduktan sonra görsel ekleyebilirsiniz.',
+      'Rozetin adını ve kazanma koşulunu belirleyin. İsterseniz görselini de burada yükleyebilirsiniz.',
     active: 'Aktif',
     inactive: 'Pasif',
     activeLabel: 'Rozet aktif olsun',
@@ -204,8 +204,7 @@ export const badgeFormCopy = {
     add: 'Create badge',
     save: 'Save changes',
     saving: 'Saving…',
-    createHelp:
-      'Choose a name and earning condition. You can upload an image after creating the badge.',
+    createHelp: 'Choose a name and earning condition. You can also upload an image here.',
     active: 'Active',
     inactive: 'Inactive',
     activeLabel: 'Keep badge active',
@@ -259,7 +258,7 @@ export const badgeFormCopy = {
     add: 'Abzeichen erstellen',
     save: 'Änderungen speichern',
     saving: 'Wird gespeichert…',
-    createHelp: 'Wählen Sie Name und Bedingung. Nach dem Erstellen können Sie ein Bild hochladen.',
+    createHelp: 'Wählen Sie Name und Bedingung. Sie können hier auch ein Bild hochladen.',
     active: 'Aktiv',
     inactive: 'Inaktiv',
     activeLabel: 'Abzeichen aktiv halten',

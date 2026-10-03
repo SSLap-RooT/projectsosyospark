@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -15,6 +16,9 @@ import {
   broadcastSchema,
   broadcastsResponseSchema,
   contactRequestSchema,
+  contactTicketsQuerySchema,
+  contactThreadSchema,
+  contactReplyInputSchema,
   contactTicketsResponseSchema,
   resolveContactSchema,
 } from '@sosyospark/contracts';
@@ -45,8 +49,66 @@ export class SupportController {
 
   @Get('admin/tickets')
   @Header('Cache-Control', 'no-store')
-  async tickets(@CurrentAuth() auth: { user: { id: string } }) {
-    return contactTicketsResponseSchema.parse(await this.support.tickets(auth.user.id));
+  async tickets(
+    @CurrentAuth() auth: { user: { id: string } },
+    @Query(new ZodValidationPipe(contactTicketsQuerySchema)) query: unknown,
+  ) {
+    return contactTicketsResponseSchema.parse(
+      await this.support.tickets(auth.user.id, contactTicketsQuerySchema.parse(query)),
+    );
+  }
+
+  @Get('tickets')
+  @Header('Cache-Control', 'no-store')
+  async mine(
+    @CurrentAuth() auth: { user: { id: string } },
+    @Query(new ZodValidationPipe(contactTicketsQuerySchema)) query: unknown,
+  ) {
+    return contactTicketsResponseSchema.parse(
+      await this.support.tickets(auth.user.id, contactTicketsQuerySchema.parse(query), false),
+    );
+  }
+
+  @Get('tickets/:publicId')
+  @Header('Cache-Control', 'no-store')
+  async thread(
+    @CurrentAuth() auth: { user: { id: string } },
+    @Param('publicId', new ParseUUIDPipe()) publicId: string,
+  ) {
+    return contactThreadSchema.parse(await this.support.thread(auth.user.id, publicId));
+  }
+
+  @Get('admin/tickets/:publicId')
+  @Header('Cache-Control', 'no-store')
+  async adminThread(
+    @CurrentAuth() auth: { user: { id: string } },
+    @Param('publicId', new ParseUUIDPipe()) publicId: string,
+  ) {
+    return contactThreadSchema.parse(await this.support.thread(auth.user.id, publicId, true));
+  }
+
+  @Post('tickets/:publicId/replies')
+  @Header('Cache-Control', 'no-store')
+  @UseGuards(OriginGuard)
+  async reply(
+    @CurrentAuth() auth: { user: { id: string } },
+    @Param('publicId', new ParseUUIDPipe()) publicId: string,
+    @Body(new ZodValidationPipe(contactReplyInputSchema)) body: unknown,
+  ) {
+    await this.limits.assertUserAction(auth.user.id, 'contact_reply', 40, 3600);
+    return this.support.reply(auth.user.id, publicId, contactReplyInputSchema.parse(body));
+  }
+
+  @Post('admin/tickets/:publicId/replies')
+  @Header('Cache-Control', 'no-store')
+  @UseGuards(OriginGuard)
+  async adminReply(
+    @CurrentAuth() auth: { user: { id: string } },
+    @Param('publicId', new ParseUUIDPipe()) publicId: string,
+    @Body(new ZodValidationPipe(contactReplyInputSchema)) body: unknown,
+  ) {
+    await this.limits.assertUserAction(auth.user.id, 'contact_admin_reply', 120, 3600);
+    return this.support.reply(auth.user.id, publicId, contactReplyInputSchema.parse(body), true);
   }
 
   @Patch('admin/tickets/:publicId')

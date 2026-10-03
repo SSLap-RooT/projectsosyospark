@@ -117,7 +117,12 @@ export class SystemMessagesService {
       where recipient_user_id = ${userId}
         and (${archived} = true and archived_at is not null
           or ${archived} = false and archived_at is null)
-        and (${query.cursor ?? null}::uuid is null or public_id < ${query.cursor ?? null}::uuid)
+        and (${query.unread === true} = false or read_at is null)
+        and (${query.cursor ?? null}::uuid is null or (created_at, public_id) < (
+          select cursor_message.created_at, cursor_message.public_id from system_messages cursor_message
+          where cursor_message.public_id = ${query.cursor ?? null}::uuid
+            and cursor_message.recipient_user_id = ${userId}
+        ))
       order by created_at desc, public_id desc
       limit ${query.limit + 1}
     `;

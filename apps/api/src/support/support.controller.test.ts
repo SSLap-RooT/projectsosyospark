@@ -71,7 +71,6 @@ describe('support HTTP protections', () => {
   it('validates contact input, rate limits submissions and disables caching', async () => {
     const body = {
       topic: 'support',
-      email: 'member@example.test',
       subject: 'Help request',
       body: 'Please help with my account.',
     };

@@ -41,6 +41,8 @@ export function AdminBadgeForm({
   const t = badgeFormCopy[locale];
   const id = useId();
   const newSlug = useRef<string | null>(null);
+  const createdBadge = useRef<BadgeDefinition | null>(null);
+  const [icon, setIcon] = useState<File | null>(null);
   const [type, setType] = useState<BadgeRequirementType>(
     badge?.requirementType ?? 'event_attendance_count',
   );
@@ -64,39 +66,50 @@ export function AdminBadgeForm({
     if (!badge && !name.trim()) nextErrors.name = t.requiredName;
     if (!badge && !description.trim()) nextErrors.description = t.requiredDescription;
     if (!validCount) nextErrors.threshold = t.invalidThreshold;
+    if (icon && !['image/jpeg', 'image/png', 'image/webp'].includes(icon.type))
+      nextErrors.icon = t.invalidImage;
+    if (icon && icon.size > 512 * 1024) nextErrors.icon = t.largeImage;
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) {
       const first = form.elements.namedItem(Object.keys(nextErrors)[0]!);
       if (first instanceof HTMLElement) first.focus();
       return;
     }
-    const ok = await run(() => {
-      if (badge) {
-        return updateAdminBadge(badge.publicId, {
-          name: { ...badge.name, [locale]: name === initialName ? badge.name[locale] : name },
+    const ok = await run(async () => {
+      const current = badge ?? createdBadge.current;
+      let saved: BadgeDefinition;
+      if (current) {
+        saved = await updateAdminBadge(current.publicId, {
+          name: { ...current.name, [locale]: name === initialName ? current.name[locale] : name },
           description: {
-            ...badge.description,
-            [locale]: description === initialDescription ? badge.description[locale] : description,
+            ...current.description,
+            [locale]:
+              description === initialDescription ? current.description[locale] : description,
           },
           requirementType: type,
           requirementThreshold: count,
-          active: data.get('active') === 'on',
+          active: badge ? data.get('active') === 'on' : current.active,
         });
+      } else {
+        // New records need an identifier, but it is not a user-facing form field.
+        // Retain it across retries; existing badges' slugs are never updated.
+        newSlug.current ??= `badge_${crypto.randomUUID().replaceAll('-', '')}`;
+        saved = await createAdminBadge({
+          slug: newSlug.current,
+          category: 'event',
+          name: { tr: name, en: name, de: name },
+          description: { tr: description, en: description, de: description },
+          requirementType: type,
+          requirementThreshold: count,
+        });
+        createdBadge.current = saved;
       }
-      // New records need an identifier, but it is not a user-facing form field.
-      // Retain it across retries; existing badges' slugs are never updated.
-      newSlug.current ??= `badge_${crypto.randomUUID().replaceAll('-', '')}`;
-      return createAdminBadge({
-        slug: newSlug.current,
-        category: 'event',
-        name: { tr: name, en: name, de: name },
-        description: { tr: description, en: description, de: description },
-        requirementType: type,
-        requirementThreshold: count,
-      });
+      if (icon) await uploadAdminBadgeIcon(saved.publicId, icon);
     }, t.saved);
     if (ok && !badge) {
       newSlug.current = null;
+      createdBadge.current = null;
+      setIcon(null);
       form.reset();
       setType('event_attendance_count');
       setThreshold('1');
@@ -110,7 +123,7 @@ export function AdminBadgeForm({
       noValidate
       onSubmit={(event) => void submit(event)}
     >
-      <fieldset className={styles.section}>
+      <fieldset className={styles.section} disabled={busy}>
         <legend>{t.details}</legend>
         <label className="ss-label">
           {t.name}
@@ -149,7 +162,22 @@ export function AdminBadgeForm({
           </p>
         ) : null}
       </fieldset>
-      <fieldset className={`${styles.section} ${styles.condition}`}>
+      <fieldset className={styles.section} disabled={busy}>
+        <legend>{t.icon}</legend>
+        <label className="ss-label">
+          {t.selectImage}
+          <input
+            name="icon"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            aria-invalid={Boolean(errors.icon)}
+            onChange={(event) => setIcon(event.target.files?.[0] ?? null)}
+          />
+        </label>
+        <p className={styles.hint}>{t.iconHint}</p>
+        {errors.icon ? <InlineAlert>{errors.icon}</InlineAlert> : null}
+      </fieldset>
+      <fieldset className={`${styles.section} ${styles.condition}`} disabled={busy}>
         <legend>{t.condition}</legend>
         <div className="ss-form__grid ss-form__grid--2">
           <label className="ss-label">
@@ -205,6 +233,7 @@ export function AdminBadgeForm({
             <input
               type="checkbox"
               name="active"
+              disabled={busy}
               defaultChecked={badge.active}
               aria-describedby={`${id}-active-hint`}
             />

@@ -46,7 +46,7 @@ async function openRound(round: ManagedEventHostingRound = hostingRound) {
   const dialog = await screen.findByRole('dialog', { name: round.event.title });
   // Panel, ayrıntı isteği çözülmeden önce de açılır; özet bölümü ancak veri
   // geldiğinde çizildiği için testler bunu bekler.
-  await within(dialog).findByRole('region', { name: t.summary });
+  await within(dialog).findByRole('region', { name: t.offers });
   return dialog;
 }
 
@@ -82,9 +82,7 @@ describe('admin hosting page', () => {
     expect(trigger).not.toHaveTextContent('24/30');
     fireEvent.click(trigger);
     const detail = await screen.findByRole('dialog', { name: hostingRound.event.title });
-    expect(
-      await within(detail).findByRole('region', { name: 'Etkinlik ve mekân ihtiyacı' }),
-    ).toBeInTheDocument();
+    expect(await within(detail).findByRole('region', { name: t.offers })).toBeInTheDocument();
     const offers = within(detail).getByRole('region', {
       name: '2. Teklifleri karşılaştırın ve seçim yapın',
     });
@@ -98,15 +96,16 @@ describe('admin hosting page', () => {
     ]);
   });
 
-  it('keeps the round summary visible while the admin switches between tabs', async () => {
+  it('separates event details from offers and results', async () => {
     const detail = await openRound();
+    openTab(t.tabEvent);
     const summary = within(detail).getByRole('region', { name: 'Etkinlik ve mekân ihtiyacı' });
     expect(within(summary).getByText('Mekânda gereken en az kapasite')).toBeInTheDocument();
 
     openTab(t.tabResult);
     expect(
-      within(detail).getByRole('region', { name: 'Etkinlik ve mekân ihtiyacı' }),
-    ).toBeInTheDocument();
+      within(detail).queryByRole('region', { name: 'Etkinlik ve mekân ihtiyacı' }),
+    ).not.toBeInTheDocument();
     expect(
       within(detail).queryByRole('region', { name: '2. Teklifleri karşılaştırın ve seçim yapın' }),
     ).not.toBeInTheDocument();
@@ -182,6 +181,7 @@ describe('admin hosting page', () => {
   it('explains missing offers and unspecified facility requirements', async () => {
     const detail = await openRound({ ...hostingRound, offers: [], requiredFacilities: {} });
     expect(within(detail).getByText('Bu etkinlik için henüz teklif yok')).toBeInTheDocument();
+    openTab(t.tabEvent);
     expect(
       within(detail).getByText('Özel bir mekân imkânı şartı belirtilmemiş.'),
     ).toBeInTheDocument();

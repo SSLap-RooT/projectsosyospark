@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Header,
   Inject,
@@ -64,6 +65,16 @@ export class ManualAdsController {
     @Body(new ZodValidationPipe(manualAdInputSchema)) body: unknown,
   ) {
     return this.ads.save(auth.user.id, manualAdInputSchema.parse(body), publicId);
+  }
+
+  @Delete('admin/:publicId')
+  @Header('Cache-Control', 'no-store')
+  @UseGuards(OriginGuard)
+  async remove(
+    @CurrentAuth() auth: { user: { id: string } },
+    @Param('publicId', new ParseUUIDPipe()) publicId: string,
+  ) {
+    return this.ads.remove(auth.user.id, publicId);
   }
 
   @Post('admin/:publicId/image')

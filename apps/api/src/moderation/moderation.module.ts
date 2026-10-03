@@ -14,9 +14,17 @@ import { BadgesModule } from '../badges/badges.module.js';
 import { PremiumModule } from '../premium/premium.module.js';
 import { SystemMessagesModule } from '../system-messages/system-messages.module.js';
 import { PostsRepository } from '../posts/posts.repository.js';
+import { StorageModule } from '../posts/storage.module.js';
 
 @Module({
-  imports: [AuthModule, LocationsModule, PremiumModule, SystemMessagesModule, BadgesModule],
+  imports: [
+    AuthModule,
+    LocationsModule,
+    PremiumModule,
+    SystemMessagesModule,
+    BadgesModule,
+    StorageModule,
+  ],
   controllers: [
     ReportsController,
     AppealsController,

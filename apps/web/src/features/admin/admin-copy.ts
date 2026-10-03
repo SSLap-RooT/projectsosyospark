@@ -66,7 +66,9 @@ export const copy = {
     categoryInactive: 'Pasif',
     newCategory: 'Yeni kategori',
     categoryName: 'Kategori adı',
-    categorySlug: 'Kategori kısa adı',
+    categorySlug: 'Bağlantı adı',
+    categoryCreateHelp:
+      'Kategori adı üyelere gösterilir. Bağlantı adında küçük Latin harfleri, rakam ve tire kullanın (örneğin kitap-kulubu).',
     categoryPosition: 'Sıra',
     moveUp: 'Yukarı taşı',
     moveDown: 'Aşağı taşı',
@@ -186,7 +188,9 @@ export const copy = {
     categoryInactive: 'Inactive',
     newCategory: 'New category',
     categoryName: 'Category name',
-    categorySlug: 'Category slug',
+    categorySlug: 'Link name',
+    categoryCreateHelp:
+      'Members see the category name. For the link name, use lowercase Latin letters, digits and hyphens (for example book-club).',
     categoryPosition: 'Order',
     moveUp: 'Move up',
     moveDown: 'Move down',
@@ -303,7 +307,9 @@ export const copy = {
     categoryInactive: 'Inaktiv',
     newCategory: 'Neue Kategorie',
     categoryName: 'Kategoriename',
-    categorySlug: 'Kategorie-Slug',
+    categorySlug: 'Linkname',
+    categoryCreateHelp:
+      'Mitglieder sehen den Kategorienamen. Verwenden Sie im Linknamen lateinische Kleinbuchstaben, Ziffern und Bindestriche (zum Beispiel buch-club).',
     categoryPosition: 'Reihenfolge',
     moveUp: 'Nach oben',
     moveDown: 'Nach unten',

@@ -7,7 +7,7 @@ import {
   moderationSanctionTypeSchema,
 } from '@sosyospark/contracts';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DetailDrawer, DetailTrigger } from '../../components/detail-drawer';
 import { FilterSelect } from '../../components/filter-select';
 import { formatDateTime } from '../../components/format';
@@ -45,6 +45,7 @@ import {
   dismissReport,
   fetchAdminUsers,
   fetchReports,
+  fetchReport,
   fetchSanctions,
   removeReportedMessage,
   resolveReport,
@@ -280,34 +281,9 @@ export function ReportsView({ locale }: { locale: Locale }) {
 
                   <section>
                     <h3 className="adm-detail__title">{m.evidenceSection}</h3>
-                    {report.evidence ? (
-                      <DescriptionList>
-                        {/* `event_dm_peer` yalnız sohbeti bildirir; mesaj
-                            metni taşıyan türlerde ek alanlar gösterilir. */}
-                        {'messageText' in report.evidence ? (
-                          <>
-                            <DescriptionItem label={m.evidenceMessage}>
-                              {report.evidence.messageText}
-                            </DescriptionItem>
-                            <DescriptionItem label={m.evidenceAuthor}>
-                              {report.evidence.messageAuthorId}
-                            </DescriptionItem>
-                            <DescriptionItem label={m.evidenceSentAt}>
-                              <span suppressHydrationWarning>
-                                {formatDateTime(report.evidence.messageCreatedAt, locale)}
-                              </span>
-                            </DescriptionItem>
-                          </>
-                        ) : null}
-                        {'conversationId' in report.evidence ? (
-                          <DescriptionItem label={m.evidenceConversation}>
-                            {report.evidence.conversationId}
-                          </DescriptionItem>
-                        ) : null}
-                      </DescriptionList>
-                    ) : (
-                      <p className="adm-detail__text">{m.noEvidence}</p>
-                    )}
+                    {openId === report.publicId ? (
+                      <ReportContent publicId={report.publicId} locale={locale} />
+                    ) : null}
                     {!closed && isMessageTarget(report.targetType) ? (
                       <InlineAlert>{m.removeMessageHint}</InlineAlert>
                     ) : null}
@@ -330,7 +306,9 @@ export function ReportsView({ locale }: { locale: Locale }) {
                         </DescriptionItem>
                       </DescriptionList>
                     ) : (
-                      <p className="adm-detail__text">{m.closedNotice}</p>
+                      <p className="adm-detail__text">
+                        {closed ? m.closedNotice : m.pendingNotice}
+                      </p>
                     )}
                   </section>
                 </DetailDrawer>
@@ -797,4 +775,87 @@ export function SanctionsView({ locale }: { locale: Locale }) {
       </QueueShell>
     </>
   );
+}
+
+function ReportContent({ publicId, locale }: { publicId: string; locale: Locale }) {
+  const t = copy[locale];
+  const m = moderationCopy[locale];
+  const [report, setReport] = useState<Report | null>(null);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setError(false);
+    void fetchReport(publicId)
+      .then((result) => {
+        if (active) setReport(result);
+      })
+      .catch(() => {
+        if (active) setError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [publicId, attempt]);
+  const evidence = report?.evidence;
+  const { user: author } = useAdminUser(
+    evidence && 'messageAuthorId' in evidence ? evidence.messageAuthorId : null,
+  );
+  if (error)
+    return (
+      <InlineAlert>
+        {t.error}{' '}
+        <button
+          type="button"
+          className="ss-button ss-button--secondary"
+          onClick={() => setAttempt((value) => value + 1)}
+        >
+          {getMessages(locale).shell.retry}
+        </button>
+      </InlineAlert>
+    );
+  if (!report) return <p role="status">{t.loading}</p>;
+  if (!evidence) return <p>{m.noEvidence}</p>;
+  if ('body' in evidence)
+    return (
+      <div className="adm-evidence">
+        <p className="adm-detail__text">
+          {evidence.source === 'snapshot' ? m.snapshot : m.currentContent}
+        </p>
+        <DescriptionList>
+          <DescriptionItem label={m.evidenceAuthor}>
+            {evidence.authorName ?? t.notProvided}
+          </DescriptionItem>
+          <DescriptionItem label={m.evidenceSentAt}>
+            {formatDateTime(evidence.createdAt, locale)}
+          </DescriptionItem>
+        </DescriptionList>
+        <blockquote className="adm-evidence__body">{evidence.body || m.imageOnly}</blockquote>
+        <div className="adm-evidence__images">
+          {evidence.images.map((item, index) => (
+            <a key={item.id} href={item.url} target="_blank" rel="noreferrer">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={item.url} alt={`${m.evidenceImage} ${index + 1}`} loading="lazy" />
+            </a>
+          ))}
+        </div>
+      </div>
+    );
+  if ('messageText' in evidence)
+    return (
+      <div className="adm-evidence">
+        <DescriptionList>
+          <DescriptionItem label={m.evidenceAuthor}>
+            {author
+              ? `${author.firstName} ${author.lastName} (@${author.username})`
+              : t.notProvided}
+          </DescriptionItem>
+          <DescriptionItem label={m.evidenceSentAt}>
+            {formatDateTime(evidence.messageCreatedAt, locale)}
+          </DescriptionItem>
+        </DescriptionList>
+        <blockquote className="adm-evidence__body">{evidence.messageText}</blockquote>
+      </div>
+    );
+  return <p>{m.noEvidence}</p>;
 }

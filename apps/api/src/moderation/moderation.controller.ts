@@ -41,6 +41,7 @@ import { CurrentAuth, SessionGuard } from '../auth/session.guard.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { LocationsService } from '../locations/locations.service.js';
 import { ModerationService } from './moderation.service.js';
+import { ObjectStorageService } from '../posts/object-storage.service.js';
 
 const cursorQuerySchema = auditLogQuerySchema.pick({ cursor: true, limit: true });
 const adminReportsQuerySchema = cursorQuerySchema.extend({
@@ -230,7 +231,29 @@ export class AdminModerationController {
   constructor(
     @Inject(ModerationService) private readonly moderation: ModerationService,
     @Inject(LocationsService) private readonly locations: LocationsService,
+    @Inject(ObjectStorageService) private readonly storage: ObjectStorageService,
   ) {}
+
+  @Get('reports/:publicId/media/:mediaId')
+  @UseGuards(SessionGuard)
+  async media(
+    @Param('publicId') publicId: string,
+    @Param('mediaId') mediaId: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    const key = await this.moderation.reportMediaKey(
+      scope,
+      z.string().uuid().parse(publicId),
+      z.string().uuid().parse(mediaId),
+    );
+    const result = await this.storage.getObject(key);
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return result.file;
+  }
 
   @Get('reports')
   @UseGuards(SessionGuard)

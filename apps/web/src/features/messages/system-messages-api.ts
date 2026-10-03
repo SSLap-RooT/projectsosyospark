@@ -19,8 +19,8 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
-export async function fetchSystemMessages(archived = false) {
-  const params = archived ? '?archived=true' : '';
+export async function fetchSystemMessages(archived = false, unread = false) {
+  const params = `?archived=${archived}&unread=${unread}`;
   return systemMessagesResponseSchema.parse(await json(`/api/v1/system-messages${params}`));
 }
 

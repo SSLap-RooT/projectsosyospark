@@ -33,8 +33,22 @@ describe('help and system broadcasts', () => {
       authenticated: true,
       user: { email: 'owner@example.test' },
     } as Awaited<ReturnType<typeof fetchClientSession>>);
-    vi.mocked(supportRequest).mockResolvedValue({
-      publicId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    vi.mocked(supportRequest).mockImplementation(async (path, body) => {
+      if (body) return { publicId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' };
+      if (path.includes('?')) return { tickets: [], nextCursor: null };
+      return {
+        ticket: {
+          publicId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          topic: 'advertising',
+          subject: 'Reklam başvurusu',
+          body: 'İşletmem için reklam vermek istiyorum.',
+          resolved: false,
+          requesterName: 'Ada',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+        replies: [],
+      };
     });
     render(<HelpContent locale="tr" />);
     expect(await screen.findByLabelText('Konu türü')).toHaveValue('advertising');
@@ -43,12 +57,14 @@ describe('help and system broadcasts', () => {
     await actor.type(screen.getByLabelText('Mesajınız'), 'İşletmem için reklam vermek istiyorum.');
     await actor.click(screen.getByRole('button', { name: 'Gönder' }));
     await waitFor(() =>
-      expect(supportRequest).toHaveBeenCalledWith(
-        'support/contact',
-        expect.objectContaining({ topic: 'advertising', email: 'owner@example.test' }),
-      ),
+      expect(supportRequest).toHaveBeenCalledWith('support/contact', {
+        topic: 'advertising',
+        subject: 'Reklam başvurusu',
+        body: 'İşletmem için reklam vermek istiyorum.',
+      }),
     );
-    expect(await screen.findByRole('status')).toHaveTextContent('Talebiniz alındı');
+    expect(await screen.findByText(/Talebiniz alındı/)).toBeInTheDocument();
+    expect(await screen.findByLabelText('Yanıtınız')).toBeInTheDocument();
   });
   it('requires confirmation and reuses the same key after a failed send', async () => {
     vi.mocked(supportRequest).mockImplementation(async (_path, body) => {

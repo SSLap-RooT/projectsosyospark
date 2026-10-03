@@ -8,6 +8,7 @@ import type * as EventsApi from '../events/events-api';
 import { AuctionAdminForm } from './auction-admin-form';
 import { AdminAuctionsPage } from './auctions-pages';
 import { text } from './auction-shared';
+import { adminAuctionCopy } from './admin-auction-copy';
 
 vi.mock('next/link', () => ({
   default: ({ href, children, ...props }: ComponentProps<'a'> & { href: string }) => (
@@ -45,6 +46,8 @@ const draftAuction = {
   closesAt: '2099-05-01T12:00:00.000Z',
   bidSummaryVisible: true,
   bidCount: 0,
+  minimumCapacity: 50,
+  organization: { provinceName: 'Antalya', districtName: 'Muratpaşa' },
 } as AdminAuction;
 
 const openAuction = {
@@ -54,6 +57,8 @@ const openAuction = {
   closesAt: '2099-05-02T12:00:00.000Z',
   bidSummaryVisible: false,
   bidCount: null,
+  minimumCapacity: 50,
+  organization: { provinceName: 'Antalya', districtName: 'Muratpaşa' },
 } as AdminAuction;
 
 const event = {
@@ -95,6 +100,7 @@ describe('admin auction list', () => {
 
     vi.mocked(fetchAdminAuctions).mockResolvedValue({ auctions: [openAuction], nextCursor: null });
     fireEvent.change(screen.getByLabelText(t.filterStatus), { target: { value: 'open' } });
+    fireEvent.click(screen.getByRole('button', { name: adminAuctionCopy.tr.apply }));
 
     await waitFor(() =>
       expect(fetchAdminAuctions).toHaveBeenLastCalledWith({ limit: 20, status: 'open' }),
@@ -110,7 +116,8 @@ describe('admin auction list', () => {
 
     vi.mocked(fetchAdminAuctions).mockResolvedValue({ auctions: [], nextCursor: null });
     fireEvent.change(screen.getByLabelText(t.filterStatus), { target: { value: 'awarded' } });
-    expect(await screen.findByText(t.emptyFiltered)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: adminAuctionCopy.tr.apply }));
+    expect(await screen.findByText(adminAuctionCopy.tr.noMatches)).toBeInTheDocument();
 
     vi.mocked(fetchAdminAuctions).mockResolvedValue({ auctions: [openAuction], nextCursor: null });
     fireEvent.click(screen.getByRole('button', { name: t.clearFilter }));

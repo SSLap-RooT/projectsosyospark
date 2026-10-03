@@ -74,27 +74,19 @@ export async function AdminShell({
 
       <div className="adm-body">
         <nav className="adm-nav" aria-label={labels.console}>
-          <AdminNavScroll active={active}>
-            {groups.map((group) => (
-              <div key={group.caption}>
-                <p className="adm-nav__caption">{labels.sections[group.caption]}</p>
-                <ul className="adm-nav__group">
-                  {group.items.map((item) => (
-                    <li key={item.key}>
-                      <Link
-                        className={`adm-nav__link${item.key === active ? ' is-active' : ''}`}
-                        href={authPath(locale, item.route)}
-                        aria-current={item.key === active ? 'page' : undefined}
-                      >
-                        {item.icon}
-                        <span>{labels.nav[item.key]}</span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </AdminNavScroll>
+          <AdminNavScroll
+            active={active}
+            locale={locale}
+            groups={groups.map((group) => ({
+              caption: labels.sections[group.caption],
+              items: group.items.map((item) => ({
+                key: item.key,
+                label: labels.nav[item.key],
+                href: authPath(locale, item.route),
+                icon: item.icon,
+              })),
+            }))}
+          />
         </nav>
 
         <main className="adm-main" id="admin-main" tabIndex={-1}>

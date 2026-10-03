@@ -28,17 +28,44 @@ export const adBusinessesResponseSchema = z.object({
 export const contactRequestSchema = z
   .object({
     topic: z.enum(['support', 'advertising', 'rules', 'other']),
-    email: z.string().trim().email().max(254),
     subject: z.string().trim().min(3).max(180),
     body: z.string().trim().min(10).max(8000),
   })
   .strict();
+export const contactCreatedSchema = z.object({ publicId: z.string().uuid() });
 export const contactTicketSchema = contactRequestSchema.extend({
   publicId: z.string().uuid(),
   resolved: z.boolean(),
   createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+  requesterName: z.string(),
 });
-export const contactTicketsResponseSchema = z.object({ tickets: z.array(contactTicketSchema) });
+export const contactTicketsQuerySchema = z.object({
+  cursor: z.string().uuid().optional(),
+  status: z.enum(['open', 'resolved']).optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export const contactTicketsResponseSchema = z.object({
+  tickets: z.array(contactTicketSchema),
+  nextCursor: z.string().uuid().nullable(),
+});
+export const contactReplyInputSchema = z
+  .object({
+    body: z.string().trim().min(1).max(8000),
+    idempotencyKey: z.string().uuid(),
+  })
+  .strict();
+export const contactThreadSchema = z.object({
+  ticket: contactTicketSchema,
+  replies: z.array(
+    z.object({
+      publicId: z.string().uuid(),
+      body: z.string(),
+      fromAdmin: z.boolean(),
+      createdAt: z.string().datetime(),
+    }),
+  ),
+});
 export const resolveContactSchema = z.object({ resolved: z.boolean() }).strict();
 
 export const broadcastInputSchema = z
@@ -64,5 +91,8 @@ export type ManualAdInput = z.infer<typeof manualAdInputSchema>;
 export type ManualAd = z.infer<typeof manualAdSchema>;
 export type ContactRequest = z.infer<typeof contactRequestSchema>;
 export type ContactTicket = z.infer<typeof contactTicketSchema>;
+export type ContactThread = z.infer<typeof contactThreadSchema>;
+export type ContactTicketsQuery = z.infer<typeof contactTicketsQuerySchema>;
+export type ContactReplyInput = z.infer<typeof contactReplyInputSchema>;
 export type BroadcastInput = z.infer<typeof broadcastInputSchema>;
 export type Broadcast = z.infer<typeof broadcastSchema>;

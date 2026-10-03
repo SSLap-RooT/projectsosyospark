@@ -205,6 +205,82 @@ describe('reported message removal', () => {
     };
   }
 
+  it.each(['post', 'comment'] as const)(
+    '%s evidence preserves the reported content and enforces scope',
+    async (kind) => {
+      const author = await user();
+      const reporter = await user();
+      const [post] =
+        await database.sql`insert into posts(author_user_id, province_id, district_id, scope, body)
+      values (${author.id}, ${province}, ${district}, 'district', 'Original reported post') returning id, public_id`;
+      const [comment] = await database.sql`insert into post_comments(post_id, author_user_id, body)
+      values (${post!.id}, ${author.id}, 'Original reported comment') returning public_id`;
+      const key = `evidence/${randomUUID()}.webp`;
+      const [media] =
+        await database.sql`insert into post_media(post_id, storage_key, media_type, mime_type, size_bytes, position)
+      values (${post!.id}, ${key}, 'image', 'image/webp', 100, 0) returning id`;
+      const target = kind === 'post' ? post!.public_id : comment!.public_id;
+      const reportId = (
+        await moderation.createReport(scope(reporter.id), {
+          targetType: kind,
+          targetPublicId: target,
+          reasonCode: 'harassment',
+        })
+      ).report.publicId;
+      const table = kind === 'post' ? 'posts' : 'post_comments';
+      await database.sql`update ${database.sql(table)} set body='Changed after report', status='deleted', deleted_at=now() where public_id=${target}`;
+      const result = moderationReportResponseSchema.parse(await moderation.report(admin, reportId));
+      expect(result.report.evidence).toMatchObject({
+        type: kind,
+        body: `Original reported ${kind}`,
+        source: 'snapshot',
+        authorName: author.username,
+      });
+      expect(JSON.stringify(result)).not.toContain(key);
+      expect(
+        (await moderation.mine(reporter.id, 20)).reports.find((r) => r.publicId === reportId)
+          ?.evidence,
+      ).toBeUndefined();
+      await expect(moderation.report(scope(reporter.id), reportId)).rejects.toMatchObject({
+        status: 403,
+      });
+      const outside = {
+        ...scope(author.id, 'district_admin'),
+        adminProvinceId: otherProvince,
+        adminDistrictId: otherDistrict,
+      };
+      await expect(moderation.report(outside, reportId)).rejects.toMatchObject({ status: 404 });
+      if (kind === 'post') {
+        expect(result.report.evidence).toMatchObject({
+          images: [
+            {
+              id: media!.id,
+              url: `/api/v1/admin/moderation/reports/${reportId}/media/${media!.id}`,
+            },
+          ],
+        });
+        expect(await moderation.reportMediaKey(admin, reportId, media!.id)).toBe(key);
+        await expect(moderation.reportMediaKey(outside, reportId, media!.id)).rejects.toMatchObject(
+          { status: 404 },
+        );
+        await expect(
+          moderation.reportMediaKey(admin, reportId, randomUUID()),
+        ).rejects.toMatchObject({ status: 404 });
+      }
+      // Reports created before snapshots existed can read the retained current item.
+      await database.sql`update moderation_reports set evidence_json=null where public_id=${reportId}`;
+      expect((await moderation.report(admin, reportId)).report.evidence).toMatchObject({
+        body: 'Changed after report',
+        source: 'current',
+      });
+      const [stored] =
+        await database.sql`select evidence_json from moderation_reports where public_id=${reportId}`;
+      expect(stored!.evidence_json).toBeNull();
+      if (kind === 'post')
+        expect(await moderation.reportMediaKey(admin, reportId, media!.id)).toBe(key);
+    },
+  );
+
   async function removalRows(target: string) {
     return database.sql`select * from admin_audit_events where action='report.remove_message' and target_public_id=${target}`;
   }

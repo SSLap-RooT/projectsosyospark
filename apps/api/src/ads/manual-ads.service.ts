@@ -73,6 +73,26 @@ export class ManualAdsService {
     });
   }
 
+  async remove(userId: string, publicId: string) {
+    await requireSuperAdmin(this.database, userId);
+    const keys = await this.database.sql.begin(async (sql) => {
+      const [ad] = await sql`select title, active, image_storage_key, image_mobile_storage_key
+        from manual_ads where public_id = ${publicId} for update`;
+      if (!ad) throw new HttpException({ code: 'AD_NOT_FOUND' }, 404);
+      if (ad.active) throw new HttpException({ code: 'AD_STILL_ACTIVE' }, 409);
+      await sql`delete from manual_ads where public_id = ${publicId}`;
+      await sql`insert into admin_audit_events(actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
+        values (${userId}, 'manual_ad.delete', 'manual_ad', ${publicId}, ${JSON.stringify({ title: ad.title })}::jsonb, ${auditScopeColumns(sql, userId)})`;
+      return [ad.image_storage_key, ad.image_mobile_storage_key] as Array<string | null>;
+    });
+    await Promise.all(
+      keys
+        .filter((key): key is string => !!key)
+        .map((key) => this.storage.deleteObject(key).catch(() => undefined)),
+    );
+    return { ok: true };
+  }
+
   async upload(userId: string, publicId: string, body: Buffer, mime?: string) {
     await requireSuperAdmin(this.database, userId);
     if (!body.length || body.length > this.env.POST_MEDIA_MAX_BYTES)
@@ -97,6 +117,7 @@ export class ManualAdsService {
       oldKeys = await this.database.sql.begin(async (sql) => {
         const [old] =
           await sql`select image_storage_key, image_mobile_storage_key from manual_ads where public_id = ${publicId} for update`;
+        if (!old) throw new HttpException({ code: 'AD_NOT_FOUND' }, 404);
         await sql`update manual_ads set image_storage_key = ${desktop}, image_mobile_storage_key = ${mobile}, updated_at = now() where public_id = ${publicId}`;
         await sql`insert into admin_audit_events(actor_user_id, action, target_type, target_public_id, province_id, district_id)
           values (${userId}, 'manual_ad.image', 'manual_ad', ${publicId}, ${auditScopeColumns(sql, userId)})`;

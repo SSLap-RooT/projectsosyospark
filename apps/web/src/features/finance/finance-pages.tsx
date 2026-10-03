@@ -30,7 +30,7 @@ import {
 const copy = {
   tr: {
     transferLead: 'Tarihsel EFT bildirimleri. Yeni bakiye yüklemesi sunulmaz.',
-    adminFinanceLead: 'EFT bildirimlerini onayla ve ödeme sağlayıcılarını yönet.',
+    adminFinanceLead: 'EFT bildirimlerini inceleyin ve ödeme sağlayıcılarını yönetin.',
     adminFinance: 'Finans yönetimi',
     eft: 'EFT bildirimleri',
     providers: 'Ödeme sağlayıcıları',

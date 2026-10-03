@@ -84,3 +84,32 @@
   object-fit: cover;
   border-radius: 0.5rem;
 }
+
+.preview {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.thread {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+}
+.thread li {
+  padding: 1rem;
+  border: 1px solid var(--ss-color-border-default);
+  border-radius: 0.75rem;
+  margin: 0;
+}
+.thread time {
+  display: block;
+  font-size: var(--ss-font-size-sm);
+  color: var(--ss-color-text-muted);
+  margin-top: 0.35rem;
+}
+.thread .staffReply {
+  border-inline-start: 4px solid var(--ss-color-primary);
+}

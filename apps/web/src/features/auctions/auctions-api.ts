@@ -6,6 +6,7 @@ import {
   adminAuctionsResponseSchema,
   auctionBidRequestSchema,
   auctionCursorQuerySchema,
+  adminAuctionQuerySchema,
   auctionEligibilityResponseSchema,
   auctionOkResponseSchema,
   auctionAccessResponseSchema,
@@ -17,7 +18,7 @@ import {
   selectAuctionWinnerRequestSchema,
   updateAuctionRequestSchema,
   type AuctionBidRequest,
-  type AuctionStatus,
+  type AdminAuctionQuery,
   type BusinessAuction,
   type CreateAuctionRequest,
   type SelectAuctionWinnerRequest,
@@ -129,12 +130,13 @@ export async function fetchMyAuctionBids(query?: { limit?: number; cursor?: stri
   return myAuctionBidsResponseSchema.parse(await json(url('/api/v1/auction-bids/mine', query)));
 }
 
-export async function fetchAdminAuctions(query?: {
-  limit?: number;
-  cursor?: string;
-  status?: AuctionStatus;
-}) {
-  return adminAuctionsResponseSchema.parse(await json(url('/api/v1/admin/auctions', query)));
+export async function fetchAdminAuctions(query: Partial<AdminAuctionQuery> = {}) {
+  const target = new URL('/api/v1/admin/auctions', window.location.origin);
+  const parsed = adminAuctionQuerySchema.parse(query);
+  for (const [key, value] of Object.entries(parsed)) {
+    if (value !== undefined && value !== '') target.searchParams.set(key, String(value));
+  }
+  return adminAuctionsResponseSchema.parse(await json(target));
 }
 
 export async function fetchAdminAuction(publicId: string) {

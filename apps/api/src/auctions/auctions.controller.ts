@@ -17,6 +17,7 @@ import {
   adminAuctionBidsResponseSchema,
   adminAuctionResponseSchema,
   adminAuctionsResponseSchema,
+  adminAuctionQuerySchema,
   auctionBidRequestSchema,
   auctionCursorQuerySchema,
   auctionEligibilityResponseSchema,
@@ -258,13 +259,13 @@ export class AdminAuctionsController {
   @Get()
   @UseGuards(SessionGuard)
   async list(
-    @Query(new ZodValidationPipe(auctionCursorQuerySchema)) query: unknown,
+    @Query(new ZodValidationPipe(adminAuctionQuerySchema)) query: unknown,
     @CurrentAuth() auth: { user: { id: string } },
     @Res({ passthrough: true }) res: Response,
   ) {
     setNoStore(res);
     const scope = await this.locations.buildViewerScope(auth.user.id);
-    const input = auctionCursorQuerySchema.parse(query);
+    const input = adminAuctionQuerySchema.parse(query);
     return adminAuctionsResponseSchema.parse(await this.auctions.listAdmin(scope, input));
   }
 
