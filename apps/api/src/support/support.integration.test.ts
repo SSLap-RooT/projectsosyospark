@@ -28,7 +28,11 @@ if (
 }
 let db: ReturnType<typeof createDatabaseClient>;
 let support: SupportService;
-const storage = { getObject: vi.fn(), putObject: vi.fn(), deleteObject: vi.fn() };
+const storage = {
+  getObject: vi.fn(),
+  putObject: vi.fn(),
+  deleteObject: vi.fn().mockResolvedValue(undefined),
+};
 let manual: ManualAdsService;
 let ads: AdsService;
 let admin: string;
@@ -123,7 +127,6 @@ describe.skipIf(!url)('manual ads, contact and broadcast integration', () => {
   it('persists contact requests and audits resolution', async () => {
     const ticket = await support.contact(member, {
       topic: 'advertising',
-      email: 'owner@example.test',
       subject: 'Advertising inquiry',
       body: 'Please contact our business.',
     });
@@ -139,6 +142,147 @@ describe.skipIf(!url)('manual ads, contact and broadcast integration', () => {
     const [audit] =
       await db.sql`select action from admin_audit_events where target_public_id = ${ticket!.publicId}`;
     expect(audit!.action).toBe('contact.resolve');
+  });
+
+  it('isolates ticket lists, threads, replies and cursors by owner', async () => {
+    const owner = await user();
+    const stranger = await user();
+    const ticket = (await support.contact(owner, {
+      topic: 'support',
+      subject: 'Private request',
+      body: 'Only my account may read this.',
+    }))!;
+    const id = ticket.publicId as string;
+    expect((await support.thread(owner, id)).ticket.subject).toBe('Private request');
+    expect((await support.tickets(stranger, { limit: 20 }, false)).tickets).toEqual([]);
+    expect((await support.tickets(stranger, { limit: 20, cursor: id }, false)).tickets).toEqual([]);
+    await expect(support.thread(stranger, id)).rejects.toMatchObject({ status: 404 });
+    await expect(
+      support.reply(stranger, id, { body: 'Intrusion', idempotencyKey: randomUUID() }),
+    ).rejects.toMatchObject({ status: 404 });
+    for (const actor of [member, regional, suspended]) {
+      await expect(support.thread(actor, id, true)).rejects.toMatchObject({ status: 403 });
+      await expect(
+        support.reply(
+          actor,
+          id,
+          { body: 'Unauthorized admin reply', idempotencyKey: randomUUID() },
+          true,
+        ),
+      ).rejects.toMatchObject({ status: 403 });
+    }
+    expect((await support.thread(admin, id, true)).replies).toEqual([]);
+  });
+
+  it('deduplicates concurrent replies and delivers an admin reply atomically', async () => {
+    const ticket = (await support.contact(member, {
+      topic: 'support',
+      subject: 'Reply test',
+      body: 'Please help.',
+    }))!;
+    const id = ticket.publicId as string;
+    const input = { body: 'We have investigated your request.', idempotencyKey: randomUUID() };
+    await Promise.all([
+      support.reply(admin, id, input, true),
+      support.reply(admin, id, input, true),
+    ]);
+    const thread = await support.thread(member, id);
+    expect(thread.replies).toHaveLength(1);
+    expect(thread.replies[0]).toMatchObject({ body: input.body, fromAdmin: true });
+    const messages =
+      await db.sql`select public_id, recipient_user_id, cta_path from system_messages where entity_type = 'contact_ticket' and entity_public_id = ${id}`;
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatchObject({
+      recipient_user_id: member,
+      cta_path: `/yardim?ticket=${id}#tickets`,
+    });
+    expect(
+      await db.sql`select id from notifications where entity_public_id = ${messages[0]!.public_id}`,
+    ).toHaveLength(1);
+    expect(
+      await db.sql`select id from admin_audit_events where target_public_id = ${id} and action = 'contact.reply'`,
+    ).toHaveLength(1);
+    await expect(
+      support.reply(admin, id, { ...input, body: 'Different reply' }, true),
+    ).rejects.toMatchObject({ status: 409 });
+    const other = (await support.contact(member, {
+      topic: 'support',
+      subject: 'Other ticket',
+      body: 'Another request.',
+    }))!;
+    await expect(support.reply(admin, other.publicId as string, input, true)).rejects.toMatchObject(
+      { status: 409 },
+    );
+    await support.resolve(admin, id, true);
+    await expect(
+      support.reply(member, id, { body: 'New reply', idempotencyKey: randomUUID() }),
+    ).rejects.toMatchObject({ status: 409, response: { code: 'CONTACT_CLOSED' } });
+    await support.reply(admin, id, input, true);
+    await support.resolve(admin, id, false);
+    await support.reply(member, id, { body: 'Thank you', idempotencyKey: randomUUID() });
+    expect((await support.thread(member, id)).replies).toHaveLength(2);
+  });
+
+  it('rolls back the ticket reply, audit and inbox message if notification insertion fails', async () => {
+    const ticket = (await support.contact(member, {
+      topic: 'support',
+      subject: 'Ticket rollback',
+      body: 'Atomic reply test.',
+    }))!;
+    const id = ticket.publicId as string;
+    const before = (await support.thread(member, id)).ticket.updatedAt;
+    await db.sql.unsafe(
+      `CREATE FUNCTION ticket_test_reject_notification() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test notification failure'; END $$; CREATE TRIGGER ticket_test_failure BEFORE INSERT ON notifications FOR EACH STATEMENT EXECUTE FUNCTION ticket_test_reject_notification();`,
+    );
+    try {
+      await expect(
+        support.reply(admin, id, { body: 'Must roll back', idempotencyKey: randomUUID() }, true),
+      ).rejects.toThrow();
+    } finally {
+      await db.sql.unsafe(
+        'DROP TRIGGER ticket_test_failure ON notifications; DROP FUNCTION ticket_test_reject_notification();',
+      );
+    }
+    const after = await support.thread(member, id);
+    expect(after.replies).toEqual([]);
+    expect(after.ticket.updatedAt).toBe(before);
+    expect(
+      await db.sql`select id from admin_audit_events where target_public_id = ${id}`,
+    ).toHaveLength(0);
+    expect(
+      await db.sql`select public_id from system_messages where entity_public_id = ${id}`,
+    ).toHaveLength(0);
+  });
+
+  it('allows only super admins to delete inactive ads and records the deletion', async () => {
+    const profile = await business();
+    const input = {
+      organizationProfilePublicId: profile.publicId,
+      title: 'Deletion test',
+      body: 'An old advertisement',
+      active: true,
+      targetScope: 'district' as const,
+    };
+    const ad = await manual.save(admin, input);
+    for (const actor of [member, regional, suspended]) {
+      await expect(manual.remove(actor, ad.publicId)).rejects.toMatchObject({ status: 403 });
+    }
+    await expect(manual.remove(admin, ad.publicId)).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'AD_STILL_ACTIVE' },
+    });
+    await manual.save(admin, { ...input, active: false }, ad.publicId);
+    await db.sql`update manual_ads set image_storage_key = 'delete-desktop', image_mobile_storage_key = 'delete-mobile' where public_id = ${ad.publicId}`;
+    await manual.remove(admin, ad.publicId);
+    expect(
+      await db.sql`select public_id from manual_ads where public_id = ${ad.publicId}`,
+    ).toHaveLength(0);
+    expect(
+      await db.sql`select id from admin_audit_events where target_public_id = ${ad.publicId} and action = 'manual_ad.delete'`,
+    ).toHaveLength(1);
+    expect(storage.deleteObject).toHaveBeenCalledWith('delete-desktop');
+    expect(storage.deleteObject).toHaveBeenCalledWith('delete-mobile');
+    await expect(manual.remove(admin, ad.publicId)).rejects.toMatchObject({ status: 404 });
   });
 
   it('atomically sends one inbox message and notification to each active user under concurrent retries', async () => {

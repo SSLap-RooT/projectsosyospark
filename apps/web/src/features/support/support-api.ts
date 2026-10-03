@@ -1,7 +1,10 @@
 'use client';
 
 export class SupportApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly code?: string,
+  ) {
     super('Support request failed');
   }
 }
@@ -21,6 +24,9 @@ export async function supportRequest(
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  if (!response.ok) throw new SupportApiError(response.status);
+  if (!response.ok) {
+    const error = (await response.json().catch(() => null)) as { code?: string } | null;
+    throw new SupportApiError(response.status, error?.code);
+  }
   return response.json();
 }

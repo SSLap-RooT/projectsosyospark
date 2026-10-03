@@ -35,7 +35,12 @@ export const systemMessageSchema = z.object({
 export const systemMessagesQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
   cursor: z.string().uuid().optional(),
-  archived: z.coerce.boolean().optional(),
+  archived: z
+    .union([z.boolean(), z.enum(['true', 'false']).transform((v) => v === 'true')])
+    .optional(),
+  unread: z
+    .union([z.boolean(), z.enum(['true', 'false']).transform((v) => v === 'true')])
+    .optional(),
 });
 
 export const systemMessagesResponseSchema = z.object({

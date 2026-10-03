@@ -29,7 +29,6 @@ export const supportCopy = {
       rules: 'Platform kuralları',
       other: 'Diğer',
     },
-    email: 'Yanıt e-posta adresi',
     subject: 'Başlık',
     body: 'Mesajınız',
     send: 'Gönder',
@@ -37,8 +36,7 @@ export const supportCopy = {
     login: 'Formu göndermek için giriş yapın',
     privacy:
       'Parola, kart bilgisi veya özel belge göndermeyin. Talebiniz yalnız yetkili yönetim tarafından görülür.',
-    success:
-      'Talebiniz alındı. Yönetim sizinle belirttiğiniz e-posta adresinden iletişime geçebilir.',
+    success: 'Talebiniz alındı. Yanıtları Destek taleplerim bölümünden takip edebilirsiniz.',
     error: 'İşlem tamamlanamadı. Alanları ve yetkinizi kontrol edip tekrar deneyin.',
     rateLimit: 'Gönderim sınırına ulaştınız. Lütfen daha sonra tekrar deneyin.',
     advertise: 'Hemen reklam ver',
@@ -58,6 +56,8 @@ export const supportCopy = {
     edit: 'Düzenle',
     cancel: 'Vazgeç',
     newAd: 'Yeni reklam',
+    deleteAd: 'Reklamı sil',
+    deleteAdHint: 'Pasif reklam ve görselleri kalıcı olarak silinecek. Bu işlem geri alınamaz.',
     image: 'Reklam görseli',
     adsLead:
       'İki reklam alanı bulunur. Bölgeye uygun aktif reklamlardan iki farklı işletme her sayfa yenilenmesinde rastgele seçilir. Boş alanlar iletişim formuna yönlendirir.',
@@ -74,9 +74,10 @@ export const supportCopy = {
     history: 'Gönderim geçmişi',
     historyLoadError: 'Gönderim geçmişi yüklenemedi.',
     sent: 'Mesaj gönderildi. Alıcı sayısı:',
-    tickets: 'İletişim talepleri',
-    ticketsLead: 'Kullanıcılar tarafından iletilen iletişim ve destek taleplerini inceleyin.',
-    ticketsLoadError: 'İletişim talepleri yüklenemedi.',
+    tickets: 'Destek talepleri',
+    ticketsLead:
+      'Destek taleplerini inceleyin, kullanıcıya yanıt verin ve tamamlanan yazışmaları kapatın.',
+    ticketsLoadError: 'Destek talepleri yüklenemedi.',
     resolve: 'Çözüldü olarak işaretle',
     reopen: 'Yeniden aç',
     resolved: 'Çözüldü',
@@ -106,7 +107,6 @@ export const supportCopy = {
       rules: 'Platform rules',
       other: 'Other',
     },
-    email: 'Reply email address',
     subject: 'Subject',
     body: 'Your message',
     send: 'Send',
@@ -114,7 +114,7 @@ export const supportCopy = {
     login: 'Sign in to submit the form',
     privacy:
       'Do not send passwords, card details or private documents. Only authorized management can view your request.',
-    success: 'Your request was received. Management may contact you at the email address provided.',
+    success: 'Your ticket was received. Follow replies under My support tickets.',
     error:
       'The action could not be completed. Check the fields and your permissions and try again.',
     rateLimit: 'Submission limit reached. Please try again later.',
@@ -134,6 +134,9 @@ export const supportCopy = {
     edit: 'Edit',
     cancel: 'Cancel',
     newAd: 'New ad',
+    deleteAd: 'Delete ad',
+    deleteAdHint:
+      'The inactive ad and its images will be permanently deleted. This cannot be undone.',
     image: 'Ad image',
     adsLead:
       'There are two ad slots. Two different eligible businesses are selected randomly on each page reload. Empty slots link to the contact form.',
@@ -150,9 +153,9 @@ export const supportCopy = {
     history: 'Sending history',
     historyLoadError: 'Sending history could not be loaded.',
     sent: 'Message sent. Recipients:',
-    tickets: 'Contact requests',
-    ticketsLead: 'Review contact and support requests submitted by users.',
-    ticketsLoadError: 'Contact requests could not be loaded.',
+    tickets: 'Support tickets',
+    ticketsLead: 'Review support tickets, reply to users and close completed conversations.',
+    ticketsLoadError: 'Support tickets could not be loaded.',
     resolve: 'Mark resolved',
     reopen: 'Reopen',
     resolved: 'Resolved',
@@ -182,7 +185,6 @@ export const supportCopy = {
       rules: 'Plattformregeln',
       other: 'Sonstiges',
     },
-    email: 'E-Mail für Antworten',
     subject: 'Betreff',
     body: 'Ihre Nachricht',
     send: 'Senden',
@@ -190,8 +192,7 @@ export const supportCopy = {
     login: 'Zum Absenden anmelden',
     privacy:
       'Senden Sie keine Passwörter, Kartendaten oder privaten Dokumente. Nur die zuständige Verwaltung sieht Ihre Anfrage.',
-    success:
-      'Ihre Anfrage wurde empfangen. Die Verwaltung kann Sie unter der angegebenen E-Mail kontaktieren.',
+    success: 'Ihre Anfrage wurde empfangen. Antworten finden Sie unter Meine Supportanfragen.',
     error: 'Die Aktion konnte nicht abgeschlossen werden. Prüfen Sie Eingaben und Berechtigungen.',
     rateLimit: 'Sendelimit erreicht. Bitte versuchen Sie es später erneut.',
     advertise: 'Jetzt werben',
@@ -211,6 +212,8 @@ export const supportCopy = {
     edit: 'Bearbeiten',
     cancel: 'Abbrechen',
     newAd: 'Neue Anzeige',
+    deleteAd: 'Anzeige löschen',
+    deleteAdHint: 'Die inaktive Anzeige und ihre Bilder werden endgültig gelöscht.',
     image: 'Anzeigenbild',
     adsLead:
       'Es gibt zwei Anzeigenplätze. Bei jedem Neuladen werden zwei unterschiedliche, regional passende Unternehmen zufällig ausgewählt. Leere Plätze führen zum Kontaktformular.',
@@ -227,9 +230,10 @@ export const supportCopy = {
     history: 'Versandverlauf',
     historyLoadError: 'Der Versandverlauf konnte nicht geladen werden.',
     sent: 'Nachricht gesendet. Empfänger:',
-    tickets: 'Kontaktanfragen',
-    ticketsLead: 'Prüfen Sie Kontakt- und Supportanfragen von Nutzern.',
-    ticketsLoadError: 'Kontaktanfragen konnten nicht geladen werden.',
+    tickets: 'Supportanfragen',
+    ticketsLead:
+      'Prüfen Sie Supportanfragen, antworten Sie Nutzern und schließen Sie erledigte Anfragen.',
+    ticketsLoadError: 'Supportanfragen konnten nicht geladen werden.',
     resolve: 'Als gelöst markieren',
     reopen: 'Wieder öffnen',
     resolved: 'Gelöst',

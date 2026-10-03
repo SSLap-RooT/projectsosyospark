@@ -3,13 +3,12 @@
 import type {
   AdminAuction,
   AdminAuctionBid,
-  AuctionStatus,
+  AdminAuctionQuery,
   BusinessAuction,
   MyAuctionBid,
 } from '@sosyospark/contracts/auctions';
-import { auctionStatusSchema } from '@sosyospark/contracts/auctions';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AuctionCard } from '../../components/entity-cards';
 import { formatDateTime, formatMoney } from '../../components/format';
 import {
@@ -38,7 +37,10 @@ import {
   TabNav,
 } from '../../components/ui';
 import { adminAuctionPath, authPath } from '../auth/routes';
-import { AdminFilterBar, statusOptions } from '../admin/admin-filter-bar';
+import { AdminAuctionFilters } from './admin-auction-filters';
+import { AdminAuctionSummary } from './admin-auction-summary';
+import { amenityLabel } from '../organizations/amenity-labels';
+import { adminAuctionCopy } from './admin-auction-copy';
 import { LoadMoreButton } from '../admin/admin-queue';
 import { usePanelLinks } from '../operator/operator-links';
 import { getMessages, type Locale } from '../locale';
@@ -252,25 +254,33 @@ export function AdminAuctionsPage({ locale }: { locale: Locale }) {
   const [auctions, setAuctions] = useState<AdminAuction[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [status, setStatus] = useState('');
+  const [filters, setFilters] = useState<Partial<AdminAuctionQuery>>({});
+  const requestId = useRef(0);
   const [forbidden, setForbidden] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(
     async (cursor?: string) => {
+      const id = ++requestId.current;
       if (cursor) setLoadingMore(true);
+      else {
+        setAuctions(null);
+        setForbidden(false);
+      }
       setError(null);
       try {
         const result = await fetchAdminAuctions({
+          ...filters,
           limit: 20,
           ...(cursor ? { cursor } : {}),
-          ...(status ? { status: status as AuctionStatus } : {}),
         });
+        if (id !== requestId.current) return;
         setAuctions((current) =>
           cursor && current ? [...current, ...result.auctions] : result.auctions,
         );
         setNextCursor(result.nextCursor);
       } catch (err) {
+        if (id !== requestId.current) return;
         // Yalnızca gerçek yetki hatası "yetkin yok" ekranını açar; ağ ve
         // sunucu hataları yeniden denenebilir bir uyarı olarak gösterilir.
         if (!cursor && err instanceof AuctionsApiError && err.status === 403) {
@@ -280,10 +290,10 @@ export function AdminAuctionsPage({ locale }: { locale: Locale }) {
           setError(t.error);
         }
       } finally {
-        setLoadingMore(false);
+        if (id === requestId.current) setLoadingMore(false);
       }
     },
-    [t.error, status],
+    [t.error, filters],
   );
 
   useEffect(() => {
@@ -295,7 +305,7 @@ export function AdminAuctionsPage({ locale }: { locale: Locale }) {
       <header className="ss-head">
         <div className="ss-head__text">
           <h1 className="ss-head__title">{t.admin}</h1>
-          <p className="ss-head__lead">{t.lead}</p>
+          <p className="ss-head__lead">{adminAuctionCopy[locale].lead}</p>
         </div>
         <div className="ss-head__actions">
           <Link
@@ -315,24 +325,7 @@ export function AdminAuctionsPage({ locale }: { locale: Locale }) {
         />
       ) : (
         <>
-          {/* Durum filtresi listeden önce gelir: kullanıcı hangi kayıtları
-              gördüğünü her zaman bilir. */}
-          <AdminFilterBar
-            filters={[
-              {
-                id: 'status',
-                label: t.filterStatus,
-                value: status,
-                options: statusOptions(
-                  auctionStatusSchema.options,
-                  messages,
-                  t.allStatuses,
-                  t.unknownStatus,
-                ),
-                onChange: setStatus,
-              },
-            ]}
-          />
+          <AdminAuctionFilters locale={locale} onChange={setFilters} />
           {error ? (
             <Panel>
               <PanelBody>
@@ -347,23 +340,7 @@ export function AdminAuctionsPage({ locale }: { locale: Locale }) {
               <RowSkeleton count={4} />
             </Panel>
           ) : auctions.length === 0 ? (
-            <EmptyBlock
-              icon={<IconGavel size={24} />}
-              title={status ? t.emptyFiltered : t.empty}
-              {...(status
-                ? {
-                    actions: (
-                      <button
-                        type="button"
-                        className="ss-button ss-button--secondary ss-button--sm"
-                        onClick={() => setStatus('')}
-                      >
-                        {t.clearFilter}
-                      </button>
-                    ),
-                  }
-                : {})}
-            />
+            <EmptyBlock icon={<IconGavel size={24} />} title={adminAuctionCopy[locale].noMatches} />
           ) : (
             <Panel>
               <PanelHead title={t.admin} description={`${auctions.length} ${t.auctionsListed}`} />
@@ -378,10 +355,16 @@ export function AdminAuctionsPage({ locale }: { locale: Locale }) {
                           </Link>
                         </span>
                         <span className="ss-row__meta" suppressHydrationWarning>
-                          <IconClock size={14} /> {formatDateTime(auction.closesAt, locale)} ·{' '}
+                          <IconClock size={14} /> {t.closesAt}:{' '}
+                          {formatDateTime(auction.closesAt, locale)} ·{' '}
                           {auction.bidSummaryVisible
                             ? `${t.bidCount}: ${auction.bidCount ?? 0}`
                             : t.hidden}
+                        </span>
+                        <span className="ss-row__meta">
+                          {auction.organization.provinceName} ·{' '}
+                          {auction.organization.districtName ?? t.province} · {t.capacity}:{' '}
+                          {auction.minimumCapacity}
                         </span>
                       </div>
                       <div className="ss-row__aside">
@@ -412,7 +395,7 @@ export function CreateAuctionPage({ locale }: { locale: Locale }) {
             {t.admin}
           </Link>
           <h1 className="ss-head__title">{t.create}</h1>
-          <p className="ss-head__lead">{t.lead}</p>
+          <p className="ss-head__lead">{adminAuctionCopy[locale].createLead}</p>
         </div>
       </header>
       <AuctionAdminForm locale={locale} />
@@ -428,24 +411,48 @@ export function AdminAuctionDetailPage({ locale, publicId }: { locale: Locale; p
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [bidCursor, setBidCursor] = useState<string | null>(null);
+  const [bidError, setBidError] = useState(false);
+  const [loadingBids, setLoadingBids] = useState(false);
+  const c = adminAuctionCopy[locale];
 
+  const detailRequest = useRef(0);
   const load = useCallback(async () => {
+    const request = ++detailRequest.current;
+    setError(null);
+    setBids([]);
+    setBidCursor(null);
+    setBidError(false);
+    setLoadingBids(true);
     try {
-      const [detail, bidList] = await Promise.all([
-        fetchAdminAuction(publicId),
-        fetchAdminAuctionBids(publicId, { limit: 30 }).catch(() => ({
-          bids: [] as AdminAuctionBid[],
-          nextCursor: null,
-        })),
-      ]);
+      const detail = await fetchAdminAuction(publicId);
+      if (request !== detailRequest.current) return;
       setAuction(detail);
-      setBids(bidList.bids);
+      if (detail.bidSummaryVisible) {
+        try {
+          const bidList = await fetchAdminAuctionBids(publicId, { limit: 30 });
+          if (request !== detailRequest.current) return;
+          setBids(bidList.bids);
+          setBidCursor(bidList.nextCursor);
+        } catch {
+          if (request === detailRequest.current) setBidError(true);
+        }
+      }
     } catch {
-      setError(t.error);
+      if (request === detailRequest.current) setError(t.error);
+    } finally {
+      if (request === detailRequest.current) setLoadingBids(false);
     }
   }, [publicId, t.error]);
 
-  useEffect(() => void load(), [load]);
+  useEffect(() => {
+    setAuction(null);
+    setReason('');
+    void load();
+    return () => {
+      detailRequest.current++;
+    };
+  }, [load]);
 
   async function run(action: () => Promise<unknown>) {
     if (busy) return;
@@ -510,6 +517,8 @@ export function AdminAuctionDetailPage({ locale, publicId }: { locale: Locale; p
 
       {error ? <InlineAlert>{error}</InlineAlert> : null}
 
+      <AdminAuctionSummary locale={locale} auction={auction} />
+
       {auction.status === 'draft' ? (
         <AuctionAdminForm locale={locale} existing={auction} onSaved={() => void load()} />
       ) : (
@@ -524,7 +533,7 @@ export function AdminAuctionDetailPage({ locale, publicId }: { locale: Locale; p
               }}
             >
               <label className="ss-label">
-                Gerekli Katılım Hakkı
+                {t.credits}
                 <input
                   name="credits"
                   type="number"
@@ -535,15 +544,12 @@ export function AdminAuctionDetailPage({ locale, publicId }: { locale: Locale; p
                   required
                 />
               </label>
-              <p>
-                İhaleye katılan her işletmeden bu kadar Katılım Hakkı geçici olarak ayrılır.
-                Kazananın hakkı kullanılır, diğer işletmelerin hakları geri açılır.
-              </p>
+              <p>{t.creditsHelp}</p>
               {auction.participationLocked ? (
-                <p>İlk işletme katıldığı için miktar değiştirilemez.</p>
+                <p>{t.creditsLocked}</p>
               ) : (
                 <button type="submit" className="ss-button ss-button--primary" disabled={busy}>
-                  Kaydet
+                  {t.save}
                 </button>
               )}
             </form>
@@ -607,10 +613,19 @@ export function AdminAuctionDetailPage({ locale, publicId }: { locale: Locale; p
           title={t.bids}
           description={auction.bidSummaryVisible ? `${auction.bidCount ?? bids.length}` : undefined}
         />
-        {!auction.bidSummaryVisible ? (
+        {bidError ? (
+          <PanelBody>
+            <ErrorBlock
+              title={c.bidsError}
+              actions={<RetryButton label={messages.shell.retry} onClick={() => void load()} />}
+            />
+          </PanelBody>
+        ) : !auction.bidSummaryVisible ? (
           <PanelBody>
             <Note icon={<IconLock size={18} />}>{t.hidden}</Note>
           </PanelBody>
+        ) : loadingBids && bids.length === 0 ? (
+          <RowSkeleton count={3} />
         ) : bids.length === 0 ? (
           <PanelBody>
             <p className="ss-head__lead" style={{ margin: 0 }}>
@@ -644,6 +659,25 @@ export function AdminAuctionDetailPage({ locale, publicId }: { locale: Locale; p
                         <IconUsers size={14} /> {bid.capacitySnapshot ?? '—'} · {t.revisions}{' '}
                         {bid.revisionNumber}
                       </span>
+                      <span className="ss-row__meta">
+                        {c.submitted}: {formatDateTime(bid.submittedAt, locale)}
+                      </span>
+                      <span className="ss-row__meta">
+                        {c.updated}: {formatDateTime(bid.updatedAt, locale)}
+                      </span>
+                      {bid.amenitySnapshot?.length ? (
+                        <span className="ss-row__meta">
+                          {t.requiredFacilities}:{' '}
+                          {bid.amenitySnapshot
+                            .map((item) => amenityLabel(item.slug, locale))
+                            .join(', ')}
+                        </span>
+                      ) : null}
+                      {bid.disqualificationReason ? (
+                        <p>
+                          {c.disqualification}: {bid.disqualificationReason}
+                        </p>
+                      ) : null}
                     </div>
                     <div className="ss-row__aside">
                       <span className="ss-money">
@@ -684,6 +718,29 @@ export function AdminAuctionDetailPage({ locale, publicId }: { locale: Locale; p
             </ul>
           </>
         )}
+        {bidCursor && !bidError && auction.bidSummaryVisible ? (
+          <LoadMoreButton
+            t={t}
+            loading={loadingBids}
+            onClick={() => {
+              if (loadingBids) return;
+              const request = detailRequest.current;
+              setLoadingBids(true);
+              void fetchAdminAuctionBids(publicId, { limit: 30, cursor: bidCursor })
+                .then((result) => {
+                  if (request !== detailRequest.current) return;
+                  setBids((current) => [...current, ...result.bids]);
+                  setBidCursor(result.nextCursor);
+                })
+                .catch(() => {
+                  if (request === detailRequest.current) setBidError(true);
+                })
+                .finally(() => {
+                  if (request === detailRequest.current) setLoadingBids(false);
+                });
+            }}
+          />
+        ) : null}
       </Panel>
     </div>
   );

@@ -8,13 +8,14 @@ import {
   type ManualAdInput,
 } from '@sosyospark/contracts';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { ConfirmDialog } from '../../components/confirm-dialog';
+import { DetailDrawer } from '../../components/detail-drawer';
 import {
   EmptyBlock,
   ErrorBlock,
   InlineAlert,
   Panel,
   PanelBody,
-  PanelHead,
   RetryButton,
 } from '../../components/ui';
 import { getMessages, type Locale } from '../locale';
@@ -39,6 +40,9 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
   >([]);
   const [input, setInput] = useState<ManualAdInput>(empty);
   const [editing, setEditing] = useState<string | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [deleting, setDeleting] = useState<ManualAd | null>(null);
+  const [deleteError, setDeleteError] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -111,6 +115,7 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
       }
       await refresh();
       reset();
+      setFormOpen(false);
       setSaved(true);
     } catch {
       setError(t.error);
@@ -121,111 +126,160 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
 
   return (
     <div className={`ss-page ${styles.stack}`}>
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open && !busy) setDeleting(null);
+        }}
+        title={t.deleteAd}
+        description={t.deleteAdHint}
+        confirmLabel={t.deleteAd}
+        cancelLabel={t.cancel}
+        pending={busy}
+        error={deleteError}
+        danger
+        onConfirm={async () => {
+          if (!deleting || busy) return;
+          setBusy(true);
+          setDeleteError('');
+          try {
+            await supportRequest(`manual-ads/admin/${deleting.publicId}`, {}, 'DELETE');
+            setAds((current) => current?.filter((ad) => ad.publicId !== deleting.publicId) ?? null);
+            if (editing === deleting.publicId) reset();
+            setDeleting(null);
+          } catch {
+            setDeleteError(t.error);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <strong>{deleting?.title}</strong>
+      </ConfirmDialog>
       <header className="ss-head">
         <div className="ss-head__text">
           <h1 className="ss-head__title">{t.ads}</h1>
           <p className="ss-head__lead">{t.adsLead}</p>
         </div>
+        <button
+          type="button"
+          className="ss-button ss-button--primary"
+          disabled={busy || ads === null}
+          onClick={() => {
+            reset();
+            setError('');
+            setSaved(false);
+            setFormOpen(true);
+          }}
+        >
+          {t.newAd}
+        </button>
       </header>
-      {error ? <InlineAlert>{error}</InlineAlert> : null}
       {saved ? <InlineAlert tone="success">{t.saved}</InlineAlert> : null}
-      <Panel>
-        <PanelHead title={editing ? t.edit : t.newAd} />
-        <PanelBody>
-          <form className={styles.form} onSubmit={(e) => void submit(e)}>
-            {/* İşletme listesi yüklenmeden form açılmaz: boş seçim kutusuyla
+      <DetailDrawer
+        open={formOpen}
+        onOpenChange={(open) => {
+          if (!busy) setFormOpen(open);
+        }}
+        title={editing ? t.edit : t.newAd}
+        closeLabel={t.cancel}
+      >
+        {error ? <InlineAlert>{error}</InlineAlert> : null}
+        <form className={styles.form} onSubmit={(e) => void submit(e)}>
+          {/* İşletme listesi yüklenmeden form açılmaz: boş seçim kutusuyla
                 yarım bir form sunulmamalı. */}
-            <fieldset disabled={busy || ads === null}>
-              <label className="ss-label">
-                {t.business}
-                <select
-                  className="ss-control"
-                  required
-                  value={input.organizationProfilePublicId}
-                  onChange={(e) =>
-                    setInput({ ...input, organizationProfilePublicId: e.target.value })
-                  }
-                >
-                  <option value="">{t.choose}</option>
-                  {businesses.map((business) => (
-                    <option key={business.publicId} value={business.publicId}>
-                      {business.name} — {business.location}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="ss-label">
-                {t.title}
-                <input
-                  className="ss-control"
-                  required
-                  minLength={3}
-                  maxLength={120}
-                  value={input.title}
-                  onChange={(e) => setInput({ ...input, title: e.target.value })}
-                />
-              </label>
-              <label className="ss-label">
-                {t.text}
-                <textarea
-                  className="ss-control"
-                  required
-                  minLength={3}
-                  maxLength={500}
-                  rows={4}
-                  value={input.body}
-                  onChange={(e) => setInput({ ...input, body: e.target.value })}
-                />
-              </label>
-              <label className="ss-label">
-                {t.scope}
-                <select
-                  className="ss-control"
-                  value={input.targetScope}
-                  onChange={(e) =>
-                    setInput({
-                      ...input,
-                      targetScope: e.target.value as ManualAdInput['targetScope'],
-                    })
-                  }
-                >
-                  <option value="district">{t.district}</option>
-                  <option value="province">{t.province}</option>
-                </select>
-              </label>
-              <label className="ss-label">
-                {t.image}
-                <input
-                  className="ss-control"
-                  key={fileKey}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                />
-              </label>
-              <p className={styles.muted}>{t.imageHint}</p>
-              <label className={styles.check}>
-                <input
-                  type="checkbox"
-                  checked={input.active}
-                  onChange={(e) => setInput({ ...input, active: e.target.checked })}
-                />
-                {t.active}
-              </label>
-              <div className="ss-btn-row">
-                <button type="submit" className="ss-button ss-button--primary">
-                  {t.save}
-                </button>
-                {editing ? (
-                  <button type="button" className="ss-button ss-button--secondary" onClick={reset}>
-                    {t.cancel}
-                  </button>
-                ) : null}
-              </div>
-            </fieldset>
-          </form>
-        </PanelBody>
-      </Panel>
+          <fieldset disabled={busy || ads === null}>
+            <label className="ss-label">
+              {t.business}
+              <select
+                className="ss-control"
+                required
+                value={input.organizationProfilePublicId}
+                onChange={(e) =>
+                  setInput({ ...input, organizationProfilePublicId: e.target.value })
+                }
+              >
+                <option value="">{t.choose}</option>
+                {businesses.map((business) => (
+                  <option key={business.publicId} value={business.publicId}>
+                    {business.name} — {business.location}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="ss-label">
+              {t.title}
+              <input
+                className="ss-control"
+                required
+                minLength={3}
+                maxLength={120}
+                value={input.title}
+                onChange={(e) => setInput({ ...input, title: e.target.value })}
+              />
+            </label>
+            <label className="ss-label">
+              {t.text}
+              <textarea
+                className="ss-control"
+                required
+                minLength={3}
+                maxLength={500}
+                rows={4}
+                value={input.body}
+                onChange={(e) => setInput({ ...input, body: e.target.value })}
+              />
+            </label>
+            <label className="ss-label">
+              {t.scope}
+              <select
+                className="ss-control"
+                value={input.targetScope}
+                onChange={(e) =>
+                  setInput({
+                    ...input,
+                    targetScope: e.target.value as ManualAdInput['targetScope'],
+                  })
+                }
+              >
+                <option value="district">{t.district}</option>
+                <option value="province">{t.province}</option>
+              </select>
+            </label>
+            <label className="ss-label">
+              {t.image}
+              <input
+                className="ss-control"
+                key={fileKey}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              />
+            </label>
+            <p className={styles.muted}>{t.imageHint}</p>
+            <label className={styles.check}>
+              <input
+                type="checkbox"
+                checked={input.active}
+                onChange={(e) => setInput({ ...input, active: e.target.checked })}
+              />
+              {t.active}
+            </label>
+            <div className="ss-btn-row">
+              <button type="submit" className="ss-button ss-button--primary">
+                {t.save}
+              </button>
+              <button
+                type="button"
+                className="ss-button ss-button--secondary"
+                onClick={() => setFormOpen(false)}
+              >
+                {t.cancel}
+              </button>
+            </div>
+          </fieldset>
+        </form>
+      </DetailDrawer>
       {loadError ? (
         <Panel>
           <PanelBody>
@@ -277,10 +331,25 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
                   setFile(null);
                   setFileKey((key) => key + 1);
                   setSaved(false);
+                  setError('');
+                  setFormOpen(true);
                 }}
               >
                 {t.edit}
               </button>
+              {!ad.active ? (
+                <button
+                  type="button"
+                  className="ss-button ss-button--danger"
+                  disabled={busy}
+                  onClick={() => {
+                    setDeleteError('');
+                    setDeleting(ad);
+                  }}
+                >
+                  {t.deleteAd}
+                </button>
+              ) : null}
             </PanelBody>
           </Panel>
         ))

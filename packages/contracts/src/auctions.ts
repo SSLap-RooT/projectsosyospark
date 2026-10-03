@@ -98,6 +98,31 @@ export const auctionCursorQuerySchema = z.object({
   status: auctionStatusSchema.optional(),
 });
 
+export const adminAuctionQuerySchema = auctionCursorQuerySchema
+  .extend({
+    cursor: z.string().uuid().optional(),
+    search: z.string().trim().max(160).optional(),
+    location: z.string().trim().max(160).optional(),
+    scope: auctionScopeSchema.optional(),
+    financialModel: z.enum(['legacy_money', 'participation_credits']).optional(),
+    startsFrom: z.string().datetime().optional(),
+    startsTo: z.string().datetime().optional(),
+    minCapacity: z.coerce.number().int().min(1).max(1_000_000).optional(),
+    maxCapacity: z.coerce.number().int().min(1).max(1_000_000).optional(),
+  })
+  .refine(
+    (q) => !q.startsFrom || !q.startsTo || Date.parse(q.startsFrom) <= Date.parse(q.startsTo),
+    {
+      path: ['startsTo'],
+      message: 'Invalid date range',
+    },
+  )
+  .refine((q) => !q.minCapacity || !q.maxCapacity || q.minCapacity <= q.maxCapacity, {
+    path: ['maxCapacity'],
+    message: 'Invalid capacity range',
+  });
+export type AdminAuctionQuery = z.infer<typeof adminAuctionQuerySchema>;
+
 export const auctionEligibilitySchema = z.object({
   eligible: z.boolean(),
   reasons: z.array(z.string()),
@@ -183,7 +208,7 @@ export const adminAuctionBidSchema = z.object({
 });
 
 export const adminAuctionSchema = businessAuctionSchema
-  .omit({ myEligibility: true, myBid: true, winnerOrganizationName: true })
+  .omit({ myEligibility: true, myBid: true })
   .extend({
     selectedBidPublicId: z.string().uuid().nullable(),
     winnerSelectedAt: z.string().datetime().nullable(),

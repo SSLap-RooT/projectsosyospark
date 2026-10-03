@@ -1,13 +1,13 @@
 'use client';
 
-import type { DmConversation, Notification } from '@sosyospark/contracts';
+import type { Notification } from '@sosyospark/contracts';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatRelative } from '../../components/format';
 import { IconBell, IconCheck, IconComment } from '../../components/icons';
 import { UserAvatar } from '../../components/ui';
-import { conversationPath } from '../auth/routes';
+import { conversationPath, groupChatPath, systemMessagePath } from '../auth/routes';
 import {
   fetchNotificationPreview,
   markAllNotificationsRead,
@@ -16,14 +16,26 @@ import {
 import { NotificationItem } from '../feed/notifications-page';
 import type { Locale, Messages } from '../locale';
 import { fetchConversations } from '../messages/dm-api';
+import { fetchGroupChatRooms } from '../groups/group-chat-api';
+import { fetchSystemMessages } from '../messages/system-messages-api';
 
 type InboxView = 'messages' | 'notifications' | null;
 
 const emptyMessages = {
-  tr: 'Henüz özel sohbetin yok.',
-  en: 'No direct conversations yet.',
-  de: 'Noch keine Direktnachrichten.',
+  tr: 'Henüz mesajınız yok.',
+  en: 'No messages yet.',
+  de: 'Noch keine Nachrichten.',
 } as const;
+
+type MessagePreview = {
+  key: string;
+  href: string;
+  title: string;
+  preview: string;
+  date: string | null;
+  unread: boolean;
+  avatar: string | null;
+};
 
 export function TopbarInbox({
   locale,
@@ -51,27 +63,88 @@ export function TopbarInbox({
   const router = useRouter();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState<InboxView>(null);
-  const [conversations, setConversations] = useState<DmConversation[] | null>(null);
+  const [conversations, setConversations] = useState<MessagePreview[] | null>(null);
   const [notifications, setNotifications] = useState<Notification[] | null>(null);
   const [messageError, setMessageError] = useState(false);
   const [notificationError, setNotificationError] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
+  const messageRequest = useRef(0);
+  const notificationRequest = useRef(0);
 
   const loadMessages = useCallback(async () => {
+    const id = ++messageRequest.current;
     setMessageError(false);
     try {
-      setConversations(await fetchConversations());
+      const results = await Promise.allSettled([
+        fetchConversations(),
+        fetchGroupChatRooms(),
+        fetchSystemMessages(),
+        fetchSystemMessages(false, true),
+      ]);
+      if (id !== messageRequest.current) return;
+      const [direct, groups, system, unreadSystem] = results;
+      const systemItems = new Map(
+        [system, unreadSystem].flatMap((result) =>
+          result.status === 'fulfilled'
+            ? result.value.messages.map((item) => [item.publicId, item] as const)
+            : [],
+        ),
+      );
+      setMessageError(results.some((result) => result.status === 'rejected'));
+      const items: MessagePreview[] = [
+        ...(direct.status === 'fulfilled'
+          ? direct.value.map((item) => ({
+              key: `dm-${item.publicId}`,
+              href: conversationPath(locale, item.publicId),
+              title: item.peer.displayName,
+              preview: item.lastMessagePreview ?? `@${item.peer.username}`,
+              date: item.lastMessageAt,
+              unread: item.unreadCount > 0,
+              avatar: item.peer.avatar.avatarUrl,
+            }))
+          : []),
+        ...(groups.status === 'fulfilled'
+          ? groups.value.map((item) => ({
+              key: `group-${item.groupSlug}-${item.channelSlug}`,
+              href: groupChatPath(locale, item.groupSlug, item.channelSlug),
+              title: `${item.groupName} · #${item.channelSlug}`,
+              preview: item.lastMessagePreview ?? '',
+              date: item.lastMessageAt,
+              unread: item.unreadCount > 0,
+              avatar: null,
+            }))
+          : []),
+        ...Array.from(systemItems.values()).map((item) => ({
+          key: `system-${item.publicId}`,
+          href: systemMessagePath(locale, item.publicId),
+          title: `${item.senderLabel} · ${item.subject}`,
+          preview: item.preview,
+          date: item.createdAt,
+          unread: !item.readAt,
+          avatar: null,
+        })),
+      ];
+      setConversations(
+        items.sort(
+          (a, b) =>
+            Number(b.unread) - Number(a.unread) || (b.date ?? '').localeCompare(a.date ?? ''),
+        ),
+      );
     } catch {
+      if (id !== messageRequest.current) return;
       setMessageError(true);
       setConversations([]);
     }
-  }, []);
+  }, [locale]);
 
   const loadNotifications = useCallback(async () => {
+    const id = ++notificationRequest.current;
     setNotificationError(false);
     try {
-      setNotifications(await fetchNotificationPreview());
+      const result = await fetchNotificationPreview();
+      if (id === notificationRequest.current) setNotifications(result);
     } catch {
+      if (id !== notificationRequest.current) return;
       setNotificationError(true);
       setNotifications([]);
     }
@@ -79,10 +152,16 @@ export function TopbarInbox({
 
   useEffect(() => {
     if (view === 'messages') void loadMessages();
+    return () => {
+      messageRequest.current++;
+    };
   }, [loadMessages, messageRevision, view]);
 
   useEffect(() => {
     if (view === 'notifications') void loadNotifications();
+    return () => {
+      notificationRequest.current++;
+    };
   }, [loadNotifications, notificationRevision, view]);
 
   useEffect(() => {
@@ -259,38 +338,39 @@ function MessagesPreview({
 }: {
   locale: Locale;
   messages: Messages;
-  items: DmConversation[] | null;
+  items: MessagePreview[] | null;
   error: boolean;
   onSelect: () => void;
 }) {
   if (items === null) return <PanelStatus>{messages.feed.loading}</PanelStatus>;
-  if (error) return <PanelStatus>{messages.shell.errorBody}</PanelStatus>;
-  if (items.length === 0) return <PanelStatus>{emptyMessages[locale]}</PanelStatus>;
+  if (items.length === 0)
+    return <PanelStatus>{error ? messages.shell.errorBody : emptyMessages[locale]}</PanelStatus>;
 
   return (
-    <ul className="app-inbox__list">
-      {items.slice(0, 8).map((item) => (
-        <li key={item.publicId}>
-          <Link
-            className={`app-inbox__conversation${item.unreadCount > 0 ? ' is-unread' : ''}`}
-            href={conversationPath(locale, item.publicId)}
-            onClick={onSelect}
-          >
-            <UserAvatar name={item.peer.displayName} src={item.peer.avatar.avatarUrl} size="sm" />
-            <span className="app-inbox__conversation-main">
-              <span className="app-inbox__conversation-top">
-                <strong>{item.peer.displayName}</strong>
-                {item.lastMessageAt ? (
-                  <time>{formatRelative(item.lastMessageAt, locale)}</time>
-                ) : null}
+    <>
+      {error ? <PanelStatus>{messages.shell.errorBody}</PanelStatus> : null}
+      <ul className="app-inbox__list">
+        {items.slice(0, 8).map((item) => (
+          <li key={item.key}>
+            <Link
+              className={`app-inbox__conversation${item.unread ? ' is-unread' : ''}`}
+              href={item.href}
+              onClick={onSelect}
+            >
+              <UserAvatar name={item.title} src={item.avatar} size="sm" />
+              <span className="app-inbox__conversation-main">
+                <span className="app-inbox__conversation-top">
+                  <strong>{item.title}</strong>
+                  {item.date ? <time>{formatRelative(item.date, locale)}</time> : null}
+                </span>
+                <span>{item.preview}</span>
               </span>
-              <span>{item.lastMessagePreview ?? `@${item.peer.username}`}</span>
-            </span>
-            {item.unreadCount > 0 ? <i aria-label={messages.shell.unread} /> : null}
-          </Link>
-        </li>
-      ))}
-    </ul>
+              {item.unread ? <i aria-label={messages.shell.unread} /> : null}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 

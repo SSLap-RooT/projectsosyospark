@@ -3884,18 +3884,49 @@ export const contactTickets = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
     topic: varchar('topic', { length: 20 }).notNull(),
-    email: varchar('email', { length: 254 }).notNull(),
+    email: varchar('email', { length: 254 }),
     subject: varchar('subject', { length: 180 }).notNull(),
     body: varchar('body', { length: 8000 }).notNull(),
     resolved: boolean('resolved').notNull().default(false),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    index('contact_tickets_owner_idx').on(table.userId, table.publicId),
     index('contact_tickets_queue_idx').on(table.resolved, table.createdAt),
     check(
       'contact_tickets_topic_check',
       sql`${table.topic} in ('support', 'advertising', 'rules', 'other')`,
     ),
+  ],
+);
+
+export const contactTicketReplies = pgTable(
+  'contact_ticket_replies',
+  {
+    publicId: uuid('public_id').defaultRandom().primaryKey(),
+    ticketPublicId: uuid('ticket_public_id')
+      .notNull()
+      .references(() => contactTickets.publicId, { onDelete: 'restrict' }),
+    authorUserId: uuid('author_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    fromAdmin: boolean('from_admin').notNull(),
+    body: varchar('body', { length: 8000 }).notNull(),
+    idempotencyKey: uuid('idempotency_key').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('contact_ticket_replies_attempt_unique').on(
+      table.authorUserId,
+      table.idempotencyKey,
+    ),
+    index('contact_ticket_replies_thread_idx').on(
+      table.ticketPublicId,
+      table.createdAt,
+      table.publicId,
+    ),
+    check('contact_ticket_replies_body_check', sql`length(trim(${table.body})) > 0`),
   ],
 );
 

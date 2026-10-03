@@ -4,9 +4,7 @@ import {
   broadcastInputSchema,
   broadcastSchema,
   broadcastsResponseSchema,
-  contactTicketsResponseSchema,
   type Broadcast,
-  type ContactTicket,
 } from '@sosyospark/contracts';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
@@ -17,12 +15,12 @@ import {
   PanelBody,
   PanelHead,
   RetryButton,
-  StatusTag,
 } from '../../components/ui';
 import { formatDate } from '../../components/format';
 import { getMessages, type Locale } from '../locale';
 import { supportRequest } from './support-api';
 import { supportCopy } from './support-copy';
+import { ContactTickets } from './contact-tickets';
 import styles from './support.module.css';
 
 export function AdminBroadcasts({ locale }: { locale: Locale }) {
@@ -179,104 +177,15 @@ export function AdminBroadcasts({ locale }: { locale: Locale }) {
 
 export function AdminContactTickets({ locale }: { locale: Locale }) {
   const t = supportCopy[locale];
-  const messages = getMessages(locale);
-  const [tickets, setTickets] = useState<ContactTicket[] | null>(null);
-  const [error, setError] = useState('');
-  const [loadError, setLoadError] = useState('');
-  // Yalnız işlem gören talep kilitlenir; tüm liste değil.
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const refresh = useCallback(async () => {
-    setLoadError('');
-    try {
-      setTickets(
-        contactTicketsResponseSchema.parse(await supportRequest('support/admin/tickets')).tickets,
-      );
-    } catch {
-      setLoadError(t.ticketsLoadError);
-    }
-  }, [t.ticketsLoadError]);
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-  async function resolve(ticket: ContactTicket) {
-    if (busyId) return;
-    setBusyId(ticket.publicId);
-    setError('');
-    try {
-      await supportRequest(
-        `support/admin/tickets/${ticket.publicId}`,
-        { resolved: !ticket.resolved },
-        'PATCH',
-      );
-      await refresh();
-    } catch {
-      setError(t.error);
-    } finally {
-      setBusyId(null);
-    }
-  }
   return (
-    <div className={`ss-page ${styles.stack}`}>
+    <div className="ss-page">
       <header className="ss-head">
         <div className="ss-head__text">
           <h1 className="ss-head__title">{t.tickets}</h1>
           <p className="ss-head__lead">{t.ticketsLead}</p>
         </div>
       </header>
-      {error ? <InlineAlert>{error}</InlineAlert> : null}
-      {loadError ? (
-        <Panel>
-          <PanelBody>
-            <ErrorBlock
-              title={loadError}
-              actions={<RetryButton label={messages.shell.retry} onClick={() => void refresh()} />}
-            />
-          </PanelBody>
-        </Panel>
-      ) : tickets === null ? (
-        <Panel>
-          <PanelBody>
-            <p className={styles.muted}>{t.loading}</p>
-          </PanelBody>
-        </Panel>
-      ) : !tickets.length ? (
-        <Panel>
-          <PanelBody>
-            <EmptyBlock title={t.empty} />
-          </PanelBody>
-        </Panel>
-      ) : (
-        tickets.map((ticket) => (
-          <Panel key={ticket.publicId}>
-            <PanelHead
-              title={ticket.subject}
-              description={`${t.topics[ticket.topic] ?? ticket.topic} · ${formatDate(
-                ticket.createdAt,
-                locale,
-              )}`}
-            />
-            <PanelBody>
-              <div className={styles.row}>
-                <StatusTag tone={ticket.resolved ? 'success' : 'warning'}>
-                  {ticket.resolved ? t.resolved : t.open}
-                </StatusTag>
-              </div>
-              <p>
-                <strong>{t.email}:</strong> {ticket.email}
-              </p>
-              <p className={styles.body}>{ticket.body}</p>
-              <button
-                type="button"
-                className="ss-button ss-button--secondary ss-button--sm"
-                disabled={busyId !== null}
-                onClick={() => void resolve(ticket)}
-              >
-                {ticket.resolved ? t.reopen : t.resolve}
-              </button>
-            </PanelBody>
-          </Panel>
-        ))
-      )}
+      <ContactTickets locale={locale} admin />
     </div>
   );
 }

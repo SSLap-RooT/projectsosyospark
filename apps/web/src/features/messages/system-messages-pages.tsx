@@ -1,5 +1,8 @@
 'use client';
 
+import { helpPath } from '../support/support-copy';
+import { ticketCopy } from '../support/ticket-copy';
+
 import type { SystemMessage } from '@sosyospark/contracts';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -238,8 +241,17 @@ export function SystemMessageDetailPage({
           <p className="message-detail__note">{t.oneWay}</p>
           <div className="message-detail__actions">
             {message.ctaPath && message.ctaLabel ? (
-              <Link className="ss-button ss-button--primary ss-button--sm" href={message.ctaPath}>
-                {message.ctaLabel}
+              <Link
+                className="ss-button ss-button--primary ss-button--sm"
+                href={
+                  message.entityType === 'contact_ticket' && message.entityPublicId
+                    ? `${helpPath(locale)}?ticket=${message.entityPublicId}#tickets`
+                    : message.ctaPath
+                }
+              >
+                {message.entityType === 'contact_ticket'
+                  ? ticketCopy[locale].open
+                  : message.ctaLabel}
               </Link>
             ) : null}
             <button

@@ -43,7 +43,12 @@ function report(overrides: Partial<ModerationReport> = {}): ModerationReport {
 }
 
 async function openReport(item: ModerationReport) {
-  network.mockResolvedValueOnce(response({ reports: [item], nextCursor: null }));
+  network.mockImplementation(async (path) => {
+    const url = String(path);
+    if (url.endsWith(`/reports/${publicId}`)) return response({ report: item });
+    if (url.includes('/users/')) return response({ user: { displayName: 'Ada' } });
+    return response({ reports: [item], nextCursor: null });
+  });
   render(<ReportsView locale="tr" />);
   const user = userEvent.setup();
   await user.click(await screen.findByRole('button', { name: /Ayrıntıları aç/ }));
@@ -56,6 +61,8 @@ describe('moderation report actions', () => {
     const user = await openReport(report());
     const dialog = within(screen.getByRole('dialog'));
     const remove = dialog.getByRole('button', { name: 'Mesajı kaldır' });
+    expect(dialog.getByText('Bu şikâyet için henüz karar verilmedi.')).toBeInTheDocument();
+    expect(dialog.queryByText('Bu şikâyet kapatıldı; yeniden işlenemez.')).not.toBeInTheDocument();
     // Gerekçe notu arka uçta zorunlu; not girilmeden istek gönderilmemeli.
     expect(remove).toBeDisabled();
     await user.type(dialog.getByLabelText('Gerekçe'), 'Hakaret içeriyor');
@@ -72,8 +79,14 @@ describe('moderation report actions', () => {
       }),
     );
     await user.click(remove);
-    await waitFor(() => expect(network).toHaveBeenCalledTimes(3));
-    const [path, init] = network.mock.calls[1]!;
+    await waitFor(() =>
+      expect(network.mock.calls.some(([path]) => String(path).endsWith('/remove-message'))).toBe(
+        true,
+      ),
+    );
+    const [path, init] = network.mock.calls.find(([path]) =>
+      String(path).endsWith('/remove-message'),
+    )!;
     expect(String(path)).toBe(`/api/v1/admin/moderation/reports/${publicId}/remove-message`);
     expect(init).toMatchObject({ method: 'POST', credentials: 'include' });
     expect(JSON.parse(String(init?.body))).toEqual({ resolutionNote: 'Hakaret içeriyor' });

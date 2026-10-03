@@ -31,6 +31,7 @@ import {
 import { authPath } from '../auth/routes';
 import { getMessages, type Locale } from '../locale';
 import { AdminPageHeader } from './admin-page-header';
+import { adminPageGuidance } from './admin-page-guidance';
 import { copy, metricLabel, metricRoutes } from './admin-copy';
 import { adminErrorDescriber } from './admin-error';
 import { DecisionBar, LoadMoreButton, QueueShell, useQueue } from './admin-queue';
@@ -90,9 +91,8 @@ type PremiumPlan = Awaited<ReturnType<typeof fetchAdminPremiumPlans>>[number];
 type PremiumSettings = Awaited<ReturnType<typeof fetchPremiumSettings>>;
 
 export function AdminPage({ locale, view }: { locale: Locale; view: View }) {
-  const t = copy[locale];
   const labels = adminLabels(locale);
-  const lead = view === 'badges' ? t.badgesLead : view === 'survey' ? t.surveyLead : t.lead;
+  const lead = adminPageGuidance[locale][view];
 
   return (
     <div className="ss-page">
@@ -449,6 +449,7 @@ function UsersView({ locale }: { locale: Locale }) {
 function GroupCategoriesView({ locale }: { locale: Locale }) {
   const t = copy[locale];
   const labels = adminLabels(locale);
+  const categoryLabels = getMessages(locale).groups.categoryLabels;
   const [items, setItems] = useState<
     { slug: string; nameKey: string; active: boolean; position: number }[] | null
   >(null);
@@ -520,45 +521,49 @@ function GroupCategoriesView({ locale }: { locale: Locale }) {
       <PanelHead title={labels.nav.groupCategories} />
       <PanelBody>
         {error ? <InlineAlert>{error}</InlineAlert> : null}
-        <form
-          className="ss-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void create(event.currentTarget);
-          }}
-        >
-          <div className="ss-form__grid">
-            <label className="ss-label">
-              {t.categorySlug}
-              <input
-                className="ss-control"
-                name="slug"
-                required
-                minLength={2}
-                disabled={creating}
-                suppressHydrationWarning
-              />
-            </label>
-            <label className="ss-label">
-              {t.categoryName}
-              <input
-                className="ss-control"
-                name="nameKey"
-                required
-                minLength={2}
-                disabled={creating}
-                suppressHydrationWarning
-              />
-            </label>
-          </div>
-          <button
-            type="submit"
-            className="ss-button ss-button--primary ss-button--sm"
-            disabled={creating}
+        <details className="adm-disclosure">
+          <summary>{t.newCategory}</summary>
+          <p className="ss-help">{t.categoryCreateHelp}</p>
+          <form
+            className="ss-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void create(event.currentTarget);
+            }}
           >
-            {creating ? t.loading : t.newCategory}
-          </button>
-        </form>
+            <div className="ss-form__grid">
+              <label className="ss-label">
+                {t.categorySlug}
+                <input
+                  className="ss-control"
+                  name="slug"
+                  required
+                  minLength={2}
+                  disabled={creating}
+                  suppressHydrationWarning
+                />
+              </label>
+              <label className="ss-label">
+                {t.categoryName}
+                <input
+                  className="ss-control"
+                  name="nameKey"
+                  required
+                  minLength={2}
+                  disabled={creating}
+                  suppressHydrationWarning
+                />
+              </label>
+            </div>
+            <button
+              type="submit"
+              className="ss-button ss-button--primary ss-button--sm"
+              disabled={creating}
+            >
+              {creating ? t.loading : t.newCategory}
+            </button>
+          </form>
+        </details>
       </PanelBody>
       {items === null ? (
         <PanelBody>
@@ -577,38 +582,44 @@ function GroupCategoriesView({ locale }: { locale: Locale }) {
                 onSubmit={(event) => {
                   event.preventDefault();
                   const nameKey = String(new FormData(event.currentTarget).get('nameKey') ?? '');
-                  void apply(item.slug, { nameKey });
+                  if (nameKey) void apply(item.slug, { nameKey });
                 }}
               >
                 <div className="ss-row__main">
-                  <input
-                    className="ss-control"
-                    name="nameKey"
-                    defaultValue={item.nameKey}
-                    required
-                    minLength={2}
-                    aria-label={t.categoryName}
-                    disabled={busySlug === item.slug}
-                    suppressHydrationWarning
-                  />
+                  {isTranslationKey(item.nameKey) ? (
+                    <span className="ss-row__title">{categoryLabels[item.slug] ?? item.slug}</span>
+                  ) : (
+                    <input
+                      className="ss-control"
+                      name="nameKey"
+                      defaultValue={item.nameKey}
+                      required
+                      minLength={2}
+                      aria-label={t.categoryName}
+                      disabled={busySlug !== null}
+                      suppressHydrationWarning
+                    />
+                  )}
                   <span className="ss-row__meta">
-                    {item.slug} · {item.position} ·{' '}
+                    {t.categoryPosition}: {item.position + 1} ·{' '}
                     <StatusTag tone={item.active ? 'brand' : 'neutral'} plain>
                       {item.active ? t.categoryActive : t.categoryInactive}
                     </StatusTag>
                   </span>
                 </div>
-                <button
-                  type="submit"
-                  className="ss-button ss-button--ghost ss-button--sm"
-                  disabled={busySlug === item.slug}
-                >
-                  {t.save}
-                </button>
+                {!isTranslationKey(item.nameKey) ? (
+                  <button
+                    type="submit"
+                    className="ss-button ss-button--ghost ss-button--sm"
+                    disabled={busySlug !== null}
+                  >
+                    {t.save}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="ss-button ss-button--ghost ss-button--sm"
-                  disabled={busySlug === item.slug}
+                  disabled={busySlug !== null}
                   onClick={() => void apply(item.slug, { active: !item.active })}
                 >
                   {item.active ? t.deactivate : t.activate}
@@ -617,7 +628,7 @@ function GroupCategoriesView({ locale }: { locale: Locale }) {
                   type="button"
                   className="ss-button ss-button--ghost ss-button--sm"
                   aria-label={t.moveUp}
-                  disabled={busySlug === item.slug || item.position <= 0}
+                  disabled={busySlug !== null || item.position <= 0}
                   onClick={() => void apply(item.slug, { position: item.position - 1 })}
                 >
                   ↑
@@ -626,7 +637,7 @@ function GroupCategoriesView({ locale }: { locale: Locale }) {
                   type="button"
                   className="ss-button ss-button--ghost ss-button--sm"
                   aria-label={t.moveDown}
-                  disabled={busySlug === item.slug}
+                  disabled={busySlug !== null}
                   onClick={() => void apply(item.slug, { position: item.position + 1 })}
                 >
                   ↓
@@ -723,59 +734,63 @@ function EventCategoriesView({ locale }: { locale: Locale }) {
       <PanelHead title={labels.nav.eventCategories} />
       <PanelBody>
         {error ? <InlineAlert>{error}</InlineAlert> : null}
-        <form
-          className="ss-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void create(event.currentTarget);
-          }}
-        >
-          <div className="ss-form__grid">
-            <label className="ss-label">
-              {t.categorySlug}
-              <input
-                className="ss-control"
-                name="slug"
-                required
-                minLength={2}
-                maxLength={80}
-                pattern="[a-z0-9]+(-[a-z0-9]+)*"
-                disabled={creating}
-                suppressHydrationWarning
-              />
-            </label>
-            <label className="ss-label">
-              {t.categoryName}
-              <input
-                className="ss-control"
-                name="nameKey"
-                required
-                minLength={2}
-                maxLength={120}
-                disabled={creating}
-                suppressHydrationWarning
-              />
-            </label>
-            <label className="ss-label">
-              {t.categoryPosition}
-              <input
-                className="ss-control"
-                name="position"
-                type="number"
-                min={0}
-                max={1000}
-                disabled={creating}
-              />
-            </label>
-          </div>
-          <button
-            type="submit"
-            className="ss-button ss-button--primary ss-button--sm"
-            disabled={creating}
+        <details className="adm-disclosure">
+          <summary>{t.newCategory}</summary>
+          <p className="ss-help">{t.categoryCreateHelp}</p>
+          <form
+            className="ss-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void create(event.currentTarget);
+            }}
           >
-            {creating ? t.loading : t.newCategory}
-          </button>
-        </form>
+            <div className="ss-form__grid">
+              <label className="ss-label">
+                {t.categorySlug}
+                <input
+                  className="ss-control"
+                  name="slug"
+                  required
+                  minLength={2}
+                  maxLength={80}
+                  pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                  disabled={creating}
+                  suppressHydrationWarning
+                />
+              </label>
+              <label className="ss-label">
+                {t.categoryName}
+                <input
+                  className="ss-control"
+                  name="nameKey"
+                  required
+                  minLength={2}
+                  maxLength={120}
+                  disabled={creating}
+                  suppressHydrationWarning
+                />
+              </label>
+              <label className="ss-label">
+                {t.categoryPosition}
+                <input
+                  className="ss-control"
+                  name="position"
+                  type="number"
+                  min={0}
+                  max={1000}
+                  disabled={creating}
+                />
+              </label>
+            </div>
+            <button
+              type="submit"
+              className="ss-button ss-button--primary ss-button--sm"
+              disabled={creating}
+            >
+              {creating ? t.loading : t.newCategory}
+            </button>
+          </form>
+        </details>
       </PanelBody>
       {items === null ? (
         <PanelBody>

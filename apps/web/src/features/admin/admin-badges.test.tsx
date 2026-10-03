@@ -80,9 +80,9 @@ describe('badge management labels and existing API contracts', () => {
 
   it('keeps definitions and images on separate tabs instead of stacking two forms per badge', async () => {
     await openPage();
-    // Tanımlar sekmesinde yükleme kontrolü yok; yalnız tanım formu var.
+    // Yeni rozet formu görsel seçimini içerir; ayrı yükleme eylemi görseller sekmesindedir.
     expect(screen.queryByRole('button', { name: 'Görseli yükle' })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Rozet görseli')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Görsel seç')).toHaveAttribute('type', 'file');
     await openImagesTab();
     // Görseller sekmesinde oluşturma formu yok; her rozet için tek yükleme yüzeyi var.
     expect(screen.queryByRole('region', { name: 'Rozet oluştur' })).not.toBeInTheDocument();
@@ -279,6 +279,39 @@ describe('badge management labels and existing API contracts', () => {
     fireEvent.click(create.getByRole('button', { name: 'Rozet oluştur' }));
     await screen.findByRole('status');
     expect(JSON.parse(String(network.mock.calls[2]![1]?.body)).slug).toBe(firstPayload.slug);
+  });
+
+  it('retries a failed creation image upload without creating a second badge', async () => {
+    const create = await openPage([]);
+    fireEvent.change(create.getByRole('textbox', { name: 'Rozet adı' }), {
+      target: { value: 'Yeni Rozet' },
+    });
+    fireEvent.change(create.getByRole('textbox', { name: 'Rozet açıklaması' }), {
+      target: { value: 'Topluluğa katkı sağla.' },
+    });
+    const image = new File(['image'], 'badge.png', { type: 'image/png' });
+    await userEvent.upload(create.getByLabelText('Görsel seç'), image);
+    network
+      .mockResolvedValueOnce(response({ badge: tenEventsBadge }))
+      .mockResolvedValueOnce(failure('UPLOAD_FAILED', 500));
+    fireEvent.click(create.getByRole('button', { name: 'Rozet oluştur' }));
+    await screen.findByRole('alert');
+    await waitFor(() =>
+      expect(create.getByRole('button', { name: 'Rozet oluştur' })).toBeEnabled(),
+    );
+    network
+      .mockResolvedValueOnce(response({ badge: tenEventsBadge }))
+      .mockResolvedValueOnce(response({ badge: tenEventsBadge }))
+      .mockResolvedValueOnce(response({ badges: [tenEventsBadge] }));
+    fireEvent.click(create.getByRole('button', { name: 'Rozet oluştur' }));
+    await screen.findByRole('status');
+    expect(
+      network.mock.calls.filter(
+        ([url, init]) => url === '/api/v1/admin/badges' && init?.method === 'POST',
+      ),
+    ).toHaveLength(1);
+    expect(network.mock.calls.filter(([url]) => String(url).endsWith('/icon'))).toHaveLength(2);
+    expect(create.getByRole('textbox', { name: 'Rozet adı' })).toHaveValue('');
   });
 
   it('uses the existing binary image upload endpoint from the images tab', async () => {

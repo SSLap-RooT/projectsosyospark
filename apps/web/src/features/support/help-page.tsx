@@ -1,6 +1,10 @@
 'use client';
 
-import { contactRequestSchema, type ContactRequest } from '@sosyospark/contracts';
+import {
+  contactCreatedSchema,
+  contactRequestSchema,
+  type ContactRequest,
+} from '@sosyospark/contracts';
 import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { InlineAlert } from '../../components/ui';
@@ -9,13 +13,17 @@ import { authPath } from '../auth/routes';
 import type { Locale } from '../locale';
 import { supportCopy } from './support-copy';
 import { SupportApiError, supportRequest } from './support-api';
+import { ContactTickets } from './contact-tickets';
+import { ticketCopy } from './ticket-copy';
 import styles from './support.module.css';
 
 export function HelpContent({ locale }: { locale: Locale }) {
   const t = supportCopy[locale];
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [topic, setTopic] = useState<ContactRequest['topic']>('support');
-  const [email, setEmail] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [initialId, setInitialId] = useState<string | null>(null);
+  const c = ticketCopy[locale];
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
@@ -25,30 +33,42 @@ export function HelpContent({ locale }: { locale: Locale }) {
     let active = true;
     if (new URLSearchParams(window.location.search).get('topic') === 'advertising')
       setTopic('advertising');
-    void fetchClientSession().then((session) => {
-      if (!active) return;
-      setAuthenticated(session.authenticated);
-      if (session.authenticated) setEmail(session.user.email);
-    });
+    setInitialId(new URLSearchParams(window.location.search).get('ticket'));
+    void fetchClientSession()
+      .then((session) => {
+        if (!active) return;
+        setAuthenticated(session.authenticated);
+      })
+      .catch(() => {
+        if (active) {
+          setAuthenticated(false);
+          setError(t.error);
+        }
+      });
     return () => {
       active = false;
     };
-  }, []);
+  }, [t.error]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
     setError('');
     setSuccess(false);
-    const parsed = contactRequestSchema.safeParse({ topic, email, subject, body });
+    const parsed = contactRequestSchema.safeParse({ topic, subject, body });
     if (!parsed.success) {
       setError(t.error);
       return;
     }
     setBusy(true);
     try {
-      await supportRequest('support/contact', parsed.data);
+      const result = contactCreatedSchema.parse(
+        await supportRequest('support/contact', parsed.data),
+      );
+      setInitialId(result.publicId);
+      document.getElementById('tickets')?.scrollIntoView?.({ block: 'start' });
       setSuccess(true);
+      setRevision((value) => value + 1);
       setSubject('');
       setBody('');
     } catch (err) {
@@ -63,8 +83,12 @@ export function HelpContent({ locale }: { locale: Locale }) {
       <nav className={styles.links} aria-label={t.help}>
         <a href="#rules">{t.rules}</a>
         <a href="#how">{t.how}</a>
-        <a href="#contact">{t.contact}</a>
+        <a href="#contact">{c.new}</a>
+        {authenticated ? <a href="#tickets">{c.mine}</a> : null}
       </nav>
+      {authenticated ? (
+        <ContactTickets locale={locale} initialId={initialId} revision={revision} />
+      ) : null}
       <section id="rules">
         <h2>{t.rules}</h2>
         <ul>
@@ -82,7 +106,8 @@ export function HelpContent({ locale }: { locale: Locale }) {
         </ol>
       </section>
       <section id="contact">
-        <h2>{t.contact}</h2>
+        <h2>{c.new}</h2>
+        <p>{c.lead}</p>
         <p>{t.privacy}</p>
         {authenticated === null ? (
           <p role="status">{t.loading}</p>
@@ -105,17 +130,6 @@ export function HelpContent({ locale }: { locale: Locale }) {
                     </option>
                   ))}
                 </select>
-              </label>
-              <label>
-                {t.email}
-                <input
-                  type="email"
-                  autoComplete="email"
-                  required
-                  maxLength={254}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
               </label>
               <label>
                 {t.subject}
@@ -145,7 +159,7 @@ export function HelpContent({ locale }: { locale: Locale }) {
           </form>
         )}
         {error ? <InlineAlert>{error}</InlineAlert> : null}
-        {success ? <p role="status">{t.success}</p> : null}
+        {success ? <p role="status">{c.success}</p> : null}
       </section>
     </div>
   );

@@ -6,18 +6,19 @@ import type {
   AuctionRequiredFacilities,
 } from '@sosyospark/contracts/auctions';
 import type { Event } from '@sosyospark/contracts';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { formatDate, formatTime } from '../../components/format';
 import { IconClose, IconPlus } from '../../components/icons';
 import { InlineAlert } from '../../components/ui';
 import { adminAuctionPath } from '../auth/routes';
 import { fetchEvents } from '../events/events-api';
-import type { Locale } from '../locale';
+import { type Locale } from '../locale';
 import {
   businessFacilitiesCopy,
   type BusinessFacilityBooleanKey,
 } from '../organizations/business-facilities';
 import { createAuction, updateAuction } from './auctions-api';
+import { adminAuctionCopy } from './admin-auction-copy';
 import { FACILITY_BOOLS, categoryLabel, text, toDatetimeLocal } from './auction-shared';
 
 /*
@@ -55,6 +56,11 @@ export function AuctionAdminForm({
   onSaved?: (publicId: string) => void;
 }) {
   const t = text[locale];
+  const c = adminAuctionCopy[locale];
+  const [eventSearch, setEventSearch] = useState('');
+  const [eventCursor, setEventCursor] = useState<string | null>(null);
+  const [eventLoading, setEventLoading] = useState(false);
+  const [eventError, setEventError] = useState(false);
   const facilitiesCopy = businessFacilitiesCopy[locale];
   const steps = [t.stepOrg, t.stepRequirements, t.stepBenefits, t.stepAuction];
   const [step, setStep] = useState(0);
@@ -82,11 +88,22 @@ export function AuctionAdminForm({
   const [closesAt, setClosesAt] = useState(existing ? toDatetimeLocal(existing.closesAt) : '');
   const [paymentWindowHours, setPaymentWindowHours] = useState(existing?.paymentWindowHours ?? 24);
 
-  useEffect(() => {
-    void fetchEvents({ limit: 30 })
-      .then((result) => setEvents(result.events))
-      .catch(() => undefined);
+  const loadEvents = useCallback(async (cursor?: string) => {
+    setEventLoading(true);
+    setEventError(false);
+    try {
+      const result = await fetchEvents({ limit: 30, ...(cursor ? { cursor } : {}) });
+      setEvents((current) => (cursor ? [...current, ...result.events] : result.events));
+      setEventCursor(result.nextCursor);
+    } catch {
+      setEventError(true);
+    } finally {
+      setEventLoading(false);
+    }
   }, []);
+  useEffect(() => {
+    if (!existing) void loadEvents();
+  }, [loadEvents, existing]);
 
   // Adım değişince hatalı alan görünür olduktan sonra odaklanır.
   useEffect(() => {
@@ -253,6 +270,7 @@ export function AuctionAdminForm({
           </li>
         ))}
       </ol>
+      <p className="adm-step-help">{c.stepHelp[step]}</p>
       {/* Alan hataları kendi başına duyurulur; bu özet yalnızca neden
           ilerlenmediğini açıklar, bu yüzden canlı bölge değildir. */}
       {Object.keys(errors).length > 0 ? <p className="auction-field-error">{t.fixErrors}</p> : null}
@@ -260,6 +278,33 @@ export function AuctionAdminForm({
       {step === 0 ? (
         <fieldset className="ss-fieldset">
           <legend>{t.stepOrg}</legend>
+          {!existing ? (
+            <label className="ss-label">
+              {c.eventSearch}
+              <input
+                type="search"
+                value={eventSearch}
+                onChange={(e) => setEventSearch(e.target.value)}
+              />
+            </label>
+          ) : null}
+          {eventError ? (
+            <InlineAlert>
+              {t.error}{' '}
+              <button
+                type="button"
+                className="ss-button ss-button--secondary"
+                onClick={() => void loadEvents()}
+              >
+                {t.loading === 'Yükleniyor'
+                  ? 'Yeniden dene'
+                  : locale === 'de'
+                    ? 'Erneut versuchen'
+                    : 'Retry'}
+              </button>
+            </InlineAlert>
+          ) : null}
+
           <label className="ss-label">
             {t.event}
             <select
@@ -272,13 +317,34 @@ export function AuctionAdminForm({
               onChange={(event) => setEventPublicId(event.target.value)}
             >
               <option value="">{t.event}</option>
-              {events.map((item) => (
-                <option key={item.publicId} value={item.publicId}>
-                  {item.title}
-                </option>
-              ))}
+              {existing ? (
+                <option value={existing.eventPublicId}>{existing.eventTitle}</option>
+              ) : null}
+              {events
+                .filter(
+                  (item) =>
+                    item.publicId === eventPublicId ||
+                    item.title
+                      .toLocaleLowerCase(locale)
+                      .includes(eventSearch.toLocaleLowerCase(locale)),
+                )
+                .map((item) => (
+                  <option key={item.publicId} value={item.publicId}>
+                    {item.title}
+                  </option>
+                ))}
             </select>
           </label>
+          {eventCursor && !existing ? (
+            <button
+              type="button"
+              className="ss-button ss-button--secondary"
+              disabled={eventLoading}
+              onClick={() => void loadEvents(eventCursor)}
+            >
+              {eventLoading ? t.loading : t.loadMore}
+            </button>
+          ) : null}
           {fieldError('eventPublicId')}
           {selectedEvent || existing ? (
             <dl className="auction-facts">
@@ -562,6 +628,30 @@ export function AuctionAdminForm({
         </fieldset>
       ) : null}
 
+      {step === LAST_STEP ? (
+        <aside className="adm-form-review">
+          <h2>{c.review}</h2>
+          <dl className="auction-facts">
+            <div>
+              <dt>{t.event}</dt>
+              <dd>{selectedEvent?.title ?? existing?.eventTitle}</dd>
+            </div>
+            <div>
+              <dt>{t.capacity}</dt>
+              <dd>{minimumCapacity}</dd>
+            </div>
+            <div>
+              <dt>{t.credits}</dt>
+              <dd>{requiredParticipationCredits}</dd>
+            </div>
+            <div>
+              <dt>{t.scope}</dt>
+              <dd>{scope === 'province' ? t.province : t.district}</dd>
+            </div>
+          </dl>
+          <p className="auction-doc__prose">{organizationDescription}</p>
+        </aside>
+      ) : null}
       <div className="ss-form__actions">
         {step > 0 ? (
           <button

@@ -3,13 +3,13 @@ import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {
   auctionRequiredFacilitiesSchema,
   type AdminAuction,
+  type AdminAuctionQuery,
   type AdminAuctionBid,
   type AuctionBidRequest,
   type AuctionCodeHolderBenefit,
   type AuctionEligibility,
   type AuctionEligibilityCheck,
   type AuctionRequiredFacilities,
-  type AuctionStatus,
   type BusinessAuction,
   type CreateAuctionRequest,
   type DisqualifyAuctionBidRequest,
@@ -268,21 +268,30 @@ export class AuctionsService {
     };
   }
 
-  async listAdmin(
-    scope: ViewerScope,
-    input: { limit: number; cursor?: string | undefined; status?: AuctionStatus | undefined },
-  ) {
+  async listAdmin(scope: ViewerScope, input: AdminAuctionQuery) {
     this.assertSuperAdmin(scope);
+    const search = input.search ? `%${input.search.replace(/[\\%_]/g, '\\$&')}%` : null;
+    const location = input.location ? `%${input.location.replace(/[\\%_]/g, '\\$&')}%` : null;
     const rows = await this.database.sql<AuctionRow[]>`
       ${this.auctionSelect()}
-      where (${input.cursor ?? null}::uuid is null or ea.public_id < ${input.cursor ?? null}::uuid)
+      where (${input.cursor ?? null}::uuid is null or (ea.created_at, ea.public_id) < (select c.created_at, c.public_id from event_auctions c where c.public_id = ${input.cursor ?? null}::uuid))
         and (${input.status ?? null}::text is null or ea.status::text = ${input.status ?? null})
+        and (${search}::text is null or e.title ilike ${search})
+        and (${location}::text is null or p.name ilike ${location} or d.name ilike ${location})
+        and (${input.scope ?? null}::text is null or ea.scope::text = ${input.scope ?? null})
+        and (${input.financialModel ?? null}::text is null or ea.financial_model::text = ${input.financialModel ?? null})
+        and (${input.startsFrom ?? null}::timestamptz is null or e.starts_at >= ${input.startsFrom ?? null}::timestamptz)
+        and (${input.startsTo ?? null}::timestamptz is null or e.starts_at <= ${input.startsTo ?? null}::timestamptz)
+        and (${input.minCapacity ?? null}::integer is null or ea.minimum_capacity >= ${input.minCapacity ?? null})
+        and (${input.maxCapacity ?? null}::integer is null or ea.minimum_capacity <= ${input.maxCapacity ?? null})
       order by ea.created_at desc, ea.public_id desc
-      limit ${input.limit}
+      limit ${input.limit + 1}
     `;
     return {
-      auctions: await Promise.all(rows.map((row) => this.toAdminAuction(row))),
-      nextCursor: next(rows, input.limit),
+      auctions: await Promise.all(
+        rows.slice(0, input.limit).map((row) => this.toAdminAuction(row)),
+      ),
+      nextCursor: rows.length > input.limit ? rows[input.limit - 1]!.publicId : null,
     };
   }
 
@@ -598,13 +607,16 @@ export class AuctionsService {
     const rows = await this.database.sql<BidRow[]>`
       ${this.bidSelect(reveal)}
       where b.auction_id = ${auction.id}
-        and (${input.cursor ?? null}::uuid is null or b.public_id < ${input.cursor ?? null}::uuid)
+        and (${input.cursor ?? null}::uuid is null or exists (
+          select 1 from auction_bids c where c.public_id = ${input.cursor ?? null}::uuid and c.auction_id = b.auction_id
+            and (b.submitted_at > c.submitted_at or (b.submitted_at = c.submitted_at and b.public_id < c.public_id))
+        ))
       order by b.submitted_at asc, b.public_id desc
-      limit ${input.limit}
+      limit ${input.limit + 1}
     `;
     return {
-      bids: rows.map((row) => this.toAdminBid(row, reveal)),
-      nextCursor: next(rows, input.limit),
+      bids: rows.slice(0, input.limit).map((row) => this.toAdminBid(row, reveal)),
+      nextCursor: rows.length > input.limit ? rows[input.limit - 1]!.publicId : null,
     };
   }
 
@@ -1100,6 +1112,7 @@ export class AuctionsService {
       organization: organizationDetails(row),
       codeHolderBenefits,
       selectedBidPublicId: row.selectedBidPublicId,
+      winnerOrganizationName: reveal ? row.winnerOrganizationName : null,
       winnerSelectedAt: nullableIso(row.winnerSelectedAt),
       paymentDueAt: nullableIso(row.paymentDueAt),
       awardedAt: nullableIso(row.awardedAt),

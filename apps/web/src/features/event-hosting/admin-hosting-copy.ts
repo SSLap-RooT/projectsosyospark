@@ -1,6 +1,15 @@
 // Copy used only by the admin hosting page, not by business or group screens.
 export const adminHostingCopy = {
   tr: {
+    tabEvent: 'Etkinlik bilgileri',
+    search: 'Etkinlik veya konum ara',
+    all: 'Tüm süreçler',
+    dates: 'Etkinlik tarihleri',
+    location: 'Konum',
+    creditsSealedHelp:
+      'Teklif dönemi kapanıp katılımcı eşiği karşılandığında teklifler incelenebilir. Seçilen işletmenin Katılım Hakkı kullanılır.',
+    description: 'Etkinlik açıklaması',
+
     adminTitle: 'Etkinlikler için ev sahibi seçimi',
     adminLead:
       'Yetkiniz kapsamındaki etkinlikleri inceleyin, işletmelerin tekliflerini karşılaştırın ve gerekçenizi yazarak ev sahibini seçin.',
@@ -87,6 +96,15 @@ export const adminHostingCopy = {
     actionFailed: 'İşlem tamamlanamadı. Lütfen tekrar deneyin.',
   },
   en: {
+    tabEvent: 'Event details',
+    search: 'Search events or locations',
+    all: 'All processes',
+    dates: 'Event dates',
+    location: 'Location',
+    creditsSealedHelp:
+      'Bids can be reviewed when bidding closes and the participant threshold is met. The selected business spends its participation credits.',
+    description: 'Event description',
+
     adminTitle: 'Choose hosts for events',
     adminLead:
       'Review events within your authority, compare business offers and choose a host with a reason.',
@@ -172,6 +190,15 @@ export const adminHostingCopy = {
     actionFailed: 'The action could not be completed. Please try again.',
   },
   de: {
+    tabEvent: 'Veranstaltungsdetails',
+    search: 'Veranstaltung oder Ort suchen',
+    all: 'Alle Prozesse',
+    dates: 'Veranstaltungstermine',
+    location: 'Ort',
+    creditsSealedHelp:
+      'Angebote werden nach Ende der Angebotsphase und Erreichen der Mindestteilnehmerzahl sichtbar. Die Teilnahmerechte des ausgewählten Unternehmens werden verwendet.',
+    description: 'Veranstaltungsbeschreibung',
+
     adminTitle: 'Gastgeber für Veranstaltungen auswählen',
     adminLead:
       'Prüfen Sie Veranstaltungen in Ihrem Zuständigkeitsbereich, vergleichen Sie Angebote und wählen Sie einen Gastgeber mit Begründung.',

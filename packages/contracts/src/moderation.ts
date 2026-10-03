@@ -106,6 +106,15 @@ const messageReportEvidenceSchema = z.discriminatedUnion('type', [
   }),
 ]);
 
+const contentReportEvidenceSchema = z.object({
+  type: z.enum(['post', 'comment']),
+  body: z.string(),
+  authorName: z.string().nullable(),
+  createdAt: z.string().datetime(),
+  source: z.enum(['snapshot', 'current']).default('snapshot'),
+  images: z.array(z.object({ id: z.string().uuid(), url: z.string() })).default([]),
+});
+
 export const removeReportedMessageSchema = z
   .object({ resolutionNote: z.string().trim().min(1).max(2000) })
   .strict();
@@ -127,7 +136,7 @@ export const moderationReportSchema = z.object({
   targetSummary: z.string().nullable().optional(),
   reporterSummary: z.string().nullable().optional(),
   evidence: z
-    .union([eventDmReportEvidenceSchema, messageReportEvidenceSchema])
+    .union([eventDmReportEvidenceSchema, messageReportEvidenceSchema, contentReportEvidenceSchema])
     .nullable()
     .optional(),
 });

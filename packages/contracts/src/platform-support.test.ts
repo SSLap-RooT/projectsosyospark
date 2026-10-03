@@ -21,10 +21,9 @@ describe('platform support contracts', () => {
       false,
     );
   });
-  it('validates contact topics, email and message size', () => {
+  it('validates ticket topics and message size and rejects an email field', () => {
     const input = {
       topic: 'advertising',
-      email: 'contact@example.test',
       subject: 'Advertising',
       body: 'Please contact our business.',
     };

@@ -303,7 +303,37 @@ export class ModerationService {
       limit 1
     `;
     if (!row) throw notFound('REPORT_NOT_FOUND');
+    if (!row.evidence_json && ['post', 'comment'].includes(row.target_type)) {
+      // Authorization belongs to the report's recorded scope. Only the reported
+      // item is retrieved, including a soft-deleted item; never its conversation.
+      const [content] =
+        row.target_type === 'post'
+          ? await this.database
+              .sql`select ${this.database.sql.unsafe(postEvidenceSql('current'))} as evidence
+            from posts p where p.public_id = ${row.target_public_id}`
+          : await this.database
+              .sql`select ${this.database.sql.unsafe(commentEvidenceSql('current'))} as evidence
+            from post_comments pc where pc.public_id = ${row.target_public_id}`;
+      row.evidence_json = content?.evidence ?? null;
+    }
     return { report: toReport(row, true) };
+  }
+
+  async reportMediaKey(scope: ViewerScope, publicId: string, mediaId: string): Promise<string> {
+    // report() first enforces role and geographic scope for this exact report.
+    await this.report(scope, publicId);
+    const [row] = await this.database.sql`select mr.evidence_json from moderation_reports mr
+      where mr.public_id = ${publicId} and ${this.reportScopeWhere(scope, 'mr')}`;
+    const images = row?.evidence_json?.images as { id: string; storageKey: string }[] | undefined;
+    const image = images?.find((item) => item.id === mediaId);
+    if (image?.storageKey) return image.storageKey;
+    const [current] = await this.database.sql`select pm.storage_key from post_media pm
+      join posts p on p.id = pm.post_id
+      join moderation_reports mr on mr.target_type = 'post' and mr.target_public_id = p.public_id
+      where mr.public_id = ${publicId} and pm.id = ${mediaId} and mr.evidence_json is null
+        and ${this.reportScopeWhere(scope, 'mr')}`;
+    if (!current) throw notFound('MEDIA_NOT_FOUND');
+    return current.storage_key;
   }
 
   async assignReport(scope: ViewerScope, publicId: string) {
@@ -962,7 +992,8 @@ export class ModerationService {
     if (type === 'post') {
       const [row] = await this.database.sql<ResolvedTarget[]>`
         select p.author_user_id as "targetUserId", p.province_id as "provinceId", p.district_id as "districtId",
-          p.scope::text as "geoScope", left(coalesce(p.body, 'post'), 160) as summary
+          p.scope::text as "geoScope", left(coalesce(p.body, 'post'), 160) as summary,
+          ${this.database.sql.unsafe(postEvidenceSql('snapshot'))} as evidence
         from posts p
         where p.public_id = ${publicId} and p.status = 'published' and ${this.viewerScopeWhere(scope, 'p')}
         limit 1
@@ -972,7 +1003,8 @@ export class ModerationService {
     if (type === 'comment') {
       const [row] = await this.database.sql<ResolvedTarget[]>`
         select pc.author_user_id as "targetUserId", p.province_id as "provinceId", p.district_id as "districtId",
-          p.scope::text as "geoScope", left(pc.body, 160) as summary
+          p.scope::text as "geoScope", left(pc.body, 160) as summary,
+          ${this.database.sql.unsafe(commentEvidenceSql('snapshot'))} as evidence
         from post_comments pc
         join posts p on p.id = pc.post_id
         where pc.public_id = ${publicId} and pc.status = 'published' and p.status = 'published'
@@ -1364,6 +1396,17 @@ function appealSelectSql(alias: string | null) {
 }
 
 function toReport(row: ReportRow, admin: boolean) {
+  const evidence = row.evidence_json;
+  const publicEvidence =
+    evidence && (evidence.type === 'post' || evidence.type === 'comment')
+      ? {
+          ...evidence,
+          images: ((evidence.images ?? []) as { id: string }[]).map((item) => ({
+            id: item.id,
+            url: `/api/v1/admin/moderation/reports/${row.public_id}/media/${item.id}`,
+          })),
+        }
+      : evidence;
   return {
     publicId: row.public_id,
     ...(admin ? { reporterUserId: row.reporter_user_id } : {}),
@@ -1380,7 +1423,7 @@ function toReport(row: ReportRow, admin: boolean) {
     resolvedAt: isoNullable(row.resolved_at),
     targetSummary: admin ? row.target_summary : undefined,
     reporterSummary: admin ? (row.reporter_username ?? null) : undefined,
-    evidence: admin ? (row.evidence_json ?? undefined) : undefined,
+    evidence: admin ? (publicEvidence ?? undefined) : undefined,
   };
 }
 
@@ -1461,4 +1504,20 @@ function isUniqueViolation(error: unknown): boolean {
     'code' in error &&
     (error as { code?: string }).code === '23505'
   );
+}
+
+// Identifiers and source are fixed application constants, never request input.
+function postEvidenceSql(source: 'snapshot' | 'current') {
+  return `jsonb_build_object('type', 'post', 'body', coalesce(p.body, ''),
+    'authorName', (select username from user_profiles where user_id = p.author_user_id),
+    'createdAt', to_char(p.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+    'source', '${source}', 'images', coalesce((select jsonb_agg(
+      jsonb_build_object('id', pm.id, 'storageKey', pm.storage_key) order by pm.position)
+      from post_media pm where pm.post_id = p.id), '[]'::jsonb))`;
+}
+function commentEvidenceSql(source: 'snapshot' | 'current') {
+  return `jsonb_build_object('type', 'comment', 'body', pc.body,
+    'authorName', (select username from user_profiles where user_id = pc.author_user_id),
+    'createdAt', to_char(pc.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+    'source', '${source}', 'images', '[]'::jsonb)`;
 }
