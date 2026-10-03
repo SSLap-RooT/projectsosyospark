@@ -1619,12 +1619,11 @@ export class EventHostingService {
         );
       }
       if (round.mode === 'sealed_hosting_bid') {
+        // Tur kapanmadan teklifler açıklanmaz. Ancak tur bilgileri gizli
+        // değildir; isteği reddetmek yöneticinin liste kaydını hiç
+        // açamamasına yol açıyordu, bu yüzden yalnız teklifler gizlenir.
         if (!['closed', 'payment_pending', 'awarded', 'payment_defaulted'].includes(round.status)) {
-          this.fail(
-            'EVENT_HOSTING_SEALED_BIDS_NOT_REVEALED',
-            'Sealed bids are revealed to the selection screen only after round close',
-            HttpStatus.CONFLICT,
-          );
+          return { ...base, sealedBidsHidden: true };
         }
         return { ...base, bids: await this.adminBidsForRound(this.database.sql, round) };
       }

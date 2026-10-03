@@ -14,6 +14,7 @@ import {
   type AdminNavKey,
 } from './admin-nav';
 import { AdminNavScroll } from './admin-nav-scroll';
+import { AdminRoleProvider } from './admin-role';
 
 export type { AdminNavKey } from './admin-nav';
 export { adminLabels } from './admin-nav';
@@ -97,7 +98,9 @@ export async function AdminShell({
         </nav>
 
         <main className="adm-main" id="admin-main" tabIndex={-1}>
-          {children}
+          {/* Rol, yalnız süper yöneticiye açık eylemleri arayüzde gizlemek için
+              aşağı akar; yetki kontrolü yine arka uçtadır. */}
+          <AdminRoleProvider role={user.platformRole}>{children}</AdminRoleProvider>
         </main>
       </div>
     </div>

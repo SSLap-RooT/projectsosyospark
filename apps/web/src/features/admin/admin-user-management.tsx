@@ -15,7 +15,6 @@ import {
 } from '../../components/ui';
 import { getMessages, type Locale } from '../locale';
 import {
-  AdminApiError,
   assignAdminUserBadge,
   createSanction,
   fetchAdminBadges,
@@ -29,6 +28,8 @@ import {
   revokeSanction,
   sendAdminUserSystemMessage,
 } from './admin-api';
+import { adminErrorText } from './admin-error';
+import { useIsSuperAdmin } from './admin-role';
 
 type Detail = Awaited<ReturnType<typeof fetchAdminUserManagement>>;
 type ManagedPost = Awaited<ReturnType<typeof fetchAdminUserPosts>>['posts'][number];
@@ -85,6 +86,9 @@ const labels = {
     grant: 'Premium Tanımla',
     granted: 'Premium üyelik tanımlandı.',
     revokePremium: 'Premium üyeliği sonlandır',
+    premiumSuperAdminOnly:
+      'Premium üyelik tanımlama ve sonlandırma yalnız süper yöneticiye açıktır.',
+    premiumMemberOnly: 'Premium üyelik yalnız bireysel hesaplara tanımlanabilir.',
     premiumRevoked: 'Premium üyelik sonlandırıldı.',
     noMembership: 'Aktif premium üyelik yok.',
     selectBadge: 'Rozet seçin',
@@ -98,6 +102,8 @@ const labels = {
     sanctionType: 'Yasak türü',
     suspension: 'Askıya alma',
     permanent: 'Kalıcı kapatma',
+    permanentSuperAdminOnly:
+      'Kalıcı kapatma yalnız süper yönetici tarafından verilebilir ve kaldırılabilir.',
     expires: 'Bitiş (isteğe bağlı)',
     banDone: 'Kullanıcı yasaklandı.',
     unbanDone: 'Yasak kaldırıldı.',
@@ -155,6 +161,8 @@ const labels = {
     grant: 'Grant Premium',
     granted: 'Premium membership granted.',
     revokePremium: 'End premium membership',
+    premiumSuperAdminOnly: 'Only a super admin can grant or end premium membership.',
+    premiumMemberOnly: 'Premium membership can only be granted to individual accounts.',
     premiumRevoked: 'Premium membership ended.',
     noMembership: 'No active premium membership.',
     selectBadge: 'Select badge',
@@ -168,6 +176,7 @@ const labels = {
     sanctionType: 'Ban type',
     suspension: 'Suspension',
     permanent: 'Permanent closure',
+    permanentSuperAdminOnly: 'Permanent closure can only be issued and revoked by a super admin.',
     expires: 'Ends (optional)',
     banDone: 'User banned.',
     unbanDone: 'Ban lifted.',
@@ -225,6 +234,9 @@ const labels = {
     grant: 'Premium gewähren',
     granted: 'Premium-Mitgliedschaft gewährt.',
     revokePremium: 'Premium beenden',
+    premiumSuperAdminOnly:
+      'Nur ein Super-Admin kann Premium-Mitgliedschaften vergeben oder beenden.',
+    premiumMemberOnly: 'Premium-Mitgliedschaften können nur für private Konten vergeben werden.',
     premiumRevoked: 'Premium-Mitgliedschaft beendet.',
     noMembership: 'Keine aktive Premium-Mitgliedschaft.',
     selectBadge: 'Abzeichen auswählen',
@@ -238,6 +250,8 @@ const labels = {
     sanctionType: 'Sperrtyp',
     suspension: 'Sperrung',
     permanent: 'Dauerhafte Schließung',
+    permanentSuperAdminOnly:
+      'Die dauerhafte Schließung kann nur von einem Super-Admin vergeben und aufgehoben werden.',
     expires: 'Ende (optional)',
     banDone: 'Nutzer gesperrt.',
     unbanDone: 'Sperre aufgehoben.',
@@ -266,6 +280,7 @@ export function AdminUserManagement({
 }) {
   const t = labels[locale];
   const messages = getMessages(locale);
+  const isSuperAdmin = useIsSuperAdmin();
   const [detail, setDetail] = useState<Detail | null>(null);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [catalog, setCatalog] = useState<Badge[]>([]);
@@ -348,7 +363,9 @@ export function AdminUserManagement({
       setConfirmation(null);
       return true;
     } catch (caught) {
-      setError(caught instanceof AdminApiError ? caught.message : t.error);
+      // Arka ucun `code` değeri yerelleştirilmiş metne çevrilir; ham İngilizce
+      // mesaj yöneticiye gösterilmez.
+      setError(adminErrorText(locale, caught, t.error));
       return false;
     } finally {
       actionPending.current = false;
@@ -483,6 +500,12 @@ export function AdminUserManagement({
       ) : (
         <p className="ss-muted">{t.noMembership}</p>
       )}
+      {/* Premium uçları yalnız süper yöneticiye ve yalnız bireysel hesaplara
+          açıktır; aksi hâlde düğme her denemede 403/404 alır. */}
+      {!isSuperAdmin ? <InlineAlert>{t.premiumSuperAdminOnly}</InlineAlert> : null}
+      {isSuperAdmin && detail.accountKind !== 'member' ? (
+        <InlineAlert>{t.premiumMemberOnly}</InlineAlert>
+      ) : null}
       <div className="adm-user-form adm-user-form--compact">
         <label className="ss-label">
           {t.plan}
@@ -515,7 +538,13 @@ export function AdminUserManagement({
           <button
             type="button"
             className="ss-button ss-button--primary"
-            disabled={busy || !planId || !premiumReason.trim()}
+            disabled={
+              busy ||
+              !isSuperAdmin ||
+              detail.accountKind !== 'member' ||
+              !planId ||
+              !premiumReason.trim()
+            }
             onClick={() =>
               void run(
                 () =>
@@ -530,7 +559,7 @@ export function AdminUserManagement({
             <button
               type="button"
               className="ss-button ss-button--danger"
-              disabled={busy}
+              disabled={busy || !isSuperAdmin}
               onClick={() => setConfirmation({ type: 'revoke-premium' })}
             >
               {t.revokePremium}
@@ -637,16 +666,25 @@ export function AdminUserManagement({
             </div>
             {sanction.sanctionType === 'suspension' ||
             sanction.sanctionType === 'permanent_closure' ? (
-              <button
-                type="button"
-                className="ss-button ss-button--secondary ss-button--sm"
-                disabled={busy}
-                onClick={() =>
-                  setConfirmation({ type: 'unban', sanctionPublicId: sanction.publicId })
-                }
-              >
-                {t.unban}
-              </button>
+              <div className="adm-user-sanction__action">
+                <button
+                  type="button"
+                  className="ss-button ss-button--secondary ss-button--sm"
+                  /* Kalıcı kapatmayı yalnız süper yönetici kaldırabilir; diğer
+                     yöneticiler için düğme her denemede 403 dönerdi. */
+                  disabled={
+                    busy || (sanction.sanctionType === 'permanent_closure' && !isSuperAdmin)
+                  }
+                  onClick={() =>
+                    setConfirmation({ type: 'unban', sanctionPublicId: sanction.publicId })
+                  }
+                >
+                  {t.unban}
+                </button>
+                {sanction.sanctionType === 'permanent_closure' && !isSuperAdmin ? (
+                  <small className="ss-muted">{t.permanentSuperAdminOnly}</small>
+                ) : null}
+              </div>
             ) : null}
           </div>
         ))
@@ -869,9 +907,12 @@ export function AdminUserManagement({
                 onChange={(event) => setBanType(event.target.value as typeof banType)}
               >
                 <option value="suspension">{t.suspension}</option>
-                <option value="permanent_closure">{t.permanent}</option>
+                {/* Kalıcı kapatma arka uçta `SANCTION_REQUIRES_SUPER_ADMIN` ile
+                    korunur; yetkisi olmayan yöneticiye seçenek sunulmaz. */}
+                {isSuperAdmin ? <option value="permanent_closure">{t.permanent}</option> : null}
               </select>
             </label>
+            {!isSuperAdmin ? <InlineAlert>{t.permanentSuperAdminOnly}</InlineAlert> : null}
             {banType === 'suspension' ? (
               <label className="ss-label">
                 {t.expires}

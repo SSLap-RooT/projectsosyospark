@@ -986,6 +986,10 @@ export function AdminHostingPage({ locale }: { locale: Locale }) {
                                 ))}
                               </div>
                             </>
+                          ) : detail.sealedBidsHidden ? (
+                            // Teklifler tur kapanınca açılır; bu bir hata değil,
+                            // kaydın bilinçli olarak gizlenmiş hâlidir.
+                            <EmptyBlock inline title={t.sealedPending} />
                           ) : (
                             <EmptyBlock inline title={t.noOffers} description={t.noOffersHelp} />
                           )}

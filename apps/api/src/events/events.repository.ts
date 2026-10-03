@@ -18,6 +18,7 @@ import {
   ATTENDANCE_WINDOW,
   assertEventTransitionAllowed,
   canAdminModerateEvent,
+  canRejectPendingEvent,
   hasEventEnded,
 } from './event-policy.js';
 import { isMaterialHostingEventChange } from '../event-hosting/event-hosting.policy.js';
@@ -797,7 +798,10 @@ export class EventsRepository {
       if (params.adminScope && !canAdminModerateEvent(params.adminScope, current)) {
         throw new HttpException({ code: 'ADMIN_FORBIDDEN' }, 403);
       }
-      if (params.toStatus !== 'completed' && hasEventEnded(current)) {
+      const allowEnded =
+        params.toStatus === 'completed' ||
+        canRejectPendingEvent(params.adminScope, current, params.toStatus);
+      if (!allowEnded && hasEventEnded(current)) {
         throw new HttpException({ code: 'EVENT_ENDED_READ_ONLY' }, 409);
       }
       if (
@@ -824,7 +828,7 @@ export class EventsRepository {
             completed_at = case when ${params.toStatus} = 'completed' then ${timestamp} else completed_at end,
             updated_at = ${timestamp}
         where id = ${params.eventId}
-          and (${params.toStatus === 'completed'} or ends_at > clock_timestamp())
+          and (${allowEnded} or ends_at > clock_timestamp())
         returning id
       `;
       // If refund processing crosses the end boundary, roll it back as well.

@@ -110,6 +110,74 @@ describe('API survey and recommendations', () => {
     ]);
   }
 
+  it('creates questions and rejects duplicate slugs without changing the original', async () => {
+    const { agent } = await interestFixture();
+    const slug = `question-${randomUUID()}`;
+    // Keep this fixture out of member onboarding and other suites' active questions.
+    const input = {
+      slug,
+      prompt: 'Hangi etkinliklere katılmak istersiniz?',
+      active: false,
+      required: false,
+    };
+    const createdQuestion = await agent
+      .post('/api/v1/admin/survey/questions')
+      .set('Origin', ORIGIN)
+      .send(input);
+    expect(createdQuestion.status).toBe(201);
+    expect(createdQuestion.headers['cache-control']).toContain('no-store');
+    expect(
+      createdQuestion.body.questions.find((item: { slug: string }) => item.slug === slug),
+    ).toMatchObject({ ...input, version: 1, kind: 'multi_select' });
+    const duplicate = await agent
+      .post('/api/v1/admin/survey/questions')
+      .set('Origin', ORIGIN)
+      .send({ ...input, prompt: 'Değiştirilmemesi gereken soru metni' });
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.body.code).toBe('SURVEY_QUESTION_EXISTS');
+    expect(duplicate.headers['cache-control']).toContain('no-store');
+    const rows = await created.db.sql`
+      select slug, prompt, version, active, required from survey_questions where slug = ${slug}
+    `;
+    expect(rows).toEqual([{ ...input, version: 1 }]);
+    const member = await signIn();
+    expect(
+      (await member.agent.post('/api/v1/admin/survey/questions').set('Origin', ORIGIN).send(input))
+        .status,
+    ).toBe(403);
+    expect(
+      (
+        await agent
+          .post('/api/v1/admin/survey/questions')
+          .set('Origin', 'https://untrusted.example')
+          .send(input)
+      ).status,
+    ).toBe(403);
+  });
+
+  it('rejects duplicate interest creation and preserves its original record and audit', async () => {
+    const { agent, interest } = await interestFixture();
+    const categories = await agent.get('/api/v1/admin/survey/categories');
+    const duplicate = await agent
+      .post('/api/v1/admin/survey/interests')
+      .set('Origin', ORIGIN)
+      .send({
+        categoryPublicId: categories.body.categories[0].publicId,
+        slug: interest.slug,
+        name: 'Değiştirilmemesi gereken ad',
+      });
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.body.code).toBe('SURVEY_INTEREST_EXISTS');
+    expect(
+      await created.db.sql`select public_id, name from interests where slug = ${interest.slug}`,
+    ).toEqual([{ public_id: interest.public_id, name: 'Doğa Yürüyüşü' }]);
+    expect(
+      await created.db.sql`
+        select action from admin_audit_events where target_public_id = ${interest.public_id}
+      `,
+    ).toEqual([{ action: 'interest.create' }]);
+  });
+
   it('edits only mutable interest fields and audits create, update and unused deletion', async () => {
     const { agent, userId, interest, path } = await interestFixture();
     const changed = await agent

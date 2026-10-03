@@ -11,7 +11,7 @@ import { useState } from 'react';
 import { DetailDrawer, DetailTrigger } from '../../components/detail-drawer';
 import { FilterSelect } from '../../components/filter-select';
 import { formatDateTime } from '../../components/format';
-import { IconBan, IconCheck, IconFlag, IconSearch } from '../../components/icons';
+import { IconBan, IconCheck, IconClose, IconFlag, IconSearch } from '../../components/icons';
 import { StatusBadge } from '../../components/status-badge';
 import {
   DescriptionItem,
@@ -26,8 +26,10 @@ import {
 import { publicUserPath } from '../auth/routes';
 import { getMessages, type Locale } from '../locale';
 import { copy } from './admin-copy';
+import { adminErrorDescriber } from './admin-error';
 import { AdminFilterBar, statusOptions } from './admin-filter-bar';
 import { moderationCopy } from './admin-moderation-copy';
+import { useIsSuperAdmin } from './admin-role';
 import {
   DecisionBar,
   LoadMoreButton,
@@ -44,6 +46,7 @@ import {
   fetchAdminUsers,
   fetchReports,
   fetchSanctions,
+  removeReportedMessage,
   resolveReport,
   revokeSanction,
 } from './admin-api';
@@ -66,6 +69,14 @@ const REPORT_STATUSES = moderationReportStatusSchema.options;
 const SANCTION_TYPES = moderationSanctionTypeSchema.options;
 const RESTRICTION_SCOPES = moderationRestrictionScopeSchema.options;
 const REASON_CODES = moderationReasonCodeSchema.options;
+
+/**
+ * Yalnız mesaj hedefli şikâyetlerde içerik kaldırılabilir; diğer türlerde arka
+ * uç `REPORT_TARGET_NOT_MESSAGE` döner, bu yüzden düğme hiç gösterilmez.
+ */
+function isMessageTarget(targetType: string): boolean {
+  return targetType === 'dm_message' || targetType === 'group_chat_message';
+}
 
 type ModerationSanctionType = (typeof SANCTION_TYPES)[number];
 type ModerationRestrictionScope = (typeof RESTRICTION_SCOPES)[number];
@@ -91,7 +102,7 @@ export function ReportsView({ locale }: { locale: Locale }) {
       return { items: page.reports, nextCursor: page.nextCursor };
     },
     t.error,
-    { key: status },
+    { key: status, describeError: adminErrorDescriber(locale) },
   );
 
   // Üstlenen yönetici yalnız açık panelde gösterilir; ham kimlik yerine ad
@@ -102,11 +113,12 @@ export function ReportsView({ locale }: { locale: Locale }) {
     ? `${assignee.firstName} ${assignee.lastName} (@${assignee.username})`
     : m.unassigned;
 
-  function act(report: Report, action: 'assign' | 'resolve' | 'dismiss') {
+  function act(report: Report, action: 'assign' | 'resolve' | 'dismiss' | 'remove-message') {
     const note = reasons.get(report.publicId).trim();
     void queue.run(
       () => {
         if (action === 'assign') return assignReport(report.publicId);
+        if (action === 'remove-message') return removeReportedMessage(report.publicId, note);
         if (action === 'resolve') return resolveReport(report.publicId, note || undefined);
         return dismissReport(report.publicId);
       },
@@ -196,6 +208,19 @@ export function ReportsView({ locale }: { locale: Locale }) {
                             >
                               {t.assign}
                             </button>
+                            {isMessageTarget(report.targetType) ? (
+                              <button
+                                type="button"
+                                className="ss-button ss-button--danger ss-button--sm"
+                                /* Arka uç gerekçe notunu zorunlu tutar; not
+                                   girilmeden düğme etkinleşirse istek 400 döner. */
+                                disabled={queue.busy || !reasons.get(report.publicId).trim()}
+                                onClick={() => act(report, 'remove-message')}
+                              >
+                                <IconClose size={16} />
+                                {m.removeMessage}
+                              </button>
+                            ) : null}
                             <button
                               type="button"
                               className="ss-button ss-button--primary ss-button--sm"
@@ -283,6 +308,9 @@ export function ReportsView({ locale }: { locale: Locale }) {
                     ) : (
                       <p className="adm-detail__text">{m.noEvidence}</p>
                     )}
+                    {!closed && isMessageTarget(report.targetType) ? (
+                      <InlineAlert>{m.removeMessageHint}</InlineAlert>
+                    ) : null}
                   </section>
 
                   <section>
@@ -340,11 +368,21 @@ export function SanctionsView({ locale }: { locale: Locale }) {
   const [expiresAt, setExpiresAt] = useState('');
   const [revokeError, setRevokeError] = useState<string | null>(null);
   const reasons = useRowReasons();
+  // Kalıcı kapatma yalnız süper yöneticiye açıktır; seçenek olarak sunulursa
+  // yetkisi olmayan yönetici her denemede 403 alır.
+  const isSuperAdmin = useIsSuperAdmin();
+  const sanctionTypes = isSuperAdmin
+    ? SANCTION_TYPES
+    : SANCTION_TYPES.filter((value) => value !== 'permanent_closure');
 
-  const queue = useQueue<Sanction>(async (cursor) => {
-    const page = await fetchSanctions({ limit: 20, ...(cursor ? { cursor } : {}) });
-    return { items: page.sanctions, nextCursor: page.nextCursor };
-  }, t.error);
+  const queue = useQueue<Sanction>(
+    async (cursor) => {
+      const page = await fetchSanctions({ limit: 20, ...(cursor ? { cursor } : {}) });
+      return { items: page.sanctions, nextCursor: page.nextCursor };
+    },
+    t.error,
+    { describeError: adminErrorDescriber(locale) },
+  );
 
   // Yaptırım kaydı yalnız kimlik taşır; panelde ad ve kullanıcı adı gösterilir.
   const openSanction = (queue.items ?? []).find((item) => item.publicId === openId) ?? null;
@@ -551,7 +589,7 @@ export function SanctionsView({ locale }: { locale: Locale }) {
                 label={m.sanctionType}
                 value={sanctionType}
                 onChange={(value) => setSanctionType(value as ModerationSanctionType)}
-                options={SANCTION_TYPES.map((value) => ({
+                options={sanctionTypes.map((value) => ({
                   value,
                   label: messages.states[value] ?? value,
                 }))}
@@ -668,6 +706,10 @@ export function SanctionsView({ locale }: { locale: Locale }) {
                   sanction.status === 'active' ? (
                     <>
                       {revokeError ? <InlineAlert>{revokeError}</InlineAlert> : null}
+                      {/* Kalıcı kapatmayı yalnız süper yönetici kaldırabilir. */}
+                      {sanction.sanctionType === 'permanent_closure' && !isSuperAdmin ? (
+                        <InlineAlert>{m.superAdminOnly}</InlineAlert>
+                      ) : null}
                       <DecisionBar
                         t={t}
                         busy={queue.busy}
@@ -677,7 +719,10 @@ export function SanctionsView({ locale }: { locale: Locale }) {
                           <button
                             type="button"
                             className="ss-button ss-button--ghost ss-button--sm"
-                            disabled={queue.busy}
+                            disabled={
+                              queue.busy ||
+                              (sanction.sanctionType === 'permanent_closure' && !isSuperAdmin)
+                            }
                             onClick={() => revoke(sanction)}
                           >
                             {t.revoke}

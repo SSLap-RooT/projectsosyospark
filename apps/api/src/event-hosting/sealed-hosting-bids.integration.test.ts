@@ -207,9 +207,12 @@ describe('sealed credit hosting bids', () => {
         participantBenefit: 'Unauthorized',
       }),
     ).rejects.toMatchObject({ status: 404 });
-    await expect(service.getRound(adminScope, round.publicId, true)).rejects.toMatchObject({
-      response: { code: 'EVENT_HOSTING_SEALED_BIDS_NOT_REVEALED' },
-    });
+    // Tur kapanmadan yönetici tur bilgilerini görebilir ama teklifleri göremez;
+    // istek reddedilseydi yönetici liste kaydını hiç açamazdı.
+    const beforeClose = await service.getRound(adminScope, round.publicId, true);
+    expect(beforeClose).toMatchObject({ sealedBidsHidden: true });
+    expect(beforeClose).not.toHaveProperty('bids');
+    expect(JSON.stringify(beforeClose)).not.toContain('Ten percent menu discount.');
     await service.closeRound(adminScope, round.publicId, 'Compare participant packages');
     await expect(
       service.updateBid(scopeA, round.publicId, bidA.publicId, { participantBenefit: 'Too late' }),

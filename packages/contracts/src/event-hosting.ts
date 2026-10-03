@@ -328,6 +328,11 @@ export const adminEventHostingRoundSchema = eventHostingRoundSchema
   .extend({
     offers: z.array(eventHostingOfferSchema).optional(),
     bids: z.array(adminSealedHostingBidSchema).optional(),
+    /**
+     * Kapalı teklif turu henüz kapanmadığı için `bids` bilinçli olarak
+     * verilmedi. Tur bilgileri gizli değildir; yalnız teklifler gizlidir.
+     */
+    sealedBidsHidden: z.boolean().optional(),
   })
   .strict();
 

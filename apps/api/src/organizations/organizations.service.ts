@@ -400,6 +400,21 @@ export class OrganizationsService {
     };
   }
 
+  async adminActive(scope: ViewerScope, input: OrganizationsCursorQuery) {
+    const rows = await this.organizations.activeForAdmin(
+      scope,
+      input.limit + 1,
+      input.cursor,
+      input.type,
+    );
+    const organizations = groupManage(rows);
+    const page = organizations.slice(0, input.limit);
+    return {
+      organizations: page,
+      nextCursor: organizations.length > input.limit ? (page.at(-1)?.publicId ?? null) : null,
+    };
+  }
+
   async adminDecision(
     scope: ViewerScope,
     publicId: string,
@@ -497,6 +512,22 @@ export class OrganizationsService {
     const doc = await this.organizations.documentByPublicId(publicId, scope.userId);
     if (!doc || !canAdminModerateOrganization(scope, doc)) throw notFound();
     return toDocument(doc);
+  }
+
+  /**
+   * Bir kuruluşun bütün belgelerini yöneticiye listeler.
+   *
+   * Onay ön koşulu kabul edilmiş bir `tax_certificate`/`official_authorization`
+   * olduğu için yöneticinin belgeleri görüp karara bağlayabileceği bir yüzey
+   * şarttır; aksi hâlde onay hiçbir zaman tamamlanamaz.
+   */
+  async adminDocuments(scope: ViewerScope, publicId: string) {
+    const rows = await this.organizations.profilesForAdmin(publicId, scope.userId);
+    if (rows.length === 0 || !rows.every((row) => canAdminModerateOrganization(scope, row))) {
+      throw notFound();
+    }
+    const documents = await this.organizations.documentsForAdmin(publicId);
+    return { documents: documents.map(toDocument) };
   }
 
   async adminDocumentContent(scope: ViewerScope, publicId: string) {

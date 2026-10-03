@@ -4,7 +4,7 @@ import { ParticipationRightsPage } from './direct-purchases';
 import { type BankTransferRequest, type ProviderConfig } from '@sosyospark/contracts/finance';
 import { useCallback, useEffect, useState } from 'react';
 import { formatDateTime, formatMoney } from '../../components/format';
-import { IconBank, IconCheck, IconClose } from '../../components/icons';
+import { IconBank, IconClose } from '../../components/icons';
 import { StatusBadge } from '../../components/status-badge';
 import {
   EmptyBlock,
@@ -20,7 +20,6 @@ import {
 } from '../../components/ui';
 import { getMessages, type Locale } from '../locale';
 import {
-  approveEft,
   fetchAdminEftRequests,
   fetchProviders,
   FinanceApiError,
@@ -43,6 +42,7 @@ const copy = {
     emptyEft: 'Bekleyen EFT bildirimi yok.',
     eftLoadError: 'EFT bildirimleri yüklenemedi.',
     eftActionError: 'İşlem tamamlanamadı. Lütfen tekrar deneyin.',
+    eftRetired: 'Yeni bakiye yüklemesi kapalı; bekleyen bildirim yalnız reddedilebilir.',
     requestsListed: 'talep listelendi',
     providersListed: 'sağlayıcı listelendi',
     rejectReasonDefault: 'Yönetim tarafından reddedildi',
@@ -70,6 +70,7 @@ const copy = {
     emptyEft: 'No pending bank transfer notices.',
     eftLoadError: 'Bank transfer notices could not be loaded.',
     eftActionError: 'The action could not be completed. Please try again.',
+    eftRetired: 'Balance top-ups are disabled; a pending notice can only be rejected.',
     requestsListed: 'requests listed',
     providersListed: 'providers listed',
     rejectReasonDefault: 'Rejected by management',
@@ -97,6 +98,8 @@ const copy = {
     emptyEft: 'Keine offenen Überweisungsmeldungen.',
     eftLoadError: 'Überweisungsmeldungen konnten nicht geladen werden.',
     eftActionError: 'Die Aktion konnte nicht abgeschlossen werden. Bitte erneut versuchen.',
+    eftRetired:
+      'Guthabenaufladungen sind deaktiviert; eine offene Meldung kann nur abgelehnt werden.',
     requestsListed: 'Meldungen gelistet',
     providersListed: 'Anbieter gelistet',
     rejectReasonDefault: 'Von der Verwaltung abgelehnt',
@@ -291,17 +294,12 @@ function EftQueue({ locale }: { locale: Locale }) {
                   </div>
                   <div className="ss-row__aside">
                     <StatusBadge status={request.status} messages={messages} />
+                    {/* TL cüzdanı kapatıldı: onay ucu her istek için 410
+                        `TL_WALLET_RETIRED` döner ve kaydı değiştirmez. Bu
+                        yüzden onay düğmesi sunulmaz; yalnız reddedilebilir. */}
                     {request.status === 'pending' ? (
                       <>
-                        <button
-                          type="button"
-                          className="ss-button ss-button--primary ss-button--sm"
-                          disabled={busy}
-                          onClick={() => void run(() => approveEft(request.publicId))}
-                        >
-                          <IconCheck size={16} />
-                          {t.approve}
-                        </button>
+                        <p className="ss-row__meta">{t.eftRetired}</p>
                         <button
                           type="button"
                           className="ss-button ss-button--ghost ss-button--sm"

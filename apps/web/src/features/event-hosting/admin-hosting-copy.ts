@@ -53,6 +53,7 @@ export const adminHostingCopy = {
     otherFacility: 'Diğer imkân şartı',
     noOffers: 'Bu etkinlik için henüz teklif yok',
     noOffersHelp: 'İşletmeler teklif verdiğinde karşılaştırma ve seçim alanı burada görünür.',
+    sealedPending: 'Kapalı teklifler tur kapandıktan sonra burada görünür.',
     listError: 'Etkinlik listesi yüklenemedi. Sayfayı yenileyerek tekrar deneyin.',
     detailUnavailable:
       'Seçilen etkinliğin teklifleri yüklenemedi. Listeden tekrar seçerek deneyin.',
@@ -136,6 +137,7 @@ export const adminHostingCopy = {
     unspecified: 'Not specified',
     otherFacility: 'Other facility requirement',
     noOffers: 'No offers for this event yet',
+    sealedPending: 'Sealed bids appear here once the round closes.',
     noOffersHelp:
       'Offers will appear here for comparison and selection when businesses submit them.',
     listError: 'The event list could not be loaded. Refresh the page to try again.',
@@ -221,6 +223,7 @@ export const adminHostingCopy = {
     unspecified: 'Nicht angegeben',
     otherFacility: 'Weitere Ausstattungsanforderung',
     noOffers: 'Noch keine Angebote für diese Veranstaltung',
+    sealedPending: 'Verdeckte Gebote erscheinen hier nach Ende der Runde.',
     noOffersHelp: 'Eingehende Angebote erscheinen hier zum Vergleich und zur Auswahl.',
     listError: 'Veranstaltungen konnten nicht geladen werden. Laden Sie die Seite erneut.',
     detailUnavailable:

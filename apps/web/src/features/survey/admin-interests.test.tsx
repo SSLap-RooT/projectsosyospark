@@ -236,6 +236,12 @@ describe('administrator interest management', () => {
     ).toBe(message);
   });
 
+  it.each(['tr', 'en', 'de'] as const)('explains duplicate questions in %s', (locale) => {
+    expect(
+      interestError(locale, new SurveyApiError(409, 'Internal detail', 'SURVEY_QUESTION_EXISTS')),
+    ).toBe(interestCopy[locale].duplicateQuestion);
+  });
+
   it('retains the sensitive-name slug and bounds long generated identifiers', () => {
     expect(surveyInternalSlug('Doğa Yürüyüşü')).toBe('doga-yuruyusu');
     expect(surveyInternalSlug('Political')).toBe('political');
@@ -278,6 +284,25 @@ describe('interest page integration', () => {
         .filter(([, init]) => !init?.method)
         .every(([, init]) => init?.cache === 'no-store'),
     ).toBe(true);
+  });
+
+  it('explains duplicate question creation while keeping the existing question visible', async () => {
+    pageNetwork();
+    render(<AdminSurveyPage locale="tr" />);
+    await screen.findByRole('button', { name: `${t.edit}: ${usedInterest.name}` });
+    fireEvent.click(screen.getByRole('button', { name: /^Sosyal Profil Soruları/ }));
+    const form = screen.getByRole('button', { name: 'Soru ekle' }).closest('form')!;
+    fireEvent.change(within(form).getByLabelText('Soru'), {
+      target: { value: surveyQuestion.prompt },
+    });
+    network.mockResolvedValueOnce(failure('SURVEY_QUESTION_EXISTS', 409));
+    fireEvent.submit(form);
+    await screen.findByText(t.duplicateQuestion);
+    expect(screen.getByDisplayValue(surveyQuestion.prompt)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('Internal SURVEY_QUESTION_EXISTS');
+    const writes = network.mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.[0]).toBe('/api/v1/admin/survey/questions');
   });
 
   it('gives every list its own tab and accessible reorder controls', async () => {

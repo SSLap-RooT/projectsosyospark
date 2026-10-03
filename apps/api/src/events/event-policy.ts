@@ -38,6 +38,20 @@ export function canAdminModerateEvent(scope: ViewerScope, event: EventPolicyReso
   return false;
 }
 
+/** Rejection closes an unapproved application even after its scheduled end. */
+export function canRejectPendingEvent(
+  scope: ViewerScope | undefined,
+  event: EventPolicyResource,
+  toStatus: EventStatus,
+): boolean {
+  return (
+    !!scope &&
+    event.status === 'pending_approval' &&
+    toStatus === 'rejected' &&
+    canAdminModerateEvent(scope, event)
+  );
+}
+
 export function canDirectPublishAsPlatformAdmin(scope: ViewerScope, event: EventPolicyResource) {
   return event.organizerType === 'platform_admin' && canAdminModerateEvent(scope, event);
 }
