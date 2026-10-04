@@ -302,12 +302,47 @@ describe('API Phase 15 admin moderation integration', () => {
       .set('Origin', ORIGIN);
     expect(assigned.status).toBe(201);
     expect(assigned.body.report.status).toBe('reviewing');
+    const resolutionNote = 'Paylaşım spam içerdiği için topluluk kuralları gereği kaldırıldı.';
     const resolved = await admin.agent
       .post(`/api/v1/admin/moderation/reports/${reportPublicId}/resolve`)
       .set('Origin', ORIGIN)
-      .send({ resolutionCode: 'action_taken', resolutionNote: 'handled' });
+      .send({ action: 'remove_post', resolutionNote });
     expect(resolved.status).toBe(201);
     expect(resolved.body.report.status).toBe('resolved');
+
+    const [removedPost] = await created.db.sql`
+      select status, deleted_at from posts where public_id = ${post.publicId}
+    `;
+    expect(removedPost!.status).toBe('deleted');
+    expect(removedPost!.deleted_at).not.toBeNull();
+    expect((await reporter.agent.get(`/api/v1/posts/${post.publicId}`)).status).toBe(404);
+
+    const notices = await created.db.sql<{ recipient_user_id: string; body: string }[]>`
+      select recipient_user_id, body from system_messages where entity_public_id = ${reportPublicId}
+    `;
+    expect(notices).toHaveLength(2);
+    expect(notices.map((notice) => notice.recipient_user_id).sort()).toEqual(
+      [reporter.userId, author.userId].sort(),
+    );
+    for (const notice of notices) {
+      expect(notice.body).toContain(resolutionNote);
+      expect(notice.body).toContain('Sonuç: Paylaşım kaldırılmış durumda; yayında gösterilmiyor.');
+      expect(notice.body).toContain(reportPublicId);
+      expect(notice.body).toContain(
+        notice.recipient_user_id === reporter.userId
+          ? 'İlettiğiniz şikâyet incelendi.'
+          : 'Hakkınızda iletilen şikâyet incelendi.',
+      );
+    }
+    const repeated = await admin.agent
+      .post(`/api/v1/admin/moderation/reports/${reportPublicId}/resolve`)
+      .set('Origin', ORIGIN)
+      .send({ action: 'remove_post', resolutionNote });
+    expect(repeated.status).toBe(409);
+    expect(
+      await created.db
+        .sql`select id from system_messages where entity_public_id = ${reportPublicId}`,
+    ).toHaveLength(2);
 
     const dismissTarget = await createPost(author, 'dismiss phase 15 post');
     const dismissReport = await reporter.agent
@@ -329,9 +364,9 @@ describe('API Phase 15 admin moderation integration', () => {
       order by h.created_at asc
     `;
     expect(history.map((item) => item.action)).toEqual(
-      expect.arrayContaining(['create', 'assign', 'resolve']),
+      expect.arrayContaining(['create', 'assign', 'remove_post']),
     );
-    await expectAudit('report.resolve');
+    await expectAudit('report.remove_post');
   });
 
   it('enforces sanctions, suspension, permanent closure, appeals and audit', async () => {

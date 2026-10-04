@@ -1,5 +1,4 @@
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
-import { PassportAchievementService } from '../passport/passport-achievement.service.js';
 import { randomUUID } from 'node:crypto';
 import type {
   BanGroupMemberRequest,
@@ -55,7 +54,6 @@ export class GroupsService {
     @Inject(SocialRepository) private readonly social: SocialRepository,
     @Inject(BadgesService) private readonly badges: BadgesService,
     @Inject(ObjectStorageService) private readonly storage: ObjectStorageService,
-    @Inject(PassportAchievementService) private readonly passport: PassportAchievementService,
   ) {}
 
   async categories() {
@@ -277,6 +275,9 @@ export class GroupsService {
     if (group.status !== 'pending_approval') {
       throw groupNotFound();
     }
+    if (action !== 'approve' && !input.reason?.trim()) {
+      throw new HttpException({ code: 'GROUP_DECISION_REASON_REQUIRED' }, HttpStatus.BAD_REQUEST);
+    }
     const toStatus =
       action === 'approve' ? 'active' : action === 'reject' ? 'rejected' : 'changes_requested';
     const transition: {
@@ -295,7 +296,6 @@ export class GroupsService {
     };
     if (input.reason) transition.reason = input.reason;
     await this.groups.transitionGroup(transition);
-    if (action === 'approve') await this.passport.syncSafely(group.creatorUserId);
     const updated = await this.groups.findByPublicIdForAdmin(publicId, scope.userId);
     if (!updated) throw groupNotFound();
     return toGroup(updated, scope.userId);
@@ -311,7 +311,6 @@ export class GroupsService {
       );
     }
     if (!ok) throw groupNotFound();
-    await this.passport.syncSafely(scope.userId);
     await this.badges.evaluateAfterGroupChange(scope.userId);
     return this.mustGet(scope, slug);
   }

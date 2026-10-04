@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { PremiumEntitlementSummary, SessionUser } from '@sosyospark/contracts';
+import { useOnlinePresence } from './use-online-presence';
 import { ComposeProvider } from '../feed/compose-sheet';
 import { authPath } from '../auth/routes';
 import { cachedRequest } from '../auth/client-request-cache';
@@ -78,6 +79,7 @@ export function ShellFrame({
   children,
 }: ShellFrameProps) {
   const authenticated = Boolean(user);
+  useOnlinePresence(authenticated);
   const [unreadCount, setUnreadCount] = useState(0);
   const [messageUnreadCount, setMessageUnreadCount] = useState(0);
   const [notificationRevision, setNotificationRevision] = useState(0);
@@ -168,6 +170,8 @@ export function ShellFrame({
     };
     const onNotificationInvalidated = () => {
       refreshNotificationCount(true);
+      refreshMessageCount(true);
+      setMessageRevision((current) => current + 1);
       setNotificationRevision((current) => current + 1);
     };
     const onMessage = () => {

@@ -1,3 +1,4 @@
+import { coverUrl } from '../auth/cover-url.js';
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type {
   FriendRequest,
@@ -76,6 +77,7 @@ export class SocialService {
       lastName: user.hideLastName || minimal ? null : user.lastName,
       bio: minimal ? null : user.bio,
       avatar: avatarFor(user),
+      coverUrl: minimal ? null : coverUrl(user.userId, user.coverKey),
       memberSince: toIsoString(user.memberSince),
       location:
         minimal || !user.provinceSlug || !user.districtSlug

@@ -37,6 +37,7 @@ import {
   moderationSanctionsResponseSchema,
   removeReportedMessageSchema,
   resolveModerationReportSchema,
+  type ModerationAction,
   eventResponseSchema,
   eventsResponseSchema,
   groupResponseSchema,
@@ -257,10 +258,10 @@ export async function dismissReport(publicId: string, reason = 'no_violation') {
   ).report;
 }
 
-export async function resolveReport(publicId: string, note?: string) {
+export async function resolveReport(publicId: string, action: ModerationAction, note: string) {
   const body = resolveModerationReportSchema.parse({
-    resolutionCode: 'action_taken',
-    resolutionNote: note ?? null,
+    action,
+    resolutionNote: note,
   });
   return moderationReportResponseSchema.parse(
     await json(`/api/v1/admin/moderation/reports/${publicId}/resolve`, {
@@ -273,8 +274,7 @@ export async function resolveReport(publicId: string, note?: string) {
 /**
  * Şikâyete konu mesajı siler ve şikâyeti sonuçlandırır.
  *
- * `resolveReport` yalnız sonuç kodu yazar; ihlal içeren mesajı kaldırmanın tek
- * yolu bu uçtur, bu yüzden panelde ayrı bir eylem olarak sunulur.
+ * Eski istemciler için mesaj kaldırma uç noktası korunur.
  */
 export async function removeReportedMessage(publicId: string, resolutionNote: string) {
   const body = removeReportedMessageSchema.parse({ resolutionNote });

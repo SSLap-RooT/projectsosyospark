@@ -1,3 +1,4 @@
+import { RealtimeModule } from '../realtime/realtime.module.js';
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
 import { LocationsModule } from '../locations/locations.module.js';
@@ -19,6 +20,7 @@ import { StorageModule } from '../posts/storage.module.js';
 @Module({
   imports: [
     AuthModule,
+    RealtimeModule,
     LocationsModule,
     PremiumModule,
     SystemMessagesModule,

@@ -63,6 +63,7 @@ function configureHttp(app: NestExpressApplication, env: ApiEnv, logger: AppLogg
       return (
         (path === '/api/v1/posts/media' ||
           path === '/api/v1/profile/avatar' ||
+          path === '/api/v1/profile/cover' ||
           path === '/api/v1/stories/media' ||
           /^\/api\/v1\/ads\/[^/]+\/image$/.test(path) ||
           /^\/api\/v1\/manual-ads\/admin\/[^/]+\/image$/.test(path) ||

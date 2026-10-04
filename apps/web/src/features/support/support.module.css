@@ -113,3 +113,40 @@
 .thread .staffReply {
   border-inline-start: 4px solid var(--ss-color-primary);
 }
+
+.help > section {
+  background: var(--ss-color-bg-surface);
+  border: 1px solid var(--ss-color-border-default);
+  border-radius: 1rem;
+  padding: clamp(1rem, 3vw, 2rem);
+  line-height: 1.65;
+  min-width: 0;
+}
+.help h2 {
+  margin: 0 0 1rem;
+  font-size: 1.25rem;
+}
+.help .links {
+  gap: 0.5rem;
+}
+.help .links a {
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--ss-color-border-default);
+  border-radius: 2rem;
+  background: var(--ss-color-bg-surface);
+  text-decoration: none;
+}
+.help .links a:hover {
+  border-color: var(--ss-color-primary);
+}
+.help .form {
+  max-width: 48rem;
+  margin-top: 1.5rem;
+}
+.help p {
+  color: var(--ss-color-text-muted);
+}
+.help ul,
+.help ol {
+  padding-inline-start: 1.5rem;
+}

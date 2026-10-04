@@ -33,6 +33,7 @@ export const publicUserProfileSchema = z.object({
   firstName: z.string(),
   lastName: z.string().nullable(),
   bio: z.string().nullable(),
+  coverUrl: z.string().nullable().optional(),
   avatar: z.object({
     kind: z.literal('placeholder'),
     initials: z.string().min(1).max(2),

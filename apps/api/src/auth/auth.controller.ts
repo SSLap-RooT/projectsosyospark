@@ -304,6 +304,32 @@ export class ProfileController {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     return result.file;
   }
+  @Post('cover')
+  @HttpCode(200)
+  @UseGuards(OriginGuard, SessionGuard)
+  async uploadCover(
+    @Req() req: Request,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    const user = await this.auth.uploadCover(auth.user.id, body, req.header('content-type'));
+    return avatarUploadResponseSchema.parse({ user });
+  }
+
+  @Get('cover/:userId')
+  @UseGuards(SessionGuard)
+  async cover(
+    @Param('userId') userId: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StreamableFile> {
+    setNoStore(res);
+    const result = await this.auth.getCover(userId);
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return result.file;
+  }
 }
 
 const avatarUploadResponseSchema = z.object({

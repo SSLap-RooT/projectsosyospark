@@ -1,6 +1,8 @@
 'use client';
 
 import {
+  moderationActionsByTarget,
+  type ModerationAction,
   moderationReasonCodeSchema,
   moderationReportStatusSchema,
   moderationRestrictionScopeSchema,
@@ -11,7 +13,7 @@ import { useEffect, useState } from 'react';
 import { DetailDrawer, DetailTrigger } from '../../components/detail-drawer';
 import { FilterSelect } from '../../components/filter-select';
 import { formatDateTime } from '../../components/format';
-import { IconBan, IconCheck, IconClose, IconFlag, IconSearch } from '../../components/icons';
+import { IconBan, IconCheck, IconFlag, IconSearch } from '../../components/icons';
 import { StatusBadge } from '../../components/status-badge';
 import {
   DescriptionItem,
@@ -42,12 +44,10 @@ import {
   AdminApiError,
   assignReport,
   createSanction,
-  dismissReport,
   fetchAdminUsers,
   fetchReports,
   fetchReport,
   fetchSanctions,
-  removeReportedMessage,
   resolveReport,
   revokeSanction,
 } from './admin-api';
@@ -71,10 +71,6 @@ const SANCTION_TYPES = moderationSanctionTypeSchema.options;
 const RESTRICTION_SCOPES = moderationRestrictionScopeSchema.options;
 const REASON_CODES = moderationReasonCodeSchema.options;
 
-/**
- * Yalnız mesaj hedefli şikâyetlerde içerik kaldırılabilir; diğer türlerde arka
- * uç `REPORT_TARGET_NOT_MESSAGE` döner, bu yüzden düğme hiç gösterilmez.
- */
 function isMessageTarget(targetType: string): boolean {
   return targetType === 'dm_message' || targetType === 'group_chat_message';
 }
@@ -92,6 +88,7 @@ export function ReportsView({ locale }: { locale: Locale }) {
   const [status, setStatus] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const reasons = useRowReasons();
+  const [decisions, setDecisions] = useState<Record<string, ModerationAction>>({});
 
   const queue = useQueue<Report>(
     async (cursor) => {
@@ -114,14 +111,12 @@ export function ReportsView({ locale }: { locale: Locale }) {
     ? `${assignee.firstName} ${assignee.lastName} (@${assignee.username})`
     : m.unassigned;
 
-  function act(report: Report, action: 'assign' | 'resolve' | 'dismiss' | 'remove-message') {
+  function act(report: Report, action: 'assign' | 'resolve') {
     const note = reasons.get(report.publicId).trim();
     void queue.run(
       () => {
         if (action === 'assign') return assignReport(report.publicId);
-        if (action === 'remove-message') return removeReportedMessage(report.publicId, note);
-        if (action === 'resolve') return resolveReport(report.publicId, note || undefined);
-        return dismissReport(report.publicId);
+        return resolveReport(report.publicId, decisions[report.publicId] ?? 'no_violation', note);
       },
       () => {
         reasons.clear(report.publicId);
@@ -209,35 +204,33 @@ export function ReportsView({ locale }: { locale: Locale }) {
                             >
                               {t.assign}
                             </button>
-                            {isMessageTarget(report.targetType) ? (
-                              <button
-                                type="button"
-                                className="ss-button ss-button--danger ss-button--sm"
-                                /* Arka uç gerekçe notunu zorunlu tutar; not
-                                   girilmeden düğme etkinleşirse istek 400 döner. */
-                                disabled={queue.busy || !reasons.get(report.publicId).trim()}
-                                onClick={() => act(report, 'remove-message')}
+                            <label className="ss-label">
+                              {m.decisionAction}
+                              <select
+                                value={decisions[report.publicId] ?? 'no_violation'}
+                                disabled={queue.busy}
+                                onChange={(event) =>
+                                  setDecisions((current) => ({
+                                    ...current,
+                                    [report.publicId]: event.target.value as ModerationAction,
+                                  }))
+                                }
                               >
-                                <IconClose size={16} />
-                                {m.removeMessage}
-                              </button>
-                            ) : null}
+                                {moderationActionsByTarget[report.targetType].map((action) => (
+                                  <option key={action} value={action}>
+                                    {m.actions[action]}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
                             <button
                               type="button"
                               className="ss-button ss-button--primary ss-button--sm"
-                              disabled={queue.busy}
+                              disabled={queue.busy || !reasons.get(report.publicId).trim()}
                               onClick={() => act(report, 'resolve')}
                             >
                               <IconCheck size={16} />
                               {t.resolve}
-                            </button>
-                            <button
-                              type="button"
-                              className="ss-button ss-button--ghost ss-button--sm"
-                              disabled={queue.busy}
-                              onClick={() => act(report, 'dismiss')}
-                            >
-                              {t.dismiss}
                             </button>
                           </>
                         }

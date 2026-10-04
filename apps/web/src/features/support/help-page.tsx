@@ -79,7 +79,7 @@ export function HelpContent({ locale }: { locale: Locale }) {
   }
 
   return (
-    <div className={styles.stack}>
+    <div className={`${styles.stack} ${styles.help}`}>
       <nav className={styles.links} aria-label={t.help}>
         <a href="#rules">{t.rules}</a>
         <a href="#how">{t.how}</a>

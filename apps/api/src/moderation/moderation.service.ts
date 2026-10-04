@@ -1,4 +1,13 @@
-import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
+import {
+  moderationActionsByTarget,
+  resolveModerationReportSchema,
+  type ModerationAction,
+  type moderationTargetTypeSchema,
+} from '@sosyospark/contracts';
+import type { z } from 'zod';
+import { RealtimeService } from '../realtime/realtime.service.js';
+import { createSystemMessageInTransaction } from '../system-messages/system-messages.service.js';
+import { HttpException, HttpStatus, Inject, Injectable, Optional } from '@nestjs/common';
 import type {
   CreateEventDmReport,
   CreateModerationAppeal,
@@ -29,7 +38,10 @@ const REASONS = [
 
 @Injectable()
 export class ModerationService {
-  constructor(@Inject(DATABASE_CLIENT) private readonly database: DatabaseClient) {}
+  constructor(
+    @Inject(DATABASE_CLIENT) private readonly database: DatabaseClient,
+    @Optional() @Inject(RealtimeService) private readonly realtime?: RealtimeService,
+  ) {}
 
   reasons() {
     return { reasons: REASONS.map((code) => ({ code, labelKey: `moderation.reason.${code}` })) };
@@ -346,31 +358,207 @@ export class ModerationService {
     publicId: string,
     input: { resolutionCode: string; resolutionNote?: string | null | undefined },
   ) {
-    this.assertAdmin(scope);
-    return this.transitionReport(
-      scope,
-      publicId,
-      'dismissed',
-      'dismiss',
-      input.resolutionCode,
-      input.resolutionNote ?? null,
-    );
+    return this.resolveReport(scope, publicId, {
+      action: 'no_violation',
+      resolutionNote:
+        input.resolutionNote?.trim() || 'İnceleme sonucunda kural ihlali tespit edilmedi.',
+    });
   }
 
   async resolveReport(
     scope: ViewerScope,
     publicId: string,
-    input: { resolutionCode: string; resolutionNote?: string | null | undefined },
+    input: { action: ModerationAction; resolutionNote: string },
   ) {
     this.assertAdmin(scope);
-    return this.transitionReport(
-      scope,
-      publicId,
-      'resolved',
-      'resolve',
-      input.resolutionCode,
-      input.resolutionNote ?? null,
-    );
+    const decision = resolveModerationReportSchema.parse(input);
+    if (decision.action === 'remove_message')
+      return this.removeReportedMessage(scope, publicId, decision);
+    const recipients: string[] = [];
+    const row = await this.database.sql.begin(async (sql) => {
+      const [report] = await sql<ReportRow[]>`
+        select ${this.database.sql.unsafe(reportSelectSql('mr'))} from moderation_reports mr
+        where mr.public_id = ${publicId} and ${this.reportScopeWhere(scope, 'mr')} for update
+      `;
+      if (!report) throw notFound('REPORT_NOT_FOUND');
+      if (['resolved', 'dismissed'].includes(report.status)) {
+        throw moderationError(
+          'REPORT_ALREADY_CLOSED',
+          HttpStatus.CONFLICT,
+          'Report already closed',
+        );
+      }
+      if (
+        !moderationActionsByTarget[
+          report.target_type as z.infer<typeof moderationTargetTypeSchema>
+        ]?.includes(decision.action)
+      ) {
+        throw moderationError(
+          'REPORT_ACTION_INVALID',
+          HttpStatus.BAD_REQUEST,
+          'Action does not match report target',
+        );
+      }
+      await this.completeReportRecipient(sql, report);
+      const result = await this.applyReportAction(
+        sql,
+        scope,
+        report,
+        decision.action,
+        decision.resolutionNote,
+      );
+      const status = decision.action === 'no_violation' ? 'dismissed' : 'resolved';
+      const code = decision.action === 'no_violation' ? 'no_violation' : 'action_taken';
+      const [updated] = await sql<ReportRow[]>`
+        update moderation_reports mr set status = ${status}, resolution_code = ${code},
+          resolution_note = ${decision.resolutionNote}, assigned_admin_user_id = ${scope.userId},
+          resolved_at = now(), updated_at = now() where id = ${report.id}
+        returning ${this.database.sql.unsafe(reportSelectSql('mr'))}
+      `;
+      await sql`insert into moderation_report_history (report_id, actor_user_id, from_status, to_status, action, note)
+        values (${report.id}, ${scope.userId}, ${report.status}, ${status}, ${decision.action}, ${decision.resolutionNote})`;
+      await this.auditInTx(
+        sql,
+        scope.userId,
+        `report.${decision.action}`,
+        report.target_type,
+        report.target_public_id,
+        { reportPublicId: publicId, resolutionCode: code, resolutionNote: decision.resolutionNote },
+      );
+      recipients.push(...(await this.notifyDecision(sql, report, decision.resolutionNote, result)));
+      return updated;
+    });
+    this.emitDecisionUpdates(recipients);
+    if (!row) throw notFound('REPORT_NOT_FOUND');
+    return { report: toReport(row, true) };
+  }
+
+  private async applyReportAction(
+    sql: TransactionSql,
+    scope: ViewerScope,
+    report: ReportRow,
+    action: ModerationAction,
+    note: string,
+  ): Promise<string> {
+    if (action === 'no_violation')
+      return 'İncelemede kural ihlali tespit edilmedi; herhangi bir yaptırım uygulanmadı.';
+    if (action === 'warn_user') {
+      if (!report.target_user_id) throw notFound('SANCTION_TARGET_NOT_FOUND');
+      const target = await this.targetUserForAdmin(scope, report.target_user_id, sql);
+      if (!target) throw notFound('SANCTION_TARGET_NOT_FOUND');
+      await this.assertCanSanctionTarget(sql, scope, target.id);
+      const [sanction] = await sql<{ id: string }[]>`insert into moderation_sanctions
+        (target_user_id, target_province_id, target_district_id, sanction_type, reason_code, admin_note, issued_by_user_id, related_report_id)
+        values (${target.id}, ${target.provinceId}, ${target.districtId}, 'warning', ${report.reason_code}, ${note}, ${scope.userId}, ${report.id}) returning id`;
+      if (!sanction) throw new Error('Sanction was not created');
+      await sql`insert into moderation_sanction_history (sanction_id, actor_user_id, to_status, action, note)
+        values (${sanction.id}, ${scope.userId}, 'active', 'issue', ${note})`;
+      return 'Kural ihlali nedeniyle ilgili kullanıcıya resmî uyarı verildi.';
+    }
+    // Both the report snapshot scope and the current content scope must authorize the action.
+    const config = {
+      remove_post: { table: 'posts', label: 'Paylaşım', status: 'deleted' },
+      remove_comment: { table: 'post_comments', label: 'Yorum', status: 'deleted' },
+      remove_story: { table: 'stories', label: 'Hikâye', status: null },
+      remove_showcase_item: { table: 'showcase_items', label: 'Vitrin ilanı', status: 'removed' },
+      suspend_group: { table: 'groups', label: 'Grup', status: 'suspended' },
+      suspend_event: { table: 'events', label: 'Etkinlik', status: 'suspended' },
+      suspend_organization: {
+        table: 'organization_profiles',
+        label: 'İşletme/kurum profili',
+        status: 'suspended',
+      },
+      suspend_ad: { table: 'ad_campaigns', label: 'Reklam', status: 'suspended' },
+    }[action as Exclude<ModerationAction, 'no_violation' | 'warn_user' | 'remove_message'>];
+    if (!config)
+      throw moderationError('REPORT_ACTION_INVALID', HttpStatus.BAD_REQUEST, 'Unsupported action');
+    const geo = this.scopeWhere(scope, action === 'remove_comment' ? 'p' : 't');
+    const parent = action === 'remove_comment' ? sql`join posts p on p.id = t.post_id` : sql``;
+    const locks = action === 'remove_comment' ? sql`for update of t, p` : sql`for update of t`;
+    const [target] = await sql<
+      {
+        id: string;
+        status?: string;
+        deleted_at?: Date | null;
+        organization_id?: string;
+        post_id?: string;
+      }[]
+    >`
+      select t.* from ${sql(config.table)} t ${parent} where t.public_id = ${report.target_public_id} and ${geo} ${locks}`;
+    if (!target) throw notFound('REPORT_TARGET_NOT_FOUND');
+    const already = config.status ? target.status === config.status : Boolean(target.deleted_at);
+    if (!already) {
+      if (action === 'remove_story') {
+        await sql`update stories set deleted_at = now() where id = ${target.id}`;
+      } else if (action === 'remove_post' || action === 'remove_comment') {
+        await sql`update ${sql(config.table)} set status = 'deleted', deleted_at = coalesce(deleted_at, now()), updated_at = now() where id = ${target.id}`;
+        if (action === 'remove_comment' && target.status === 'published') {
+          await sql`update posts set comment_count = greatest(comment_count - 1, 0), updated_at = now() where id = ${target.post_id!}`;
+        }
+      } else if (action === 'remove_showcase_item') {
+        await sql`update showcase_items set status = 'removed', removed_at = now(), removed_by_user_id = ${scope.userId}, moderation_note = ${note.slice(0, 1000)}, updated_at = now() where id = ${target.id}`;
+      } else {
+        await sql`update ${sql(config.table)} set status = 'suspended', updated_at = now() where id = ${target.id}`;
+        const history =
+          action === 'suspend_group'
+            ? ['group_status_history', 'group_id']
+            : action === 'suspend_event'
+              ? ['event_status_history', 'event_id']
+              : action === 'suspend_ad'
+                ? ['ad_status_history', 'campaign_id']
+                : ['organization_status_history', 'profile_id'];
+        await sql`insert into ${sql(history[0]!)} (${sql(history[1]!)}, from_status, to_status, actor_user_id, reason)
+          values (${target.id}, ${target.status!}, 'suspended', ${scope.userId}, ${note.slice(0, 1000)})`;
+      }
+    }
+    return `${config.label} ${already ? 'önceden ' : ''}${config.status === 'suspended' ? 'askıya alınmış durumda; yayında gösterilmiyor.' : 'kaldırılmış durumda; yayında gösterilmiyor.'}`;
+  }
+
+  private async completeReportRecipient(sql: TransactionSql, report: ReportRow) {
+    if (report.target_user_id || report.target_type !== 'event') return;
+    const [owner] = await sql<{ user_id: string | null }[]>`
+      select coalesce(e.organizer_user_id,
+        (select h.actor_user_id from event_status_history h where h.event_id=e.id and h.from_status is null order by h.created_at,h.id limit 1),
+        (select g.creator_user_id from groups g where g.id=e.organizer_group_id)) as user_id
+      from events e where e.public_id=${report.target_public_id}`;
+    report.target_user_id = owner?.user_id ?? null;
+    await sql`update moderation_reports set target_user_id=${report.target_user_id} where id=${report.id}`;
+  }
+
+  private async notifyDecision(
+    sql: TransactionSql,
+    report: ReportRow,
+    note: string,
+    result: string,
+  ) {
+    const recipients = [
+      ...new Set(
+        [report.reporter_user_id, report.target_user_id].filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    for (const recipientUserId of recipients) {
+      const reporter = recipientUserId === report.reporter_user_id;
+      await createSystemMessageInTransaction(sql, {
+        recipientUserId,
+        templateKey: 'moderation_decision',
+        subject: reporter ? 'Şikâyetiniz sonuçlandı' : 'Hakkınızdaki şikâyet sonuçlandı',
+        body: `${reporter ? 'İlettiğiniz şikâyet' : 'Hakkınızda iletilen şikâyet'} incelendi.\n\nSonuç: ${result}\n\nKararın gerekçesi: ${note}\n\nŞikâyet numarası: ${report.public_id}`,
+        entityType: 'moderation_report',
+        entityPublicId: report.public_id,
+        metadata: { reportPublicId: report.public_id },
+      });
+    }
+    return recipients;
+  }
+
+  private emitDecisionUpdates(recipients: string[]) {
+    for (const recipientUserId of recipients)
+      this.realtime?.emit({
+        channel: 'notification',
+        recipientUserId,
+        type: 'notification.unread_count_invalidated',
+        payload: {},
+      });
   }
 
   async removeReportedMessage(
@@ -379,6 +567,7 @@ export class ModerationService {
     input: { resolutionNote: string },
   ) {
     this.assertAdmin(scope);
+    const recipients: string[] = [];
     const row = await this.database.sql.begin(async (sql) => {
       const [report] = await sql<ReportRow[]>`
         select ${this.database.sql.unsafe(reportSelectSql('mr'))}
@@ -408,9 +597,7 @@ export class ModerationService {
           'Report already closed',
         );
       }
-      // A local moderator or another report may already have removed this message.
-      // Preserve the original remover and do not manufacture a second removal decision.
-      if (target.deleted_at) return report;
+      // Close this report even if the content was removed previously; preserve its remover.
       const table = report.target_type === 'dm_message' ? 'dm_messages' : 'group_channel_messages';
       await sql`
         update ${sql(table)} set deleted_at = now(), deleted_by_user_id = ${scope.userId}
@@ -440,8 +627,19 @@ export class ModerationService {
           resolutionNote: input.resolutionNote,
         },
       );
+      recipients.push(
+        ...(await this.notifyDecision(
+          sql,
+          report,
+          input.resolutionNote,
+          target.deleted_at
+            ? 'Şikâyete konu mesaj daha önce kaldırılmış; görünür olmadığı doğrulandı.'
+            : 'Şikâyete konu mesaj kaldırıldı.',
+        )),
+      );
       return updated;
     });
+    this.emitDecisionUpdates(recipients);
     if (!row) throw notFound('REPORT_NOT_FOUND');
     return { report: toReport(row, true) };
   }
@@ -1025,7 +1223,9 @@ export class ModerationService {
     }
     if (type === 'event') {
       const [row] = await this.database.sql<ResolvedTarget[]>`
-        select e.organizer_user_id as "targetUserId", e.province_id as "provinceId",
+        select coalesce(e.organizer_user_id,
+          (select h.actor_user_id from event_status_history h where h.event_id=e.id and h.from_status is null order by h.created_at,h.id limit 1),
+          (select g.creator_user_id from groups g where g.id=e.organizer_group_id)) as "targetUserId", e.province_id as "provinceId",
           e.district_id as "districtId", e.scope::text as "geoScope", e.title as summary
         from events e
         where e.public_id = ${publicId} and ${this.viewerScopeWhere(scope, 'e')}
@@ -1085,10 +1285,12 @@ export class ModerationService {
     return null;
   }
 
-  private async targetUserForAdmin(scope: ViewerScope, userId: string) {
-    const [row] = await this.database.sql<
-      { id: string; provinceId: string | null; districtId: string | null }[]
-    >`
+  private async targetUserForAdmin(
+    scope: ViewerScope,
+    userId: string,
+    sql: DatabaseClient['sql'] | TransactionSql = this.database.sql,
+  ) {
+    const [row] = await sql<{ id: string; provinceId: string | null; districtId: string | null }[]>`
       select u.id, ul.province_id as "provinceId", ul.district_id as "districtId"
       from users u
       left join user_locations ul on ul.user_id = u.id and ul.is_active = true
@@ -1294,6 +1496,7 @@ interface ReportRow {
   public_id: string;
   reporter_user_id: string;
   target_type: string;
+  target_user_id: string | null;
   target_public_id: string;
   target_summary: string | null;
   reason_code: string;
@@ -1344,6 +1547,7 @@ interface AuditRow {
   actor_user_id: string | null;
   action: string;
   target_type: string;
+  target_user_id: string | null;
   target_public_id: string | null;
   metadata: Record<string, unknown>;
   created_at: Date | string;
@@ -1365,7 +1569,7 @@ function col(alias: string | null, name: string): string {
 function reportSelectSql(alias: string | null) {
   return `
     ${col(alias, 'id')}, ${col(alias, 'public_id')}, ${col(alias, 'reporter_user_id')},
-    ${col(alias, 'target_type')}::text, ${col(alias, 'target_public_id')}::text,
+    ${col(alias, 'target_type')}::text, ${col(alias, 'target_user_id')}, ${col(alias, 'target_public_id')}::text,
     ${col(alias, 'target_summary')}, ${col(alias, 'reason_code')}::text,
     ${col(alias, 'description')}, ${col(alias, 'status')}::text,
     ${col(alias, 'assigned_admin_user_id')}, ${col(alias, 'resolution_code')}::text,

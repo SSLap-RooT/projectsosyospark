@@ -1,12 +1,6 @@
-import { LegalPage } from '../../../features/legal/legal-page';
-import { HelpContent } from '../../../features/support/help-page';
-import { supportCopy } from '../../../features/support/support-copy';
+import { HelpRoute } from '../../../features/support/help-route';
 
+export const dynamic = 'force-dynamic';
 export default function Page() {
-  const t = supportCopy.de;
-  return (
-    <LegalPage title={t.help} lead={t.lead}>
-      <HelpContent locale="de" />
-    </LegalPage>
-  );
+  return <HelpRoute locale="de" />;
 }

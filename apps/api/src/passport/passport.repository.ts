@@ -1,3 +1,4 @@
+import { refreshBadges } from '../badges/refresh-badges.js';
 import { Inject, Injectable } from '@nestjs/common';
 import type { DatabaseClient, Sql, TransactionSql } from '@sosyospark/database';
 import type { PassportVisibility, PassportShareState } from '@sosyospark/contracts';
@@ -33,7 +34,7 @@ export interface PassportCandidate {
 export class PassportRepository {
   constructor(@Inject(DATABASE_CLIENT) private readonly database: DatabaseClient) {}
 
-  // One query, distinct events, real verification only. Historical memberships survive leaving.
+  // Only verified event attendance earns passport stamps.
   private candidates(sql: Sql | TransactionSql, userId: string) {
     return sql<PassportCandidate[]>`
       with verified_events as (
@@ -51,16 +52,6 @@ export class PassportRepository {
         select case n when 1 then 'first_event' when 5 then 'events_5' when 10 then 'events_10' end as code,
           verified_at as earned_at, 'event_check_in'::text as source_type, id as source_id
         from ranked where n in (1, 5, 10)
-        union all
-        (select 'first_group', gm.joined_at, 'group_membership', gm.id
-          from group_memberships gm join groups g on g.id = gm.group_id
-          where gm.user_id = ${userId} and g.approved_at is not null
-          order by gm.joined_at, gm.id limit 1)
-        union all
-        (select 'first_hosted_event', e.completed_at, 'event_organizer', e.id
-          from events e where e.organizer_user_id = ${userId} and e.organizer_type = 'user'
-            and e.status = 'completed' and e.completed_at is not null
-          order by e.completed_at, e.id limit 1)
       )
       select d.id as "definitionId", d.code, d.title, e.earned_at as "earnedAt",
         e.source_type as "sourceType", e.source_id as "sourceId"
@@ -137,7 +128,8 @@ export class PassportRepository {
         s.earned_at as "earnedAt"
       from passport_stamp_definitions d left join user_passport_stamps s
         on s.stamp_definition_id = d.id and s.user_id = ${userId}
-      where (s.id is not null or (${owner} and d.is_active))
+      where d.code in ('first_event', 'events_5', 'events_10')
+        and (s.id is not null or (${owner} and d.is_active))
       order by d.sort_order, d.code
     `;
   }
@@ -199,6 +191,7 @@ export class PassportRepository {
   }
 
   async badges(userId: string) {
+    await refreshBadges(this.database, userId);
     return this.database.sql<
       {
         slug: string;
@@ -210,7 +203,7 @@ export class PassportRepository {
       select bd.slug, bd.name_tr as title, ub.earned_at as "earnedAt", bd.icon_key as "iconKey"
       from user_badges ub join badge_definitions bd on bd.id = ub.badge_id
       where ub.user_id = ${userId} and bd.active = true
-      order by ub.earned_at desc, ub.id desc limit 12
+      order by ub.earned_at desc, ub.id desc
     `;
   }
 

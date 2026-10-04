@@ -9,6 +9,20 @@ import type { Locale } from '../locale';
  */
 export const moderationCopy = {
   tr: {
+    decisionAction: 'Uygulanacak karar',
+    actions: {
+      no_violation: 'Kural dışı bir durum yok',
+      warn_user: 'Kullanıcıyı uyar',
+      remove_post: 'Paylaşımı kaldır',
+      remove_comment: 'Yorumu sil',
+      remove_message: 'Mesajı kaldır',
+      remove_story: 'Hikâyeyi kaldır',
+      remove_showcase_item: 'Vitrin ilanını kaldır',
+      suspend_group: 'Grubu askıya al',
+      suspend_event: 'Etkinliği askıya al',
+      suspend_organization: 'İşletme/kurum profilini askıya al',
+      suspend_ad: 'Reklamı askıya al',
+    },
     // --- şikâyetler ---
     reportSection: 'Şikâyet',
     targetSection: 'Şikâyet edilen',
@@ -82,6 +96,20 @@ export const moderationCopy = {
     revokedNotice: 'Bu yaptırım kaldırıldı.',
   },
   en: {
+    decisionAction: 'Decision to apply',
+    actions: {
+      no_violation: 'No violation',
+      warn_user: 'Warn user',
+      remove_post: 'Remove post',
+      remove_comment: 'Delete comment',
+      remove_message: 'Remove message',
+      remove_story: 'Remove story',
+      remove_showcase_item: 'Remove listing',
+      suspend_group: 'Suspend group',
+      suspend_event: 'Suspend event',
+      suspend_organization: 'Suspend organization profile',
+      suspend_ad: 'Suspend ad',
+    },
     reportSection: 'Report',
     targetSection: 'Reported content',
     reporterSection: 'Reported by',
@@ -151,6 +179,20 @@ export const moderationCopy = {
     revokedNotice: 'This sanction was revoked.',
   },
   de: {
+    decisionAction: 'Anzuwendende Entscheidung',
+    actions: {
+      no_violation: 'Kein Regelverstoß',
+      warn_user: 'Nutzer verwarnen',
+      remove_post: 'Beitrag entfernen',
+      remove_comment: 'Kommentar löschen',
+      remove_message: 'Nachricht entfernen',
+      remove_story: 'Story entfernen',
+      remove_showcase_item: 'Inserat entfernen',
+      suspend_group: 'Gruppe sperren',
+      suspend_event: 'Veranstaltung sperren',
+      suspend_organization: 'Organisationsprofil sperren',
+      suspend_ad: 'Werbung sperren',
+    },
     reportSection: 'Meldung',
     targetSection: 'Gemeldeter Inhalt',
     reporterSection: 'Gemeldet von',

@@ -640,6 +640,9 @@ export {
   createModerationSanctionSchema,
   dismissModerationReportSchema,
   eventDmReportEvidenceSchema,
+  moderationActionSchema,
+  moderationActionsByTarget,
+  type ModerationAction,
   moderationAppealResponseSchema,
   moderationAppealSchema,
   moderationAppealsResponseSchema,
@@ -1047,3 +1050,5 @@ export {
   type CreateShowcaseConversationRequest,
   type SendShowcaseMessageRequest,
 } from './showcase.js';
+
+export { fixedBadgeRequirementTypes, isFixedBadgeRequirement } from './badges.js';

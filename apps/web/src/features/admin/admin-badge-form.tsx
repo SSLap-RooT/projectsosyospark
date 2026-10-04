@@ -2,6 +2,7 @@
 
 import {
   badgeRequirementTypeSchema,
+  isFixedBadgeRequirement,
   type BadgeDefinition,
   type BadgeRequirementType,
 } from '@sosyospark/contracts';
@@ -51,7 +52,8 @@ export function AdminBadgeForm({
   const initialName = badge ? badgeDisplayText(badge, locale, 'name') : '';
   const initialDescription = badge ? badgeDisplayText(badge, locale, 'description') : '';
   const requirement = badgeRequirementCopy[locale][type];
-  const count = Number(threshold);
+  const fixed = isFixedBadgeRequirement(type);
+  const count = fixed ? 1 : Number(threshold);
   const validCount = Number.isInteger(count) && count >= 1 && count <= 10_000;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -198,28 +200,32 @@ export function AdminBadgeForm({
               ))}
             </select>
           </label>
-          <label className="ss-label">
-            {t.threshold}
-            <input
-              name="threshold"
-              type="number"
-              min={1}
-              max={10_000}
-              step={1}
-              required
-              value={threshold}
-              onChange={(event) => setThreshold(event.target.value)}
-              aria-invalid={Boolean(errors.threshold)}
-              aria-describedby={`${id}-threshold-hint${errors.threshold ? ` ${id}-threshold-error` : ''}`}
-            />
-          </label>
+          {!fixed ? (
+            <label className="ss-label">
+              {t.threshold}
+              <input
+                name="threshold"
+                type="number"
+                min={1}
+                max={10_000}
+                step={1}
+                required
+                value={threshold}
+                onChange={(event) => setThreshold(event.target.value)}
+                aria-invalid={Boolean(errors.threshold)}
+                aria-describedby={`${id}-threshold-hint${errors.threshold ? ` ${id}-threshold-error` : ''}`}
+              />
+            </label>
+          ) : null}
         </div>
         <p id={`${id}-requirement-hint`} className={styles.hint}>
           {requirement.help}
         </p>
-        <p id={`${id}-threshold-hint`} className={styles.hint}>
-          {t.conditionHelp}
-        </p>
+        {!fixed ? (
+          <p id={`${id}-threshold-hint`} className={styles.hint}>
+            {t.conditionHelp}
+          </p>
+        ) : null}
         {validCount ? <strong aria-live="polite">{badgeGoal(locale, type, count)}</strong> : null}
         {errors.threshold ? (
           <p role="alert" id={`${id}-threshold-error`}>

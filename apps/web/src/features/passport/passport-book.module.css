@@ -108,12 +108,23 @@
   align-items: start;
 }
 .portrait {
-  padding: 12px 3px;
+  overflow: hidden;
   background: #ded5c8;
   border: 1px solid #b9a48b;
-  min-height: 120px;
+  height: 120px;
   display: grid;
   place-items: center;
+}
+.portrait .portraitImage {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+.portraitImage img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0;
 }
 .identity dl {
   margin: 0;

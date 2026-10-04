@@ -43,7 +43,7 @@ import {
 } from '../social/social-api';
 import { fetchPublicShowcase } from '../showcase/showcase-api';
 import { ShowcaseGrid } from '../showcase/showcase-grid';
-import { uploadAvatar } from './api';
+import { uploadAvatar, uploadCover } from './api';
 import { authPath, myShowcasePath } from './routes';
 
 export interface ProfileViewProps {
@@ -75,6 +75,28 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
   >([]);
   const [badges, setBadges] = useState<UserBadge[]>([]);
   const [showcaseData, setShowcaseData] = useState<ShowcaseItemsResponse | null>(null);
+  const coverLabel =
+    locale === 'en'
+      ? 'Change cover photo'
+      : locale === 'de'
+        ? 'Titelbild ändern'
+        : 'Kapak fotoğrafını değiştir';
+  async function onCoverFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || uploading) return;
+    setUploading(true);
+    setUploadError(null);
+    try {
+      const updated = await uploadCover(file);
+      setProfile(updated.profile);
+      router.refresh();
+    } catch {
+      setUploadError(messages.feed.mediaError);
+    } finally {
+      setUploading(false);
+    }
+  }
   const avatarSrc = previewUrl ?? profile.avatarUrl;
 
   useEffect(() => {
@@ -212,6 +234,20 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
         name={profile.displayName}
         username={profile.username}
         avatarUrl={avatarSrc}
+        coverUrl={profile.coverUrl ?? null}
+        coverSlot={
+          <label className="profile__cover-edit ss-button ss-button--sm">
+            <IconImage size={18} />
+            {uploading ? messages.feed.uploading : coverLabel}
+            <input
+              className="ss-sr-only"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              disabled={uploading}
+              onChange={(event) => void onCoverFile(event)}
+            />
+          </label>
+        }
         {...(user.location ? { location: user.location } : {})}
         memberSince={profile.memberSince}
         friendCount={friends.length}

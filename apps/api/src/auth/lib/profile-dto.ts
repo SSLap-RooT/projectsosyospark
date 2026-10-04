@@ -1,3 +1,4 @@
+import { coverUrl } from '../cover-url.js';
 export interface ProfileRow {
   userId: string;
   username: string;
@@ -6,6 +7,7 @@ export interface ProfileRow {
   hideLastName: boolean;
   bio: string | null;
   avatarKey: string | null;
+  coverKey?: string | null;
   createdAt: Date;
   themePreference?: 'light' | 'dark' | 'system' | null;
 }
@@ -20,6 +22,7 @@ export interface PrivateProfileDto {
   bio: string | null;
   avatarKey: string | null;
   avatarUrl: string | null;
+  coverUrl: string | null;
   memberSince: string;
   email: string;
   themePreference: 'light' | 'dark';
@@ -41,6 +44,7 @@ export function toPrivateProfileDto(profile: ProfileRow, email: string): Private
     bio: profile.bio,
     avatarKey: null,
     avatarUrl: profile.avatarKey ? `/api/v1/profile/avatar/${profile.userId}` : null,
+    coverUrl: coverUrl(profile.userId, profile.coverKey),
     memberSince: profile.createdAt.toISOString(),
     email,
     themePreference: profile.themePreference === 'dark' ? 'dark' : 'light',

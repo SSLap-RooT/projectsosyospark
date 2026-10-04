@@ -30,6 +30,10 @@ export class ObjectStorageService {
     return `posts/${userId}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
   }
 
+  createCoverImageKey(userId: string, extension: 'jpg' | 'png' | 'webp'): string {
+    return `covers/${userId}/${randomUUID()}.${extension}`;
+  }
+
   createAvatarImageKey(userId: string, extension: 'jpg' | 'png' | 'webp'): string {
     return `avatars/${userId}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
   }

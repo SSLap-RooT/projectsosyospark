@@ -150,6 +150,19 @@ export const badgeRequirementTypeEnum = pgEnum('badge_requirement_type', [
   'campaign_participation_count',
   'campaign_redeem_count',
   'friendship_count',
+  'previously_banned',
+  'reliable_participant',
+  'weekly_individual_host',
+  'event_category_explorer',
+  'daily_active_user',
+  'platform_super_admin',
+  'weekly_group_host',
+  'low_trust',
+  'province_responsible',
+  'district_responsible',
+  'active_premium',
+  'city_explorer',
+  'group_spokesperson',
 ]);
 
 export const organizationAnnouncementStatusEnum = pgEnum('organization_announcement_status', [
@@ -644,6 +657,7 @@ export const userProfiles = pgTable(
     hideLastName: boolean('hide_last_name').notNull().default(false),
     bio: varchar('bio', { length: 500 }),
     avatarKey: varchar('avatar_key', { length: 512 }),
+    coverKey: varchar('cover_key', { length: 512 }),
     friendListVisibility: friendListVisibilityEnum('friend_list_visibility')
       .notNull()
       .default('friends'),
@@ -3551,6 +3565,38 @@ export const promoCampaignParticipations = pgTable(
   ],
 );
 
+export const userOnlineActivity = pgTable('user_online_activity', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  lastAccountedAt: timestamp('last_accounted_at', { withTimezone: true }).notNull().defaultNow(),
+});
+export const userOnlineSessions = pgTable(
+  'user_online_sessions',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    sessionId: uuid('session_id').notNull(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.sessionId] })],
+);
+export const userOnlineDays = pgTable(
+  'user_online_days',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    day: date('day').notNull(),
+    milliseconds: bigint('milliseconds', { mode: 'number' }).notNull().default(0),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.day] }),
+    check('user_online_days_milliseconds_check', sql`${table.milliseconds} between 0 and 86400000`),
+  ],
+);
+
 export const badgeDefinitions = pgTable(
   'badge_definitions',
   {
@@ -4249,6 +4295,9 @@ export const adPackages = pgTable(
 );
 
 export const schema = {
+  userOnlineActivity,
+  userOnlineSessions,
+  userOnlineDays,
   manualAds,
   contactTickets,
   systemMessageBroadcasts,

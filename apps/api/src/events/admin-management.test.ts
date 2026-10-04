@@ -96,7 +96,6 @@ function setup() {
     {} as G[4],
     {} as G[5],
     {} as G[6],
-    passport as unknown as G[7],
   );
   return { event, group, events, groups, posts, hosting, passport, eventService, groupService };
 }
@@ -348,7 +347,7 @@ describe('platform resource management scope', () => {
                 : 'changes_requested',
         }),
       );
-      expect(passport.syncSafely).toHaveBeenCalledTimes(action === 'approve' ? 1 : 0);
+      expect(passport.syncSafely).not.toHaveBeenCalled();
     },
   );
 });

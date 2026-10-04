@@ -173,6 +173,18 @@ export function GroupManagePage({
       </header>
 
       {error ? <InlineAlert>{error}</InlineAlert> : null}
+      {group?.rejectionReason && ['changes_requested', 'rejected'].includes(group.status) ? (
+        <InlineAlert>
+          <strong>
+            {locale === 'tr'
+              ? 'Yönetim değerlendirmesi'
+              : locale === 'de'
+                ? 'Prüfung durch die Verwaltung'
+                : 'Management review'}
+          </strong>
+          <p>{group.rejectionReason}</p>
+        </InlineAlert>
+      ) : null}
       {saved ? <InlineAlert tone="success">{messages.profile.saveSuccess}</InlineAlert> : null}
 
       {group ? (
@@ -845,7 +857,7 @@ function ModerationPanel({
               <li key={`${action.createdAt}-${index}`} className="ss-row">
                 <div className="ss-row__main">
                   <strong>
-                    {action.actorUsername} · {action.action}
+                    {action.actorUsername} · {groupActionLabel(action.action, locale)}
                   </strong>
                   <span className="user-row__meta">
                     {action.targetRef} {action.reason ? `· ${action.reason}` : ''} ·{' '}
@@ -1057,4 +1069,35 @@ function EventsPanel({
       </Panel>
     </>
   );
+}
+
+function groupActionLabel(action: string, locale: Locale): string {
+  const labels: Record<string, [string, string, string]> = {
+    update_group: [
+      'Grup bilgileri güncellendi',
+      'Group details updated',
+      'Gruppendaten aktualisiert',
+    ],
+    change_role: ['Üye rolü değiştirildi', 'Member role changed', 'Mitgliedsrolle geändert'],
+    remove_member: ['Üye çıkarıldı', 'Member removed', 'Mitglied entfernt'],
+    hide_post: ['Paylaşım kaldırıldı', 'Post removed', 'Beitrag entfernt'],
+    hide_comment: ['Yorum kaldırıldı', 'Comment removed', 'Kommentar entfernt'],
+    ban_member: ['Üye yasaklandı', 'Member banned', 'Mitglied gesperrt'],
+    unban_member: ['Üye yasağı kaldırıldı', 'Member unbanned', 'Mitglied entsperrt'],
+    update_appearance: [
+      'Grup görünümü güncellendi',
+      'Group appearance updated',
+      'Gruppendarstellung aktualisiert',
+    ],
+    clear_appearance: [
+      'Grup görünümü sıfırlandı',
+      'Group appearance reset',
+      'Gruppendarstellung zurückgesetzt',
+    ],
+  };
+  return (labels[action] ?? [
+    'Grup yönetim işlemi',
+    'Group management action',
+    'Gruppenverwaltungsaktion',
+  ])[locale === 'tr' ? 0 : locale === 'en' ? 1 : 2]!;
 }

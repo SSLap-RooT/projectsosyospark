@@ -170,6 +170,7 @@ export function PassportBook({
                   name={profile.displayName || 'SosyoSpark üyesi'}
                   src={profile.avatarUrl}
                   size="xl"
+                  className={styles.portraitImage ?? ''}
                 />
               </div>
               <dl>

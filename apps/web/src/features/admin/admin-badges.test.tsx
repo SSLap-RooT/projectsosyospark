@@ -1,4 +1,8 @@
-import { badgeRequirementTypeSchema, type BadgeDefinition } from '@sosyospark/contracts';
+import {
+  badgeRequirementTypeSchema,
+  fixedBadgeRequirementTypes,
+  type BadgeDefinition,
+} from '@sosyospark/contracts';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -122,11 +126,19 @@ describe('badge management labels and existing API contracts', () => {
         within(select).getByRole('option', { name: badgeRequirementCopy.tr[type].label }),
       ).toHaveValue(type);
       fireEvent.change(select, { target: { value: type } });
-      fireEvent.change(create.getByRole('spinbutton', { name: 'Gereken sayı' }), {
-        target: { value: '5' },
-      });
+      const fixed = (fixedBadgeRequirementTypes as readonly string[]).includes(type);
+      const threshold = fixed ? 1 : 5;
+      if (fixed) {
+        expect(create.queryByRole('spinbutton', { name: 'Gereken sayı' })).not.toBeInTheDocument();
+      } else {
+        fireEvent.change(create.getByRole('spinbutton', { name: 'Gereken sayı' }), {
+          target: { value: String(threshold) },
+        });
+      }
       expect(select).toHaveAccessibleDescription(badgeRequirementCopy.tr[type].help);
-      expect(create.getByText(badgeGoal('tr', type, 5))).toBeInTheDocument();
+      expect(
+        create.getByText(badgeGoal('tr', type, threshold), { selector: 'strong' }),
+      ).toBeInTheDocument();
       network
         .mockResolvedValueOnce(response({ badge: tenEventsBadge }))
         .mockResolvedValueOnce(response({ badges: [tenEventsBadge] }));
@@ -146,7 +158,7 @@ describe('badge management labels and existing API contracts', () => {
           de: 'Toplulukla birlikte büyü.',
         },
         requirementType: type,
-        requirementThreshold: 5,
+        requirementThreshold: threshold,
       });
       await waitFor(() =>
         expect(create.getByRole('button', { name: 'Rozet oluştur' })).toBeEnabled(),
