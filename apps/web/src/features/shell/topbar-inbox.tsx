@@ -78,18 +78,14 @@ export function TopbarInbox({
       const results = await Promise.allSettled([
         fetchConversations(),
         fetchGroupChatRooms(),
-        fetchSystemMessages(),
         fetchSystemMessages(false, true),
       ]);
       if (id !== messageRequest.current) return;
-      const [direct, groups, system, unreadSystem] = results;
-      const systemItems = new Map(
-        [system, unreadSystem].flatMap((result) =>
-          result.status === 'fulfilled'
-            ? result.value.messages.map((item) => [item.publicId, item] as const)
-            : [],
-        ),
-      );
+      const [direct, groups, system] = results;
+      const systemItems =
+        system.status === 'fulfilled'
+          ? system.value.messages.filter((item) => !item.readAt && !item.archivedAt)
+          : [];
       setMessageError(results.some((result) => result.status === 'rejected'));
       const items: MessagePreview[] = [
         ...(direct.status === 'fulfilled'
@@ -114,7 +110,7 @@ export function TopbarInbox({
               avatar: null,
             }))
           : []),
-        ...Array.from(systemItems.values()).map((item) => ({
+        ...systemItems.map((item) => ({
           key: `system-${item.publicId}`,
           href: systemMessagePath(locale, item.publicId),
           title: `${item.senderLabel} · ${item.subject}`,
@@ -155,7 +151,7 @@ export function TopbarInbox({
     return () => {
       messageRequest.current++;
     };
-  }, [loadMessages, messageRevision, view]);
+  }, [loadMessages, messageRevision, notificationRevision, view]);
 
   useEffect(() => {
     if (view === 'notifications') void loadNotifications();

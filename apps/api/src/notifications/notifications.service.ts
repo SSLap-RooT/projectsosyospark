@@ -104,18 +104,27 @@ export class NotificationsService {
   }
 
   async markRead(userId: string, publicId: string): Promise<void> {
-    const updated = await this.database.sql<{ id: string }[]>`
+    await this.database.sql.begin(async (sql) => {
+      const updated = await sql<{ id: string }[]>`
       update notifications
       set read_at = coalesce(read_at, now())
       where recipient_user_id = ${userId} and public_id = ${publicId}
       returning id
     `;
-    if (updated.length === 0) {
-      throw new HttpException(
-        { code: 'NOTIFICATION_NOT_FOUND', message: 'Notification not found' },
-        HttpStatus.NOT_FOUND,
-      );
-    }
+      if (updated.length === 0) {
+        throw new HttpException(
+          { code: 'NOTIFICATION_NOT_FOUND', message: 'Notification not found' },
+          HttpStatus.NOT_FOUND,
+        );
+      }
+      await sql`
+      update system_messages sm set read_at = coalesce(sm.read_at, now())
+      from notifications n
+      where n.public_id = ${publicId} and n.recipient_user_id = ${userId}
+        and n.type = 'system_message' and n.entity_type = 'system_message'
+        and sm.public_id = n.entity_public_id and sm.recipient_user_id = ${userId}
+    `;
+    });
     this.realtime.emit({
       channel: 'notification',
       recipientUserId: userId,
@@ -125,10 +134,16 @@ export class NotificationsService {
   }
 
   async readAll(userId: string): Promise<void> {
-    await this.database.sql`
+    await this.database.sql.begin(async (sql) => {
+      await sql`
       update notifications set read_at = coalesce(read_at, now())
       where recipient_user_id = ${userId} and read_at is null
     `;
+      await sql`
+      update system_messages set read_at = coalesce(read_at, now())
+      where recipient_user_id = ${userId} and read_at is null
+    `;
+    });
     this.realtime.emit({
       channel: 'notification',
       recipientUserId: userId,

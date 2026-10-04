@@ -29,6 +29,7 @@ import { helpPath, supportCopy } from '../support/support-copy';
 import type { Locale, Messages } from '../locale';
 import { ThemeToggle } from '../theme/theme-toggle';
 import { BrandMark } from '../shell/brand-mark';
+import { useOnlinePresence } from '../shell/use-online-presence';
 import { OperatorLinkProvider } from './operator-links';
 import {
   operatorNav,
@@ -135,6 +136,7 @@ export function OperatorFrame({
   children: ReactNode;
 }) {
   const router = useRouter();
+  useOnlinePresence(true);
   const [loggingOut, setLoggingOut] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
   const title = kind === 'business' ? panelTitle(locale).business : panelTitle(locale).institution;

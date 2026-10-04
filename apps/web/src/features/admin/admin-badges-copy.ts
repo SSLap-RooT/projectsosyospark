@@ -7,6 +7,71 @@ export const badgeRequirementCopy: Record<
   Record<BadgeRequirementType, { label: string; goal: string; help: string }>
 > = {
   tr: {
+    previously_banned: {
+      label: 'Daha önce yasaklanmış kullanıcı',
+      goal: 'Daha önce yasaklanmış kullanıcı',
+      help: 'Geçmişte platformdan veya bir gruptan yasaklama almış olmak.',
+    },
+    reliable_participant: {
+      label: 'Güvenilir katılımcı',
+      goal: 'Güvenilir katılımcı',
+      help: 'Gerçekleşmiş en az bir etkinliğe katılım taahhüdü ve tamamında doğrulanmış katılım. Dinamiktir.',
+    },
+    weekly_individual_host: {
+      label: 'Etkinlik öncüsü',
+      goal: 'Etkinlik öncüsü',
+      help: 'Son 7 günde en az 3 bireysel etkinlik düzenlemek. Dinamiktir.',
+    },
+    event_category_explorer: {
+      label: 'Etkinlik yıldızı',
+      goal: 'Etkinlik yıldızı',
+      help: 'En az 4 farklı kategoride etkinliğe katılmak. Kalıcıdır.',
+    },
+    daily_active_user: {
+      label: 'Aktif kullanıcı',
+      goal: 'Aktif kullanıcı',
+      help: 'İstanbul saatine göre tamamlanmış son 7 günün her birinde en az 2 saat çevrimiçi olmak. Dinamiktir.',
+    },
+    platform_super_admin: {
+      label: 'SosyoSpark Yöneticisi',
+      goal: 'SosyoSpark Yöneticisi',
+      help: 'Aktif Süper Yönetici yetkisine sahip olmak. Yetki kaldırılınca kaybolur.',
+    },
+    weekly_group_host: {
+      label: 'Organizatör',
+      goal: 'Organizatör',
+      help: 'Son 7 günde en az 2 grup etkinliği düzenlemek. Dinamiktir.',
+    },
+    low_trust: {
+      label: 'Düşük Güven',
+      goal: 'Düşük Güven',
+      help: 'Gerçekleşmiş etkinliklerde doğrulanmış katılım oranının %50’den az olması. Dinamiktir.',
+    },
+    province_responsible: {
+      label: 'İl sorumlusu',
+      goal: 'İl sorumlusu',
+      help: 'Aktif il sorumluluğuna sahip olmak. Görev kaldırılınca kaybolur.',
+    },
+    district_responsible: {
+      label: 'İlçe sorumlusu',
+      goal: 'İlçe sorumlusu',
+      help: 'Aktif ilçe sorumluluğuna sahip olmak. Görev kaldırılınca kaybolur.',
+    },
+    active_premium: {
+      label: 'Premium üye',
+      goal: 'Premium üye',
+      help: 'Aktif premium üyeliğe sahip olmak. Premium süresi bitince kaybolur.',
+    },
+    city_explorer: {
+      label: 'Şehir kaşifi',
+      goal: 'Şehir kaşifi',
+      help: 'En az 10 etkinliğe katılmak ve katıldığı etkinliklerin en az %90’ında fotoğraf paylaşmak. Kalıcıdır.',
+    },
+    group_spokesperson: {
+      label: 'Grup sözcüsü',
+      goal: 'Grup sözcüsü',
+      help: 'Başvurusu onaylanmış aktif grup sözcüsü olmak. Görev kaldırılınca kaybolur.',
+    },
     event_attendance_count: {
       label: 'Etkinliğe katılım sayısı',
       goal: '{n} Etkinliğe Katıl',
@@ -49,6 +114,71 @@ export const badgeRequirementCopy: Record<
     },
   },
   en: {
+    previously_banned: {
+      label: 'Previously banned user',
+      goal: 'Previously banned user',
+      help: 'Previously banned from the platform or a group.',
+    },
+    reliable_participant: {
+      label: 'Reliable participant',
+      goal: 'Reliable participant',
+      help: 'Verified attendance at every past event committed to, with at least one event. Dynamic.',
+    },
+    weekly_individual_host: {
+      label: 'Event pioneer',
+      goal: 'Event pioneer',
+      help: 'Host at least 3 individual events in the last 7 days. Dynamic.',
+    },
+    event_category_explorer: {
+      label: 'Event star',
+      goal: 'Event star',
+      help: 'Attend events in at least 4 different categories. Permanent.',
+    },
+    daily_active_user: {
+      label: 'Active user',
+      goal: 'Active user',
+      help: 'Be online for at least 2 hours on each of the last 7 completed days in Istanbul time. Dynamic.',
+    },
+    platform_super_admin: {
+      label: 'SosyoSpark administrator',
+      goal: 'SosyoSpark administrator',
+      help: 'Have an active super administrator role. Removed when the role ends.',
+    },
+    weekly_group_host: {
+      label: 'Organizer',
+      goal: 'Organizer',
+      help: 'Create at least 2 group events held in the last 7 days. Dynamic.',
+    },
+    low_trust: {
+      label: 'Low trust',
+      goal: 'Low trust',
+      help: 'Verified attendance below 50% of past events committed to. Dynamic.',
+    },
+    province_responsible: {
+      label: 'Province representative',
+      goal: 'Province representative',
+      help: 'Have an active province responsibility assignment. Ends with the assignment.',
+    },
+    district_responsible: {
+      label: 'District representative',
+      goal: 'District representative',
+      help: 'Have an active district responsibility assignment. Ends with the assignment.',
+    },
+    active_premium: {
+      label: 'Premium member',
+      goal: 'Premium member',
+      help: 'Have an active premium subscription. Ends when premium expires.',
+    },
+    city_explorer: {
+      label: 'City explorer',
+      goal: 'City explorer',
+      help: 'Attend at least 10 events and share photos at 90% or more of attended events. Permanent.',
+    },
+    group_spokesperson: {
+      label: 'Group spokesperson',
+      goal: 'Group spokesperson',
+      help: 'Have an approved application and active group spokesperson assignment. Ends with the role.',
+    },
     event_attendance_count: {
       label: 'Event attendance count',
       goal: 'Attend {n} events',
@@ -91,6 +221,71 @@ export const badgeRequirementCopy: Record<
     },
   },
   de: {
+    previously_banned: {
+      label: 'Zuvor gesperrter Nutzer',
+      goal: 'Zuvor gesperrter Nutzer',
+      help: 'Zuvor von der Plattform oder einer Gruppe gesperrt.',
+    },
+    reliable_participant: {
+      label: 'Zuverlässiger Teilnehmer',
+      goal: 'Zuverlässiger Teilnehmer',
+      help: 'Bestätigte Teilnahme an allen zugesagten vergangenen Veranstaltungen, mindestens einer. Dynamisch.',
+    },
+    weekly_individual_host: {
+      label: 'Veranstaltungspionier',
+      goal: 'Veranstaltungspionier',
+      help: 'Mindestens 3 eigene Veranstaltungen in den letzten 7 Tagen organisieren. Dynamisch.',
+    },
+    event_category_explorer: {
+      label: 'Veranstaltungsstar',
+      goal: 'Veranstaltungsstar',
+      help: 'An Veranstaltungen in mindestens 4 Kategorien teilnehmen. Dauerhaft.',
+    },
+    daily_active_user: {
+      label: 'Aktiver Nutzer',
+      goal: 'Aktiver Nutzer',
+      help: 'An jedem der letzten 7 abgeschlossenen Tage nach Istanbul-Zeit mindestens 2 Stunden online sein. Dynamisch.',
+    },
+    platform_super_admin: {
+      label: 'SosyoSpark-Administrator',
+      goal: 'SosyoSpark-Administrator',
+      help: 'Eine aktive Superadministratorrolle besitzen. Endet mit der Rolle.',
+    },
+    weekly_group_host: {
+      label: 'Organisator',
+      goal: 'Organisator',
+      help: 'Mindestens 2 Gruppenveranstaltungen in den letzten 7 Tagen organisieren. Dynamisch.',
+    },
+    low_trust: {
+      label: 'Geringes Vertrauen',
+      goal: 'Geringes Vertrauen',
+      help: 'Bestätigte Teilnahme an weniger als 50 % der zugesagten vergangenen Veranstaltungen. Dynamisch.',
+    },
+    province_responsible: {
+      label: 'Provinzverantwortlicher',
+      goal: 'Provinzverantwortlicher',
+      help: 'Eine aktive Provinzverantwortung besitzen. Endet mit der Zuweisung.',
+    },
+    district_responsible: {
+      label: 'Bezirksverantwortlicher',
+      goal: 'Bezirksverantwortlicher',
+      help: 'Eine aktive Bezirksverantwortung besitzen. Endet mit der Zuweisung.',
+    },
+    active_premium: {
+      label: 'Premium-Mitglied',
+      goal: 'Premium-Mitglied',
+      help: 'Eine aktive Premium-Mitgliedschaft besitzen. Endet bei Ablauf.',
+    },
+    city_explorer: {
+      label: 'Stadtentdecker',
+      goal: 'Stadtentdecker',
+      help: 'An mindestens 10 Veranstaltungen teilnehmen und bei mindestens 90 % Fotos teilen. Dauerhaft.',
+    },
+    group_spokesperson: {
+      label: 'Gruppensprecher',
+      goal: 'Gruppensprecher',
+      help: 'Eine genehmigte Bewerbung und aktive Gruppensprecherrolle besitzen. Endet mit der Rolle.',
+    },
     event_attendance_count: {
       label: 'Veranstaltungsteilnahmen',
       goal: 'An {n} Veranstaltungen teilnehmen',

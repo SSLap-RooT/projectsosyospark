@@ -160,33 +160,25 @@ describe.skipIf(!enabled)('İzole PostgreSQL Sosyal Pasaport', () => {
     await database.sql`insert into event_participations(event_id,user_id,status) values (${e},${u.id},'confirmed')`;
     expect(await repository.sync(u.id)).toEqual([]);
   });
-  it('gerçek üyelik geçmişi korunur; onaysız grup ödül değildir', async () => {
+  it('grup üyeliği onaydan önce veya sonra damga kazandırmaz', async () => {
     const u = await user();
     const [c] = await database.sql`select id from group_categories limit 1`;
     const [g] =
       await database.sql`insert into groups(slug,name,description,category_id,creator_user_id,province_id,scope,status)
       values (${`p-${randomUUID()}`},'Gizli grup','Gizli',${c!.id},${u.id},${province},'province','draft') returning id`;
-    const [m] =
-      await database.sql`insert into group_memberships(group_id,user_id,status,ended_at) values (${g!.id},${u.id},'left',now()) returning id`;
+    await database.sql`insert into group_memberships(group_id,user_id,status,ended_at) values (${g!.id},${u.id},'left',now()) returning id`;
     expect(await repository.sync(u.id)).toEqual([]);
     await database.sql`update groups set approved_at=now(),status='active' where id=${g!.id}`;
-    expect((await repository.sync(u.id))[0]).toMatchObject({
-      code: 'first_group',
-      sourceType: 'group_membership',
-      sourceId: m!.id,
-    });
+    expect(await repository.sync(u.id)).toEqual([]);
   });
-  it('yalnız tamamlanmış bireysel organizasyon ödüllendirilir', async () => {
+  it('etkinlik düzenlemek tek başına damga kazandırmaz', async () => {
     const u = await user();
     await event(u.id);
     expect(await repository.sync(u.id)).toEqual([]);
-    const e = await event(u.id, true);
-    expect((await repository.sync(u.id))[0]).toMatchObject({
-      code: 'first_hosted_event',
-      sourceType: 'event_organizer',
-      sourceId: e,
-    });
+    await event(u.id, true);
+    expect(await repository.sync(u.id)).toEqual([]);
   });
+
   it('eşzamanlı sync tek damga ve tek bildirim üretir', async () => {
     const u = await user();
     await attendance(u.id);
@@ -237,7 +229,7 @@ describe.skipIf(!enabled)('İzole PostgreSQL Sosyal Pasaport', () => {
     await attendance(owner.id);
     await repository.sync(owner.id);
     await expect(service.get(viewer, owner.username)).rejects.toThrow();
-    expect((await service.get(owner, owner.username)).stamps).toHaveLength(5);
+    expect((await service.get(owner, owner.username)).stamps).toHaveLength(3);
     await repository.setVisibility(owner.id, 'public');
     const response = await service.get(viewer, owner.username);
     expect(response.stamps).toHaveLength(1);
@@ -306,7 +298,7 @@ describe.skipIf(!enabled)('İzole PostgreSQL Sosyal Pasaport', () => {
     expect(JSON.stringify(data)).not.toContain(owner.id);
   });
 
-  it('20 gerçek rozetten earned_at azalan son 12; milestone kullanılmaz', async () => {
+  it('20 gerçek rozetin tamamını earned_at azalan sırada döndürür; milestone kullanılmaz', async () => {
     const owner = await user();
     for (let index = 0; index < 20; index++) {
       const [badge] =
@@ -315,9 +307,10 @@ describe.skipIf(!enabled)('İzole PostgreSQL Sosyal Pasaport', () => {
       await database.sql`insert into user_badges(user_id,badge_id,earned_at,source) values (${owner.id},${badge!.id},${new Date(2026, 0, index + 1).toISOString()},'test')`;
     }
     const badges = await repository.badges(owner.id);
-    expect(badges).toHaveLength(12);
-    expect(badges[0]?.title).toBe('Rozet 19');
-    expect(badges[11]?.title).toBe('Rozet 8');
+    expect(badges).toHaveLength(20);
+    expect(badges.map((badge) => badge.title)).toEqual(
+      Array.from({ length: 20 }, (_, index) => `Rozet ${19 - index}`),
+    );
   });
 
   it('gerçek HTTP/DB: oturum ve origin koruması, anonim GET, medya iptali ve rotation', async () => {

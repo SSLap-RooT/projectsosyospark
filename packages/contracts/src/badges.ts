@@ -11,7 +11,40 @@ export const badgeRequirementTypeSchema = z.enum([
   'campaign_participation_count',
   'campaign_redeem_count',
   'friendship_count',
+  'previously_banned',
+  'reliable_participant',
+  'weekly_individual_host',
+  'event_category_explorer',
+  'daily_active_user',
+  'platform_super_admin',
+  'weekly_group_host',
+  'low_trust',
+  'province_responsible',
+  'district_responsible',
+  'active_premium',
+  'city_explorer',
+  'group_spokesperson',
 ]);
+
+export const fixedBadgeRequirementTypes = [
+  'previously_banned',
+  'reliable_participant',
+  'weekly_individual_host',
+  'event_category_explorer',
+  'daily_active_user',
+  'platform_super_admin',
+  'weekly_group_host',
+  'low_trust',
+  'province_responsible',
+  'district_responsible',
+  'active_premium',
+  'city_explorer',
+  'group_spokesperson',
+] as const;
+
+export function isFixedBadgeRequirement(type: string): boolean {
+  return (fixedBadgeRequirementTypes as readonly string[]).includes(type);
+}
 
 export const localizedTextSchema = z.object({
   tr: z.string(),

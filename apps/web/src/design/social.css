@@ -3823,3 +3823,18 @@
     width: min(18.5rem, calc(100vw - 2rem));
   }
 }
+
+.profile__cover {
+  position: relative;
+}
+.profile__cover-edit {
+  position: absolute;
+  right: 1rem;
+  top: 1rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+.profile__cover-edit:focus-within {
+  outline: 2px solid var(--ss-color-primary);
+  outline-offset: 3px;
+}

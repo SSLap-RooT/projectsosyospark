@@ -15,6 +15,7 @@ import {
 } from './admin-nav';
 import { AdminNavScroll } from './admin-nav-scroll';
 import { AdminRoleProvider } from './admin-role';
+import { OnlinePresence } from '../shell/use-online-presence';
 
 export type { AdminNavKey } from './admin-nav';
 export { adminLabels } from './admin-nav';
@@ -53,6 +54,7 @@ export async function AdminShell({
 
   return (
     <div className="adm">
+      <OnlinePresence />
       <a className="adm-skip" href="#admin-main">
         {labels.skipToContent}
       </a>

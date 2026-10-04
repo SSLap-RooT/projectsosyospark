@@ -1300,6 +1300,68 @@ export class AuthService {
     return this.storage.getObject(avatarKey);
   }
 
+  async uploadCover(
+    userId: string,
+    body: Buffer,
+    contentType: string | undefined,
+  ): Promise<SessionUser> {
+    const declaredType = normalizeImageContentType(contentType);
+    if (!declaredType) {
+      throw mediaError('COVER_UNSUPPORTED_TYPE', HttpStatus.BAD_REQUEST);
+    }
+    if (body.length === 0) {
+      throw mediaError('COVER_EMPTY', HttpStatus.BAD_REQUEST);
+    }
+    if (body.length > AVATAR_MAX_BYTES) {
+      throw mediaError('COVER_TOO_LARGE', HttpStatus.PAYLOAD_TOO_LARGE);
+    }
+
+    let safe;
+    try {
+      safe = validateAndCleanImage(body);
+    } catch {
+      throw mediaError('COVER_INVALID_IMAGE', HttpStatus.BAD_REQUEST);
+    }
+    if (safe.mimeType !== declaredType) {
+      throw mediaError('COVER_CONTENT_TYPE_MISMATCH', HttpStatus.BAD_REQUEST);
+    }
+
+    const extension = extensionForMime(safe.mimeType);
+    const key = this.storage.createCoverImageKey(userId, extension);
+    await this.storage.putObject({ key, body: safe.buffer, mimeType: safe.mimeType });
+    let previousCoverKey: string | null = null;
+    try {
+      previousCoverKey = await this.database.sql.begin(async (tx) => {
+        const [profile] = await tx<{ cover_key: string | null }[]>`
+          select cover_key from user_profiles where user_id=${userId} for update`;
+        if (!profile) throw mediaError('PROFILE_NOT_FOUND', HttpStatus.NOT_FOUND);
+        await tx`update user_profiles set cover_key=${key}, updated_at=now() where user_id=${userId}`;
+        await tx`update users set updated_at=now() where id=${userId}`;
+        return profile.cover_key;
+      });
+    } catch (error) {
+      await this.storage.deleteObject(key).catch(() => undefined);
+      throw error;
+    }
+    if (previousCoverKey && previousCoverKey !== key) {
+      await this.storage.deleteObject(previousCoverKey).catch(() => undefined);
+    }
+    return this.sessions.loadSessionUser(userId);
+  }
+
+  async getCover(userId: string): Promise<{ file: StreamableFile; contentType: string }> {
+    const rows = await this.database.db
+      .select({ coverKey: userProfiles.coverKey })
+      .from(userProfiles)
+      .where(eq(userProfiles.userId, userId))
+      .limit(1);
+    const coverKey = rows[0]?.coverKey;
+    if (!coverKey) {
+      throw mediaError('COVER_NOT_FOUND', HttpStatus.NOT_FOUND);
+    }
+    return this.storage.getObject(coverKey);
+  }
+
   async countUsers(): Promise<number> {
     const rows = await this.database.db.select({ count: sql<number>`count(*)::int` }).from(users);
     return rows[0]?.count ?? 0;

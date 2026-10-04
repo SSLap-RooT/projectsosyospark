@@ -432,6 +432,7 @@ export function PublicProfilePage({
         name={profile.displayName}
         username={profile.username}
         avatarUrl={profile.avatar.avatarUrl}
+        coverUrl={profile.coverUrl ?? null}
         location={profile.location}
         memberSince={profile.memberSince}
         friendCount={profile.friendCount}
@@ -585,6 +586,8 @@ export function ProfileHeader({
   name,
   username,
   avatarUrl,
+  coverUrl,
+  coverSlot,
   location,
   memberSince,
   friendCount,
@@ -600,6 +603,8 @@ export function ProfileHeader({
   name: string;
   username: string;
   avatarUrl?: string | null;
+  coverUrl?: string | null;
+  coverSlot?: ReactNode;
   location?: { provinceName: string; districtName: string } | null;
   memberSince?: string;
   friendCount?: number | null;
@@ -612,7 +617,14 @@ export function ProfileHeader({
 }) {
   return (
     <section className="profile" aria-label={name}>
-      <div className="profile__cover" />
+      <div className="profile__cover">
+        {coverUrl ? (
+          // Profile media is served through the authenticated API.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={coverUrl} alt="" />
+        ) : null}
+        {coverSlot}
+      </div>
       <div className="profile__main">
         <div className="profile__topline">
           <div className="profile__avatar">

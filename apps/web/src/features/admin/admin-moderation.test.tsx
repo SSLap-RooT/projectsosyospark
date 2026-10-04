@@ -57,10 +57,11 @@ async function openReport(item: ModerationReport) {
 }
 
 describe('moderation report actions', () => {
-  it('removes the reported message through the dedicated endpoint', async () => {
+  it('applies a selected removal decision with its explanation', async () => {
     const user = await openReport(report());
     const dialog = within(screen.getByRole('dialog'));
-    const remove = dialog.getByRole('button', { name: 'Mesajı kaldır' });
+    const remove = dialog.getByRole('button', { name: 'İşlem yapıldı' });
+    await user.selectOptions(dialog.getByLabelText('Uygulanacak karar'), 'remove_message');
     expect(dialog.getByText('Bu şikâyet için henüz karar verilmedi.')).toBeInTheDocument();
     expect(dialog.queryByText('Bu şikâyet kapatıldı; yeniden işlenemez.')).not.toBeInTheDocument();
     // Gerekçe notu arka uçta zorunlu; not girilmeden istek gönderilmemeli.
@@ -80,22 +81,21 @@ describe('moderation report actions', () => {
     );
     await user.click(remove);
     await waitFor(() =>
-      expect(network.mock.calls.some(([path]) => String(path).endsWith('/remove-message'))).toBe(
-        true,
-      ),
+      expect(network.mock.calls.some(([path]) => String(path).endsWith('/resolve'))).toBe(true),
     );
-    const [path, init] = network.mock.calls.find(([path]) =>
-      String(path).endsWith('/remove-message'),
-    )!;
-    expect(String(path)).toBe(`/api/v1/admin/moderation/reports/${publicId}/remove-message`);
+    const [path, init] = network.mock.calls.find(([path]) => String(path).endsWith('/resolve'))!;
+    expect(String(path)).toBe(`/api/v1/admin/moderation/reports/${publicId}/resolve`);
     expect(init).toMatchObject({ method: 'POST', credentials: 'include' });
-    expect(JSON.parse(String(init?.body))).toEqual({ resolutionNote: 'Hakaret içeriyor' });
+    expect(JSON.parse(String(init?.body))).toEqual({
+      action: 'remove_message',
+      resolutionNote: 'Hakaret içeriyor',
+    });
   });
 
   it('offers message removal only when the report targets a message', async () => {
     await openReport(report({ targetType: 'post', evidence: null }));
     const dialog = within(screen.getByRole('dialog'));
-    expect(dialog.queryByRole('button', { name: 'Mesajı kaldır' })).not.toBeInTheDocument();
+    expect(dialog.queryByRole('option', { name: 'Mesajı kaldır' })).not.toBeInTheDocument();
     // Diğer kararlar etkilenmez.
     expect(dialog.getByRole('button', { name: 'İşlem yapıldı' })).toBeInTheDocument();
   });
@@ -103,7 +103,7 @@ describe('moderation report actions', () => {
   it('hides every decision on a closed report', async () => {
     await openReport(report({ status: 'resolved', resolutionCode: 'action_taken' }));
     const dialog = within(screen.getByRole('dialog'));
-    expect(dialog.queryByRole('button', { name: 'Mesajı kaldır' })).not.toBeInTheDocument();
+    expect(dialog.queryByRole('option', { name: 'Mesajı kaldır' })).not.toBeInTheDocument();
     expect(dialog.queryByRole('button', { name: 'İşlem yapıldı' })).not.toBeInTheDocument();
   });
 });

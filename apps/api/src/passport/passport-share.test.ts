@@ -136,15 +136,17 @@ describe('Anonim paylaşım güvenliği', () => {
     await repository.sharedProfile(randomUUID());
     expect(sql.mock.calls[2]![0].join('')).toContain('passport_share_enabled = true');
   });
-  it('son 12 gerçek rozet ve tüm doğrulanmış attendance sorgusu', async () => {
+  it('tüm etkin rozetler ve doğrulanmış katılım geçmişi sorgulanır', async () => {
     const sql = vi.fn().mockResolvedValue([]);
     const repository = new PassportRepository({ sql } as unknown as DatabaseClient);
     await repository.badges(randomUUID());
+    const badgeQuery = sql.mock.calls.at(-1)![0].join('');
+    expect(badgeQuery).toMatch(/user_badges[\s\S]*badge_definitions[\s\S]*earned_at desc/);
+    expect(badgeQuery).toContain('bd.active = true');
+    expect(badgeQuery).not.toMatch(/limit /i);
+    sql.mockClear();
     await repository.attendance(randomUUID());
-    expect(sql.mock.calls[0]![0].join('')).toMatch(
-      /user_badges[\s\S]*badge_definitions[\s\S]*earned_at desc[\s\S]*limit 12/,
-    );
-    const attendance = sql.mock.calls[1]![0].join('');
+    const attendance = sql.mock.calls[0]![0].join('');
     expect(attendance).toContain("ep.status = 'checked_in'");
     expect(attendance).toContain("ci.attendance_level = 'verified'");
     expect(attendance).toContain('ci.verified_at is not null');

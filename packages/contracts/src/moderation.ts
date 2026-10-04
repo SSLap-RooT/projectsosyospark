@@ -154,10 +154,40 @@ export const dismissModerationReportSchema = z
     resolutionNote: z.string().trim().max(2000).nullable().optional(),
   })
   .strict();
+export const moderationActionSchema = z.enum([
+  'no_violation',
+  'warn_user',
+  'remove_post',
+  'remove_comment',
+  'remove_message',
+  'remove_story',
+  'remove_showcase_item',
+  'suspend_group',
+  'suspend_event',
+  'suspend_organization',
+  'suspend_ad',
+]);
+export type ModerationAction = z.infer<typeof moderationActionSchema>;
+export const moderationActionsByTarget: Record<
+  z.infer<typeof moderationTargetTypeSchema>,
+  ModerationAction[]
+> = {
+  user: ['no_violation', 'warn_user'],
+  post: ['no_violation', 'remove_post', 'warn_user'],
+  comment: ['no_violation', 'remove_comment', 'warn_user'],
+  dm_message: ['no_violation', 'remove_message', 'warn_user'],
+  group_chat_message: ['no_violation', 'remove_message', 'warn_user'],
+  story: ['no_violation', 'remove_story', 'warn_user'],
+  showcase_item: ['no_violation', 'remove_showcase_item', 'warn_user'],
+  group: ['no_violation', 'suspend_group', 'warn_user'],
+  event: ['no_violation', 'suspend_event', 'warn_user'],
+  organization_profile: ['no_violation', 'suspend_organization', 'warn_user'],
+  ad_campaign: ['no_violation', 'suspend_ad', 'warn_user'],
+};
 export const resolveModerationReportSchema = z
   .object({
-    resolutionCode: moderationResolutionCodeSchema.default('action_taken'),
-    resolutionNote: z.string().trim().max(2000).nullable().optional(),
+    action: moderationActionSchema,
+    resolutionNote: z.string().trim().min(1).max(2000),
   })
   .strict();
 

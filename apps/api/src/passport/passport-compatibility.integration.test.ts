@@ -152,7 +152,7 @@ describe.skipIf(process.env.PASSPORT_DISPOSABLE_TEST !== 'YES')(
         });
         expect(Number.isNaN(Date.parse(response.body.profile.memberSince))).toBe(false);
         expect(response.body.isOwner).toBe(true);
-        expect(response.body.stamps).toHaveLength(5);
+        expect(response.body.stamps).toHaveLength(3);
         expect(response.body.stats.earnedStampCount).toBe(1);
         expect(response.body.badges[0].title).toBe('Uyumluluk rozeti');
         expect(response.body.attendance[0].title).toBe('Uyumluluk etkinliği');

@@ -281,9 +281,174 @@ describe('reported message removal', () => {
     },
   );
 
+  it.each(['post', 'comment'] as const)(
+    '%s: applies the decision and explains it to both members',
+    async (kind) => {
+      const author = await user();
+      const reporter = await user();
+      const [post] =
+        await database.sql`insert into posts(author_user_id,province_id,district_id,scope,body)
+      values (${author.id},${province},${district},'district','Reported content') returning id,public_id`;
+      const [comment] = await database.sql`insert into post_comments(post_id,author_user_id,body)
+      values (${post!.id},${author.id},'Reported comment') returning public_id`;
+      await database.sql`update posts set comment_count=1 where id=${post!.id}`;
+      const target = kind === 'post' ? post!.public_id : comment!.public_id;
+      const reportId = (
+        await moderation.createReport(scope(reporter.id), {
+          targetType: kind,
+          targetPublicId: target,
+          reasonCode: 'harassment',
+        })
+      ).report.publicId;
+      await expect(
+        moderation.resolveReport(admin, reportId, {
+          action: kind === 'post' ? 'remove_comment' : 'remove_post',
+          resolutionNote: 'Wrong action',
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+      expect((await moderation.report(admin, reportId)).report.status).toBe('open');
+      const resolutionNote = 'İçerik topluluk kurallarını ihlal ettiği için kaldırıldı.';
+      await moderation.resolveReport(admin, reportId, {
+        action: kind === 'post' ? 'remove_post' : 'remove_comment',
+        resolutionNote,
+      });
+      const table = kind === 'post' ? 'posts' : 'post_comments';
+      const [stored] =
+        await database.sql`select status,deleted_at from ${database.sql(table)} where public_id=${target}`;
+      expect(stored!.status).toBe('deleted');
+      expect(stored!.deleted_at).not.toBeNull();
+      const [counts] = await database.sql`select comment_count from posts where id=${post!.id}`;
+      expect(counts!.comment_count).toBe(kind === 'comment' ? 0 : 1);
+      const notices =
+        await database.sql`select recipient_user_id,body from system_messages where entity_public_id=${reportId}`;
+      expect(notices.map((n) => n.recipient_user_id).sort()).toEqual(
+        [author.id, reporter.id].sort(),
+      );
+      expect(
+        notices.every(
+          (n) =>
+            n.body.includes(resolutionNote) &&
+            n.body.includes('kaldırılmış') &&
+            n.body.includes('\n\nSonuç:'),
+        ),
+      ).toBe(true);
+      await expect(
+        moderation.resolveReport(admin, reportId, {
+          action: 'no_violation',
+          resolutionNote: 'Retry',
+        }),
+      ).rejects.toMatchObject({ status: 409 });
+      expect(
+        (await database.sql`select id from system_messages where entity_public_id=${reportId}`)
+          .length,
+      ).toBe(2);
+    },
+  );
+
   async function removalRows(target: string) {
     return database.sql`select * from admin_audit_events where action='report.remove_message' and target_public_id=${target}`;
   }
+
+  it.each([
+    'group',
+    'event',
+    'organization_profile',
+    'ad_campaign',
+    'story',
+    'showcase_item',
+  ] as const)(
+    '%s: applies the matching action atomically and notifies both parties',
+    async (kind) => {
+      const author = await user();
+      const reporter = await user();
+      const slug = `decision-${randomUUID()}`;
+      let target: { id: string; public_id: string };
+      if (kind === 'group') {
+        const [category] = await database.sql`select id from group_categories limit 1`;
+        [target] =
+          (await database.sql`insert into groups(slug,name,description,category_id,creator_user_id,province_id,district_id,scope,status)
+          values (${slug},'Reported group','Reported group description',${category!.id},${author.id},${province},${district},'district','active') returning id,public_id`) as [
+            typeof target,
+          ];
+      } else if (kind === 'event') {
+        const [category] = await database.sql`select id from event_categories limit 1`;
+        [target] =
+          (await database.sql`insert into events(slug,title,description,category_id,organizer_type,organizer_user_id,province_id,district_id,scope,status,capacity,starts_at,ends_at,registration_deadline)
+          values (${slug},'Reported event','Reported event description',${category!.id},'user',${author.id},${province},${district},'district','published',20,now()+interval '1 day',now()+interval '2 days',now()+interval '12 hours') returning id,public_id`) as [
+            typeof target,
+          ];
+      } else if (kind === 'organization_profile' || kind === 'ad_campaign') {
+        const [org] =
+          await database.sql`insert into organizations(type,legal_name,owner_user_id,status)
+          values ('business','Reported business',${author.id},'active') returning id`;
+        const [profile] =
+          await database.sql`insert into organization_profiles(organization_id,slug,display_name,province_id,district_id,status)
+          values (${org!.id},${slug},'Reported business',${province},${district},'active') returning id,public_id`;
+        target = profile as typeof target;
+        if (kind === 'ad_campaign') {
+          [target] =
+            (await database.sql`insert into ad_campaigns(organization_profile_id,created_by_user_id,title,body,target_scope,province_id,district_id,starts_at,ends_at,status,price_kurus)
+            values (${profile!.id},${author.id},'Reported ad','Reported ad content','district',${province},${district},now()-interval '1 hour',now()+interval '1 day','active',1000) returning id,public_id`) as [
+              typeof target,
+            ];
+        }
+      } else if (kind === 'story') {
+        [target] =
+          (await database.sql`insert into stories(user_id,province_id,district_id,text,expires_at)
+          values (${author.id},${province},${district},'Reported story',now()+interval '1 day') returning id,public_id`) as [
+            typeof target,
+          ];
+      } else {
+        [target] =
+          (await database.sql`insert into showcase_items(owner_user_id,title,description,item_type,price_kurus,status,province_id,district_id)
+          values (${author.id},'Reported item','Reported item description','second_hand',1000,'active',${province},${district}) returning id,public_id`) as [
+            typeof target,
+          ];
+      }
+      const config = {
+        group: ['groups', 'suspend_group', 'group_status_history', 'group_id'],
+        event: ['events', 'suspend_event', 'event_status_history', 'event_id'],
+        organization_profile: [
+          'organization_profiles',
+          'suspend_organization',
+          'organization_status_history',
+          'profile_id',
+        ],
+        ad_campaign: ['ad_campaigns', 'suspend_ad', 'ad_status_history', 'campaign_id'],
+        story: ['stories', 'remove_story'],
+        showcase_item: ['showcase_items', 'remove_showcase_item'],
+      } as const;
+      const [table, action] = config[kind];
+      const reportId = (
+        await moderation.createReport(scope(reporter.id), {
+          targetType: kind,
+          targetPublicId: target.public_id,
+          reasonCode: 'harassment',
+        })
+      ).report.publicId;
+      const resolutionNote = 'İncelenen içerik topluluk kurallarına aykırı bulundu.';
+      await moderation.resolveReport(admin, reportId, { action, resolutionNote });
+      const [stored] =
+        await database.sql`select * from ${database.sql(table)} where id=${target.id}`;
+      if (kind === 'story') expect(stored!.deleted_at).not.toBeNull();
+      else expect(stored!.status).toBe(kind === 'showcase_item' ? 'removed' : 'suspended');
+      const historyConfig = config[kind];
+      if (historyConfig.length === 4) {
+        const rows =
+          await database.sql`select to_status,reason from ${database.sql(historyConfig[2])} where ${database.sql(historyConfig[3])}=${target.id}`;
+        expect(rows).toEqual([
+          expect.objectContaining({ to_status: 'suspended', reason: resolutionNote }),
+        ]);
+      }
+      const notices =
+        await database.sql`select recipient_user_id,body from system_messages where entity_public_id=${reportId}`;
+      expect(notices.map((n) => n.recipient_user_id).sort()).toEqual(
+        [author.id, reporter.id].sort(),
+      );
+      expect(notices.every((n) => n.body.includes(resolutionNote))).toBe(true);
+      expect((await moderation.report(admin, reportId)).report.status).toBe('resolved');
+    },
+  );
 
   async function history(reportId: string) {
     return database.sql`select h.* from moderation_report_history h join moderation_reports r on r.id=h.report_id
@@ -517,21 +682,21 @@ describe('reported message removal', () => {
   });
 
   it.each(kinds)(
-    '%s: an already removed target does not fabricate a removal decision',
+    '%s: an already removed target closes the report without changing the original remover',
     async (kind) => {
       const f = await fixture(kind);
       await database.sql`update ${database.sql(f.table)} set deleted_at=now(), deleted_by_user_id=${f.sender.id}
-      where public_id=${f.target}`;
+        where public_id=${f.target}`;
       const stored = await f.stored();
-      const before = await moderation.report(admin, f.reportId);
-      // Mutation responses do not join the reporter profile, unlike the detail read.
-      expect(await moderation.removeReportedMessage(admin, f.reportId, note)).toEqual({
-        report: { ...before.report, reporterSummary: null },
-      });
-      expect(await moderation.report(admin, f.reportId)).toEqual(before);
+      const result = await moderation.removeReportedMessage(admin, f.reportId, note);
+      expect(result.report.status).toBe('resolved');
       expect(await f.stored()).toEqual(stored);
-      expect((await history(f.reportId)).map((h) => h.action)).toEqual(['create']);
-      expect(await removalRows(f.target)).toHaveLength(0);
+      expect((await history(f.reportId)).map((h) => h.action)).toEqual([
+        'create',
+        'remove_message',
+      ]);
+      expect(await removalRows(f.target)).toHaveLength(1);
+      expect(await moderation.removeReportedMessage(admin, f.reportId, note)).toEqual(result);
     },
   );
 
@@ -540,7 +705,11 @@ describe('reported message removal', () => {
       const f = await fixture(kind);
       if (status === 'dismissed')
         await moderation.dismissReport(admin, f.reportId, { resolutionCode: 'no_violation' });
-      else await moderation.resolveReport(admin, f.reportId, { resolutionCode: 'other' });
+      else
+        await moderation.resolveReport(admin, f.reportId, {
+          action: 'warn_user',
+          resolutionNote: 'Kural ihlali nedeniyle uyarı verildi.',
+        });
       const before = await moderation.report(admin, f.reportId);
       const beforeHistory = await history(f.reportId);
       await expect(moderation.removeReportedMessage(admin, f.reportId, note)).rejects.toMatchObject(

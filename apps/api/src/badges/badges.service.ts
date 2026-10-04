@@ -1,3 +1,5 @@
+import { isFixedBadgeRequirement } from '@sosyospark/contracts';
+import { refreshBadges } from './refresh-badges.js';
 import { HttpException, HttpStatus, Inject, Injectable, type StreamableFile } from '@nestjs/common';
 import type {
   BadgeCategory,
@@ -49,6 +51,7 @@ export class BadgesService {
   ) {}
 
   async listForUser(userId: string, includeInactive = false): Promise<UserBadge[]> {
+    await refreshBadges(this.database, userId);
     const rows = await this.database.sql<UserBadgeRow[]>`
       select bd.id, bd.slug, bd.category, bd.name_tr, bd.name_en, bd.name_de,
         bd.description_tr, bd.description_en, bd.description_de, bd.sort_order,
@@ -65,6 +68,7 @@ export class BadgesService {
   async evaluateAfterCheckIn(userId: string): Promise<void> {
     await this.evaluate(userId, 'event_attendance_count', await this.countPresent(userId));
     await this.evaluate(userId, 'verified_attendance_count', await this.countVerified(userId));
+    await refreshBadges(this.database, userId);
   }
 
   async evaluateAfterGroupChange(userId: string): Promise<void> {
@@ -98,6 +102,7 @@ export class BadgesService {
 
   async evaluateAfterPost(userId: string): Promise<void> {
     await this.evaluate(userId, 'post_count', await this.countPublishedPosts(userId));
+    await refreshBadges(this.database, userId);
   }
 
   async adminList(scope: ViewerScope): Promise<BadgeDefinition[]> {
@@ -128,7 +133,7 @@ export class BadgesService {
           ${input.slug}, ${input.category}, ${input.name.tr}, ${input.name.en}, ${input.name.de},
           ${input.description.tr}, ${input.description.en}, ${input.description.de},
           ${input.sortOrder ?? 100}, ${input.active ?? true}, ${input.requirementType},
-          ${input.requirementThreshold}, ${now}, ${now}
+          ${isFixedBadgeRequirement(input.requirementType) ? 1 : input.requirementThreshold}, ${now}, ${now}
         )
         returning id, slug, category, name_tr, name_en, name_de, description_tr, description_en,
           description_de, sort_order, icon_key, active, requirement_type, requirement_threshold,
@@ -166,7 +171,7 @@ export class BadgesService {
         sort_order = ${input.sortOrder ?? current.sort_order},
         active = ${input.active ?? current.active},
         requirement_type = ${input.requirementType ?? current.requirement_type},
-        requirement_threshold = ${input.requirementThreshold ?? current.requirement_threshold},
+        requirement_threshold = ${isFixedBadgeRequirement(input.requirementType ?? current.requirement_type) ? 1 : (input.requirementThreshold ?? current.requirement_threshold)},
         updated_at = ${now}
       where id = ${publicId}
       returning id, slug, category, name_tr, name_en, name_de, description_tr, description_en,
@@ -238,12 +243,17 @@ export class BadgesService {
     this.assertAdmin(scope);
     try {
       await this.database.sql.begin(async (sql) => {
-        const [badge] = await sql<{ id: string; slug: string }[]>`
-          select id, slug from badge_definitions
+        const [badge] = await sql<
+          { id: string; slug: string; requirement_type: BadgeRequirementType }[]
+        >`
+          select id, slug, requirement_type from badge_definitions
           where id = ${badgePublicId} and active = true
           limit 1
         `;
         if (!badge) throw badgeError('BADGE_NOT_FOUND', HttpStatus.NOT_FOUND);
+        if (isFixedBadgeRequirement(badge.requirement_type)) {
+          throw badgeError('BADGE_AUTOMATIC_REQUIREMENT', HttpStatus.BAD_REQUEST);
+        }
         const [target] = await sql<{ id: string }[]>`
           select id from users where id = ${targetUserId} limit 1
         `;
@@ -360,7 +370,7 @@ export class BadgesService {
 
   private async countPresent(userId: string): Promise<number> {
     const rows = await this.database.sql<{ count: string }[]>`
-      select count(*)::text as count
+      select count(distinct ep.event_id)::text as count
       from event_check_ins eci
       join event_participations ep on ep.id = eci.participation_id
       where ep.user_id = ${userId}
@@ -371,10 +381,13 @@ export class BadgesService {
 
   private async countVerified(userId: string): Promise<number> {
     const rows = await this.database.sql<{ count: string }[]>`
-      select count(*)::text as count
+      select count(distinct ep.event_id)::text as count
       from event_check_ins eci
       join event_participations ep on ep.id = eci.participation_id
       where ep.user_id = ${userId}
+        and ep.status = 'checked_in' and eci.event_id = ep.event_id
+        and eci.verified_at is not null
+        and eci.verification_source in ('event_qr', 'event_code', 'organizer', 'ticket_scan')
         and eci.attendance_level = 'verified'
     `;
     return Number(rows[0]?.count ?? 0);

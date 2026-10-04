@@ -263,6 +263,7 @@ export const publicProfileSchema = z.object({
   bio: z.string().nullable(),
   avatarKey: z.string().nullable(),
   avatarUrl: z.string().nullable(),
+  coverUrl: z.string().nullable().optional(),
   memberSince: z.string().datetime(),
 });
 

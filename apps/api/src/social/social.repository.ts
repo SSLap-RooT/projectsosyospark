@@ -10,6 +10,7 @@ export interface UserRow {
   hideLastName: boolean;
   bio: string | null;
   avatarKey: string | null;
+  coverKey?: string | null;
   friendListVisibility: 'public' | 'friends' | 'private';
   memberSince: Date | string;
   provinceSlug: string | null;
@@ -73,6 +74,7 @@ export class SocialRepository {
         p.hide_last_name as "hideLastName",
         p.bio,
         p.avatar_key as "avatarKey",
+        to_jsonb(p)->>'cover_key' as "coverKey",
         p.friend_list_visibility as "friendListVisibility",
         p.created_at as "memberSince",
         pr.slug as "provinceSlug",

@@ -4,7 +4,7 @@ import type {
   SystemMessageTemplateKey,
   SystemMessagesQuery,
 } from '@sosyospark/contracts';
-import type { DatabaseClient } from '@sosyospark/database';
+import type { DatabaseClient, TransactionSql } from '@sosyospark/database';
 import { auditScopeColumns } from '../common/audit-scope.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 import { DATABASE_CLIENT } from '../tokens.js';
@@ -46,55 +46,9 @@ export class SystemMessagesService {
   ) {}
 
   async create(input: CreateSystemMessageInput): Promise<string> {
-    const ctaPath = sanitizeCtaPath(input.ctaPath);
-    const created = await this.database.sql.begin(async (sql) => {
-      const [message] = await sql<{ public_id: string }[]>`
-        insert into system_messages (
-          recipient_user_id, template_key, subject, body, sender_label,
-          entity_type, entity_public_id, cta_label, cta_path, metadata_json
-        )
-        values (
-          ${input.recipientUserId}, ${input.templateKey}, ${input.subject}, ${input.body},
-          ${input.senderLabel ?? 'SosyoSpark'}, ${input.entityType ?? null},
-          ${input.entityPublicId ?? null}, ${input.ctaLabel ?? null}, ${ctaPath},
-          ${JSON.stringify(input.metadata ?? {})}::jsonb
-        )
-        returning public_id
-      `;
-      if (!message) throw new Error('System message was not created');
-      if (input.actorUserId && input.metadata?.source === 'admin') {
-        await sql`
-          insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
-          values (
-            ${input.actorUserId}, 'system_message.send', 'user', ${input.recipientUserId},
-            ${JSON.stringify({ systemMessagePublicId: message.public_id })}::jsonb,
-            ${auditScopeColumns(sql, input.actorUserId)}
-          )
-        `;
-      }
-      const [notification] = await sql<{ public_id: string }[]>`
-        insert into notifications (
-          recipient_user_id, actor_user_id, type, entity_type, entity_public_id,
-          title_key, message_key, metadata_json, dedupe_key
-        ) values (
-          ${input.recipientUserId}, ${input.actorUserId ?? null}, 'system_message',
-          'system_message', ${message.public_id}, 'notifications.system_message.title',
-          'notifications.system_message.message', '{}'::jsonb,
-          ${`system-message:${message.public_id}`}
-        )
-        returning public_id
-      `;
-      if (!notification) throw new Error('System message notification was not created');
-      const [count] = await sql<{ count: number }[]>`
-        select count(*)::int as count from notifications
-        where recipient_user_id = ${input.recipientUserId} and read_at is null
-      `;
-      return {
-        messagePublicId: message.public_id,
-        notificationPublicId: notification.public_id,
-        unreadCount: count?.count ?? 0,
-      };
-    });
+    const created = await this.database.sql.begin((sql) =>
+      createSystemMessageInTransaction(sql, input),
+    );
     this.realtime.emit({
       channel: 'notification',
       recipientUserId: input.recipientUserId,
@@ -176,23 +130,51 @@ export class SystemMessagesService {
   }
 
   async markAllRead(userId: string) {
-    await this.database.sql`
+    await this.database.sql.begin(async (sql) => {
+      await sql`
       update system_messages
       set read_at = now()
       where recipient_user_id = ${userId} and read_at is null and archived_at is null
     `;
+      await sql`
+      update notifications n set read_at = coalesce(n.read_at, now())
+      from system_messages sm
+      where n.recipient_user_id = ${userId} and sm.recipient_user_id = ${userId}
+        and n.type = 'system_message' and n.entity_type = 'system_message'
+        and n.entity_public_id = sm.public_id and sm.read_at is not null
+    `;
+    });
+    this.realtime.emit({
+      channel: 'notification',
+      recipientUserId: userId,
+      type: 'notification.unread_count_invalidated',
+      payload: {},
+    });
     return { ok: true as const };
   }
 
   async archive(userId: string, publicId: string) {
-    const updated = await this.database.sql<{ public_id: string }[]>`
+    await this.database.sql.begin(async (sql) => {
+      const updated = await sql<{ public_id: string }[]>`
       update system_messages
       set archived_at = coalesce(archived_at, now()), read_at = coalesce(read_at, now())
       where recipient_user_id = ${userId} and public_id = ${publicId}
       returning public_id
     `;
-    if (updated.length === 0)
-      throw messageError('SYSTEM_MESSAGE_NOT_FOUND', 'Message not found', 404);
+      if (updated.length === 0)
+        throw messageError('SYSTEM_MESSAGE_NOT_FOUND', 'Message not found', 404);
+      await sql`
+      update notifications set read_at = coalesce(read_at, now())
+      where recipient_user_id = ${userId} and type = 'system_message'
+        and entity_type = 'system_message' and entity_public_id = ${publicId}
+    `;
+    });
+    this.realtime.emit({
+      channel: 'notification',
+      recipientUserId: userId,
+      type: 'notification.unread_count_invalidated',
+      payload: {},
+    });
     return { ok: true as const };
   }
 
@@ -246,4 +228,58 @@ function sanitizeCtaPath(path: string | null | undefined): string | null {
 
 function messageError(code: string, message: string, status: number): never {
   throw new HttpException({ code, message }, status === 404 ? HttpStatus.NOT_FOUND : status);
+}
+
+/** The caller emits realtime only after its encompassing transaction commits. */
+export async function createSystemMessageInTransaction(
+  sql: TransactionSql,
+  input: CreateSystemMessageInput,
+) {
+  const ctaPath = sanitizeCtaPath(input.ctaPath);
+  const [message] = await sql<{ public_id: string }[]>`
+        insert into system_messages (
+          recipient_user_id, template_key, subject, body, sender_label,
+          entity_type, entity_public_id, cta_label, cta_path, metadata_json
+        )
+        values (
+          ${input.recipientUserId}, ${input.templateKey}, ${input.subject}, ${input.body},
+          ${input.senderLabel ?? 'SosyoSpark'}, ${input.entityType ?? null},
+          ${input.entityPublicId ?? null}, ${input.ctaLabel ?? null}, ${ctaPath},
+          ${JSON.stringify(input.metadata ?? {})}::jsonb
+        )
+        returning public_id
+      `;
+  if (!message) throw new Error('System message was not created');
+  if (input.actorUserId && input.metadata?.source === 'admin') {
+    await sql`
+          insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
+          values (
+            ${input.actorUserId}, 'system_message.send', 'user', ${input.recipientUserId},
+            ${JSON.stringify({ systemMessagePublicId: message.public_id })}::jsonb,
+            ${auditScopeColumns(sql, input.actorUserId)}
+          )
+        `;
+  }
+  const [notification] = await sql<{ public_id: string }[]>`
+        insert into notifications (
+          recipient_user_id, actor_user_id, type, entity_type, entity_public_id,
+          title_key, message_key, metadata_json, dedupe_key
+        ) values (
+          ${input.recipientUserId}, ${input.actorUserId ?? null}, 'system_message',
+          'system_message', ${message.public_id}, 'notifications.system_message.title',
+          'notifications.system_message.message', '{}'::jsonb,
+          ${`system-message:${message.public_id}`}
+        )
+        returning public_id
+      `;
+  if (!notification) throw new Error('System message notification was not created');
+  const [count] = await sql<{ count: number }[]>`
+        select count(*)::int as count from notifications
+        where recipient_user_id = ${input.recipientUserId} and read_at is null
+      `;
+  return {
+    messagePublicId: message.public_id,
+    notificationPublicId: notification.public_id,
+    unreadCount: count?.count ?? 0,
+  };
 }

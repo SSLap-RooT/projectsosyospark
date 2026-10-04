@@ -239,6 +239,24 @@ export async function uploadAvatar(file: File): Promise<SessionUser> {
   return user;
 }
 
+export async function uploadCover(file: File): Promise<SessionUser> {
+  const response = await fetch('/api/v1/profile/cover', {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': file.type },
+    credentials: 'include',
+    body: file,
+  });
+
+  if (!response.ok) {
+    throw await parseError(response);
+  }
+
+  const record = (await response.json()) as { user?: unknown };
+  const user = sessionUserSchema.parse(record.user);
+  primeClientSession(user);
+  return user;
+}
+
 export async function changePassword(input: ChangePasswordRequest): Promise<void> {
   await postJson('/api/v1/auth/change-password', input, () => undefined);
 }
