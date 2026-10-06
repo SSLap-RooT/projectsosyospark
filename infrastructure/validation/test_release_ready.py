@@ -438,7 +438,8 @@ class RunnerTests(unittest.TestCase):
         inside = (root / 'infrastructure/validation/inside.py').read_text()
         self.assertIn("Path('/etc/nsswitch.conf').write_text('hosts: files\\n')", inside)
         self.assertIn("socket.gethostbyname('localhost') == '127.0.0.1'", inside)
-        for gate in ('FORMAT', 'LINT', 'TYPECHECK', 'BUILD',
+        for gate in ('FORMAT', 'LINT', 'TYPECHECK', 'BUILD', 'AUTH_RUNTIME_BINDING',
+                     'AUTH_RUNTIME_EQUIVALENCE',
                      'MIGRATE_NOOP', 'LEDGER_NOOP', 'PRIVATE_BUCKET'):
             self.assertIn("step('" + gate + "'", inside)
         outer = Path(runner.__file__).read_text()

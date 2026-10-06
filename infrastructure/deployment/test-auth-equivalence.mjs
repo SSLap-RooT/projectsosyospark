@@ -1,10 +1,10 @@
 // Execute the actual reviewed resolver against an in-memory Drizzle-shaped fake.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { eligible, verify } from './auth-eligibility.mjs';
 import { assertReviewed } from './auth-runtime-guard.mjs';
-const root = fs.realpathSync('/opt/sosyospark/current');
+const root = fs.realpathSync(fileURLToPath(new URL('../../', import.meta.url)));
 const { SessionService } = await import(
   pathToFileURL(root + '/apps/api/dist/auth/session.service.js')
 );
@@ -56,7 +56,10 @@ const cases = [
   { ...valid, emailVerifiedAt: null },
   { ...valid, profilePresent: false },
   { ...valid, superAdmin: false },
+  { ...valid, accountKind: 'business' },
+  { ...valid, accountKind: 'institution' },
   { ...valid, accountKind: 'business', emailVerifiedAt: null },
+  { ...valid, accountKind: 'institution', emailVerifiedAt: null },
   { ...valid, expiresAt: now },
   { ...valid, absoluteExpiresAt: now },
   { ...valid, expiresAt: new Date(+now + 1) },
@@ -121,7 +124,7 @@ for (const row of cases) {
     assert.match(strings.join(''), /^select /);
     assert.doesNotMatch(strings.join(''), /\b(insert|update|delete)\b/i);
     assert.match(strings.join(''), /r\.active = true/);
-    assert.doesNotMatch(strings.join(''), /r\.revoked_at/);
+    assert.match(strings.join(''), /r\.revoked_at is null/);
     return row ? [row] : [];
   };
   assert.equal(await verify(tx, 'fixture', isSessionExpired, now), actual);
