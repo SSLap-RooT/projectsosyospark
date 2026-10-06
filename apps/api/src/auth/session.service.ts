@@ -89,14 +89,14 @@ export class SessionService {
 
   async resolveSession(
     token: string | undefined,
-    options: { allowUnverifiedMember?: boolean } = {},
+    options: { allowUnverifiedAccount?: boolean } = {},
   ): Promise<ResolvedSession> {
     if (!token) {
       throw unauthorized();
     }
 
     const tokenHash = hashSessionToken(token, this.env.SESSION_SECRET);
-    const resolutionKey = `${tokenHash}:${options.allowUnverifiedMember ? 'allow' : 'verified'}`;
+    const resolutionKey = `${tokenHash}:${options.allowUnverifiedAccount ? 'allow' : 'verified'}`;
     const current = this.inFlightResolutions.get(resolutionKey);
     if (current) return current;
 
@@ -111,7 +111,7 @@ export class SessionService {
 
   private async resolveSessionUncached(
     tokenHash: string,
-    options: { allowUnverifiedMember?: boolean },
+    options: { allowUnverifiedAccount?: boolean },
   ): Promise<ResolvedSession> {
     const now = new Date();
 
@@ -151,7 +151,7 @@ export class SessionService {
     if (row.status !== 'active') {
       throw unauthorized('ACCOUNT_UNAVAILABLE');
     }
-    if (row.accountKind === 'member' && !row.emailVerifiedAt && !options.allowUnverifiedMember) {
+    if (!row.emailVerifiedAt && !options.allowUnverifiedAccount) {
       throw emailNotVerified();
     }
 

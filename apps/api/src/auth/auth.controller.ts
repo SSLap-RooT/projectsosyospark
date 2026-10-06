@@ -40,7 +40,7 @@ import { AuthService } from './auth.service.js';
 import { clearSessionCookie, readSessionToken, setSessionCookie } from './cookie.js';
 import { OriginGuard } from './origin.guard.js';
 import {
-  AllowUnverifiedMember,
+  AllowUnverifiedAccount,
   CurrentAuth,
   SessionGuard,
   type AuthenticatedRequest,
@@ -77,9 +77,8 @@ export class AuthController {
   ) {
     const input = registerBusinessRequestSchema.parse(body);
     const result = await this.auth.registerBusiness(input, requestContext(req));
-    setSessionCookie(res, result.token, this.env);
     setNoStore(res);
-    return authSuccessResponseSchema.parse({ ok: true as const, user: result.user });
+    return registrationPendingResponseSchema.parse({ ok: true as const, ...result });
   }
 
   @Post('register/institution')
@@ -91,9 +90,8 @@ export class AuthController {
   ) {
     const input = registerInstitutionRequestSchema.parse(body);
     const result = await this.auth.registerInstitution(input, requestContext(req));
-    setSessionCookie(res, result.token, this.env);
     setNoStore(res);
-    return authSuccessResponseSchema.parse({ ok: true as const, user: result.user });
+    return registrationPendingResponseSchema.parse({ ok: true as const, ...result });
   }
 
   @Post('login')
@@ -175,7 +173,7 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(200)
-  @AllowUnverifiedMember()
+  @AllowUnverifiedAccount()
   @UseGuards(OriginGuard, SessionGuard)
   async logout(
     @CurrentAuth() auth: { sessionId: string; user: { id: string } },

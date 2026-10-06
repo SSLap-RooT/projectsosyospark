@@ -6,7 +6,7 @@ import { useOnlinePresence } from './use-online-presence';
 import { ComposeProvider } from '../feed/compose-sheet';
 import { authPath } from '../auth/routes';
 import { cachedRequest } from '../auth/client-request-cache';
-import { fetchUnreadCount, primeUnreadCount } from '../feed/feed-api';
+import { fetchUnreadCount, primeUnreadCount, NOTIFICATION_COUNT_CHANGED } from '../feed/feed-api';
 import { fetchUnreadCounts } from '../messages/dm-api';
 import type { Locale, Messages } from '../locale';
 import { MobileBottomNav, type MobileNavKey } from './mobile-bottom-nav';
@@ -113,6 +113,17 @@ export function ShellFrame({
     let mounted = true;
     refreshNotificationCount();
     refreshMessageCount();
+    const refreshWhenVisible = () => {
+      if (document.visibilityState !== 'hidden') refreshNotificationCount(true);
+    };
+    const notificationPoll = window.setInterval(refreshWhenVisible, 60_000);
+    window.addEventListener('focus', refreshWhenVisible);
+    window.addEventListener(NOTIFICATION_COUNT_CHANGED, refreshWhenVisible);
+    const cleanupPolling = () => {
+      window.clearInterval(notificationPoll);
+      window.removeEventListener('focus', refreshWhenVisible);
+      window.removeEventListener(NOTIFICATION_COUNT_CHANGED, refreshWhenVisible);
+    };
 
     if (isAdminFromSession === undefined) {
       /*
@@ -150,6 +161,7 @@ export function ShellFrame({
     if (typeof EventSource === 'undefined')
       return () => {
         mounted = false;
+        cleanupPolling();
       };
     const stream = new EventSource('/api/v1/realtime/stream', { withCredentials: true });
     const onNotificationCreated = (event: Event) => {
@@ -186,6 +198,7 @@ export function ShellFrame({
     return () => {
       mounted = false;
       stream.close();
+      cleanupPolling();
     };
   }, [authenticated, isAdminFromSession, refreshMessageCount, refreshNotificationCount]);
 

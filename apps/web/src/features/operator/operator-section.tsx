@@ -21,6 +21,7 @@ import {
   BusinessProfilePage,
 } from './business-pages';
 import { OperatorHome } from './operator-home';
+import { OperatorApplicationPage } from './operator-application';
 import { OperatorSettingsPage } from './operator-settings';
 import {
   isAdsCreateExtra,
@@ -57,6 +58,12 @@ export function OperatorSectionView({
   const homeHref = operatorPanelRoot(locale, kind);
 
   if (section === 'home') {
+    if (
+      org &&
+      ['draft', 'pending_approval', 'changes_requested', 'rejected'].includes(org.status)
+    ) {
+      return <OperatorApplicationPage locale={locale} publicId={org.publicId} />;
+    }
     return <OperatorHome locale={locale} kind={kind} user={user} />;
   }
 
@@ -83,6 +90,9 @@ export function OperatorSectionView({
   }
 
   if (section === 'profile') {
+    if (['draft', 'pending_approval', 'changes_requested', 'rejected'].includes(org.status)) {
+      return <OperatorApplicationPage locale={locale} publicId={org.publicId} />;
+    }
     return <BusinessProfilePage locale={locale} publicId={org.publicId} />;
   }
 

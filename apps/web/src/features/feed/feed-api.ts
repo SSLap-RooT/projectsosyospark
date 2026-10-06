@@ -42,6 +42,7 @@ import { cachedRequest, primeRequestCache } from '../auth/client-request-cache';
 
 const NOTIFICATION_UNREAD_CACHE_KEY = 'unread:notifications';
 const UNREAD_MAX_AGE_MS = 30_000;
+export const NOTIFICATION_COUNT_CHANGED = 'sosyospark:notification-count-changed';
 
 export class FeedApiError extends Error {
   readonly code: string;
@@ -96,6 +97,7 @@ export async function markNotificationRead(publicId: string): Promise<void> {
   });
   if (!response.ok) throw await parseError(response);
   notificationOkResponseSchema.parse(await response.json());
+  window.dispatchEvent(new Event(NOTIFICATION_COUNT_CHANGED));
 }
 
 export async function markAllNotificationsRead(): Promise<void> {
@@ -106,6 +108,8 @@ export async function markAllNotificationsRead(): Promise<void> {
   });
   if (!response.ok) throw await parseError(response);
   notificationOkResponseSchema.parse(await response.json());
+  primeUnreadCount(0);
+  window.dispatchEvent(new Event(NOTIFICATION_COUNT_CHANGED));
 }
 
 export async function fetchStories(): Promise<StoriesResponse> {

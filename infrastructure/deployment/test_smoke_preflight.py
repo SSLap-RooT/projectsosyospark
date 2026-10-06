@@ -82,7 +82,7 @@ class PreflightTests(unittest.TestCase):
                          "default_transaction_read_only: 'on'", 's.token_hash = ${hash}',
                          's.revoked_at', 's.expires_at', 's.absolute_expires_at',
                          "row.status === 'active'", "r.role = 'super_admin'", 'r.active = true',
+                         'r.revoked_at is null', 'row.emailVerifiedAt',
                          'profilePresent', 'show transaction_read_only']:
             self.assertIn(required, source)
-        self.assertNotIn('r.revoked_at', source)
         self.assertNotRegex(source.lower(), r'\b(insert|delete|update sessions|update users)\b')

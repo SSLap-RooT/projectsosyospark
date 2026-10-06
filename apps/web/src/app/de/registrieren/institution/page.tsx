@@ -18,7 +18,7 @@ export default async function Page() {
         locale="de"
         messages={messages}
         title="Institutionskonto"
-        lead="Geben Sie die Institutionsdaten ein. Nach der Registrierung öffnet sich der Institutionsbereich, nicht der Mitglieder-Feed."
+        lead="Geben Sie Ihre Institutionsdaten ein und bestätigen Sie Ihre E-Mail. Vervollständigen Sie anschließend Ihren Antrag im Verwaltungsbereich mit Logo und Unterlagen."
       >
         <OperatorRegisterForm locale="de" messages={messages} kind="institution" />
       </AuthLayout>

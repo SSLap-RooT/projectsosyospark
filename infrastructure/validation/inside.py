@@ -159,6 +159,11 @@ def main():
     # through Turbo without changing production env or the application source.
     build_env = dict(env, NEXT_FONT_GOOGLE_MOCKED_RESPONSES='/tools/font-responses.cjs')
     step('BUILD', ['pnpm', 'build', '--concurrency=1', '--env-mode=loose'], build_env)
+    step('AUTH_RUNTIME_BINDING', ['node',
+                                 str(ROOT / 'infrastructure/deployment/auth-runtime-bind.mjs'),
+                                 str(ROOT)], env)
+    step('AUTH_RUNTIME_EQUIVALENCE', ['node',
+                                     str(ROOT / 'infrastructure/deployment/test-auth-equivalence.mjs')], env)
     for port in (55486, 6379, 9000):
         deadline = time.monotonic() + 60
         while True:

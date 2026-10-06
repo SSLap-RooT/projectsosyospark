@@ -44,6 +44,7 @@ import {
   createGroupPostRequestSchema,
   createOrganizationMenuCategoryRequestSchema,
   createOrganizationMenuItemRequestSchema,
+  createOrganizationMenuItemResponseSchema,
   createPostResponseSchema,
   deletePostResponseSchema,
   feedQuerySchema,
@@ -58,6 +59,7 @@ import {
   updateOrganizationMenuItemRequestSchema,
   updateOrganizationOpeningHoursRequestSchema,
   uploadPostMediaResponseSchema,
+  updateOrganizationPostRequestSchema,
 } from '@sosyospark/contracts';
 import type { Request, Response } from 'express';
 import { OriginGuard } from '../auth/origin.guard.js';
@@ -152,39 +154,104 @@ export class OrganizationsController {
     );
   }
 
+  @Get(':publicId/posts/manage')
+  @UseGuards(SessionGuard)
+  async managePosts(
+    @Param('publicId') publicId: string,
+    @Query(new ZodValidationPipe(feedQuerySchema)) query: unknown,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    const input = feedQuerySchema.parse(query);
+    return feedResponseSchema.parse(
+      await this.business.managePosts(scope, publicId, input.limit, input.cursor),
+    );
+  }
+
+  @Get(':publicId/posts/:postPublicId/media/:mediaId')
+  @UseGuards(SessionGuard)
+  async managedPostMedia(
+    @Param('publicId') publicId: string,
+    @Param('postPublicId') postPublicId: string,
+    @Param('mediaId') mediaId: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const result = await this.business.managedPostMedia(
+      publicId,
+      auth.user.id,
+      postPublicId,
+      mediaId,
+    );
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return result.file;
+  }
+
   @Get(':slug/menu')
   @UseGuards(SessionGuard)
-  async publicMenu(@Param('slug') slug: string, @Res({ passthrough: true }) res: Response) {
+  async publicMenu(
+    @Param('slug') slug: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
     setNoStore(res);
     return organizationMenuResponseSchema.parse({
-      categories: await this.business.publicMenu(slug),
+      categories: await this.business.publicMenu(
+        await this.locations.buildViewerScope(auth.user.id),
+        slug,
+      ),
     });
   }
 
   @Get(':slug/amenities')
   @UseGuards(SessionGuard)
-  async publicAmenities(@Param('slug') slug: string, @Res({ passthrough: true }) res: Response) {
+  async publicAmenities(
+    @Param('slug') slug: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
     setNoStore(res);
     return organizationAmenitiesResponseSchema.parse({
-      amenities: await this.business.publicAmenities(slug),
+      amenities: await this.business.publicAmenities(
+        await this.locations.buildViewerScope(auth.user.id),
+        slug,
+      ),
     });
   }
 
   @Get(':slug/facilities')
   @UseGuards(SessionGuard)
-  async publicFacilities(@Param('slug') slug: string, @Res({ passthrough: true }) res: Response) {
+  async publicFacilities(
+    @Param('slug') slug: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
     setNoStore(res);
     return businessFacilitiesResponseSchema.parse({
-      facilities: await this.business.publicFacilities(slug),
+      facilities: await this.business.publicFacilities(
+        await this.locations.buildViewerScope(auth.user.id),
+        slug,
+      ),
     });
   }
 
   @Get(':slug/gallery')
   @UseGuards(SessionGuard)
-  async publicGallery(@Param('slug') slug: string, @Res({ passthrough: true }) res: Response) {
+  async publicGallery(
+    @Param('slug') slug: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
     setNoStore(res);
     return organizationGalleryResponseSchema.parse({
-      images: await this.business.publicGallery(slug),
+      images: await this.business.publicGallery(
+        await this.locations.buildViewerScope(auth.user.id),
+        slug,
+      ),
     });
   }
 
@@ -206,10 +273,15 @@ export class OrganizationsController {
   async galleryImage(
     @Param('slug') slug: string,
     @Param('imagePublicId') imagePublicId: string,
+    @CurrentAuth() auth: { user: { id: string } },
     @Res({ passthrough: true }) res: Response,
   ) {
     setNoStore(res);
-    const result = await this.business.galleryImageContent(slug, imagePublicId);
+    const result = await this.business.galleryImageContent(
+      await this.locations.buildViewerScope(auth.user.id),
+      slug,
+      imagePublicId,
+    );
     res.setHeader('Content-Type', result.contentType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     return result.file;
@@ -217,9 +289,16 @@ export class OrganizationsController {
 
   @Get(':slug/media/logo')
   @UseGuards(SessionGuard)
-  async publicLogo(@Param('slug') slug: string, @Res({ passthrough: true }) res: Response) {
+  async publicLogo(
+    @Param('slug') slug: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
     setNoStore(res);
-    const result = await this.business.publicLogo(slug);
+    const result = await this.business.publicLogo(
+      await this.locations.buildViewerScope(auth.user.id),
+      slug,
+    );
     res.setHeader('Content-Type', result.contentType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     return result.file;
@@ -227,9 +306,16 @@ export class OrganizationsController {
 
   @Get(':slug/media/cover')
   @UseGuards(SessionGuard)
-  async publicCover(@Param('slug') slug: string, @Res({ passthrough: true }) res: Response) {
+  async publicCover(
+    @Param('slug') slug: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
     setNoStore(res);
-    const result = await this.business.publicCover(slug);
+    const result = await this.business.publicCover(
+      await this.locations.buildViewerScope(auth.user.id),
+      slug,
+    );
     res.setHeader('Content-Type', result.contentType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     return result.file;
@@ -424,6 +510,27 @@ export class OrganizationsController {
     );
   }
 
+  @Patch(':publicId/posts/:postPublicId')
+  @UseGuards(OriginGuard, SessionGuard)
+  async updateBusinessPost(
+    @Param('publicId') publicId: string,
+    @Param('postPublicId') postPublicId: string,
+    @Body(new ZodValidationPipe(updateOrganizationPostRequestSchema)) body: unknown,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    return createPostResponseSchema.parse({
+      post: await this.business.updatePost(
+        scope,
+        publicId,
+        postPublicId,
+        updateOrganizationPostRequestSchema.parse(body),
+      ),
+    });
+  }
+
   @Delete(':publicId/posts/:postPublicId')
   @UseGuards(OriginGuard, SessionGuard)
   async deleteBusinessPost(
@@ -500,14 +607,14 @@ export class OrganizationsController {
     @Res({ passthrough: true }) res: Response,
   ) {
     setNoStore(res);
-    return organizationMenuResponseSchema.parse({
-      categories: await this.business.createMenuItem(
+    return createOrganizationMenuItemResponseSchema.parse(
+      await this.business.createMenuItem(
         publicId,
         auth.user.id,
         categoryPublicId,
         createOrganizationMenuItemRequestSchema.parse(body),
       ),
-    });
+    );
   }
 
   @Patch(':publicId/menu-items/:itemPublicId')
@@ -528,6 +635,65 @@ export class OrganizationsController {
         updateOrganizationMenuItemRequestSchema.parse(body),
       ),
     });
+  }
+
+  @Post(':publicId/menu-items/:itemPublicId/image')
+  @UseGuards(OriginGuard, SessionGuard)
+  async uploadMenuItemImage(
+    @Param('publicId') publicId: string,
+    @Param('itemPublicId') itemPublicId: string,
+    @Req() req: Request,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    return organizationMenuResponseSchema.parse({
+      categories: await this.business.uploadMenuItemImage(
+        publicId,
+        auth.user.id,
+        itemPublicId,
+        Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0),
+        req.header('content-type'),
+      ),
+    });
+  }
+
+  @Get(':slug/menu-items/:itemPublicId/image')
+  @UseGuards(SessionGuard)
+  async menuItemImage(
+    @Param('slug') slug: string,
+    @Param('itemPublicId') itemPublicId: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const result = await this.business.menuItemImageContent(
+      await this.locations.buildViewerScope(auth.user.id),
+      slug,
+      itemPublicId,
+    );
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return result.file;
+  }
+
+  @Get(':publicId/menu-items/:itemPublicId/image/manage')
+  @UseGuards(SessionGuard)
+  async managedMenuItemImage(
+    @Param('publicId') publicId: string,
+    @Param('itemPublicId') itemPublicId: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const result = await this.business.managedMenuItemImageContent(
+      publicId,
+      auth.user.id,
+      itemPublicId,
+    );
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return result.file;
   }
 
   @Get(':publicId/amenities/manage')
@@ -643,6 +809,40 @@ export class OrganizationsController {
     return organizationGalleryResponseSchema.parse({
       images: await this.business.deleteGalleryImage(publicId, auth.user.id, imagePublicId),
     });
+  }
+
+  @Get(':publicId/gallery/:imagePublicId/manage')
+  @UseGuards(SessionGuard)
+  async managedGalleryImage(
+    @Param('publicId') publicId: string,
+    @Param('imagePublicId') imagePublicId: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const result = await this.business.managedGalleryImageContent(
+      publicId,
+      auth.user.id,
+      imagePublicId,
+    );
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return result.file;
+  }
+
+  @Get(':publicId/profiles/:profilePublicId/cover')
+  @UseGuards(SessionGuard)
+  async managedCover(
+    @Param('publicId') publicId: string,
+    @Param('profilePublicId') profilePublicId: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const result = await this.business.managedCover(publicId, auth.user.id, profilePublicId);
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return result.file;
   }
 
   @Post(':publicId/cover')
@@ -989,6 +1189,21 @@ export class AdminOrganizationsController {
     return organizationMineResponseSchema.parse(
       await this.organizations.adminActive(scope, organizationsCursorQuerySchema.parse(query)),
     );
+  }
+
+  @Get(':publicId/logo')
+  @UseGuards(SessionGuard)
+  async logo(
+    @Param('publicId') publicId: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    const result = await this.organizations.adminLogoContent(scope, publicId);
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return result.file;
   }
 
   /**

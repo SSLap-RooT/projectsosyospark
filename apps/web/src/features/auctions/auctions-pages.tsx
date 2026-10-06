@@ -343,7 +343,10 @@ export function AdminAuctionsPage({ locale }: { locale: Locale }) {
             <EmptyBlock icon={<IconGavel size={24} />} title={adminAuctionCopy[locale].noMatches} />
           ) : (
             <Panel>
-              <PanelHead title={t.admin} description={`${auctions.length} ${t.auctionsListed}`} />
+              <PanelHead
+                title={adminAuctionCopy[locale].records}
+                description={`${auctions.length} ${t.auctionsListed}`}
+              />
               <ul className="ss-rows">
                 {auctions.map((auction) => (
                   <li key={auction.publicId}>

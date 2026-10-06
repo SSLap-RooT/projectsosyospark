@@ -20,6 +20,12 @@ export const postBodySchema = z
   .min(1, { message: 'POST_BODY_EMPTY' })
   .max(POST_BODY_MAX_LENGTH, { message: 'POST_BODY_TOO_LONG' });
 
+export const updateOrganizationPostRequestSchema = z
+  .object({
+    body: z.string().trim().max(POST_BODY_MAX_LENGTH).nullable(),
+  })
+  .strict();
+
 export const uploadPostMediaResponseSchema = z.object({
   mediaToken: z.string().uuid(),
   media: z.object({
@@ -381,6 +387,7 @@ export const mentionSearchResponseSchema = z.object({
 export type PostScope = z.infer<typeof postScopeSchema>;
 export type PostVisibility = z.infer<typeof postVisibilitySchema>;
 export type CreatePostRequest = z.infer<typeof createPostRequestSchema>;
+export type UpdateOrganizationPostRequest = z.infer<typeof updateOrganizationPostRequestSchema>;
 export type FeedQuery = z.infer<typeof feedQuerySchema>;
 export type PostCommentsQuery = z.infer<typeof postCommentsQuerySchema>;
 export type PostComment = z.infer<typeof postCommentSchema>;

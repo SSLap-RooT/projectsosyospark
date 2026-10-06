@@ -11,7 +11,7 @@ import {
 } from '@sosyospark/contracts';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
-import { formatDate } from '../../components/format';
+import { formatDate, formatDateTime } from '../../components/format';
 import {
   IconBuilding,
   IconCheck,
@@ -118,7 +118,8 @@ const copy = {
     campaignsListed: 'kampanya listelendi',
     emptyPending: 'Onay bekleyen kampanya yok.',
     rejectReasonDefault: 'Yönetim tarafından uygun bulunmadı.',
-    rejectReasonPlaceholder: 'Red gerekçesi (isteğe bağlı)',
+    rejectReasonPlaceholder: 'İşletmenin düzeltmesi gereken noktaları açıklayın.',
+    reasonRequired: 'Reddetmek için en az 3 karakterlik bir gerekçe yazın.',
     loadError: 'Kampanyalar yüklenemedi.',
     approve: 'Onayla',
     reject: 'Reddet',
@@ -156,6 +157,14 @@ const copy = {
     edit: 'Düzenle',
     cancelEdit: 'Vazgeç',
     saveDraft: 'Taslak kaydet',
+    saveReview: 'Değişiklikleri onaya gönder',
+    editReview:
+      'Değişiklikler yeniden yönetici onayına gönderilir. İnceleme sırasında yeni katılım kapanır; mevcut katılımcıların kazandıkları avantaj, koşullar ve son kullanım tarihi korunur.',
+    savedReview: 'Kampanya incelemeye gönderildi. Onaylanana kadar yeni katılım kapalıdır.',
+    savedDraft: 'Kampanya taslağı kaydedildi.',
+    partialSave:
+      'Kampanya bilgileri kaydedildi; görsel yükleme veya gönderim tamamlanamadı. Bu formdan yeniden deneyebilirsiniz.',
+    changed: 'Kampanya değişti. Güncel bilgileri yükleyip yeniden inceleyin.',
     live: 'Aktif',
     idle: 'Pasif',
     offer: 'Avantaj',
@@ -229,7 +238,8 @@ const copy = {
     campaignsListed: 'campaigns listed',
     emptyPending: 'No campaigns are awaiting approval.',
     rejectReasonDefault: 'Not approved by management.',
-    rejectReasonPlaceholder: 'Rejection reason (optional)',
+    rejectReasonPlaceholder: 'Explain what the business needs to correct.',
+    reasonRequired: 'Enter a rejection reason of at least 3 characters.',
     loadError: 'Campaigns could not be loaded.',
     approve: 'Approve',
     reject: 'Reject',
@@ -266,6 +276,14 @@ const copy = {
     edit: 'Edit',
     cancelEdit: 'Cancel',
     saveDraft: 'Save draft',
+    saveReview: 'Submit changes for review',
+    editReview:
+      'Changes require administrator approval. New participation closes during review; existing participants keep their original benefit, terms and expiry date.',
+    savedReview: 'Campaign submitted for review. New participation is closed until approval.',
+    savedDraft: 'Campaign draft saved.',
+    partialSave:
+      'Campaign details were saved, but uploading or submitting failed. Retry from this form.',
+    changed: 'The campaign has changed. Load the latest details and review again.',
     live: 'Active',
     idle: 'Inactive',
     offer: 'Offer',
@@ -339,7 +357,8 @@ const copy = {
     campaignsListed: 'Kampagnen gelistet',
     emptyPending: 'Keine Kampagnen warten auf Freigabe.',
     rejectReasonDefault: 'Von der Verwaltung nicht freigegeben.',
-    rejectReasonPlaceholder: 'Ablehnungsgrund (optional)',
+    rejectReasonPlaceholder: 'Erläutern Sie die erforderlichen Korrekturen.',
+    reasonRequired: 'Geben Sie einen Ablehnungsgrund mit mindestens 3 Zeichen ein.',
     loadError: 'Kampagnen konnten nicht geladen werden.',
     approve: 'Freigeben',
     reject: 'Ablehnen',
@@ -377,6 +396,15 @@ const copy = {
     edit: 'Bearbeiten',
     cancelEdit: 'Abbrechen',
     saveDraft: 'Entwurf speichern',
+    saveReview: 'Änderungen zur Prüfung einreichen',
+    editReview:
+      'Änderungen benötigen eine erneute Freigabe. Neue Teilnahmen sind während der Prüfung geschlossen; bestehende Teilnehmer behalten Vorteil, Bedingungen und Ablaufdatum.',
+    savedReview:
+      'Kampagne zur Prüfung eingereicht. Neue Teilnahmen sind bis zur Freigabe geschlossen.',
+    savedDraft: 'Kampagnenentwurf gespeichert.',
+    partialSave:
+      'Kampagnendaten gespeichert, aber Upload oder Einreichung fehlgeschlagen. Bitte in diesem Formular erneut versuchen.',
+    changed: 'Die Kampagne wurde geändert. Laden Sie die aktuellen Angaben und prüfen Sie erneut.',
     live: 'Aktiv',
     idle: 'Inaktiv',
     offer: 'Vorteil',
@@ -944,8 +972,10 @@ export function OrganizationCampaignsPage({
   const messages = getMessages(locale);
   const links = usePanelLinks(locale);
   const formRef = useRef<HTMLFormElement>(null);
+  const savedCampaign = useRef<PromoCampaign | null>(null);
   const [campaigns, setCampaigns] = useState<PromoCampaign[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [profileId, setProfileId] = useState<string | null>(null);
   const [canManage, setCanManage] = useState(false);
@@ -985,15 +1015,18 @@ export function OrganizationCampaignsPage({
   }, [load]);
 
   function resetForm() {
+    savedCampaign.current = null;
     setEditing(null);
     setImageFile(null);
     formRef.current?.reset();
   }
 
   function startEdit(campaign: PromoCampaign) {
+    savedCampaign.current = campaign;
     setEditing(campaign);
     setImageFile(null);
     setError(null);
+    setNotice(null);
   }
 
   useEffect(() => {
@@ -1001,6 +1034,7 @@ export function OrganizationCampaignsPage({
   }, [editing]);
 
   function imageErrorMessage(code: string): string {
+    if (code === 'CAMPAIGN_CHANGED') return t.changed;
     if (code === 'PAYLOAD_TOO_LARGE' || code === 'CAMPAIGN_IMAGE_TOO_LARGE') return t.imageTooLarge;
     if (
       code === 'CAMPAIGN_IMAGE_MIME_MISMATCH' ||
@@ -1020,6 +1054,8 @@ export function OrganizationCampaignsPage({
     const districtChoice = String(form.get('districtMode') ?? 'district');
     setBusy(true);
     setError(null);
+    setNotice(null);
+    let persisted = false;
     try {
       const payload = {
         title: String(form.get('title') ?? ''),
@@ -1031,31 +1067,44 @@ export function OrganizationCampaignsPage({
         startsAt: new Date(String(form.get('startsAt'))).toISOString(),
         endsAt: new Date(String(form.get('endsAt'))).toISOString(),
       };
-      const saved = editing
-        ? await updateCampaign(editing.publicId, payload)
+      let saved = savedCampaign.current
+        ? await updateCampaign(savedCampaign.current.publicId, payload)
         : await createCampaign({
             ...payload,
             organizationProfilePublicId: profileId,
             provinceId: place.provinceId,
           });
+      savedCampaign.current = saved;
+      persisted = true;
       if (imageFile) {
-        await uploadCampaignImage(saved.publicId, imageFile);
+        saved = await uploadCampaignImage(saved.publicId, imageFile);
+        savedCampaign.current = saved;
       }
-      if (submitAfter) await submitCampaign(saved.publicId);
+      if (submitAfter && (saved.status === 'draft' || saved.status === 'rejected')) {
+        saved = await submitCampaign(saved.publicId);
+        savedCampaign.current = saved;
+      }
       resetForm();
       await load();
+      setNotice(saved.status === 'pending_approval' ? t.savedReview : t.savedDraft);
     } catch (caught) {
-      setError(imageErrorMessage(caught instanceof Error ? caught.message : t.error));
+      setError(
+        persisted
+          ? t.partialSave
+          : imageErrorMessage(caught instanceof Error ? caught.message : t.error),
+      );
     } finally {
       setBusy(false);
     }
   }
 
   const canEdit = (campaign: PromoCampaign) =>
-    campaign.status === 'draft' || campaign.status === 'rejected';
+    ['draft', 'rejected', 'active', 'approved', 'paused', 'pending_approval'].includes(
+      campaign.status,
+    );
 
   return (
-    <div className="ss-page campaign-manage">
+    <div className="ss-page campaign-manage" aria-busy={busy}>
       <header className="ss-head">
         <div className="ss-head__text">
           <Link className="ss-head__back" href={links.home}>
@@ -1072,6 +1121,7 @@ export function OrganizationCampaignsPage({
         </Link>
       </header>
       {error ? <InlineAlert>{error}</InlineAlert> : null}
+      {notice ? <InlineAlert tone="success">{notice}</InlineAlert> : null}
       {canManage ? (
         <Panel>
           <PanelHead title={editing ? t.edit : t.create} />
@@ -1082,7 +1132,10 @@ export function OrganizationCampaignsPage({
               className="ss-form ss-form--wide ss-form--wizard campaign-form"
               onSubmit={(event) => void onSave(event, !editing || editing.status === 'rejected')}
             >
-              <fieldset className="ss-fieldset">
+              {editing && editing.status !== 'draft' ? (
+                <InlineAlert tone="info">{t.editReview}</InlineAlert>
+              ) : null}
+              <fieldset className="ss-fieldset" disabled={busy}>
                 <legend>{t.sectionBasics}</legend>
                 <div className="ss-form__grid ss-form__grid--2">
                   <label className="ss-label">
@@ -1128,7 +1181,7 @@ export function OrganizationCampaignsPage({
                   </select>
                 </label>
               </fieldset>
-              <fieldset className="ss-fieldset">
+              <fieldset className="ss-fieldset" disabled={busy}>
                 <legend>{t.sectionImage}</legend>
                 <CampaignImagePicker
                   t={t}
@@ -1137,7 +1190,7 @@ export function OrganizationCampaignsPage({
                   onFile={setImageFile}
                 />
               </fieldset>
-              <fieldset className="ss-fieldset">
+              <fieldset className="ss-fieldset" disabled={busy}>
                 <legend>{t.sectionSchedule}</legend>
                 <div className="ss-form__grid ss-form__grid--2">
                   <label className="ss-label">
@@ -1175,7 +1228,7 @@ export function OrganizationCampaignsPage({
                   </label>
                 </div>
               </fieldset>
-              <fieldset className="ss-fieldset">
+              <fieldset className="ss-fieldset" disabled={busy}>
                 <legend>{t.sectionTerms}</legend>
                 <label className="ss-label">
                   {t.termsLabel}
@@ -1196,7 +1249,7 @@ export function OrganizationCampaignsPage({
                   className="ss-button ss-button--primary"
                   disabled={busy || !profileId || !place}
                 >
-                  {editing && editing.status !== 'rejected' ? t.saveDraft : t.submit}
+                  {editing?.status === 'draft' ? t.saveDraft : editing ? t.saveReview : t.submit}
                 </button>
                 {editing ? (
                   <button
@@ -1253,7 +1306,8 @@ export function OrganizationCampaignsPage({
                         {t.edit}
                       </button>
                     ) : null}
-                    {campaign.status === 'draft' || campaign.status === 'rejected' ? (
+                    {canManage &&
+                    (campaign.status === 'draft' || campaign.status === 'rejected') ? (
                       <button
                         type="button"
                         className="ss-button ss-button--primary ss-button--sm"
@@ -1269,7 +1323,7 @@ export function OrganizationCampaignsPage({
                         {t.submit}
                       </button>
                     ) : null}
-                    {campaign.status === 'active' ? (
+                    {canManage && campaign.status === 'active' ? (
                       <button
                         type="button"
                         className="ss-button ss-button--secondary ss-button--sm"
@@ -1285,7 +1339,7 @@ export function OrganizationCampaignsPage({
                         {t.pause}
                       </button>
                     ) : null}
-                    {campaign.status === 'paused' ? (
+                    {canManage && campaign.status === 'paused' ? (
                       <button
                         type="button"
                         className="ss-button ss-button--secondary ss-button--sm"
@@ -1301,7 +1355,9 @@ export function OrganizationCampaignsPage({
                         {t.resume}
                       </button>
                     ) : null}
-                    {campaign.status !== 'cancelled' && campaign.status !== 'expired' ? (
+                    {canManage &&
+                    campaign.status !== 'cancelled' &&
+                    campaign.status !== 'expired' ? (
                       <button
                         type="button"
                         className="ss-button ss-button--ghost ss-button--sm"
@@ -1420,15 +1476,21 @@ export function CampaignRedemptionPage({ locale, publicId }: { locale: Locale; p
                 </strong>
               </p>
               <p>
-                {t.manage}: {result.campaign.title}
+                {t.manage}: {result.participation.campaignTitle}
               </p>
-              {result.campaign.benefitText ? (
+              {result.participation.benefitText ? (
                 <p>
-                  {t.benefit}: {result.campaign.benefitText}
+                  {t.benefit}: {result.participation.benefitText}
                 </p>
               ) : null}
               <p>
                 {result.userDisplayName} · {result.participation.code}
+              </p>
+              <p>
+                {t.terms}: {result.participation.termsText}
+              </p>
+              <p>
+                {t.endsLabel}: {formatDate(result.participation.expiresAt, locale)}
               </p>
               <StatusTag
                 tone={
@@ -1489,15 +1551,16 @@ export function AdminCampaignsPage({ locale }: { locale: Locale }) {
 
   async function decide(campaign: PromoCampaign, decision: 'approve' | 'reject') {
     if (busyId) return;
+    const reason = reasons[campaign.publicId]?.trim() ?? '';
+    if (decision === 'reject' && reason.length < 3) {
+      setError(t.reasonRequired);
+      return;
+    }
     setBusyId(campaign.publicId);
     setError(null);
     try {
-      if (decision === 'approve') await approveCampaign(campaign.publicId);
-      else
-        await rejectCampaign(
-          campaign.publicId,
-          reasons[campaign.publicId]?.trim() || t.rejectReasonDefault,
-        );
+      if (decision === 'approve') await approveCampaign(campaign.publicId, campaign.revision);
+      else await rejectCampaign(campaign.publicId, reason, campaign.revision);
       setCampaigns((current) =>
         (current ?? []).filter((item) => item.publicId !== campaign.publicId),
       );
@@ -1506,8 +1569,10 @@ export function AdminCampaignsPage({ locale }: { locale: Locale }) {
         delete next[campaign.publicId];
         return next;
       });
-    } catch {
-      setError(t.error);
+    } catch (caught) {
+      setError(
+        caught instanceof Error && caught.message === 'CAMPAIGN_CHANGED' ? t.changed : t.error,
+      );
     } finally {
       setBusyId(null);
     }
@@ -1547,11 +1612,68 @@ export function AdminCampaignsPage({ locale }: { locale: Locale }) {
                   <div className="ss-row__main">
                     <span className="ss-row__title">{campaign.title}</span>
                     <span className="ss-row__meta">{campaign.organizationName}</span>
+                    <details className="campaign-review">
+                      <summary className="ss-button ss-button--secondary ss-button--sm">
+                        {t.viewDetail}
+                      </summary>
+                      {campaign.imageUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          className="campaign-review__image"
+                          src={`${campaign.imageUrl}?v=${campaign.revision}`}
+                          alt={t.image}
+                        />
+                      ) : null}
+                      <dl className="campaign-review__details">
+                        <div>
+                          <dt>{t.descriptionLabel}</dt>
+                          <dd>{campaign.description}</dd>
+                        </div>
+                        <div>
+                          <dt>{t.benefitLabel}</dt>
+                          <dd>{campaign.benefitText}</dd>
+                        </div>
+                        <div>
+                          <dt>{t.termsLabel}</dt>
+                          <dd>{campaign.termsText}</dd>
+                        </div>
+                        <div>
+                          <dt>{t.categoryLabel}</dt>
+                          <dd>{t.categories[campaign.category]}</dd>
+                        </div>
+                        <div>
+                          <dt>{t.startsLabel}</dt>
+                          <dd>{formatDateTime(campaign.startsAt, locale)}</dd>
+                        </div>
+                        <div>
+                          <dt>{t.endsLabel}</dt>
+                          <dd>{formatDateTime(campaign.endsAt, locale)}</dd>
+                        </div>
+                        <div>
+                          <dt>
+                            {t.provinceLabel} / {t.districtLabel}
+                          </dt>
+                          <dd>
+                            {campaign.province.name} / {campaign.district?.name ?? t.districtAll}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>{t.participants}</dt>
+                          <dd>
+                            {campaign.participantCount ?? 0} · {t.redeemed}:{' '}
+                            {campaign.redeemedCount ?? 0}
+                          </dd>
+                        </div>
+                      </dl>
+                    </details>
                     <label className="ss-label ss-row__meta">
                       {t.reason}
-                      <input
+                      <textarea
                         className="ss-control"
                         value={reasons[campaign.publicId] ?? ''}
+                        rows={2}
+                        minLength={3}
+                        maxLength={1000}
                         placeholder={t.rejectReasonPlaceholder}
                         disabled={busyId !== null}
                         onChange={(event) =>

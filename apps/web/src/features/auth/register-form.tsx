@@ -3,12 +3,17 @@
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, Checkbox, Input, LinkButton } from '@sosyospark/ui';
-import { getPasswordValidationErrors, isReservedUsername } from '@sosyospark/contracts';
+import {
+  getPasswordValidationErrors,
+  isReservedUsername,
+  phoneNumberSchema,
+} from '@sosyospark/contracts';
 import type { Locale, Messages } from '../locale';
 import { AuthApiError, register } from './api';
 import { mapAuthError, mapAuthFieldError } from './auth-errors';
 import { PasswordField } from './password-field';
 import { authPath } from './routes';
+import { phoneCopy } from './phone-copy';
 
 export interface RegisterFormProps {
   locale: Locale;
@@ -20,6 +25,7 @@ export function RegisterForm({ locale, messages }: RegisterFormProps) {
   const router = useRouter();
   const m = messages.auth;
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [username, setUsername] = useState('');
   const [firstName, setFirstName] = useState('');
@@ -41,6 +47,8 @@ export function RegisterForm({ locale, messages }: RegisterFormProps) {
     setGeneralError(null);
 
     const nextFields: Record<string, string> = {};
+    const parsedPhone = phoneNumberSchema.safeParse(phone);
+    if (!parsedPhone.success) nextFields.phone = phoneCopy[locale].invalid;
     const passwordError = getPasswordValidationErrors(password)[0];
     if (passwordError) nextFields.password = mapAuthFieldError(passwordError, m);
     if (isReservedUsername(username)) nextFields.username = m.errorUsernameReserved;
@@ -56,6 +64,7 @@ export function RegisterForm({ locale, messages }: RegisterFormProps) {
       const normalizedEmail = email.trim();
       await register({
         email: normalizedEmail,
+        phone: parsedPhone.success ? parsedPhone.data : phone,
         password,
         username: username.trim(),
         firstName: firstName.trim(),
@@ -76,7 +85,9 @@ export function RegisterForm({ locale, messages }: RegisterFormProps) {
         if (error.fieldErrors) {
           for (const [key, messagesForField] of Object.entries(error.fieldErrors)) {
             const first = messagesForField[0];
-            if (first) fromApi[key] = mapAuthFieldError(first, m);
+            if (first)
+              fromApi[key] =
+                key === 'phone' ? phoneCopy[locale].invalid : mapAuthFieldError(first, m);
           }
         }
         setFieldErrors(fromApi);
@@ -105,6 +116,21 @@ export function RegisterForm({ locale, messages }: RegisterFormProps) {
         value={email}
         onChange={(event) => setEmail(event.target.value)}
         error={fieldErrors.email}
+        required
+        disabled={loading}
+      />
+
+      <Input
+        name="phone"
+        label={phoneCopy[locale].label}
+        hint={phoneCopy[locale].hint}
+        type="tel"
+        inputMode="tel"
+        autoComplete="tel"
+        value={phone}
+        onChange={(event) => setPhone(event.target.value)}
+        error={fieldErrors.phone}
+        maxLength={40}
         required
         disabled={loading}
       />

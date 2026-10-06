@@ -8,6 +8,8 @@ import { createApiApp, type CreatedApi } from '../create-app.js';
 import { DEV_SESSION_COOKIE_NAME } from './cookie.js';
 import { hashPasswordResetToken } from './lib/password-reset-token.js';
 import { PasswordResetMailer } from './password-reset-mailer.service.js';
+import { SessionService } from './session.service.js';
+import sharp from 'sharp';
 
 const ORIGIN = 'http://127.0.0.1:3000';
 const authIpSeed = Math.floor(Math.random() * 100) + 1;
@@ -30,6 +32,7 @@ function registerBody(overrides: Record<string, unknown> = {}) {
   const ids = unique('reg');
   return {
     email: ids.email,
+    phone: '+905551112233',
     password: 'ValidPass12',
     username: ids.username,
     firstName: 'Ada',
@@ -46,6 +49,7 @@ describe('API auth integration', () => {
   let created: CreatedApi;
   let agent: ReturnType<typeof request.agent>;
   let resetUrls: string[];
+  const verificationUrls = new Map<string, string>();
 
   beforeAll(async () => {
     const env = loadApiEnv({
@@ -63,6 +67,12 @@ describe('API auth integration', () => {
     created = await createApiApp(env);
     await created.app.init();
     resetUrls = [];
+    vi.spyOn(created.app.get(PasswordResetMailer), 'sendEmailVerification').mockImplementation(
+      async ({ email, verificationUrl }) => {
+        verificationUrls.set(email, verificationUrl);
+        return true;
+      },
+    );
     vi.spyOn(created.app.get(PasswordResetMailer), 'sendPasswordReset').mockImplementation(
       async ({ resetUrl }) => {
         resetUrls.push(resetUrl);
@@ -656,6 +666,7 @@ describe('API auth integration', () => {
       .set('X-Forwarded-For', nextAuthIp())
       .send({
         email,
+        phone: '+905551112233',
         password: 'ValidPass12',
         legalName: 'Kahve Dünyası Test',
         addressText: 'Muratpaşa Mahallesi 12',
@@ -666,11 +677,14 @@ describe('API auth integration', () => {
       });
 
     expect(response.status).toBe(201);
-    expect(response.body.user.accountKind).toBe('business');
-    expect(response.body.user.hasLocation).toBe(true);
-    expect(response.body.user.managedOrganization?.type).toBe('business');
-    expect(response.body.user.managedOrganization?.status).toBe('draft');
-    expect(response.body.user.profile).not.toHaveProperty('birthDate');
+    expect(response.body).toEqual({ ok: true, verificationRequired: true });
+    expect(response.headers['set-cookie']).toBeUndefined();
+    const login = await verifyAndLogin(email);
+    expect(login.body.user.accountKind).toBe('business');
+    expect(login.body.user.hasLocation).toBe(true);
+    expect(login.body.user.managedOrganization?.type).toBe('business');
+    expect(login.body.user.managedOrganization?.status).toBe('draft');
+    expect(login.body.user.profile).not.toHaveProperty('birthDate');
 
     const feed = await agent.get('/api/v1/feed').set('Origin', ORIGIN);
     expect(feed.status).toBe(403);
@@ -686,10 +700,10 @@ describe('API auth integration', () => {
       .set('X-Forwarded-For', nextAuthIp())
       .send({
         email,
+        phone: '+905551112233',
         password: 'ValidPass12',
         legalName: 'Muratpaşa Belediyesi Test',
         addressText: 'Belediye Caddesi 1',
-        phone: '+905551112233',
         provinceId: geo.provinceId,
         districtId: geo.districtId,
         termsAccepted: true,
@@ -697,8 +711,11 @@ describe('API auth integration', () => {
       });
 
     expect(response.status).toBe(201);
-    expect(response.body.user.accountKind).toBe('institution');
-    expect(response.body.user.managedOrganization?.type).toBe('institution');
+    expect(response.body).toEqual({ ok: true, verificationRequired: true });
+    expect(response.headers['set-cookie']).toBeUndefined();
+    const login = await verifyAndLogin(email);
+    expect(login.body.user.accountKind).toBe('institution');
+    expect(login.body.user.managedOrganization?.type).toBe('institution');
 
     const create = await agent
       .post('/api/v1/organizations')
@@ -714,6 +731,140 @@ describe('API auth integration', () => {
     expect(create.status).toBe(403);
     expect(create.body.code).toBe('ACCOUNT_KIND_FORBIDDEN');
   });
+
+  it.each(['member', 'business', 'institution'] as const)(
+    'requires a phone and verified email for %s accounts, including old sessions',
+    async (kind) => {
+      const geo = await locationIds();
+      const body =
+        kind === 'member'
+          ? registerBody()
+          : {
+              email: unique(kind).email,
+              password: 'ValidPass12',
+              phone: '0555 111 22 33',
+              legalName: `Verification ${kind}`,
+              addressText: 'Test Caddesi 12',
+              ...geo,
+              termsAccepted: true,
+              privacyAccepted: true,
+            };
+      const path = kind === 'member' ? '/api/v1/auth/register' : `/api/v1/auth/register/${kind}`;
+      const isolated = request.agent(created.app.getHttpServer());
+      const missing = await isolated
+        .post(path)
+        .set('Origin', ORIGIN)
+        .set('X-Forwarded-For', nextAuthIp())
+        .send({ ...body, phone: undefined });
+      expect(missing.status).toBe(400);
+      const registered = await isolated
+        .post(path)
+        .set('Origin', ORIGIN)
+        .set('X-Forwarded-For', nextAuthIp())
+        .send(body);
+      expect(registered.status).toBe(201);
+      expect(registered.body).toEqual({ ok: true, verificationRequired: true });
+      expect(Boolean(registered.headers['set-cookie'])).toBe(false);
+      const [stored] = await created.db.sql<
+        { id: string; phone: string; email_verified_at: Date | null }[]
+      >`select id, phone, email_verified_at from users where normalized_email = lower(${body.email})`;
+      expect(stored?.phone).toBe('+905551112233');
+      expect(stored?.email_verified_at).toBeNull();
+      const legacy = await created.app.get(SessionService).createSession({ userId: stored!.id });
+      const deniedSession = await isolated
+        .get('/api/v1/auth/session')
+        .set('Cookie', `${DEV_SESSION_COOKIE_NAME}=${legacy.token}`);
+      expect(deniedSession.status).toBe(403);
+      expect(deniedSession.body.code).toBe('EMAIL_NOT_VERIFIED');
+      const deniedLogin = await isolated
+        .post('/api/v1/auth/login')
+        .set('Origin', ORIGIN)
+        .set('X-Forwarded-For', nextAuthIp())
+        .send({ email: body.email, password: body.password });
+      expect(deniedLogin.status).toBe(403);
+      const firstUrl = verificationUrls.get(body.email)!;
+      const resent = await isolated
+        .post('/api/v1/auth/email/verification/resend')
+        .set('Origin', ORIGIN)
+        .set('X-Forwarded-For', nextAuthIp())
+        .send({ email: body.email });
+      expect(resent.status).toBe(200);
+      const verify = (url: string) =>
+        isolated
+          .post('/api/v1/auth/email/verify')
+          .set('Origin', ORIGIN)
+          .send({ token: new URL(url).searchParams.get('token') });
+      const obsolete = await verify(firstUrl);
+      expect(obsolete.status).toBe(400);
+      const currentUrl = verificationUrls.get(body.email)!;
+      expect((await verify(currentUrl)).status).toBe(200);
+      expect((await verify(currentUrl)).status).toBe(400);
+      const signedIn = await isolated
+        .post('/api/v1/auth/login')
+        .set('Origin', ORIGIN)
+        .set('X-Forwarded-For', nextAuthIp())
+        .send({ email: body.email, password: body.password });
+      expect(signedIn.status).toBe(200);
+      if (kind !== 'member') {
+        const orgId = signedIn.body.user.managedOrganization.publicId as string;
+        const submit = () =>
+          isolated.post(`/api/v1/organizations/${orgId}/submit`).set('Origin', ORIGIN);
+        const noDocument = await submit();
+        expect(noDocument.status).toBe(400);
+        expect(noDocument.body.code).toBe('ORGANIZATION_REQUIRED_DOCUMENT_MISSING');
+        const document = await isolated
+          .post(`/api/v1/organizations/${orgId}/documents`)
+          .set('Origin', ORIGIN)
+          .set('Content-Type', 'application/pdf')
+          .query({
+            documentType: kind === 'business' ? 'tax_certificate' : 'official_authorization',
+          })
+          .send(Buffer.from('%PDF-1.7\napplication verification\n'));
+        expect(document.status).toBe(201);
+        const noLogo = await submit();
+        expect(noLogo.status).toBe(400);
+        expect(noLogo.body.code).toBe('ORGANIZATION_LOGO_REQUIRED');
+        const logo = await sharp({
+          create: { width: 40, height: 40, channels: 3, background: '#2368ba' },
+        })
+          .png()
+          .toBuffer();
+        const uploaded = await isolated
+          .post(`/api/v1/organizations/${orgId}/logo`)
+          .set('Origin', ORIGIN)
+          .set('Content-Type', 'image/png')
+          .send(logo);
+        expect(uploaded.status).toBe(200);
+        const submitted = await submit();
+        expect(submitted.status).toBe(201);
+        expect(submitted.body.organization.status).toBe('pending_approval');
+      }
+    },
+  );
+
+  async function verifyAndLogin(email: string) {
+    const blocked = await agent
+      .post('/api/v1/auth/login')
+      .set('Origin', ORIGIN)
+      .set('X-Forwarded-For', nextAuthIp())
+      .send({ email, password: 'ValidPass12' });
+    expect(blocked.status).toBe(403);
+    expect(blocked.body.code).toBe('EMAIL_NOT_VERIFIED');
+    const verificationUrl = verificationUrls.get(email);
+    expect(Boolean(verificationUrl)).toBe(true);
+    const verified = await agent
+      .post('/api/v1/auth/email/verify')
+      .set('Origin', ORIGIN)
+      .send({ token: new URL(verificationUrl!).searchParams.get('token') });
+    expect(verified.status).toBe(200);
+    const login = await agent
+      .post('/api/v1/auth/login')
+      .set('Origin', ORIGIN)
+      .set('X-Forwarded-For', nextAuthIp())
+      .send({ email, password: 'ValidPass12' });
+    expect(login.status).toBe(200);
+    return login;
+  }
 
   async function locationIds() {
     const rows = await created.db.sql<{ province_id: string; district_id: string }[]>`

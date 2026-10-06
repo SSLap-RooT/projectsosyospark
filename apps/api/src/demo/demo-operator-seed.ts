@@ -3,6 +3,7 @@ import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
 import { DEMO_OPERATOR_ACCOUNTS, type DemoOperatorAccountDef } from './demo-catalog.js';
 import { DemoHttpError, DemoSession } from './demo-http.js';
+import { verifyDemoEmail } from './demo-verification.js';
 import {
   DEMO_BUSINESS_COVER,
   DEMO_GALLERY,
@@ -60,6 +61,7 @@ async function ensureOperatorAccount(
 
   let created = false;
   if (existing) {
+    await verifyDemoEmail(db, def.email);
     await session.json('post', '/api/v1/auth/login', {
       body: { email: def.email, password: def.password },
       expected: [200, 201],
@@ -72,6 +74,7 @@ async function ensureOperatorAccount(
     const body: Record<string, unknown> = {
       email: def.email,
       password: def.password,
+      phone: def.phone,
       legalName: def.legalName,
       addressText: def.addressText,
       provinceId: location.provinceId,
@@ -79,10 +82,12 @@ async function ensureOperatorAccount(
       termsAccepted: true,
       privacyAccepted: true,
     };
-    if (def.accountKind === 'institution') {
-      body.phone = def.phone;
-    }
     await session.json('post', path, { body, expected: 201 });
+    await verifyDemoEmail(db, def.email);
+    await session.json('post', '/api/v1/auth/login', {
+      body: { email: def.email, password: def.password },
+      expected: 200,
+    });
     created = true;
   }
 
@@ -118,6 +123,13 @@ async function ensureOperatorAccount(
       [];
     const documentPublicId =
       docs.find((item) => item.status === 'pending')?.publicId ?? docs.at(-1)?.publicId;
+    await session.binary(
+      'post',
+      `/api/v1/organizations/${org.publicId}/logo`,
+      def.accountKind === 'institution' ? DEMO_INSTITUTION_LOGO : DEMO_LOGO,
+      'image/png',
+      { expected: 200 },
+    );
     await session.json('post', `/api/v1/organizations/${org.publicId}/submit`, {
       expected: [200, 201],
     });
@@ -428,7 +440,7 @@ async function ensureOperatorCampaign(
         expected: 201,
       },
     );
-    await session.json(
+    const submittedCampaign = await session.json<{ campaign: { revision: number } }>(
       'post',
       `/api/v1/campaigns/${createdCampaign.body.campaign.publicId}/submit`,
       {
@@ -438,7 +450,7 @@ async function ensureOperatorCampaign(
     await seedop.json(
       'post',
       `/api/v1/admin/campaigns/${createdCampaign.body.campaign.publicId}/approve`,
-      { expected: [200, 201] },
+      { body: { revision: submittedCampaign.body.campaign.revision }, expected: [200, 201] },
     );
   }
   return [campaign.title];

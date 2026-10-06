@@ -21,6 +21,7 @@ import {
   promoRedeemLookupResponseSchema,
   redeemPromoCampaignSchema,
   rejectPromoCampaignSchema,
+  reviewPromoCampaignSchema,
   updatePromoCampaignSchema,
 } from '@sosyospark/contracts';
 import type { Request, Response } from 'express';
@@ -276,12 +277,15 @@ export class AdminCampaignsController {
   @UseGuards(OriginGuard, SessionGuard)
   async approve(
     @Param('publicId') publicId: string,
+    @Body(new ZodValidationPipe(reviewPromoCampaignSchema)) body: unknown,
     @CurrentAuth() auth: { user: { id: string } },
     @Res({ passthrough: true }) res: Response,
   ) {
     setNoStore(res);
     const scope = await this.locations.buildViewerScope(auth.user.id);
-    return promoCampaignResponseSchema.parse(await this.campaigns.approve(scope, publicId));
+    return promoCampaignResponseSchema.parse(
+      await this.campaigns.approve(scope, publicId, reviewPromoCampaignSchema.parse(body).revision),
+    );
   }
 
   @Post(':publicId/reject')
@@ -294,8 +298,9 @@ export class AdminCampaignsController {
   ) {
     setNoStore(res);
     const scope = await this.locations.buildViewerScope(auth.user.id);
+    const input = rejectPromoCampaignSchema.parse(body);
     return promoCampaignResponseSchema.parse(
-      await this.campaigns.reject(scope, publicId, rejectPromoCampaignSchema.parse(body).reason),
+      await this.campaigns.reject(scope, publicId, input.reason, input.revision),
     );
   }
 }

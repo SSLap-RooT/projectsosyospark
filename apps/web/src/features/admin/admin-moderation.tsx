@@ -112,12 +112,19 @@ export function ReportsView({ locale }: { locale: Locale }) {
     : m.unassigned;
 
   function act(report: Report, action: 'assign' | 'resolve') {
+    if (action === 'assign') {
+      void queue.run(
+        async () => {
+          const assigned = await assignReport(report.publicId);
+          queue.replace((item) => item.publicId === report.publicId, assigned);
+        },
+        () => {},
+      );
+      return;
+    }
     const note = reasons.get(report.publicId).trim();
     void queue.run(
-      () => {
-        if (action === 'assign') return assignReport(report.publicId);
-        return resolveReport(report.publicId, decisions[report.publicId] ?? 'no_violation', note);
-      },
+      () => resolveReport(report.publicId, decisions[report.publicId] ?? 'no_violation', note),
       () => {
         reasons.clear(report.publicId);
         setOpenId(null);
@@ -468,10 +475,14 @@ export function SanctionsView({ locale }: { locale: Locale }) {
             </button>
           }
         />
+        {saved ? (
+          <PanelBody>
+            <InlineAlert tone="success">{m.sanctionCreated}</InlineAlert>
+          </PanelBody>
+        ) : null}
         {formOpen ? (
           <PanelBody>
             {formError ? <InlineAlert>{formError}</InlineAlert> : null}
-            {saved ? <InlineAlert tone="success">{m.sanctionCreated}</InlineAlert> : null}
 
             {target ? (
               <div className="adm-sanction-target">

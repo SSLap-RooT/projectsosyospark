@@ -18,7 +18,7 @@ export default async function Page() {
         locale="en"
         messages={messages}
         title="Institution account"
-        lead="Enter the institution details. After registration you land on the Institution panel, not the member feed."
+        lead="Enter your institution details and verify your email. Then complete your application by uploading your logo and documents in the panel."
       >
         <OperatorRegisterForm locale="en" messages={messages} kind="institution" />
       </AuthLayout>

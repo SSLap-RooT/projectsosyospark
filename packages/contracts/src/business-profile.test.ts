@@ -58,6 +58,26 @@ describe('business facilities contracts', () => {
     ).toBe(false);
   });
 
+  it('allows other business types to omit food service and add their own facilities', () => {
+    expect(
+      updateBusinessFacilitiesRequestSchema.parse({
+        ...validFacilities,
+        serviceType: null,
+        customFacilities: ['  Randevulu hizmet  ', 'Otopark'],
+      }),
+    ).toMatchObject({ serviceType: null, customFacilities: ['Randevulu hizmet', 'Otopark'] });
+    for (const customFacilities of [
+      [''],
+      ['İnternet', 'internet'],
+      Array.from({ length: 21 }, (_, i) => `İmkan ${i}`),
+    ]) {
+      expect(
+        updateBusinessFacilitiesRequestSchema.safeParse({ ...validFacilities, customFacilities })
+          .success,
+      ).toBe(false);
+    }
+  });
+
   it('maps public facilities without raw extra catalog data', () => {
     const parsed = businessFacilitiesSchema.parse({
       declared: true,

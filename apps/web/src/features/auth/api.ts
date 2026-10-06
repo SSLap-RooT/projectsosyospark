@@ -164,20 +164,18 @@ export async function register(input: RegisterRequest): Promise<RegistrationPend
 
 export async function registerBusiness(
   input: RegisterBusinessRequest,
-): Promise<AuthSuccessResponse> {
-  const result = await postJson('/api/v1/auth/register/business', input, parseAuthSuccess);
-  clearClientSession();
-  primeClientSession(result.user);
-  return result;
+): Promise<RegistrationPendingResponse> {
+  return postJson('/api/v1/auth/register/business', input, (json) =>
+    registrationPendingResponseSchema.parse(json),
+  );
 }
 
 export async function registerInstitution(
   input: RegisterInstitutionRequest,
-): Promise<AuthSuccessResponse> {
-  const result = await postJson('/api/v1/auth/register/institution', input, parseAuthSuccess);
-  clearClientSession();
-  primeClientSession(result.user);
-  return result;
+): Promise<RegistrationPendingResponse> {
+  return postJson('/api/v1/auth/register/institution', input, (json) =>
+    registrationPendingResponseSchema.parse(json),
+  );
 }
 
 export async function login(input: LoginRequest): Promise<AuthSuccessResponse> {

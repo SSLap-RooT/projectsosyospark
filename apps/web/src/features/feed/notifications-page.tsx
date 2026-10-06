@@ -1,10 +1,6 @@
 'use client';
 
-import {
-  notificationOkResponseSchema,
-  notificationsResponseSchema,
-  type Notification,
-} from '@sosyospark/contracts';
+import { notificationsResponseSchema, type Notification } from '@sosyospark/contracts';
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
@@ -31,7 +27,16 @@ import {
   RowSkeleton,
   UserAvatar,
 } from '../../components/ui';
-import { authPath, eventPath, postPath, publicUserPath, systemMessagePath } from '../auth/routes';
+import {
+  authPath,
+  campaignPath,
+  eventPath,
+  organizationPath,
+  postPath,
+  publicUserPath,
+  systemMessagePath,
+} from '../auth/routes';
+import { markNotificationRead, markAllNotificationsRead } from './feed-api';
 import type { Locale, Messages } from '../locale';
 
 type Kind = 'default' | 'like' | 'comment' | 'money' | 'warn';
@@ -82,6 +87,12 @@ function iconFor(type: string) {
  */
 function targetFor(item: Notification, locale: Locale, homeHref: string): string | null {
   switch (item.type) {
+    case 'organization_announcement':
+      return typeof item.metadata.organizationSlug === 'string'
+        ? `${organizationPath(locale, item.metadata.organizationSlug)}?tab=announcements#announcement-${item.entityPublicId ?? ''}`
+        : null;
+    case 'organization_campaign':
+      return item.entityPublicId ? campaignPath(locale, item.entityPublicId) : null;
     case 'system_message':
       if (item.metadata.ctaPath === '/pasaport' && item.entityType === null) return '/pasaport';
       return item.entityType === 'system_message' && item.entityPublicId
@@ -215,6 +226,25 @@ export function NotificationItem({
 }
 
 function notificationClause(item: Notification, locale: Locale, messages: Messages): string {
+  if (item.type === 'organization_announcement' || item.type === 'organization_campaign') {
+    const name =
+      typeof item.metadata.organizationName === 'string' ? item.metadata.organizationName : '';
+    const title = typeof item.metadata.title === 'string' ? item.metadata.title : '';
+    const campaign = item.type === 'organization_campaign';
+    const action =
+      locale === 'en'
+        ? campaign
+          ? 'published a campaign'
+          : 'published an announcement'
+        : locale === 'de'
+          ? campaign
+            ? 'hat eine Kampagne veröffentlicht'
+            : 'hat eine Mitteilung veröffentlicht'
+          : campaign
+            ? 'yeni bir kampanya yayınladı'
+            : 'yeni bir duyuru yayınladı';
+    return `${name} ${action}${title ? `: ${title}` : '.'}`;
+  }
   if (item.type === 'system_message') {
     const subject = item.metadata.subject;
     const body = item.metadata.body;
@@ -306,12 +336,12 @@ export function NotificationsPage({
   }
 
   async function markRead(publicId: string) {
-    const response = await fetch(`/api/v1/notifications/${publicId}/read`, {
-      method: 'POST',
-      credentials: 'include',
-    });
-    if (!response.ok) return;
-    notificationOkResponseSchema.parse(await response.json());
+    try {
+      await markNotificationRead(publicId);
+    } catch {
+      setError(messages.shell.errorBody);
+      return;
+    }
     setItems((current) =>
       (current ?? []).map((item) =>
         item.publicId === publicId ? { ...item, readAt: new Date().toISOString() } : item,
@@ -322,16 +352,13 @@ export function NotificationsPage({
   async function readAll() {
     setBusy(true);
     try {
-      const response = await fetch('/api/v1/notifications/read-all', {
-        method: 'POST',
-        credentials: 'include',
-      });
-      if (!response.ok) return;
-      notificationOkResponseSchema.parse(await response.json());
+      await markAllNotificationsRead();
       const now = new Date().toISOString();
       setItems((current) =>
         (current ?? []).map((item) => ({ ...item, readAt: item.readAt ?? now })),
       );
+    } catch {
+      setError(messages.shell.errorBody);
     } finally {
       setBusy(false);
     }

@@ -5,6 +5,7 @@ import { SurveyApiError } from './survey-api';
 export const interestCopy = {
   tr: {
     title: 'İlgi Alanları',
+    records: 'İlgi alanı listesi',
     lead: 'Kullanıcıların sosyal profilinde ve eşleştirmelerde kullanılan ilgi alanlarını yönetin.',
     add: 'Yeni İlgi Alanı Ekle',
     edit: 'Düzenle',
@@ -43,7 +44,7 @@ export const interestCopy = {
     links: 'Öneri bağlantısı',
     inUse:
       'Bu ilgi alanı cevaplara, kullanıcı puanlarına veya önerilere bağlı olduğu için silinemez. Mevcut bağlantıları korumak için pasife alabilirsiniz.',
-    noCategory: 'Önce aşağıdaki kategori ve anket ayarlarından bir kategori ekleyin.',
+    noCategory: 'Önce Kategoriler sekmesinden bir kategori ekleyin.',
     invalidName: 'Ad 2 ile 120 karakter arasında olmalıdır.',
     invalidPosition: 'Sıra 0 ile 10.000 arasında bir tam sayı olmalıdır.',
     invalidCategory: 'Lütfen bir kategori seçin.',
@@ -65,6 +66,7 @@ export const interestCopy = {
   },
   en: {
     title: 'Interests',
+    records: 'Interest list',
     lead: 'Manage the interests used in social profiles and matching.',
     add: 'Add New Interest',
     edit: 'Edit',
@@ -104,7 +106,7 @@ export const interestCopy = {
     links: 'Recommendation links',
     inUse:
       'This interest is linked to answers, user scores or recommendations and cannot be deleted. You can deactivate it to retain those links.',
-    noCategory: 'First add a category in the category and survey settings below.',
+    noCategory: 'First add a category in the Categories tab.',
     invalidName: 'The name must contain 2 to 120 characters.',
     invalidPosition: 'Order must be a whole number between 0 and 10,000.',
     invalidCategory: 'Choose a category.',
@@ -125,6 +127,7 @@ export const interestCopy = {
   },
   de: {
     title: 'Interessen',
+    records: 'Interessenliste',
     lead: 'Verwalten Sie Interessen für Sozialprofile und das Matching.',
     add: 'Neues Interesse hinzufügen',
     edit: 'Bearbeiten',
@@ -164,7 +167,7 @@ export const interestCopy = {
     links: 'Empfehlungsverknüpfungen',
     inUse:
       'Dieses Interesse ist mit Antworten, Nutzerbewertungen oder Empfehlungen verknüpft und kann nicht gelöscht werden. Sie können es deaktivieren.',
-    noCategory: 'Fügen Sie zuerst unten in den Einstellungen eine Kategorie hinzu.',
+    noCategory: 'Fügen Sie zuerst im Tab Kategorien eine Kategorie hinzu.',
     invalidName: 'Der Name muss 2 bis 120 Zeichen enthalten.',
     invalidPosition: 'Die Reihenfolge muss eine ganze Zahl zwischen 0 und 10.000 sein.',
     invalidCategory: 'Wählen Sie eine Kategorie.',

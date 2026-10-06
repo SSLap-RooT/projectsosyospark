@@ -5,7 +5,9 @@ import type {
   OrganizationAnnouncementsQuery,
   UpdateOrganizationAnnouncement,
 } from '@sosyospark/contracts';
-import type { DatabaseClient } from '@sosyospark/database';
+import { notifyAnnouncementFollowers, type DatabaseClient } from '@sosyospark/database';
+import { NotificationsService } from '../notifications/notifications.service.js';
+import { ModerationService } from '../moderation/moderation.service.js';
 import { RateLimitService } from '../auth/rate-limit.service.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { canManageOrganization } from './organization-policy.js';
@@ -47,6 +49,8 @@ export class AnnouncementsService {
     @Inject(DATABASE_CLIENT) private readonly database: DatabaseClient,
     @Inject(OrganizationsRepository) private readonly organizations: OrganizationsRepository,
     @Inject(RateLimitService) private readonly rateLimit: RateLimitService,
+    @Inject(NotificationsService) private readonly notifications: NotificationsService,
+    @Inject(ModerationService) private readonly moderation: ModerationService,
   ) {}
 
   async listPublic(scope: ViewerScope, slug: string, query: OrganizationAnnouncementsQuery) {
@@ -94,6 +98,7 @@ export class AnnouncementsService {
   ): Promise<OrganizationAnnouncement> {
     await this.rateLimit.assertUserAction(userId, 'announcement.create', 20, 3600);
     const org = await this.requireManager(userId, organizationPublicId);
+    await this.moderation.assertMutationAllowed(userId, 'organization_actions');
     const inserted = (
       await this.database.sql<{ public_id: string }[]>`
         insert into organization_announcements (
@@ -114,6 +119,7 @@ export class AnnouncementsService {
     input: UpdateOrganizationAnnouncement,
   ): Promise<OrganizationAnnouncement> {
     await this.requireManager(userId, organizationPublicId);
+    await this.moderation.assertMutationAllowed(userId, 'organization_actions');
     const current = await this.requireOwned(organizationPublicId, announcementPublicId);
     if (current.status === 'archived') throw announcementNotFound();
     await this.database.sql`
@@ -133,16 +139,19 @@ export class AnnouncementsService {
     announcementPublicId: string,
   ): Promise<OrganizationAnnouncement> {
     await this.requireManager(userId, organizationPublicId);
+    await this.moderation.assertMutationAllowed(userId, 'organization_actions');
     const current = await this.requireOwned(organizationPublicId, announcementPublicId);
     if (current.status === 'archived') throw announcementNotFound();
-    await this.database.sql`
-      update organization_announcements
-      set status = 'published',
-        published_at = coalesce(published_at, now()),
-        archived_at = null,
-        updated_at = now()
-      where public_id = ${announcementPublicId}
-    `;
+    const delivered = await this.database.sql.begin(async (sql) => {
+      const updated = await sql`
+        update organization_announcements
+        set status = 'published', published_at = coalesce(published_at, now()), archived_at = null, updated_at = now()
+        where public_id = ${announcementPublicId} and status in ('draft', 'published') returning id
+      `;
+      if (!updated.length) throw announcementNotFound();
+      return notifyAnnouncementFollowers(sql, announcementPublicId);
+    });
+    this.notifications.announceCommitted(delivered);
     return this.requireByPublicId(announcementPublicId);
   }
 
@@ -152,6 +161,7 @@ export class AnnouncementsService {
     announcementPublicId: string,
   ): Promise<OrganizationAnnouncement> {
     await this.requireManager(userId, organizationPublicId);
+    await this.moderation.assertMutationAllowed(userId, 'organization_actions');
     await this.requireOwned(organizationPublicId, announcementPublicId);
     await this.database.sql`
       update organization_announcements
@@ -164,7 +174,11 @@ export class AnnouncementsService {
   private async requireManager(userId: string, organizationPublicId: string) {
     const profiles = await this.organizations.profilesForManage(organizationPublicId, userId);
     const role = profiles[0]?.viewerRole ?? null;
-    if (!canManageOrganization(role) || profiles[0]?.organizationStatus !== 'active') {
+    if (
+      !canManageOrganization(role) ||
+      profiles[0]?.organizationStatus !== 'active' ||
+      profiles[0]?.status !== 'active'
+    ) {
       throw announcementNotFound();
     }
     return {

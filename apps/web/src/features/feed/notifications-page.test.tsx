@@ -5,6 +5,50 @@ import { getMessages } from '../locale';
 import { NotificationItem } from './notifications-page';
 
 describe('NotificationItem system messages', () => {
+  it.each([
+    [
+      'organization_announcement',
+      '/isletmeler/ada-kahve?tab=announcements#announcement-00000000-0000-4000-8000-000000000002',
+      'duyuru',
+    ],
+    ['organization_campaign', '/kampanyalar/00000000-0000-4000-8000-000000000002', 'kampanya'],
+  ] as const)(
+    'links %s to the published content with its organization and title',
+    (type, href, label) => {
+      const item: Notification = {
+        publicId: '00000000-0000-4000-8000-000000000001',
+        type,
+        entityType:
+          type === 'organization_campaign' ? 'promo_campaign' : 'organization_announcement',
+        entityPublicId: '00000000-0000-4000-8000-000000000002',
+        titleKey: `notifications.${type}.title`,
+        messageKey: `notifications.${type}.message`,
+        metadata: {
+          organizationSlug: 'ada-kahve',
+          organizationName: 'Ada Kahve',
+          title: 'Yeni sezon',
+        },
+        actor: null,
+        readAt: null,
+        createdAt: '2026-10-01T12:00:00.000Z',
+      };
+      render(
+        <ul>
+          <NotificationItem
+            item={item}
+            locale="tr"
+            messages={getMessages('tr')}
+            homeHref="/"
+            onMarkRead={vi.fn()}
+          />
+        </ul>,
+      );
+      const link = screen.getByRole('link');
+      expect(link).toHaveAttribute('href', href);
+      expect(link).toHaveTextContent(`Ada Kahve yeni bir ${label} yayınladı: Yeni sezon`);
+    },
+  );
+
   it('links passport awards to the passport without a system message entity', () => {
     const item: Notification = {
       publicId: '00000000-0000-4000-8000-000000000001',

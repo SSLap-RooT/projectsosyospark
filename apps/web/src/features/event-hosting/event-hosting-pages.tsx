@@ -823,9 +823,7 @@ export function AdminHostingPage({ locale }: { locale: Locale }) {
   }
   const candidates = detail?.mode === 'sealed_hosting_bid' ? detail.bids : detail?.offers;
   const assignmentBlocksSelection = Boolean(
-    detail?.assignment &&
-    (detail.financialModel !== 'participation_credits' ||
-      ['active', 'provisional'].includes(detail.assignment.status)),
+    detail?.assignment && ['active', 'provisional'].includes(detail.assignment.status),
   );
   const filteredRounds = rounds?.filter(
     (round) =>
@@ -1033,9 +1031,12 @@ export function AdminHostingPage({ locale }: { locale: Locale }) {
                                         disabled={
                                           busy ||
                                           assignmentBlocksSelection ||
-                                          (detail.financialModel === 'participation_credits' &&
-                                            (detail.status !== 'closed' ||
-                                              candidate.status !== 'submitted'))
+                                          !['closed', 'payment_defaulted'].includes(
+                                            detail.status,
+                                          ) ||
+                                          candidate.status !== 'submitted' ||
+                                          ('eligibility' in candidate &&
+                                            !candidate.eligibility.eligible)
                                         }
                                         onClick={() => void choose(candidate.publicId)}
                                       >
@@ -1242,7 +1243,8 @@ function Fact({ label, value }: { label: string; value: string }) {
 
 function adminFacilityLabel(locale: Locale, key: string): string {
   const facilities = businessFacilitiesCopy[locale];
-  if (key === 'serviceType') return facilities.serviceType;
+  if (key === 'serviceType')
+    return locale === 'en' ? 'Service type' : locale === 'de' ? 'Serviceart' : 'Servis Türü';
   return key in facilities.fields
     ? facilities.fields[key as keyof typeof facilities.fields].label
     : adminHostingCopy[locale].otherFacility;

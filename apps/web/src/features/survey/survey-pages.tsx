@@ -513,12 +513,13 @@ export function AdminSurveyPage({ locale }: { locale: Locale }) {
     return <ForbiddenBlock title={t.questions} description={t.forbidden} />;
   }
 
-  async function run(task: () => Promise<unknown>) {
+  async function run(task: () => Promise<unknown>, onSaved?: () => void) {
     // Çift tıklama aynı kaydı iki kez göndermemeli.
     if (busy) return;
     setBusy(true);
     try {
       await task();
+      onSaved?.();
       await load();
     } catch (caught) {
       setError(interestError(locale, caught));
@@ -618,7 +619,7 @@ export function AdminSurveyPage({ locale }: { locale: Locale }) {
   );
 }
 
-type SurveyRun = (task: () => Promise<unknown>) => Promise<void>;
+type SurveyRun = (task: () => Promise<unknown>, onSaved?: () => void) => Promise<void>;
 
 function SurveyCategoriesPanel({
   locale,
@@ -641,14 +642,16 @@ function SurveyCategoriesPanel({
           className="ss-form"
           onSubmit={(event) => {
             event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            void run(() =>
-              createAdminSurveyCategory({
-                slug: surveyInternalSlug(String(form.get('name') ?? '')),
-                name: String(form.get('name') ?? ''),
-              }),
+            const element = event.currentTarget;
+            const form = new FormData(element);
+            void run(
+              () =>
+                createAdminSurveyCategory({
+                  slug: surveyInternalSlug(String(form.get('name') ?? '')),
+                  name: String(form.get('name') ?? ''),
+                }),
+              () => element.reset(),
             );
-            event.currentTarget.reset();
           }}
         >
           <div className="ss-form__grid">
@@ -750,18 +753,20 @@ function SurveyQuestionsPanel({
           className="ss-form"
           onSubmit={(event) => {
             event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            void run(() =>
-              createAdminSurveyQuestion({
-                slug: surveyInternalSlug(String(form.get('prompt') ?? '')),
-                prompt: String(form.get('prompt') ?? ''),
-                helpText: String(form.get('helpText') ?? '').trim() || null,
-                kind: String(form.get('kind') ?? 'multi_select') as SurveyQuestionKind,
-                required: form.get('required') === 'on',
-                position: Number(form.get('position') ?? 0),
-              }),
+            const element = event.currentTarget;
+            const form = new FormData(element);
+            void run(
+              () =>
+                createAdminSurveyQuestion({
+                  slug: surveyInternalSlug(String(form.get('prompt') ?? '')),
+                  prompt: String(form.get('prompt') ?? ''),
+                  helpText: String(form.get('helpText') ?? '').trim() || null,
+                  kind: String(form.get('kind') ?? 'multi_select') as SurveyQuestionKind,
+                  required: form.get('required') === 'on',
+                  position: Number(form.get('position') ?? 0),
+                }),
+              () => element.reset(),
             );
-            event.currentTarget.reset();
           }}
         >
           <div className="ss-form__grid">
@@ -915,15 +920,17 @@ function SurveyOptionsPanel({
           className="ss-form"
           onSubmit={(event) => {
             event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            void run(() =>
-              createAdminSurveyOption({
-                questionPublicId: String(form.get('questionPublicId') ?? ''),
-                label: String(form.get('label') ?? ''),
-                position: Number(form.get('position') ?? 0),
-              }),
+            const element = event.currentTarget;
+            const form = new FormData(element);
+            void run(
+              () =>
+                createAdminSurveyOption({
+                  questionPublicId: String(form.get('questionPublicId') ?? ''),
+                  label: String(form.get('label') ?? ''),
+                  position: Number(form.get('position') ?? 0),
+                }),
+              () => element.reset(),
             );
-            event.currentTarget.reset();
           }}
         >
           <div className="ss-form__grid">
@@ -1056,17 +1063,18 @@ function SurveyOptionsPanel({
                 className="ss-form admin-social-profile-weight-form"
                 onSubmit={(event: FormEvent<HTMLFormElement>) => {
                   event.preventDefault();
-                  const form = new FormData(event.currentTarget);
+                  const element = event.currentTarget;
+                  const form = new FormData(element);
                   const interestPublicId = String(form.get('interestPublicId') ?? '');
                   const weight = Number(form.get('weight') ?? 3);
                   const nextWeights = [
                     ...option.weights.filter((item) => item.interestPublicId !== interestPublicId),
                     { interestPublicId, weight },
                   ];
-                  void run(() =>
-                    putAdminSurveyOptionWeights(option.publicId, { weights: nextWeights }),
+                  void run(
+                    () => putAdminSurveyOptionWeights(option.publicId, { weights: nextWeights }),
+                    () => element.reset(),
                   );
-                  event.currentTarget.reset();
                 }}
               >
                 <div className="ss-form__grid">

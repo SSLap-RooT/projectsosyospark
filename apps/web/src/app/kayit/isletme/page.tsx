@@ -22,7 +22,7 @@ export default async function Page() {
         locale="tr"
         messages={messages}
         title="İşletme hesabı"
-        lead="İşletme bilgilerini doldur. Kayıttan sonra İşletme Paneli açılır; üye akışına yönlendirilmezsin."
+        lead="İşletme bilgilerinizi girip e-posta adresinizi doğrulayın. Ardından panelde logo ve belgelerinizi yükleyerek başvurunuzu tamamlayın."
       >
         <OperatorRegisterForm locale="tr" messages={messages} kind="business" />
       </AuthLayout>

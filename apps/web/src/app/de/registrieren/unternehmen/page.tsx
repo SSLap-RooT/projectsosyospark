@@ -18,7 +18,7 @@ export default async function Page() {
         locale="de"
         messages={messages}
         title="Unternehmenskonto"
-        lead="Geben Sie die Unternehmensdaten ein. Nach der Registrierung öffnet sich der Unternehmensbereich, nicht der Mitglieder-Feed."
+        lead="Geben Sie Ihre Unternehmensdaten ein und bestätigen Sie Ihre E-Mail. Vervollständigen Sie anschließend Ihren Antrag im Verwaltungsbereich mit Logo und Unterlagen."
       >
         <OperatorRegisterForm locale="de" messages={messages} kind="business" />
       </AuthLayout>

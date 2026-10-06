@@ -22,7 +22,7 @@ export default async function Page() {
         locale="tr"
         messages={messages}
         title="Kurum hesabı"
-        lead="Kurum bilgilerini doldur. Kayıttan sonra Kurum Paneli açılır; üye akışına yönlendirilmezsin."
+        lead="Kurum bilgilerinizi girip e-posta adresinizi doğrulayın. Ardından panelde logo ve belgelerinizi yükleyerek başvurunuzu tamamlayın."
       >
         <OperatorRegisterForm locale="tr" messages={messages} kind="institution" />
       </AuthLayout>

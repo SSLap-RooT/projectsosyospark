@@ -47,6 +47,7 @@ async function fillRegisterForm(locale: Locale, password: string, username = 'ad
     screen.getByRole('textbox', { name: new RegExp(messages.auth.usernameLabel, 'i') }),
     username,
   );
+  await user.type(requiredInput('phone'), '0555 111 22 33');
   await user.type(requiredInput('firstName'), 'Ada');
   await user.type(requiredInput('lastName'), 'Lovelace');
   await user.type(
@@ -109,6 +110,7 @@ describe('RegisterForm', () => {
     expect(registerMock).toHaveBeenCalledWith(
       expect.objectContaining({
         password: 'ValidPass12',
+        phone: '+905551112233',
         termsAccepted: true,
         privacyAccepted: true,
         // Doğrulama e-postası bağlantısı arayüz diline göre üretilir.
