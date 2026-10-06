@@ -463,6 +463,92 @@ describe('API campaigns and system messages', () => {
     expect(rail.body.ads.length).toBeLessThanOrEqual(2);
   });
 
+  it('preserves terms for participation inserts from the previous release during rollout and rollback', async () => {
+    const owner = await signedInAt('legacyown');
+    const member = await signedInAt('legacymem');
+    const admin = await signedInAt('legacyadm');
+    await makeSuperAdmin(admin.userId);
+    const org = await createActiveBusiness(owner, admin);
+    const endsAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    const draft = await owner.agent
+      .post('/api/v1/campaigns')
+      .set('Origin', ORIGIN)
+      .send({
+        organizationProfilePublicId: org.profiles[0]!.publicId,
+        title: 'Geçiş kampanyası',
+        description: 'Eski ve yeni sürüm için katılım koşulları.',
+        benefitText: 'Bir kahve ücretsiz',
+        termsText: 'Katılım anındaki koşullar geçerlidir.',
+        category: 'beverage',
+        provinceId: antalyaProvinceId,
+        districtId: muratpasaDistrictId,
+        startsAt: new Date(Date.now() - 60_000).toISOString(),
+        endsAt,
+      });
+    expect(draft.status).toBe(201);
+    const id = draft.body.campaign.publicId as string;
+    const submitted = await owner.agent
+      .post(`/api/v1/campaigns/${id}/submit`)
+      .set('Origin', ORIGIN);
+    expect(submitted.status).toBe(201);
+    expect(
+      (
+        await admin.agent
+          .post(`/api/v1/admin/campaigns/${id}/approve`)
+          .set('Origin', ORIGIN)
+          .send({ revision: submitted.body.campaign.revision })
+      ).status,
+    ).toBe(201);
+
+    const [legacy] = await created.db.sql<{ public_id: string }[]>`
+      insert into promo_campaign_participations (campaign_id, user_id, code, status, expires_at)
+      select id, ${member.userId}, 'SPK-LGCYAA', 'issued', ends_at
+      from promo_campaigns where public_id = ${id}
+      returning public_id
+    `;
+    expect(legacy).toBeDefined();
+    const participation = await member.agent.get('/api/v1/campaigns/mine');
+    expect(participation.status).toBe(200);
+    const original = participation.body.participations.find(
+      (item: { publicId: string }) => item.publicId === legacy!.public_id,
+    );
+    expect(original).toMatchObject({
+      campaignTitle: 'Geçiş kampanyası',
+      benefitText: 'Bir kahve ücretsiz',
+      termsText: 'Katılım anındaki koşullar geçerlidir.',
+      expiresAt: endsAt,
+    });
+    expect(
+      (
+        await owner.agent
+          .patch(`/api/v1/campaigns/${id}`)
+          .set('Origin', ORIGIN)
+          .send({ benefitText: 'Yeni katılımcıya yüzde on indirim' })
+      ).status,
+    ).toBe(200);
+    const preserved = await member.agent.get('/api/v1/campaigns/mine');
+    expect(
+      preserved.body.participations.find(
+        (item: { publicId: string }) => item.publicId === legacy!.public_id,
+      ),
+    ).toMatchObject({
+      campaignTitle: original.campaignTitle,
+      benefitText: original.benefitText,
+      termsText: original.termsText,
+      expiresAt: original.expiresAt,
+    });
+    await expect(created.db.sql`
+      update promo_campaign_participations set terms_text = 'Changed after issue'
+      where public_id = ${legacy!.public_id}
+    `).rejects.toMatchObject({ message: 'CAMPAIGN_PARTICIPATION_TERMS_IMMUTABLE' });
+    const redeemed = await owner.agent
+      .post('/api/v1/campaigns/redeem')
+      .set('Origin', ORIGIN)
+      .send({ code: 'SPK-LGCYAA' });
+    expect(redeemed.status).toBe(201);
+    expect(redeemed.body.participation.status).toBe('redeemed');
+  });
+
   it('publishes scheduled campaigns once, respects preferences, and keeps concurrent edits pending', async () => {
     const owner = await signedInAt('schedown');
     const follower = await signedInAt('schedfol');
