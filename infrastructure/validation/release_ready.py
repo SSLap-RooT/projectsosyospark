@@ -90,6 +90,31 @@ def failure_output(error, report=None):
                 text = (report / name).read_text(errors='replace')
             except OSError:
                 continue
+            if name == 'deployment.log':
+                # The discovery record can be larger than the entire log tail.
+                # Preserve unittest failures and concise counts before that tail.
+                lines = text.splitlines()
+                for index, line in enumerate(lines):
+                    if line.startswith(('FAIL: ', 'ERROR: ')):
+                        end = index + 1
+                        while end < len(lines) and not lines[end].startswith(
+                                ('======================================================================',
+                                 'DEPLOYMENT_RESULT=')):
+                            end += 1
+                        detail = '\n'.join(lines[index:end])
+                        print('DEPLOYMENT_FAILURE=' + redact(detail)[:12000],
+                              file=sys.stderr, flush=True)
+                    elif line.startswith('DEPLOYMENT_RESULT='):
+                        try:
+                            record = json.loads(line.removeprefix('DEPLOYMENT_RESULT='))
+                            summary = {key: record.get(key) for key in
+                                       ('status', 'tests', 'skipped', 'failed', 'modules')}
+                            print('DEPLOYMENT_SUMMARY=' + json.dumps(redact_record(summary))[:12000],
+                                  file=sys.stderr, flush=True)
+                        except (ValueError, TypeError, AttributeError):
+                            print('DEPLOYMENT_RESULT_UNREADABLE', file=sys.stderr, flush=True)
+                text = '\n'.join(line for line in lines
+                                 if not line.startswith('DEPLOYMENT_RESULT='))
             print(name + ' (redacted tail):\n' + redact(text)[-32768:],
                   file=sys.stderr, flush=True)
 

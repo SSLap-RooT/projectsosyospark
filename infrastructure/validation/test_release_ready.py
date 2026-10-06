@@ -15,6 +15,30 @@ SPEC.loader.exec_module(runner)
 
 
 class RunnerTests(unittest.TestCase):
+    def test_failure_output_preserves_deployment_failure_before_long_discovery_record(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory)
+            record = dict(status='failed', tests=542, skipped=0, failed=1,
+                          modules={'test_smoke_preflight': 6},
+                          test_ids=['long-passed-test-name-' * 100] * 50)
+            (report / 'deployment.log').write_text(
+                'FAIL: test_verifier_sql_read_only_contract (test_smoke_preflight.PreflightTests)\n'
+                '----------------------------------------------------------------------\n'
+                'AssertionError: revoked role accepted token="private-deployment-value"\n'
+                '======================================================================\n'
+                + 'passed output\n' * 4000
+                + 'DEPLOYMENT_RESULT=' + json.dumps(record) + '\n')
+            output = io.StringIO()
+            with redirect_stderr(output):
+                runner.failure_output(ValueError('PORTABLE_CHECK_FAILED'), report)
+            text = output.getvalue()
+            self.assertIn('DEPLOYMENT_FAILURE=FAIL: test_verifier_sql_read_only_contract', text)
+            self.assertIn('AssertionError: revoked role accepted', text)
+            self.assertIn('DEPLOYMENT_SUMMARY=', text)
+            self.assertIn('"failed": 1', text)
+            self.assertNotIn('private-deployment-value', text)
+            self.assertNotIn('long-passed-test-name', text)
+
     def test_failure_output_keeps_failed_assertions_outside_log_tail_redacted(self):
         with tempfile.TemporaryDirectory() as directory:
             report = Path(directory)
