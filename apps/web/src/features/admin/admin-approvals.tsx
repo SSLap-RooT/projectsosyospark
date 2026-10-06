@@ -582,6 +582,16 @@ function OrganizationStatusQueue({
               >
                 <section>
                   <h3 className="adm-detail__title">{c.applicationSection}</h3>
+                  {organization.profiles[0]?.logoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      className="adm-application-logo"
+                      src={`/api/v1/admin/organizations/${organization.publicId}/logo`}
+                      alt={organization.profiles[0].displayName}
+                      width={96}
+                      height={96}
+                    />
+                  ) : null}
                   <DescriptionList>
                     <DescriptionItem label={c.legalName}>{organization.legalName}</DescriptionItem>
                     <DescriptionItem label={c.registrationNumber}>

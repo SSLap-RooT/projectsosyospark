@@ -91,7 +91,7 @@ export function AdminInterestsPanel({
 
   return (
     <Panel aria-label={t.title}>
-      <PanelHead title={t.title} description={t.lead} />
+      <PanelHead title={t.records} description={t.lead} />
       <PanelBody>
         <div className={styles.toolbar}>
           <label className="ss-label">

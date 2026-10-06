@@ -57,6 +57,23 @@ async function openReport(item: ModerationReport) {
 }
 
 describe('moderation report actions', () => {
+  it('keeps the report and draft decision open after taking responsibility', async () => {
+    const user = await openReport(report());
+    const dialog = within(screen.getByRole('dialog'));
+    await user.type(dialog.getByLabelText('Gerekçe'), 'İnceleme notu korunmalı');
+    await user.selectOptions(dialog.getByLabelText('Uygulanacak karar'), 'remove_message');
+    network.mockResolvedValueOnce(
+      response({ report: report({ status: 'reviewing', assignedAdminUserId: nextId }) }),
+    );
+
+    await user.click(dialog.getByRole('button', { name: 'Üstlen' }));
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'Üstlen' })).toBeEnabled());
+    expect(screen.getByRole('dialog')).toBeVisible();
+    expect(dialog.getByLabelText('Gerekçe')).toHaveValue('İnceleme notu korunmalı');
+    expect(dialog.getByLabelText('Uygulanacak karar')).toHaveValue('remove_message');
+    expect(dialog.getByText('İnceleniyor', { exact: true })).toBeVisible();
+  });
+
   it('applies a selected removal decision with its explanation', async () => {
     const user = await openReport(report());
     const dialog = within(screen.getByRole('dialog'));

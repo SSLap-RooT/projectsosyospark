@@ -941,6 +941,40 @@
   margin: 0;
   color: var(--ss-color-text-secondary);
   font-size: var(--ss-font-size-sm);
+  font-weight: var(--ss-font-weight-regular);
+  line-height: 1.5;
+}
+
+.ss-form input[type='file'] {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: var(--ss-touch-min);
+  padding: 0.35rem;
+  border: 1px solid var(--ss-color-control-border, var(--ss-color-border-subtle));
+  border-radius: var(--ss-radius-md);
+  background: var(--ss-color-control-bg, var(--ss-color-bg-muted));
+  color: var(--ss-color-text-secondary);
+  font: inherit;
+  font-size: var(--ss-font-size-sm);
+}
+
+.ss-form input[type='file']::file-selector-button {
+  min-height: var(--ss-touch-min);
+  padding: 0.5rem 0.75rem;
+  margin-inline-end: 0.75rem;
+  border: 1px solid var(--ss-color-border-default);
+  border-radius: var(--ss-radius-sm);
+  background: var(--ss-color-bg-surface);
+  color: var(--ss-color-text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ss-form input[type='file']:disabled::file-selector-button {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 .ss-form__span {
@@ -954,6 +988,9 @@
 .ss-form input:not([type='checkbox']):not([type='radio']):not([type='file']),
 .ss-form select,
 .ss-form textarea,
+.ss-label > input:not([type='checkbox']):not([type='radio']):not([type='file']),
+.ss-label > select,
+.ss-label > textarea,
 .ss-control {
   width: 100%;
   min-height: var(--ss-touch-min);
@@ -967,6 +1004,7 @@
 }
 
 .ss-form textarea,
+.ss-label > textarea,
 textarea.ss-control {
   min-height: 6rem;
   resize: vertical;
@@ -974,6 +1012,7 @@ textarea.ss-control {
 }
 
 .ss-form select,
+.ss-label > select,
 select.ss-control {
   appearance: none;
   padding-right: 2rem;
@@ -986,6 +1025,10 @@ select.ss-control {
 .ss-form input:hover:not(:disabled):not([type='checkbox']):not([type='radio']):not([type='file']),
 .ss-form select:hover:not(:disabled),
 .ss-form textarea:hover:not(:disabled),
+.ss-label
+  > input:hover:not(:disabled):not([type='checkbox']):not([type='radio']):not([type='file']),
+.ss-label > select:hover:not(:disabled),
+.ss-label > textarea:hover:not(:disabled),
 .ss-control:hover:not(:disabled) {
   border-color: var(--ss-color-border);
 }
@@ -1000,6 +1043,9 @@ select.ss-control {
 .ss-form input:focus-visible,
 .ss-form select:focus-visible,
 .ss-form textarea:focus-visible,
+.ss-label > input:focus-visible,
+.ss-label > select:focus-visible,
+.ss-label > textarea:focus-visible,
 .ss-control:focus-visible {
   background: var(--ss-color-bg-surface);
   border-color: var(--ss-color-brand-400);
@@ -1010,6 +1056,9 @@ select.ss-control {
 :root:not([data-theme='dark']) .ss-form input:focus-visible,
 :root:not([data-theme='dark']) .ss-form select:focus-visible,
 :root:not([data-theme='dark']) .ss-form textarea:focus-visible,
+:root:not([data-theme='dark']) .ss-label > input:focus-visible,
+:root:not([data-theme='dark']) .ss-label > select:focus-visible,
+:root:not([data-theme='dark']) .ss-label > textarea:focus-visible,
 :root:not([data-theme='dark']) .ss-control:focus-visible {
   border-color: var(--ss-color-primary);
   outline-color: color-mix(in srgb, var(--ss-color-primary) 30%, transparent);
@@ -1698,4 +1747,13 @@ select.ss-control {
   .ss-table--stack .ss-table__num {
     text-align: right;
   }
+}
+
+.adm-application-logo {
+  display: block;
+  width: 96px;
+  height: 96px;
+  object-fit: contain;
+  border-radius: var(--ss-radius-md);
+  margin-block-end: var(--ss-space-4);
 }

@@ -228,15 +228,17 @@ export class OrganizationsService {
     const org = await this.organizations.organizationType(publicId);
     if (!org) throw notFound();
     const docs = await this.organizations.documents(publicId, userId);
-    const accountKind = await this.organizations.accountKindForUser(userId);
-    const required =
-      org.type === 'business'
-        ? 'tax_certificate'
-        : accountKind === 'institution'
-          ? null
-          : 'official_authorization';
-    if (required && !docs.some((doc) => doc.documentType === required)) {
+    const required = org.type === 'business' ? 'tax_certificate' : 'official_authorization';
+    if (
+      !docs.some(
+        (doc) => doc.documentType === required && ['pending', 'accepted'].includes(doc.status),
+      )
+    ) {
       throw organizationError('ORGANIZATION_REQUIRED_DOCUMENT_MISSING', HttpStatus.BAD_REQUEST);
+    }
+    const accountKind = await this.organizations.accountKindForUser(userId);
+    if (accountKind !== 'member' && !manage.profiles[0]?.logoUrl) {
+      throw organizationError('ORGANIZATION_LOGO_REQUIRED', HttpStatus.BAD_REQUEST);
     }
     await this.organizations.transition({
       organizationId: org.id,
@@ -313,7 +315,8 @@ export class OrganizationsService {
   }
 
   async logoContent(publicId: string, userId: string) {
-    await this.mustManage(publicId, userId);
+    const manage = await this.mustManage(publicId, userId);
+    if (!canManageOrganization(manage.profiles[0]?.viewerRole ?? null)) throw notFound();
     const logoKey = await this.organizations.findLogoKey(publicId);
     if (!logoKey) {
       throw organizationError('ORGANIZATION_LOGO_NOT_FOUND', HttpStatus.NOT_FOUND);
@@ -536,6 +539,16 @@ export class OrganizationsService {
     return { document: toDocument(doc), object: await this.storage.getObject(doc.storageKey) };
   }
 
+  async adminLogoContent(scope: ViewerScope, publicId: string) {
+    const rows = await this.organizations.profilesForAdmin(publicId, scope.userId);
+    if (!rows.length || !rows.every((row) => canAdminModerateOrganization(scope, row))) {
+      throw notFound();
+    }
+    const key = await this.organizations.findLogoKey(publicId);
+    if (!key) throw organizationError('ORGANIZATION_LOGO_NOT_FOUND', HttpStatus.NOT_FOUND);
+    return this.storage.getObject(key);
+  }
+
   async follow(scope: ViewerScope, slug: string) {
     if (!(await this.organizations.follow(scope, slug, new Date()))) throw notFound();
     return this.getOrThrow(scope, slug);
@@ -719,6 +732,7 @@ function toPublicFacilities(
     has_alcohol_service: boolean;
     has_air_conditioning: boolean;
     has_music: boolean;
+    custom_facilities: string[];
     facilities_updated_at: Date | string | null;
   } | null,
   isBusiness: boolean,
@@ -734,6 +748,7 @@ function toPublicFacilities(
     hasAlcoholService: row?.has_alcohol_service ?? false,
     hasAirConditioning: row?.has_air_conditioning ?? false,
     hasMusic: row?.has_music ?? false,
+    customFacilities: row?.custom_facilities ?? [],
   };
 }
 
@@ -760,6 +775,10 @@ function toManageProfile(row: OrganizationProfileRow) {
   return {
     id: row.id,
     ...toPublic({ ...row, status: 'active' }),
+    logoUrl: row.hasLogo ? `/api/v1/organizations/${row.organizationPublicId}/logo` : null,
+    coverUrl: row.hasCover
+      ? `/api/v1/organizations/${row.organizationPublicId}/profiles/${row.publicId}/cover`
+      : null,
     status: row.status,
     rejectionReason: row.rejectionReason,
     submittedAt: toIso(row.submittedAt),

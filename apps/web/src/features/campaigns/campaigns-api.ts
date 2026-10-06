@@ -8,6 +8,7 @@ import {
   promoParticipationsResponseSchema,
   promoRedeemLookupResponseSchema,
   rejectPromoCampaignSchema,
+  reviewPromoCampaignSchema,
   updatePromoCampaignSchema,
   type CreatePromoCampaign,
   type PromoCampaignsQuery,
@@ -155,17 +156,20 @@ export async function fetchPendingCampaigns() {
     .campaigns;
 }
 
-export async function approveCampaign(publicId: string) {
+export async function approveCampaign(publicId: string, revision: number) {
   return promoCampaignResponseSchema.parse(
-    await json(`/api/v1/admin/campaigns/${publicId}/approve`, { method: 'POST' }),
+    await json(`/api/v1/admin/campaigns/${publicId}/approve`, {
+      method: 'POST',
+      body: JSON.stringify(reviewPromoCampaignSchema.parse({ revision })),
+    }),
   ).campaign;
 }
 
-export async function rejectCampaign(publicId: string, reason: string) {
+export async function rejectCampaign(publicId: string, reason: string, revision: number) {
   return promoCampaignResponseSchema.parse(
     await json(`/api/v1/admin/campaigns/${publicId}/reject`, {
       method: 'POST',
-      body: JSON.stringify(rejectPromoCampaignSchema.parse({ reason })),
+      body: JSON.stringify(rejectPromoCampaignSchema.parse({ reason, revision })),
     }),
   ).campaign;
 }

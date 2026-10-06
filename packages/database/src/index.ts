@@ -161,4 +161,9 @@ export {
   type SeedLocationsResult,
 } from './seed-locations.js';
 export { dispatchEventReminders } from './event-reminders.js';
+export {
+  notifyAnnouncementFollowers,
+  dispatchCampaignPublications,
+  type PublicationNotification,
+} from './organization-publication-notifications.js';
 export { slugifyLocationName } from './slug.js';

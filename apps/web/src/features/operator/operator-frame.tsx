@@ -31,6 +31,7 @@ import { ThemeToggle } from '../theme/theme-toggle';
 import { BrandMark } from '../shell/brand-mark';
 import { useOnlinePresence } from '../shell/use-online-presence';
 import { OperatorLinkProvider } from './operator-links';
+import { OperatorNotificationBell } from './operator-notification-bell';
 import {
   operatorNav,
   operatorPanelRoot,
@@ -179,6 +180,7 @@ export function OperatorFrame({
             <span>{orgName}</span>
           </div>
           <div className="operator-shell__top-actions">
+            <OperatorNotificationBell locale={locale} kind={kind} userId={user.id} />
             <ThemeToggle locale={locale} variant="icon" />
             <button
               type="button"

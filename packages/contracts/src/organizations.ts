@@ -92,6 +92,13 @@ export const createOrganizationProfileRequestSchema = z
 
 export const updateOrganizationProfileRequestSchema = createOrganizationProfileRequestSchema
   .partial()
+  .extend({
+    description: z.string().trim().max(ORGANIZATION_DESCRIPTION_MAX_LENGTH).nullable().optional(),
+    addressText: publicContactSchema.shape.addressText.unwrap().nullable().optional(),
+    publicPhone: publicContactSchema.shape.publicPhone.unwrap().nullable().optional(),
+    publicEmail: publicContactSchema.shape.publicEmail.unwrap().nullable().optional(),
+    websiteUrl: publicContactSchema.shape.websiteUrl.unwrap().nullable().optional(),
+  })
   .strict();
 
 export const uploadOrganizationDocumentRequestSchema = z

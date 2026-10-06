@@ -1,4 +1,5 @@
 import { registerMember } from '../auth/test-register-member.js';
+import { registerOperator } from '../auth/test-register-operator.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
@@ -110,11 +111,7 @@ describe('Showcase (Kişisel Vitrin) System', () => {
       termsAccepted: true,
       privacyAccepted: true,
     };
-    const register = await agent
-      .post('/api/v1/auth/register/business')
-      .set('Origin', ORIGIN)
-      .send(body);
-    expect(register.status).toBe(201);
+    const register = await registerOperator(created, agent, 'business', body);
     return { agent, userId: register.body.user.id as string, username: id };
   }
 

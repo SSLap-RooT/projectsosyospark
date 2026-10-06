@@ -121,8 +121,25 @@ const consentTrue = z.literal(true, {
  */
 export const registerLocaleSchema = z.enum(['tr', 'en', 'de']);
 
+/** Store phone numbers in E.164; accept common Turkish local notation as input. */
+export const phoneNumberSchema = z
+  .string({ required_error: 'PHONE_REQUIRED' })
+  .trim()
+  .max(40, 'PHONE_INVALID')
+  .regex(/^[+\d\s().-]+$/, 'PHONE_INVALID')
+  .transform((value) => {
+    const compact = value.replace(/[\s().-]/g, '');
+    if (compact.startsWith('00')) return `+${compact.slice(2)}`;
+    if (/^0\d{10}$/.test(compact)) return `+90${compact.slice(1)}`;
+    if (/^\d{10}$/.test(compact)) return `+90${compact}`;
+    if (/^90\d{10}$/.test(compact)) return `+${compact}`;
+    return compact;
+  })
+  .pipe(z.string().regex(/^\+[1-9]\d{7,14}$/, 'PHONE_INVALID'));
+
 export const registerRequestSchema = z.object({
   email: z.string().trim().email().max(320),
+  phone: phoneNumberSchema,
   password: passwordSchema,
   username: usernameSchema,
   firstName: z.string().trim().min(1).max(80),
@@ -136,6 +153,7 @@ export const registerRequestSchema = z.object({
 
 export const registerBusinessRequestSchema = z.object({
   email: z.string().trim().email().max(320),
+  phone: phoneNumberSchema,
   password: passwordSchema,
   legalName: z.string().trim().min(2).max(160),
   addressText: z.string().trim().min(5).max(500),
@@ -143,6 +161,7 @@ export const registerBusinessRequestSchema = z.object({
   districtId: z.string().uuid(),
   termsAccepted: consentTrue,
   privacyAccepted: consentTrue,
+  locale: registerLocaleSchema.optional(),
 });
 
 export const registerInstitutionRequestSchema = z.object({
@@ -150,11 +169,12 @@ export const registerInstitutionRequestSchema = z.object({
   password: passwordSchema,
   legalName: z.string().trim().min(2).max(160),
   addressText: z.string().trim().min(5).max(500),
-  phone: z.string().trim().min(10).max(40),
+  phone: phoneNumberSchema,
   provinceId: z.string().uuid(),
   districtId: z.string().uuid(),
   termsAccepted: consentTrue,
   privacyAccepted: consentTrue,
+  locale: registerLocaleSchema.optional(),
 });
 
 export const managedOrganizationSchema = z.object({

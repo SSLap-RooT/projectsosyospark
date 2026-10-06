@@ -298,11 +298,40 @@ describe('interest page integration', () => {
     network.mockResolvedValueOnce(failure('SURVEY_QUESTION_EXISTS', 409));
     fireEvent.submit(form);
     await screen.findByText(t.duplicateQuestion);
-    expect(screen.getByDisplayValue(surveyQuestion.prompt)).toBeInTheDocument();
+    expect(within(form).getByRole('textbox', { name: 'Soru' })).toHaveValue(surveyQuestion.prompt);
+    expect(screen.getAllByDisplayValue(surveyQuestion.prompt)).toHaveLength(2);
     expect(document.body).not.toHaveTextContent('Internal SURVEY_QUESTION_EXISTS');
     const writes = network.mock.calls.filter(([, init]) => init?.method === 'POST');
     expect(writes).toHaveLength(1);
     expect(writes[0]?.[0]).toBe('/api/v1/admin/survey/questions');
+  });
+
+  it.each([
+    { tab: /^İlgi kategorileri/, button: 'Kategori ekle', field: 'Ad', value: 'Kültür ve sanat' },
+    {
+      tab: /^Sosyal Profil Soruları/,
+      button: 'Soru ekle',
+      field: 'Soru',
+      value: 'Hangi kültür etkinliklerine katılmayı seversiniz?',
+    },
+    { tab: /^Cevap seçenekleri/, button: 'Ekle', field: 'Seçenek', value: 'Kitap buluşmaları' },
+  ])('preserves the $field draft on failure and resets after a successful retry', async (item) => {
+    pageNetwork();
+    render(<AdminSurveyPage locale="tr" />);
+    await screen.findByRole('button', { name: `${t.edit}: ${usedInterest.name}` });
+    fireEvent.click(screen.getByRole('button', { name: item.tab }));
+    const form = screen.getByRole('button', { name: item.button }).closest('form')!;
+    const field = within(form).getByRole('textbox', { name: item.field });
+    fireEvent.change(field, { target: { value: item.value } });
+    network.mockRejectedValueOnce(new Error('Network offline'));
+    fireEvent.submit(form);
+    await screen.findByText(t.error);
+    expect(field).toHaveValue(item.value);
+
+    fireEvent.submit(form);
+    await waitFor(() => expect(field).toHaveValue(''));
+    await waitFor(() => expect(screen.queryByText(t.error)).not.toBeInTheDocument());
+    expect(network.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(2);
   });
 
   it('gives every list its own tab and accessible reorder controls', async () => {

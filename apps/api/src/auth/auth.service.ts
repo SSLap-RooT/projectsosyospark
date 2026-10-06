@@ -10,6 +10,7 @@ import type {
   RegisterBusinessRequest,
   RegisterInstitutionRequest,
   RegisterRequest,
+  RegisterLocale,
   ResetPasswordRequest,
   SessionUser,
   UpdateProfileRequest,
@@ -117,6 +118,7 @@ export class AuthService {
           .values({
             email,
             normalizedEmail,
+            phone: input.phone,
             status: 'active',
             accountKind: 'member',
           })
@@ -210,14 +212,15 @@ export class AuthService {
   async registerBusiness(
     input: RegisterBusinessRequest,
     context: { ip?: string; userAgent?: string; correlationId: string },
-  ): Promise<{ token: string; user: SessionUser }> {
+  ): Promise<{ verificationRequired: true }> {
     return this.registerOperatorAccount({
       accountKind: 'business',
       email: input.email,
       password: input.password,
       legalName: input.legalName,
       addressText: input.addressText,
-      phone: null,
+      phone: input.phone,
+      locale: input.locale,
       provinceId: input.provinceId,
       districtId: input.districtId,
       termsAccepted: input.termsAccepted,
@@ -229,7 +232,7 @@ export class AuthService {
   async registerInstitution(
     input: RegisterInstitutionRequest,
     context: { ip?: string; userAgent?: string; correlationId: string },
-  ): Promise<{ token: string; user: SessionUser }> {
+  ): Promise<{ verificationRequired: true }> {
     return this.registerOperatorAccount({
       accountKind: 'institution',
       email: input.email,
@@ -237,6 +240,7 @@ export class AuthService {
       legalName: input.legalName,
       addressText: input.addressText,
       phone: input.phone,
+      locale: input.locale,
       provinceId: input.provinceId,
       districtId: input.districtId,
       termsAccepted: input.termsAccepted,
@@ -251,13 +255,14 @@ export class AuthService {
     password: string;
     legalName: string;
     addressText: string;
-    phone: string | null;
+    phone: string;
+    locale: RegisterLocale | undefined;
     provinceId: string;
     districtId: string;
     termsAccepted: boolean;
     privacyAccepted: boolean;
     context: { ip?: string; userAgent?: string; correlationId: string };
-  }): Promise<{ token: string; user: SessionUser }> {
+  }): Promise<{ verificationRequired: true }> {
     await this.rateLimits.assertRegisterIp(params.context.ip);
 
     const policy = validatePasswordPolicy(params.password);
@@ -280,13 +285,15 @@ export class AuthService {
     const addressText = params.addressText.trim();
     const phone = params.phone?.trim() || null;
     const passwordHash = await this.passwords.hashPassword(params.password);
+    const verificationToken = generateEmailVerificationToken();
+    const verificationTokenHash = hashEmailVerificationToken(verificationToken);
     const orgType = params.accountKind === 'business' ? 'business' : 'institution';
     const lastName = params.accountKind === 'business' ? 'İşletme' : 'Kurum';
     const welcomeCta = params.accountKind === 'business' ? '/isletme-paneli' : '/kurum-paneli';
     const welcomeBody =
       params.accountKind === 'business'
-        ? 'İşletme hesabınız oluşturuldu. Başvurunuz incelenirken İşletme Paneli üzerinden durumunu takip edebilirsiniz.'
-        : 'Kurum hesabınız oluşturuldu. Başvurunuz incelenirken Kurum Paneli üzerinden durumunu takip edebilirsiniz.';
+        ? 'İşletme hesabınız oluşturuldu. E-postanızı doğruladıktan sonra İşletme Paneli üzerinden logo ve belgelerinizi yükleyip başvurunuzu incelemeye gönderebilirsiniz.'
+        : 'Kurum hesabınız oluşturuldu. E-postanızı doğruladıktan sonra Kurum Paneli üzerinden logo ve belgelerinizi yükleyip başvurunuzu incelemeye gönderebilirsiniz.';
 
     try {
       const userId = await this.database.db.transaction(async (tx) => {
@@ -311,6 +318,7 @@ export class AuthService {
           .values({
             email,
             normalizedEmail,
+            phone,
             status: 'active',
             accountKind: params.accountKind,
           })
@@ -444,13 +452,14 @@ export class AuthService {
           metadata: { provider: 'email_password', accountKind: params.accountKind },
         });
 
-        return user.id;
-      });
+        await tx.insert(emailVerificationTokens).values({
+          userId: user.id,
+          tokenHash: verificationTokenHash,
+          createdAt: now,
+          expiresAt: new Date(now.getTime() + EMAIL_VERIFICATION_TTL_MS),
+        });
 
-      const created = await this.sessions.createSession({
-        userId,
-        userAgent: params.context.userAgent,
-        ip: params.context.ip,
+        return user.id;
       });
 
       await this.ensureWelcomeSystemNotification({
@@ -460,7 +469,24 @@ export class AuthService {
         ctaPath: welcomeCta,
       }).catch(() => undefined);
 
-      return { token: created.token, user: created.user };
+      const verificationUrl = new URL(emailVerificationPath(params.locale), this.env.APP_ORIGIN);
+      verificationUrl.searchParams.set('token', verificationToken);
+      const sent = await this.passwordResetMailer.sendEmailVerification({
+        email,
+        verificationUrl: verificationUrl.toString(),
+      });
+      if (!sent) {
+        await this.database.db
+          .update(emailVerificationTokens)
+          .set({ revokedAt: new Date() })
+          .where(
+            and(
+              eq(emailVerificationTokens.tokenHash, verificationTokenHash),
+              isNull(emailVerificationTokens.usedAt),
+            ),
+          );
+      }
+      return { verificationRequired: true };
     } catch (error) {
       throw this.mapRegisterError(error);
     }
@@ -597,7 +623,7 @@ export class AuthService {
       );
     }
 
-    if (row.accountKind === 'member' && !row.emailVerifiedAt) {
+    if (!row.emailVerifiedAt) {
       await this.writeSecurityEvent({
         userId: row.userId,
         eventType: 'auth.login',
@@ -666,7 +692,6 @@ export class AuthService {
         and(
           eq(users.normalizedEmail, normalizedEmail),
           eq(users.status, 'active'),
-          eq(users.accountKind, 'member'),
           isNull(users.emailVerifiedAt),
         ),
       )

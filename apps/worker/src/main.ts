@@ -1,5 +1,9 @@
 import { buildDatabaseUrl, loadDatabaseEnv, loadWorkerEnv } from '@sosyospark/config';
-import { createDatabaseClient, dispatchEventReminders } from '@sosyospark/database';
+import {
+  createDatabaseClient,
+  dispatchEventReminders,
+  dispatchCampaignPublications,
+} from '@sosyospark/database';
 import { Queue, Worker } from 'bullmq';
 import { createWorkerLogger } from './logger.js';
 import { createRedisConnection, verifyRedisConnection } from './redis.js';
@@ -92,10 +96,15 @@ async function bootstrap(): Promise<void> {
         { removeOnComplete: true, removeOnFail: true },
       ),
       dispatchEventReminders(database.sql),
+      dispatchCampaignPublications(database.sql),
     ])
-      .then(([, , reminders]) => {
-        if (reminders > 0) {
-          logger.info({ msg: 'worker_reconciliation_done', reminders });
+      .then(([, , reminders, publications]) => {
+        if (reminders > 0 || publications.length > 0) {
+          logger.info({
+            msg: 'worker_reconciliation_done',
+            reminders,
+            publications: publications.length,
+          });
         }
       })
       .catch((error: unknown) => {

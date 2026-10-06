@@ -1,6 +1,6 @@
 'use client';
 
-import { getPasswordValidationErrors } from '@sosyospark/contracts';
+import { getPasswordValidationErrors, phoneNumberSchema } from '@sosyospark/contracts';
 import type { District, Province } from '@sosyospark/contracts';
 import { Button, Checkbox, Input, LinkButton } from '@sosyospark/ui';
 import { useRouter } from 'next/navigation';
@@ -15,14 +15,9 @@ import {
 import { LocationCombobox } from '../auth/location-combobox';
 import { PasswordField } from '../auth/password-field';
 import { authPath } from '../auth/routes';
-import { postLoginPath } from '../auth/account-kind';
 import { mapAuthError, mapAuthFieldError } from '../auth/auth-errors';
 import type { Locale, Messages } from '../locale';
-import {
-  submitOrganization,
-  uploadOrganizationDocument,
-  uploadOrganizationLogo,
-} from '../organizations/organizations-api';
+import { phoneCopy } from './phone-copy';
 
 const copy = {
   tr: {
@@ -105,8 +100,6 @@ export function OperatorRegisterForm({
   const [districtId, setDistrictId] = useState('');
   const [provinces, setProvinces] = useState<Province[]>([]);
   const [districts, setDistricts] = useState<District[]>([]);
-  const [logoFile, setLogoFile] = useState<File | null>(null);
-  const [taxFile, setTaxFile] = useState<File | null>(null);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -165,8 +158,8 @@ export function OperatorRegisterForm({
     if (passwordError) nextFields.password = mapAuthFieldError(passwordError, m);
     if (!termsAccepted) nextFields.termsAccepted = m.errorConsentRequired;
     if (!privacyAccepted) nextFields.privacyAccepted = m.errorConsentRequired;
-    if (!logoFile) nextFields.logo = t.logoRequired;
-    if (kind === 'business' && !taxFile) nextFields.taxCertificate = t.taxRequired;
+    const parsedPhone = phoneNumberSchema.safeParse(phone);
+    if (!parsedPhone.success) nextFields.phone = phoneCopy[locale].invalid;
     if (Object.keys(nextFields).length > 0) {
       setFieldErrors(nextFields);
       setGeneralError(null);
@@ -178,48 +171,22 @@ export function OperatorRegisterForm({
     setGeneralError(null);
 
     try {
-      const result =
-        kind === 'business'
-          ? await registerBusiness({
-              email: email.trim(),
-              password,
-              legalName: legalName.trim(),
-              addressText: addressText.trim(),
-              provinceId,
-              districtId,
-              termsAccepted: true,
-              privacyAccepted: true,
-            })
-          : await registerInstitution({
-              email: email.trim(),
-              password,
-              legalName: legalName.trim(),
-              addressText: addressText.trim(),
-              phone: phone.trim(),
-              provinceId,
-              districtId,
-              termsAccepted: true,
-              privacyAccepted: true,
-            });
-
-      const orgId = result.user.managedOrganization?.publicId;
-      if (orgId) {
-        try {
-          if (logoFile) await uploadOrganizationLogo(orgId, logoFile);
-          if (kind === 'business' && taxFile) {
-            await uploadOrganizationDocument({
-              publicId: orgId,
-              documentType: 'tax_certificate',
-              file: taxFile,
-            });
-          }
-          await submitOrganization(orgId);
-        } catch {
-          // Account exists; the panel is where pending uploads and status continue.
-        }
-      }
-
-      router.replace(postLoginPath(result.user, locale));
+      const submit = kind === 'business' ? registerBusiness : registerInstitution;
+      await submit({
+        email: email.trim(),
+        password,
+        legalName: legalName.trim(),
+        addressText: addressText.trim(),
+        phone: parsedPhone.success ? parsedPhone.data : phone,
+        provinceId,
+        districtId,
+        termsAccepted: true,
+        privacyAccepted: true,
+        locale,
+      });
+      const pendingUrl = new URL(authPath(locale, 'emailVerification'), window.location.origin);
+      pendingUrl.searchParams.set('email', email.trim());
+      router.replace(`${pendingUrl.pathname}${pendingUrl.search}`);
       router.refresh();
     } catch (error) {
       if (error instanceof AuthApiError) {
@@ -227,7 +194,9 @@ export function OperatorRegisterForm({
         if (error.fieldErrors) {
           for (const [key, messagesForField] of Object.entries(error.fieldErrors)) {
             const first = messagesForField[0];
-            if (first) fromApi[key] = mapAuthFieldError(first, m);
+            if (first)
+              fromApi[key] =
+                key === 'phone' ? phoneCopy[locale].invalid : mapAuthFieldError(first, m);
           }
         }
         setFieldErrors(fromApi);
@@ -284,18 +253,19 @@ export function OperatorRegisterForm({
         required
       />
 
-      {kind === 'institution' ? (
-        <Input
-          name="phone"
-          label={t.phone}
-          type="tel"
-          value={phone}
-          onChange={(event) => setPhone(event.target.value)}
-          error={fieldErrors.phone}
-          required
-          disabled={loading}
-        />
-      ) : null}
+      <Input
+        name="phone"
+        label={t.phone}
+        type="tel"
+        inputMode="tel"
+        autoComplete="tel"
+        maxLength={40}
+        value={phone}
+        onChange={(event) => setPhone(event.target.value)}
+        error={fieldErrors.phone}
+        required
+        disabled={loading}
+      />
 
       <Input
         name="email"
@@ -323,43 +293,13 @@ export function OperatorRegisterForm({
         hideLabel={m.hidePassword}
       />
 
-      <label className="ss-label">
-        {t.logo}
-        <input
-          type="file"
-          name="logo"
-          accept="image/jpeg,image/png,image/webp"
-          required
-          disabled={loading}
-          onChange={(event) => setLogoFile(event.target.files?.[0] ?? null)}
-        />
-        <span className="auth-form__hint">{t.logoHint}</span>
-        {fieldErrors.logo ? (
-          <span className="auth-form__error" role="alert">
-            {fieldErrors.logo}
-          </span>
-        ) : null}
-      </label>
-
-      {kind === 'business' ? (
-        <label className="ss-label">
-          {t.taxCertificate}
-          <input
-            type="file"
-            name="taxCertificate"
-            accept="application/pdf,image/jpeg,image/png"
-            required
-            disabled={loading}
-            onChange={(event) => setTaxFile(event.target.files?.[0] ?? null)}
-          />
-          <span className="auth-form__hint">{t.taxHint}</span>
-          {fieldErrors.taxCertificate ? (
-            <span className="auth-form__error" role="alert">
-              {fieldErrors.taxCertificate}
-            </span>
-          ) : null}
-        </label>
-      ) : null}
+      <p className="auth-form__hint">
+        {locale === 'tr'
+          ? 'Önce e-posta adresinizi doğrulayın. Ardından panelde logo ve başvuru belgelerinizi yükleyerek başvurunuzu onaya gönderin.'
+          : locale === 'en'
+            ? 'Verify your email first. Then upload your logo and application documents in the panel and submit for review.'
+            : 'Bestätigen Sie zuerst Ihre E-Mail. Laden Sie anschließend im Verwaltungsbereich Logo und Antragsunterlagen hoch und reichen Sie den Antrag ein.'}
+      </p>
 
       <Checkbox
         name="termsAccepted"

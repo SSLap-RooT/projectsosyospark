@@ -24,15 +24,19 @@ import {
   organizationAmenitiesResponseSchema,
   organizationGalleryResponseSchema,
   organizationMenuResponseSchema,
+  createOrganizationMenuItemResponseSchema,
   businessFacilitiesResponseSchema,
   updateBusinessFacilitiesRequestSchema,
   updateOrganizationAmenitiesRequestSchema,
   updateOrganizationOpeningHoursRequestSchema,
   updateOrganizationProfileRequestSchema,
+  updateOrganizationRequestSchema,
   updateOrganizationMenuCategoryRequestSchema,
   updateOrganizationMenuItemRequestSchema,
   deletePostResponseSchema,
   uploadPostMediaResponseSchema,
+  updateOrganizationPostRequestSchema,
+  type UpdateOrganizationPostRequest,
   type CreateGroupPostRequest,
   type CreateOrganizationInvitationRequest,
   type CreateOrganizationProfileRequest,
@@ -42,6 +46,7 @@ import {
   type PublicOrganizationProfile,
   type UpdateOrganizationMemberRoleRequest,
   type UpdateOrganizationProfileRequest,
+  type UpdateOrganizationRequest,
   type CreateOrganizationAnnouncement,
   type UpdateOrganizationAnnouncement,
   type UpdateBusinessFacilitiesRequest,
@@ -141,6 +146,15 @@ export async function fetchManage(publicId: string): Promise<OrganizationManage>
 export async function submitOrganization(publicId: string): Promise<OrganizationManage> {
   return organizationManageResponseSchema.parse(
     await json(`/api/v1/organizations/${publicId}/submit`, { method: 'POST' }),
+  ).organization;
+}
+
+export async function updateOrganization(publicId: string, input: UpdateOrganizationRequest) {
+  return organizationManageResponseSchema.parse(
+    await json(`/api/v1/organizations/${publicId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updateOrganizationRequestSchema.parse(input)),
+    }),
   ).organization;
 }
 
@@ -287,11 +301,32 @@ export async function fetchOrganizationPosts(slug: string) {
   return feedResponseSchema.parse(await json(`/api/v1/organizations/${slug}/posts`)).posts;
 }
 
+export async function fetchManagedOrganizationPosts(publicId: string, cursor?: string) {
+  const query = cursor ? `?${new URLSearchParams({ cursor }).toString()}` : '';
+  return feedResponseSchema.parse(
+    await json(`/api/v1/organizations/${publicId}/posts/manage${query}`),
+  );
+}
+
 export async function createOrganizationPost(publicId: string, input: CreateGroupPostRequest) {
   const body = createGroupPostRequestSchema.parse(input);
   return createPostResponseSchema.parse(
     await json(`/api/v1/organizations/${publicId}/posts`, {
       method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  ).post;
+}
+
+export async function updateOrganizationPost(
+  publicId: string,
+  postPublicId: string,
+  input: UpdateOrganizationPostRequest,
+) {
+  const body = updateOrganizationPostRequestSchema.parse(input);
+  return createPostResponseSchema.parse(
+    await json(`/api/v1/organizations/${publicId}/posts/${postPublicId}`, {
+      method: 'PATCH',
       body: JSON.stringify(body),
     }),
   ).post;
@@ -322,12 +357,12 @@ export async function createMenuItem(
   categoryPublicId: string,
   input: { name: string; description?: string; priceKurus: number },
 ) {
-  return organizationMenuResponseSchema.parse(
+  return createOrganizationMenuItemResponseSchema.parse(
     await json(`/api/v1/organizations/${publicId}/menu/categories/${categoryPublicId}/items`, {
       method: 'POST',
       body: JSON.stringify(input),
     }),
-  ).categories;
+  );
 }
 
 export async function fetchOrganizationAmenities(slug: string) {
@@ -489,6 +524,20 @@ export async function uploadOrganizationPostMedia(publicId: string, file: File) 
   });
   if (!response.ok) throw await parseError(response);
   return uploadPostMediaResponseSchema.parse(await response.json());
+}
+
+export async function uploadMenuItemImage(publicId: string, itemPublicId: string, file: File) {
+  const response = await fetch(
+    `/api/v1/organizations/${publicId}/menu-items/${itemPublicId}/image`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': file.type },
+      body: file,
+    },
+  );
+  if (!response.ok) throw await parseError(response);
+  return organizationMenuResponseSchema.parse(await response.json()).categories;
 }
 
 export async function deleteOrganizationPost(publicId: string, postPublicId: string) {

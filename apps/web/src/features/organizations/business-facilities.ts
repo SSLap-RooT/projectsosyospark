@@ -39,7 +39,7 @@ type FacilityCopy = {
 export const businessFacilitiesCopy: Record<Locale, FacilityCopy> = {
   tr: {
     title: 'İşletme İmkanları',
-    lead: 'Müşterilerin herkese açık sayfada göreceği kapasite ve temel özellikleri düzenleyin.',
+    lead: 'İşletmenize uygun imkanları seçin veya kendiniz ekleyin. Yalnızca seçtikleriniz herkese açık sayfanızda görünür.',
     save: 'Değişiklikleri Kaydet',
     loadError: 'İmkanlar yüklenemedi.',
     saveError: 'İmkanlar kaydedilemedi.',
@@ -50,9 +50,9 @@ export const businessFacilitiesCopy: Record<Locale, FacilityCopy> = {
       'Masa sayısını değil, aynı anda ağırlayabileceğiniz maksimum kişi sayısını girin.',
     capacityUnit: 'kişi',
     unspecified: 'Belirtilmedi',
-    serviceType: 'Servis Türü',
+    serviceType: 'Yeme içme servisi (isteğe bağlı)',
     servicePublic: 'Servis',
-    otherFeatures: 'Diğer Özellikler',
+    otherFeatures: 'Hazır imkanlar',
     present: 'Var',
     absent: 'Yok',
     service: {
@@ -61,16 +61,16 @@ export const businessFacilitiesCopy: Record<Locale, FacilityCopy> = {
     },
     fields: {
       hasInternet: {
-        label: 'İnternet',
-        on: 'İnternet var',
+        label: 'Ücretsiz internet',
+        on: 'Ücretsiz internet',
         off: 'İnternet yok',
-        publicLabel: 'İnternet',
+        publicLabel: 'Ücretsiz internet',
       },
       smokingAllowed: {
         label: 'Sigara içilebilir',
         on: 'Sigara içilebilir',
         off: 'Sigara içilemez',
-        publicLabel: 'Sigara',
+        publicLabel: 'Sigara içilebilir alan',
       },
       hasKidsArea: {
         label: 'Çocuk alanı',
@@ -100,7 +100,7 @@ export const businessFacilitiesCopy: Record<Locale, FacilityCopy> = {
   },
   en: {
     title: 'Business Facilities',
-    lead: 'Set the capacity and basic features visitors will see on your public page.',
+    lead: 'Select suitable facilities or add your own. Only selected facilities appear on your public page.',
     save: 'Save changes',
     loadError: 'Facilities could not be loaded.',
     saveError: 'Facilities could not be saved.',
@@ -110,7 +110,7 @@ export const businessFacilitiesCopy: Record<Locale, FacilityCopy> = {
     capacityHelp: 'Enter the maximum number of people you can host at once, not the table count.',
     capacityUnit: 'people',
     unspecified: 'Not specified',
-    serviceType: 'Service Type',
+    serviceType: 'Food service (optional)',
     servicePublic: 'Service',
     otherFeatures: 'Other features',
     present: 'Yes',
@@ -121,16 +121,16 @@ export const businessFacilitiesCopy: Record<Locale, FacilityCopy> = {
     },
     fields: {
       hasInternet: {
-        label: 'Internet',
-        on: 'Internet available',
+        label: 'Free internet',
+        on: 'Free internet',
         off: 'No internet',
-        publicLabel: 'Internet',
+        publicLabel: 'Free internet',
       },
       smokingAllowed: {
         label: 'Smoking allowed',
         on: 'Smoking allowed',
         off: 'No smoking',
-        publicLabel: 'Smoking',
+        publicLabel: 'Smoking area',
       },
       hasKidsArea: {
         label: 'Kids area',
@@ -160,7 +160,7 @@ export const businessFacilitiesCopy: Record<Locale, FacilityCopy> = {
   },
   de: {
     title: 'Ausstattung',
-    lead: 'Kapazität und Grundmerkmale für die öffentliche Seite festlegen.',
+    lead: 'Passende Ausstattung wählen oder eigene Angaben ergänzen. Nur ausgewählte Merkmale werden öffentlich angezeigt.',
     save: 'Änderungen speichern',
     loadError: 'Ausstattung konnte nicht geladen werden.',
     saveError: 'Ausstattung konnte nicht gespeichert werden.',
@@ -170,7 +170,7 @@ export const businessFacilitiesCopy: Record<Locale, FacilityCopy> = {
     capacityHelp: 'Gib die maximale Personenzahl an, nicht die Tischanzahl.',
     capacityUnit: 'Personen',
     unspecified: 'Nicht angegeben',
-    serviceType: 'Serviceart',
+    serviceType: 'Gastronomieservice (optional)',
     servicePublic: 'Service',
     otherFeatures: 'Weitere Merkmale',
     present: 'Ja',
@@ -181,16 +181,16 @@ export const businessFacilitiesCopy: Record<Locale, FacilityCopy> = {
     },
     fields: {
       hasInternet: {
-        label: 'Internet',
-        on: 'Internet vorhanden',
+        label: 'Kostenloses Internet',
+        on: 'Kostenloses Internet',
         off: 'Kein Internet',
-        publicLabel: 'Internet',
+        publicLabel: 'Kostenloses Internet',
       },
       smokingAllowed: {
         label: 'Rauchen erlaubt',
         on: 'Rauchen erlaubt',
         off: 'Rauchen nicht erlaubt',
-        publicLabel: 'Rauchen',
+        publicLabel: 'Raucherbereich',
       },
       hasKidsArea: {
         label: 'Kinderbereich',
@@ -242,5 +242,6 @@ export function emptyFacilities(): BusinessFacilities {
     hasAlcoholService: false,
     hasAirConditioning: false,
     hasMusic: false,
+    customFacilities: [],
   };
 }

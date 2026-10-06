@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { IconBell, IconGlobe, IconLock, IconSun, IconUser } from '../../components/icons';
 import { Panel, PanelBody } from '../../components/ui';
 import { ChangePasswordForm } from '../auth/change-password-form';
-import { ProfileEditForm } from '../auth/profile-edit-form';
+import { OperatorAccountForm } from './operator-account-form';
 import type { Locale, Messages } from '../locale';
 import { LanguageSettingsPage, NotificationSettingsPage } from '../settings/settings-pages';
 import { ThemeToggle } from '../theme/theme-toggle';
@@ -21,7 +21,7 @@ import {
 const copy = {
   tr: {
     title: 'Ayarlar',
-    lead: 'İşletme hesabınızın görünümünü, bildirimlerini ve güvenliğini yönetin.',
+    lead: 'Hesabınızın görünümünü, bildirimlerini ve güvenliğini yönetin.',
     nav: 'Ayar bölümleri',
     general: 'Genel',
     generalLead: 'Açık veya koyu temayı seçin. Tercih hesabınıza kaydedilir.',
@@ -32,7 +32,7 @@ const copy = {
   },
   en: {
     title: 'Settings',
-    lead: 'Manage appearance, notifications, and security for this business account.',
+    lead: 'Manage appearance, notifications, and security for your account.',
     nav: 'Settings sections',
     general: 'General',
     generalLead: 'Choose light or dark theme. The preference is saved to your account.',
@@ -43,7 +43,7 @@ const copy = {
   },
   de: {
     title: 'Einstellungen',
-    lead: 'Erscheinungsbild, Benachrichtigungen und Sicherheit dieses Unternehmenskontos verwalten.',
+    lead: 'Erscheinungsbild, Benachrichtigungen und Sicherheit Ihres Kontos verwalten.',
     nav: 'Einstellungsbereiche',
     general: 'Allgemein',
     generalLead: 'Helles oder dunkles Thema wählen. Die Einstellung wird am Konto gespeichert.',
@@ -140,7 +140,7 @@ export function OperatorSettingsPage({
       {section === 'account' ? (
         <Panel>
           <PanelBody>
-            <ProfileEditForm locale={locale} messages={messages} user={user} cancelHref={null} />
+            <OperatorAccountForm locale={locale} user={user} />
           </PanelBody>
         </Panel>
       ) : null}

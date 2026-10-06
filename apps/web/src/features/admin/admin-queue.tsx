@@ -107,6 +107,12 @@ export function useQueue<T>(
     setItems((current) => (current ? current.filter((item) => !predicate(item)) : current));
   }, []);
 
+  const replace = useCallback((predicate: (item: T) => boolean, replacement: T) => {
+    setItems((current) =>
+      current ? current.map((item) => (predicate(item) ? replacement : item)) : current,
+    );
+  }, []);
+
   const run = useCallback(
     async (
       action: () => Promise<unknown>,
@@ -154,6 +160,7 @@ export function useQueue<T>(
     refresh,
     loadMore,
     remove,
+    replace,
     run,
     setError,
   };

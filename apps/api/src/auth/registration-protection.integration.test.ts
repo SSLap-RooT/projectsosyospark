@@ -17,6 +17,7 @@ function registerBody(username: string) {
   const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
   return {
     email: `registration_protection_${id}@example.com`,
+    phone: '+905551112233',
     password: 'ValidPass12',
     username,
     firstName: 'Ada',

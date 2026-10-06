@@ -12,6 +12,7 @@ export const adminAuctionCopy = {
     all: 'Tümü',
     apply: 'Filtrele',
     filters: 'İhale filtreleri',
+    records: 'İhale listesi',
     lead: 'Etkinliği bulun, koşulları inceleyin ve teklif sürecini yönetin.',
     createLead:
       'Etkinliği seçin, işletme koşullarını belirleyin ve teklif takvimini hazırlayın. Kayıt önce taslak olarak oluşturulur.',
@@ -63,6 +64,7 @@ export const adminAuctionCopy = {
     all: 'All',
     apply: 'Apply filters',
     filters: 'Auction filters',
+    records: 'Auction list',
     lead: 'Find an event, review its requirements and manage the bidding process.',
     createLead:
       'Select an event, define business requirements and prepare the bidding schedule. Saving creates a draft.',
@@ -114,6 +116,7 @@ export const adminAuctionCopy = {
     all: 'Alle',
     apply: 'Filtern',
     filters: 'Auktionsfilter',
+    records: 'Auktionsliste',
     lead: 'Veranstaltung finden, Bedingungen prüfen und Angebote verwalten.',
     createLead:
       'Veranstaltung auswählen, Anforderungen festlegen und Angebotszeitraum vorbereiten. Speichern erstellt einen Entwurf.',

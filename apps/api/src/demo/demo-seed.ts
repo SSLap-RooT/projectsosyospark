@@ -37,6 +37,7 @@ import {
   DEMO_STORY_IMAGE,
 } from './demo-media.js';
 import { ensureOperatorAccounts, type DemoOperatorSeedResult } from './demo-operator-seed.js';
+import { verifyDemoEmail } from './demo-verification.js';
 
 const CHAT_COOLDOWN_MS = 5200;
 
@@ -166,6 +167,7 @@ async function ensureUser(
   let userId: string;
   let created = false;
   if (existing) {
+    await verifyDemoEmail(db, def.email);
     const login = await session.json<{ user: { id: string } }>('post', '/api/v1/auth/login', {
       body: { email: def.email, password: DEMO_PASSWORD },
       expected: [200, 201],
@@ -182,25 +184,27 @@ async function ensureUser(
       });
     }
   } else {
-    const registered = await session.json<{ user: { id: string } }>(
-      'post',
-      '/api/v1/auth/register',
-      {
-        body: {
-          email: def.email,
-          password: DEMO_PASSWORD,
-          username: def.username,
-          firstName: def.firstName,
-          lastName: def.lastName,
-          birthDate: def.birthDate,
-          hideLastName: false,
-          termsAccepted: true,
-          privacyAccepted: true,
-        },
-        expected: 201,
+    await session.json('post', '/api/v1/auth/register', {
+      body: {
+        email: def.email,
+        phone: '+905551112233',
+        password: DEMO_PASSWORD,
+        username: def.username,
+        firstName: def.firstName,
+        lastName: def.lastName,
+        birthDate: def.birthDate,
+        hideLastName: false,
+        termsAccepted: true,
+        privacyAccepted: true,
       },
-    );
-    userId = registered.body.user.id;
+      expected: 201,
+    });
+    await verifyDemoEmail(db, def.email);
+    const login = await session.json<{ user: { id: string } }>('post', '/api/v1/auth/login', {
+      body: { email: def.email, password: DEMO_PASSWORD },
+      expected: 200,
+    });
+    userId = login.body.user.id;
     created = true;
     await session.json('post', '/api/v1/profile/location', {
       body: { provinceId: location.provinceId, districtId: location.districtId },
@@ -903,7 +907,7 @@ async function ensureBusinesses(
           expected: 201,
         },
       );
-      await owner.session.json(
+      const submittedCampaign = await owner.session.json<{ campaign: { revision: number } }>(
         'post',
         `/api/v1/campaigns/${createdCampaign.body.campaign.publicId}/submit`,
         { expected: [200, 201] },
@@ -911,7 +915,7 @@ async function ensureBusinesses(
       await seedop.session.json(
         'post',
         `/api/v1/admin/campaigns/${createdCampaign.body.campaign.publicId}/approve`,
-        { expected: [200, 201] },
+        { body: { revision: submittedCampaign.body.campaign.revision }, expected: [200, 201] },
       );
     }
     campaigns.push(def.campaign.title);

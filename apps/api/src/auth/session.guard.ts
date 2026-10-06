@@ -21,9 +21,9 @@ export interface AuthenticatedRequest extends Request {
   };
 }
 
-const ALLOW_UNVERIFIED_MEMBER = 'auth:allow-unverified-member';
+const ALLOW_UNVERIFIED_ACCOUNT = 'auth:allow-unverified-account';
 
-export const AllowUnverifiedMember = () => SetMetadata(ALLOW_UNVERIFIED_MEMBER, true);
+export const AllowUnverifiedAccount = () => SetMetadata(ALLOW_UNVERIFIED_ACCOUNT, true);
 
 @Injectable()
 export class SessionGuard implements CanActivate {
@@ -42,12 +42,12 @@ export class SessionGuard implements CanActivate {
       request.cookies as Record<string, string>,
       this.env.SESSION_COOKIE_SECURE,
     );
-    const allowUnverifiedMember = this.reflector.getAllAndOverride<boolean>(
-      ALLOW_UNVERIFIED_MEMBER,
+    const allowUnverifiedAccount = this.reflector.getAllAndOverride<boolean>(
+      ALLOW_UNVERIFIED_ACCOUNT,
       [context.getHandler(), context.getClass()],
     );
     const resolved = await this.sessions.resolveSession(token, {
-      allowUnverifiedMember: Boolean(allowUnverifiedMember),
+      allowUnverifiedAccount: Boolean(allowUnverifiedAccount),
     });
     request.auth = {
       sessionId: resolved.sessionId,

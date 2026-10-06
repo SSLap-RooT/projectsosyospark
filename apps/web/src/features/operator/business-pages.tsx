@@ -8,20 +8,21 @@ import {
   type OrganizationMenuCategory,
   type Post,
   type BusinessFacilities,
-  type BusinessServiceType,
 } from '@sosyospark/contracts';
 import Link from 'next/link';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { formatMoney } from '../../components/format';
 import { IconArrowDown, IconArrowUp, IconImage, IconPlus, IconTrash } from '../../components/icons';
 import {
   ActionMenu,
   EmptyBlock,
+  ErrorBlock,
   InlineAlert,
   Note,
   Panel,
   PanelBody,
   PanelHead,
+  RetryButton,
   RowSkeleton,
   StatusTag,
 } from '../../components/ui';
@@ -32,7 +33,6 @@ import { getMessages, type Locale } from '../locale';
 import {
   archiveOrganizationAnnouncement,
   createMenuCategory,
-  createMenuItem,
   createOrganizationAnnouncement,
   createOrganizationPost,
   deleteOrganizationGalleryImage,
@@ -42,7 +42,7 @@ import {
   fetchManagedGallery,
   fetchManagedMenu,
   fetchManage,
-  fetchOrganizationPosts,
+  fetchManagedOrganizationPosts,
   publishOrganizationAnnouncement,
   updateMenuCategory,
   updateMenuItem,
@@ -56,10 +56,12 @@ import {
   uploadOrganizationPostMedia,
 } from '../organizations/organizations-api';
 import { operatorPublicProfilePath } from './operator-routes';
+import { MenuItemForm } from './menu-item-form';
+import { CustomFacilities } from './custom-facilities';
+import { BusinessPostEdit } from './business-post-edit';
 import {
   BUSINESS_FACILITY_BOOLEAN_KEYS,
   businessFacilitiesCopy,
-  emptyFacilities,
 } from '../organizations/business-facilities';
 
 const weekdayLabels: Record<Locale, string[]> = {
@@ -67,12 +69,6 @@ const weekdayLabels: Record<Locale, string[]> = {
   en: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
   de: ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'],
 };
-
-function parsePriceKurus(raw: string): number {
-  const lira = raw.replace(',', '.').replace(/[^\d.]/g, '');
-  const [whole = '0', fraction = '00'] = lira.split('.');
-  return Number(whole) * 100 + Number(fraction.slice(0, 2).padEnd(2, '0'));
-}
 
 function optionalUrl(value: string): string | undefined {
   const trimmed = value.trim();
@@ -88,6 +84,7 @@ export function BusinessProfilePage({ locale, publicId }: { locale: Locale; publ
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
+    setError(null);
     try {
       setItem(await fetchManage(publicId));
     } catch {
@@ -100,6 +97,7 @@ export function BusinessProfilePage({ locale, publicId }: { locale: Locale; publ
   }, [load]);
 
   const profile = item?.profiles[0];
+  const isBusiness = item?.type === 'business';
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -114,11 +112,11 @@ export function BusinessProfilePage({ locale, publicId }: { locale: Locale; publ
       setItem(
         await updateOrganizationProfile(publicId, profile.publicId, {
           displayName: String(data.get('displayName') ?? ''),
-          description: String(data.get('description') ?? '') || undefined,
-          addressText: String(data.get('addressText') ?? '') || undefined,
-          publicPhone: String(data.get('publicPhone') ?? '') || undefined,
-          ...(email ? { publicEmail: email } : {}),
-          ...(website ? { websiteUrl: website } : {}),
+          description: String(data.get('description') ?? '').trim() || null,
+          addressText: String(data.get('addressText') ?? '').trim() || null,
+          publicPhone: String(data.get('publicPhone') ?? '').trim() || null,
+          publicEmail: email || null,
+          websiteUrl: website || null,
         }),
       );
       setNotice(locale === 'en' ? 'Profile saved.' : 'Profil kaydedildi.');
@@ -160,7 +158,16 @@ export function BusinessProfilePage({ locale, publicId }: { locale: Locale; publ
     return (
       <div className="ss-page">
         <Panel>
-          <RowSkeleton count={4} />
+          {error ? (
+            <ErrorBlock
+              title={error}
+              actions={
+                <RetryButton label={getMessages(locale).shell.retry} onClick={() => void load()} />
+              }
+            />
+          ) : (
+            <RowSkeleton count={4} />
+          )}
         </Panel>
       </div>
     );
@@ -170,29 +177,77 @@ export function BusinessProfilePage({ locale, publicId }: { locale: Locale; publ
     <div className="ss-page">
       <header className="ss-head">
         <div className="ss-head__text">
-          <h1 className="ss-head__title">{locale === 'en' ? 'Public profile' : 'Profil'}</h1>
+          <h1 className="ss-head__title">
+            {locale === 'en'
+              ? 'Public profile'
+              : locale === 'de'
+                ? 'Öffentliches Profil'
+                : 'Profil'}
+          </h1>
           <p className="ss-head__lead">
             {locale === 'en'
-              ? 'These details appear on your public business page.'
-              : 'Bu bilgiler işletmenin herkese açık sayfasında görünür.'}
+              ? 'These details appear on your public page.'
+              : locale === 'de'
+                ? 'Diese Angaben erscheinen auf Ihrer öffentlichen Seite.'
+                : 'Bu bilgiler herkese açık sayfanızda görünür.'}
           </p>
         </div>
-        <Link
-          className="ss-button ss-button--secondary ss-button--sm"
-          href={operatorPublicProfilePath(locale, profile.slug)}
-        >
-          {locale === 'en' ? 'View public page' : 'Herkese açık sayfa'}
-        </Link>
       </header>
       {error ? <InlineAlert>{error}</InlineAlert> : null}
       {notice ? <InlineAlert tone="success">{notice}</InlineAlert> : null}
 
+      {item.status === 'active' ? (
+        <Link className="biz-public-page" href={operatorPublicProfilePath(locale, profile.slug)}>
+          <div>
+            <strong>
+              {locale === 'en'
+                ? 'View public page'
+                : locale === 'de'
+                  ? 'Öffentliche Seite ansehen'
+                  : 'Herkese açık sayfa'}
+            </strong>
+            <span>
+              {locale === 'en'
+                ? 'See your profile and content as visitors see them.'
+                : locale === 'de'
+                  ? 'Sehen Sie Ihr Profil und Ihre Inhalte aus Besuchersicht.'
+                  : 'Profilinizi ve paylaşımlarınızı ziyaretçilerinizin gördüğü şekilde inceleyin.'}
+            </span>
+          </div>
+          <span aria-hidden="true">→</span>
+        </Link>
+      ) : null}
+
       <Panel>
-        <PanelHead title={locale === 'en' ? 'Business identity' : 'İşletme kimliği'} />
+        <PanelHead
+          title={
+            locale === 'en'
+              ? isBusiness
+                ? 'Business identity'
+                : 'Institution identity'
+              : locale === 'de'
+                ? isBusiness
+                  ? 'Unternehmensdaten'
+                  : 'Institutionsdaten'
+                : isBusiness
+                  ? 'İşletme kimliği'
+                  : 'Kurum kimliği'
+          }
+        />
         <PanelBody>
           <form className="ss-form" onSubmit={(event) => void saveProfile(event)}>
             <label className="ss-label">
-              {locale === 'en' ? 'Business name' : 'İşletme adı'}
+              {locale === 'en'
+                ? isBusiness
+                  ? 'Business name'
+                  : 'Institution name'
+                : locale === 'de'
+                  ? isBusiness
+                    ? 'Unternehmensname'
+                    : 'Institutionsname'
+                  : isBusiness
+                    ? 'İşletme adı'
+                    : 'Kurum adı'}
               <input name="displayName" required minLength={2} defaultValue={profile.displayName} />
             </label>
             <label className="ss-label">
@@ -239,7 +294,8 @@ export function BusinessProfilePage({ locale, publicId }: { locale: Locale; publ
             className="ss-form"
             onSubmit={(event) => {
               event.preventDefault();
-              const logo = new FormData(event.currentTarget).get('logo');
+              const field = event.currentTarget.elements.namedItem('logo');
+              const logo = field instanceof HTMLInputElement ? field.files?.[0] : null;
               if (logo instanceof File && logo.size > 0) {
                 setBusy(true);
                 void uploadOrganizationLogo(publicId, logo)
@@ -266,7 +322,8 @@ export function BusinessProfilePage({ locale, publicId }: { locale: Locale; publ
             className="ss-form"
             onSubmit={(event) => {
               event.preventDefault();
-              const cover = new FormData(event.currentTarget).get('cover');
+              const field = event.currentTarget.elements.namedItem('cover');
+              const cover = field instanceof HTMLInputElement ? field.files?.[0] : null;
               if (cover instanceof File && cover.size > 0) {
                 setBusy(true);
                 void uploadOrganizationCover(publicId, cover)
@@ -302,22 +359,25 @@ export function BusinessProfilePage({ locale, publicId }: { locale: Locale; publ
               return (
                 <div key={weekday} className="biz-hours-row">
                   <span>{label}</span>
-                  <label className="ss-label">
+                  <label className="ss-check">
                     <input
                       type="checkbox"
                       name={`closed-${weekday}`}
+                      aria-label={`${label} ${locale === 'en' ? 'closed' : locale === 'de' ? 'geschlossen' : 'kapalı'}`}
                       defaultChecked={current?.closed ?? false}
                     />{' '}
-                    {locale === 'en' ? 'Closed' : 'Kapalı'}
+                    {locale === 'en' ? 'Closed' : locale === 'de' ? 'Geschlossen' : 'Kapalı'}
                   </label>
                   <input
                     type="time"
                     name={`open-${weekday}`}
+                    aria-label={`${label} ${locale === 'en' ? 'opening time' : locale === 'de' ? 'Öffnungszeit' : 'açılış saati'}`}
                     defaultValue={current?.open ?? '09:00'}
                   />
                   <input
                     type="time"
                     name={`close-${weekday}`}
+                    aria-label={`${label} ${locale === 'en' ? 'closing time' : locale === 'de' ? 'Schließzeit' : 'kapanış saati'}`}
                     defaultValue={current?.close ?? '18:00'}
                   />
                 </div>
@@ -336,16 +396,33 @@ export function BusinessProfilePage({ locale, publicId }: { locale: Locale; publ
 export function BusinessPostsPage({ locale, publicId }: { locale: Locale; publicId: string }) {
   const messages = getMessages(locale);
   const [posts, setPosts] = useState<Post[] | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState<string | null>(null);
+  const requestVersion = useRef(0);
+  const morePending = useRef(false);
   const [slug, setSlug] = useState<string | null>(null);
   const [viewer, setViewer] = useState<{ displayName: string; avatarUrl: string | null } | null>(
     null,
   );
   const [mediaLimit, setMediaLimit] = useState(4);
   const [error, setError] = useState<string | null>(null);
+  const [editingPostId, setEditingPostId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    const version = ++requestVersion.current;
+    morePending.current = false;
+    setLoadingMore(false);
+    setNextCursor(null);
+    setMoreError(null);
+    setError(null);
     try {
-      const [manage, session] = await Promise.all([fetchManage(publicId), fetchClientSession()]);
+      const [manage, session, page] = await Promise.all([
+        fetchManage(publicId),
+        fetchClientSession(),
+        fetchManagedOrganizationPosts(publicId),
+      ]);
+      if (version !== requestVersion.current) return;
       const nextSlug = manage.profiles[0]?.slug ?? null;
       setSlug(nextSlug);
       if (session.authenticated) {
@@ -355,16 +432,56 @@ export function BusinessPostsPage({ locale, publicId }: { locale: Locale; public
         });
         setMediaLimit(session.user.premium.postMediaLimit);
       }
-      setPosts(nextSlug ? await fetchOrganizationPosts(nextSlug) : []);
+      setPosts(page.posts);
+      setNextCursor(page.nextCursor);
     } catch {
+      if (version !== requestVersion.current) return;
       setError(locale === 'en' ? 'Posts could not be loaded.' : 'Gönderiler yüklenemedi.');
-      setPosts([]);
     }
   }, [locale, publicId]);
 
   useEffect(() => {
+    setPosts(null);
+    setViewer(null);
+    setSlug(null);
+    setEditingPostId(null);
     void load();
+    return () => {
+      requestVersion.current += 1;
+    };
   }, [load]);
+
+  async function loadMore() {
+    if (!nextCursor || morePending.current) return;
+    const version = requestVersion.current;
+    morePending.current = true;
+    setLoadingMore(true);
+    setMoreError(null);
+    try {
+      const page = await fetchManagedOrganizationPosts(publicId, nextCursor);
+      if (version !== requestVersion.current) return;
+      setPosts((current) => {
+        const loaded = current ?? [];
+        const ids = new Set(loaded.map((post) => post.publicId));
+        return [...loaded, ...page.posts.filter((post) => !ids.has(post.publicId))];
+      });
+      setNextCursor(page.nextCursor);
+    } catch {
+      if (version !== requestVersion.current) return;
+      setMoreError(
+        locale === 'en'
+          ? 'Older posts could not be loaded. Please try again.'
+          : locale === 'de'
+            ? 'Ältere Beiträge konnten nicht geladen werden. Bitte erneut versuchen.'
+            : 'Eski gönderiler yüklenemedi. Tekrar deneyin.',
+      );
+    } finally {
+      if (version === requestVersion.current) {
+        morePending.current = false;
+        setLoadingMore(false);
+      }
+    }
+  }
 
   return (
     <div className="ss-page">
@@ -373,8 +490,10 @@ export function BusinessPostsPage({ locale, publicId }: { locale: Locale; public
           <h1 className="ss-head__title">{locale === 'en' ? 'Posts' : 'Gönderiler'}</h1>
           <p className="ss-head__lead">
             {locale === 'en'
-              ? 'Share updates that appear on your public business profile.'
-              : 'İşletmenizin herkese açık profilinde yayınlanacak gönderiler oluşturun.'}
+              ? 'Share updates that appear on your public profile.'
+              : locale === 'de'
+                ? 'Teilen Sie Beiträge auf Ihrem öffentlichen Profil.'
+                : 'Herkese açık profilinizde yayınlanacak gönderiler oluşturun.'}
           </p>
         </div>
       </header>
@@ -389,8 +508,10 @@ export function BusinessPostsPage({ locale, publicId }: { locale: Locale; public
             allowPoll={false}
             placeholder={
               locale === 'en'
-                ? 'What would you like to tell customers today?'
-                : 'Bugün müşterilerinize ne anlatmak istiyorsunuz?'
+                ? 'What would you like to share with your followers today?'
+                : locale === 'de'
+                  ? 'Was möchten Sie heute mit Ihren Followern teilen?'
+                  : 'Bugün takipçilerinizle ne paylaşmak istiyorsunuz?'
             }
             submitLabel={locale === 'en' ? 'Publish' : 'Yayınla'}
             uploadMedia={(file) => uploadOrganizationPostMedia(publicId, file)}
@@ -405,7 +526,14 @@ export function BusinessPostsPage({ locale, publicId }: { locale: Locale; public
           />
         </div>
       ) : null}
-      {posts === null ? (
+      {posts === null && error ? (
+        <RetryButton
+          label={
+            locale === 'en' ? 'Try again' : locale === 'de' ? 'Erneut versuchen' : 'Tekrar dene'
+          }
+          onClick={() => void load()}
+        />
+      ) : posts === null ? (
         <RowSkeleton count={3} />
       ) : posts.length === 0 ? (
         <EmptyBlock
@@ -424,6 +552,11 @@ export function BusinessPostsPage({ locale, publicId }: { locale: Locale; public
                 <ActionMenu
                   label={locale === 'en' ? 'Post actions' : 'Gönderi işlemleri'}
                   items={[
+                    {
+                      key: 'edit',
+                      label: locale === 'en' ? 'Edit' : locale === 'de' ? 'Bearbeiten' : 'Düzenle',
+                      onSelect: () => setEditingPostId(post.publicId),
+                    },
                     {
                       key: 'remove',
                       label: locale === 'en' ? 'Remove' : 'Kaldır',
@@ -448,17 +581,57 @@ export function BusinessPostsPage({ locale, publicId }: { locale: Locale; public
                   ]}
                 />
               </div>
-              <PostCard
-                post={post}
-                messages={messages}
-                locale={locale}
-                allowRepost={false}
-                interactive={false}
-              />
+              {editingPostId === post.publicId ? (
+                <BusinessPostEdit
+                  locale={locale}
+                  publicId={publicId}
+                  post={post}
+                  onCancel={() => setEditingPostId(null)}
+                  onSave={(next) => {
+                    setPosts(
+                      (current) =>
+                        current?.map((item) => (item.publicId === next.publicId ? next : item)) ??
+                        [],
+                    );
+                    setEditingPostId(null);
+                  }}
+                />
+              ) : (
+                <PostCard
+                  post={post}
+                  messages={messages}
+                  locale={locale}
+                  allowRepost={false}
+                  interactive={false}
+                />
+              )}
             </div>
           ))}
         </div>
       )}
+      {moreError ? <InlineAlert>{moreError}</InlineAlert> : null}
+      {nextCursor ? (
+        <div className="ss-btn-row">
+          <button
+            type="button"
+            className="ss-button ss-button--secondary"
+            disabled={loadingMore}
+            onClick={() => void loadMore()}
+          >
+            {loadingMore
+              ? locale === 'en'
+                ? 'Loading…'
+                : locale === 'de'
+                  ? 'Wird geladen…'
+                  : 'Yükleniyor…'
+              : locale === 'en'
+                ? 'Load older posts'
+                : locale === 'de'
+                  ? 'Ältere Beiträge laden'
+                  : 'Eski gönderileri yükle'}
+          </button>
+        </div>
+      ) : null}
       {slug ? (
         <Note>
           <Link href={operatorPublicProfilePath(locale, slug)}>
@@ -620,7 +793,7 @@ export function BusinessAnnouncementsPage({
                 </div>
                 {editingId === item.publicId ? (
                   <form
-                    className="ss-form"
+                    className="ss-form biz-post-editor"
                     onSubmit={(event) => {
                       event.preventDefault();
                       const data = new FormData(event.currentTarget);
@@ -633,21 +806,29 @@ export function BusinessAnnouncementsPage({
                       });
                     }}
                   >
-                    <input
-                      name="title"
-                      required
-                      minLength={3}
-                      maxLength={120}
-                      defaultValue={item.title}
-                    />
-                    <textarea
-                      name="body"
-                      required
-                      minLength={3}
-                      maxLength={4000}
-                      rows={3}
-                      defaultValue={item.body}
-                    />
+                    <label className="ss-label">
+                      {locale === 'en' ? 'Title' : locale === 'de' ? 'Titel' : 'Başlık'}
+                      <input
+                        name="title"
+                        required
+                        minLength={3}
+                        maxLength={120}
+                        defaultValue={item.title}
+                        disabled={busy}
+                      />
+                    </label>
+                    <label className="ss-label">
+                      {locale === 'en' ? 'Text' : locale === 'de' ? 'Text' : 'Metin'}
+                      <textarea
+                        name="body"
+                        required
+                        minLength={3}
+                        maxLength={4000}
+                        rows={3}
+                        defaultValue={item.body}
+                        disabled={busy}
+                      />
+                    </label>
                     <div className="ss-btn-row">
                       <button
                         type="submit"
@@ -659,6 +840,7 @@ export function BusinessAnnouncementsPage({
                       <button
                         type="button"
                         className="ss-button ss-button--ghost ss-button--sm"
+                        disabled={busy}
                         onClick={() => setEditingId(null)}
                       >
                         {locale === 'en' ? 'Cancel' : 'Vazgeç'}
@@ -680,6 +862,7 @@ export function BusinessMenuPage({ locale, publicId }: { locale: Locale; publicI
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [openItemForm, setOpenItemForm] = useState<string | null>(null);
+  const [editingItem, setEditingItem] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -695,13 +878,15 @@ export function BusinessMenuPage({ locale, publicId }: { locale: Locale; publicI
   }, [load]);
 
   async function run(action: () => Promise<OrganizationMenuCategory[]>) {
-    if (busy) return;
+    if (busy) return false;
     setBusy(true);
     setError(null);
     try {
       setCategories(await action());
+      return true;
     } catch {
       setError(locale === 'en' ? 'Action could not be completed.' : 'İşlem tamamlanamadı.');
+      return false;
     } finally {
       setBusy(false);
     }
@@ -727,7 +912,9 @@ export function BusinessMenuPage({ locale, publicId }: { locale: Locale; publicI
           const form = event.currentTarget;
           void run(() =>
             createMenuCategory(publicId, String(new FormData(form).get('name') ?? '')),
-          ).then(() => form.reset());
+          ).then((ok) => {
+            if (ok) form.reset();
+          });
         }}
       >
         <label className="ss-label">
@@ -773,12 +960,15 @@ export function BusinessMenuPage({ locale, publicId }: { locale: Locale; publicI
                     onClick={() =>
                       void run(() =>
                         updateMenuCategory(publicId, category.publicId, {
-                          position: Math.max(0, category.position - 1),
+                          position: index - 1,
                         }),
                       )
                     }
                   >
                     <IconArrowUp size={16} />
+                    <span className="ss-visually-hidden">
+                      {locale === 'en' ? 'Move up' : 'Yukarı taşı'}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -787,12 +977,15 @@ export function BusinessMenuPage({ locale, publicId }: { locale: Locale; publicI
                     onClick={() =>
                       void run(() =>
                         updateMenuCategory(publicId, category.publicId, {
-                          position: category.position + 1,
+                          position: index + 1,
                         }),
                       )
                     }
                   >
                     <IconArrowDown size={16} />
+                    <span className="ss-visually-hidden">
+                      {locale === 'en' ? 'Move down' : 'Aşağı taşı'}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -818,81 +1011,102 @@ export function BusinessMenuPage({ locale, publicId }: { locale: Locale; publicI
               </header>
               <ul className="biz-menu__items">
                 {category.items.map((item) => (
-                  <li key={item.publicId} className="biz-menu__item">
-                    <div>
-                      <strong>{item.name}</strong>
-                      {item.description ? <span>{item.description}</span> : null}
-                    </div>
-                    <div className="biz-menu__price">
-                      <strong>{formatMoney(String(item.priceKurus), locale)}</strong>
-                      <button
-                        type="button"
-                        className="ss-button ss-button--ghost ss-button--sm"
-                        disabled={busy}
-                        onClick={() =>
-                          void run(() =>
-                            updateMenuItem(publicId, item.publicId, { active: !item.active }),
-                          )
-                        }
-                      >
-                        {item.active
-                          ? locale === 'en'
-                            ? 'Hide'
-                            : 'Gizle'
-                          : locale === 'en'
-                            ? 'Show'
-                            : 'Göster'}
-                      </button>
-                    </div>
+                  <li key={item.publicId}>
+                    {editingItem === item.publicId ? (
+                      <MenuItemForm
+                        locale={locale}
+                        publicId={publicId}
+                        category={category}
+                        item={item}
+                        onChange={setCategories}
+                        onClose={() => setEditingItem(null)}
+                      />
+                    ) : (
+                      <div className="biz-menu__item">
+                        {item.imageUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            className="biz-menu__image"
+                            src={item.imageUrl}
+                            alt={item.name}
+                            loading="lazy"
+                          />
+                        ) : (
+                          <span
+                            className="biz-menu__image biz-menu__image--empty"
+                            aria-hidden="true"
+                          >
+                            <IconImage size={24} />
+                          </span>
+                        )}
+                        <div className="biz-menu__description">
+                          <strong>{item.name}</strong>
+                          {item.description ? <span>{item.description}</span> : null}
+                          <small>
+                            {item.active
+                              ? locale === 'en'
+                                ? 'Visible'
+                                : 'Yayında'
+                              : locale === 'en'
+                                ? 'Hidden'
+                                : 'Gizli'}
+                          </small>
+                        </div>
+                        <div className="biz-menu__price">
+                          <strong>{formatMoney(String(item.priceKurus), locale)}</strong>
+                          <ActionMenu
+                            label={locale === 'en' ? 'Item actions' : 'Ürün işlemleri'}
+                            items={[
+                              {
+                                key: 'edit',
+                                label:
+                                  locale === 'en' ? 'Edit item / photo' : 'Ürünü / görseli düzenle',
+                                onSelect: () => {
+                                  setEditingItem(item.publicId);
+                                  setOpenItemForm(null);
+                                },
+                              },
+                              {
+                                key: 'visibility',
+                                label: item.active
+                                  ? locale === 'en'
+                                    ? 'Hide'
+                                    : 'Gizle'
+                                  : locale === 'en'
+                                    ? 'Show'
+                                    : 'Göster',
+                                onSelect: () => {
+                                  void run(() =>
+                                    updateMenuItem(publicId, item.publicId, {
+                                      active: !item.active,
+                                    }),
+                                  );
+                                },
+                              },
+                            ]}
+                          />
+                        </div>
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>
               {openItemForm === category.publicId ? (
-                <form
-                  className="ss-form"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const data = new FormData(event.currentTarget);
-                    const description = String(data.get('description') ?? '').trim();
-                    void run(() =>
-                      createMenuItem(publicId, category.publicId, {
-                        name: String(data.get('name') ?? ''),
-                        ...(description ? { description } : {}),
-                        priceKurus: parsePriceKurus(String(data.get('price') ?? '0')),
-                      }),
-                    ).then(() => setOpenItemForm(null));
-                  }}
-                >
-                  <input
-                    name="name"
-                    required
-                    maxLength={120}
-                    placeholder={locale === 'en' ? 'Item name' : 'Ürün adı'}
-                  />
-                  <input
-                    name="description"
-                    maxLength={400}
-                    placeholder={locale === 'en' ? 'Description' : 'Açıklama'}
-                  />
-                  <input name="price" inputMode="decimal" required placeholder="0,00" />
-                  <div className="ss-btn-row">
-                    <button type="submit" className="ss-button ss-button--primary" disabled={busy}>
-                      {locale === 'en' ? 'Save item' : 'Ürünü kaydet'}
-                    </button>
-                    <button
-                      type="button"
-                      className="ss-button ss-button--ghost"
-                      onClick={() => setOpenItemForm(null)}
-                    >
-                      {locale === 'en' ? 'Cancel' : 'Vazgeç'}
-                    </button>
-                  </div>
-                </form>
+                <MenuItemForm
+                  locale={locale}
+                  publicId={publicId}
+                  category={category}
+                  onChange={setCategories}
+                  onClose={() => setOpenItemForm(null)}
+                />
               ) : (
                 <button
                   type="button"
                   className="ss-button ss-button--secondary ss-button--sm"
-                  onClick={() => setOpenItemForm(category.publicId)}
+                  onClick={() => {
+                    setEditingItem(null);
+                    setOpenItemForm(category.publicId);
+                  }}
                 >
                   <IconPlus size={16} />
                   {locale === 'en' ? 'Add item' : 'Ürün ekle'}
@@ -911,13 +1125,13 @@ export function BusinessFacilitiesPage({ locale, publicId }: { locale: Locale; p
   const [facilities, setFacilities] = useState<BusinessFacilities | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
 
   const load = useCallback(async () => {
     try {
       setFacilities(await fetchManagedFacilities(publicId));
     } catch {
       setError(t.loadError);
-      setFacilities(emptyFacilities());
     }
   }, [publicId, t.loadError]);
 
@@ -926,6 +1140,7 @@ export function BusinessFacilitiesPage({ locale, publicId }: { locale: Locale; p
   }, [load]);
 
   function update<K extends keyof BusinessFacilities>(key: K, value: BusinessFacilities[K]) {
+    setSaved(false);
     setFacilities((current) => (current ? { ...current, [key]: value } : current));
   }
 
@@ -938,8 +1153,30 @@ export function BusinessFacilitiesPage({ locale, publicId }: { locale: Locale; p
         </div>
       </header>
       {error ? <InlineAlert>{error}</InlineAlert> : null}
+      {saved ? (
+        <InlineAlert tone="success">
+          {locale === 'en'
+            ? 'Facilities saved.'
+            : locale === 'de'
+              ? 'Ausstattung gespeichert.'
+              : 'İmkanlar kaydedildi.'}
+        </InlineAlert>
+      ) : null}
       {facilities === null ? (
-        <RowSkeleton count={4} />
+        error ? (
+          <button
+            type="button"
+            className="ss-button ss-button--secondary"
+            onClick={() => {
+              setError(null);
+              void load();
+            }}
+          >
+            {locale === 'en' ? 'Try again' : locale === 'de' ? 'Erneut versuchen' : 'Tekrar dene'}
+          </button>
+        ) : (
+          <RowSkeleton count={4} />
+        )
       ) : (
         <Panel>
           <PanelBody>
@@ -947,6 +1184,7 @@ export function BusinessFacilitiesPage({ locale, publicId }: { locale: Locale; p
               className="ss-form biz-facilities-form"
               onSubmit={(event) => {
                 event.preventDefault();
+                if (busy) return;
                 if (
                   facilities.maxCapacity != null &&
                   (facilities.maxCapacity < 1 || facilities.maxCapacity > BUSINESS_MAX_CAPACITY_MAX)
@@ -956,6 +1194,7 @@ export function BusinessFacilitiesPage({ locale, publicId }: { locale: Locale; p
                 }
                 setBusy(true);
                 setError(null);
+                setSaved(false);
                 void updateOrganizationFacilities(publicId, {
                   maxCapacity: facilities.maxCapacity,
                   hasInternet: facilities.hasInternet,
@@ -965,8 +1204,12 @@ export function BusinessFacilitiesPage({ locale, publicId }: { locale: Locale; p
                   hasAlcoholService: facilities.hasAlcoholService,
                   hasAirConditioning: facilities.hasAirConditioning,
                   hasMusic: facilities.hasMusic,
+                  customFacilities: facilities.customFacilities,
                 })
-                  .then((next) => setFacilities(next))
+                  .then((next) => {
+                    setFacilities(next);
+                    setSaved(true);
+                  })
                   .catch(() => setError(t.saveError))
                   .finally(() => setBusy(false));
               }}
@@ -979,6 +1222,7 @@ export function BusinessFacilitiesPage({ locale, publicId }: { locale: Locale; p
                   min={1}
                   max={BUSINESS_MAX_CAPACITY_MAX}
                   step={1}
+                  disabled={busy}
                   value={facilities.maxCapacity ?? ''}
                   onChange={(event) => {
                     const raw = event.target.value.trim();
@@ -993,27 +1237,38 @@ export function BusinessFacilitiesPage({ locale, publicId }: { locale: Locale; p
               </label>
               <p className="ss-form__note">{t.capacityHelp}</p>
 
-              <fieldset className="ss-fieldset">
+              <fieldset className="ss-fieldset" disabled={busy}>
                 <legend>{t.serviceType}</legend>
                 <div className="ss-radio-row">
-                  {(['SELF_SERVICE', 'WAITER_SERVICE'] as const).map(
-                    (value: BusinessServiceType) => (
-                      <label key={value} className="ss-radio">
-                        <input
-                          type="radio"
-                          name="serviceType"
-                          value={value}
-                          checked={facilities.serviceType === value}
-                          onChange={() => update('serviceType', value)}
-                        />
-                        {t.service[value]}
-                      </label>
-                    ),
-                  )}
+                  <label className="ss-radio">
+                    <input
+                      type="radio"
+                      name="serviceType"
+                      checked={facilities.serviceType === null}
+                      onChange={() => update('serviceType', null)}
+                    />
+                    {locale === 'en'
+                      ? 'Not applicable'
+                      : locale === 'de'
+                        ? 'Nicht zutreffend'
+                        : 'İşletmeme uygun değil'}
+                  </label>
+                  {(['SELF_SERVICE', 'WAITER_SERVICE'] as const).map((value) => (
+                    <label key={value} className="ss-radio">
+                      <input
+                        type="radio"
+                        name="serviceType"
+                        value={value}
+                        checked={facilities.serviceType === value}
+                        onChange={() => update('serviceType', value)}
+                      />
+                      {t.service[value]}
+                    </label>
+                  ))}
                 </div>
               </fieldset>
 
-              <fieldset className="ss-fieldset">
+              <fieldset className="ss-fieldset" disabled={busy}>
                 <legend>{t.otherFeatures}</legend>
                 <div className="biz-facility-toggles">
                   {BUSINESS_FACILITY_BOOLEAN_KEYS.map((key) => (
@@ -1030,6 +1285,13 @@ export function BusinessFacilitiesPage({ locale, publicId }: { locale: Locale; p
                 </div>
               </fieldset>
 
+              <CustomFacilities
+                locale={locale}
+                values={facilities.customFacilities}
+                onChange={(next) => update('customFacilities', next)}
+                disabled={busy}
+              />
+
               <button type="submit" className="ss-button ss-button--primary" disabled={busy}>
                 {t.save}
               </button>
@@ -1044,6 +1306,7 @@ export function BusinessFacilitiesPage({ locale, publicId }: { locale: Locale; p
 export function BusinessGalleryPage({ locale, publicId }: { locale: Locale; publicId: string }) {
   const [images, setImages] = useState<OrganizationGalleryImage[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -1072,17 +1335,30 @@ export function BusinessGalleryPage({ locale, publicId }: { locale: Locale; publ
         </div>
       </header>
       {error ? <InlineAlert>{error}</InlineAlert> : null}
+      {notice ? <InlineAlert tone="success">{notice}</InlineAlert> : null}
       <form
         className="ss-form"
         onSubmit={(event) => {
           event.preventDefault();
-          const file = new FormData(event.currentTarget).get('image');
+          if (busy) return;
+          const form = event.currentTarget;
+          const field = form.elements.namedItem('image');
+          const file = field instanceof HTMLInputElement ? field.files?.[0] : null;
           if (!(file instanceof File) || file.size === 0) return;
+          setError(null);
+          setNotice(null);
           setBusy(true);
           void uploadOrganizationGalleryImage(publicId, file)
             .then((next) => {
               setImages(next);
-              event.currentTarget.reset();
+              form.reset();
+              setNotice(
+                locale === 'en'
+                  ? 'Photo uploaded and added to your gallery.'
+                  : locale === 'de'
+                    ? 'Das Foto wurde hochgeladen und zur Galerie hinzugefügt.'
+                    : 'Fotoğraf yüklendi ve galerinize eklendi.',
+              );
             })
             .catch(() => setError(locale === 'en' ? 'Upload failed.' : 'Yükleme başarısız.'))
             .finally(() => setBusy(false));
@@ -1091,6 +1367,13 @@ export function BusinessGalleryPage({ locale, publicId }: { locale: Locale; publ
         <label className="ss-label">
           <IconImage size={16} /> {locale === 'en' ? 'Add photo' : 'Fotoğraf ekle'}
           <input name="image" type="file" accept="image/jpeg,image/png,image/webp" required />
+          <span className="ss-form__note">
+            {locale === 'en'
+              ? 'JPEG, PNG or WebP, up to 2 MB.'
+              : locale === 'de'
+                ? 'JPEG, PNG oder WebP, bis 2 MB.'
+                : 'JPEG, PNG veya WebP; en fazla 2 MB.'}
+          </span>
         </label>
         <button type="submit" className="ss-button ss-button--primary" disabled={busy}>
           {locale === 'en' ? 'Upload' : 'Yükle'}

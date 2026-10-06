@@ -346,11 +346,12 @@ export class OrganizationsRepository {
         has_alcohol_service: boolean;
         has_air_conditioning: boolean;
         has_music: boolean;
+        custom_facilities: string[];
         facilities_updated_at: Date | string | null;
       }[]
     >`
       select max_capacity, has_internet, service_type, smoking_allowed, has_kids_area,
-        has_alcohol_service, has_air_conditioning, has_music, facilities_updated_at
+        has_alcohol_service, has_air_conditioning, has_music, custom_facilities, facilities_updated_at
       from organization_profiles
       where id = ${profileId}
       limit 1
@@ -470,13 +471,13 @@ export class OrganizationsRepository {
     await this.database.sql`
       update organization_profiles op
       set display_name = coalesce(${values.displayName ?? null}, display_name),
-          description = coalesce(${values.description ?? null}, description),
+          description = case when ${values.description !== undefined} then ${values.description ?? null} else description end,
           province_id = coalesce(${values.provinceId ?? null}::uuid, province_id),
           district_id = coalesce(${values.districtId ?? null}::uuid, district_id),
-          address_text = coalesce(${values.addressText ?? null}, address_text),
-          public_phone = coalesce(${values.publicPhone ?? null}, public_phone),
-          public_email = coalesce(${values.publicEmail ?? null}, public_email),
-          website_url = coalesce(${values.websiteUrl ?? null}, website_url),
+          address_text = case when ${values.addressText !== undefined} then ${values.addressText ?? null} else address_text end,
+          public_phone = case when ${values.publicPhone !== undefined} then ${values.publicPhone ?? null} else public_phone end,
+          public_email = case when ${values.publicEmail !== undefined} then ${values.publicEmail ?? null} else public_email end,
+          website_url = case when ${values.websiteUrl !== undefined} then ${values.websiteUrl ?? null} else website_url end,
           updated_at = ${timestamp}
       from organizations o
       where op.organization_id = o.id and o.public_id = ${publicId} and op.public_id = ${profilePublicId}

@@ -10,6 +10,7 @@ import type {
   PostEligibilityResponse,
   SponsoredFeedItem,
   UpdatePostCommentRequest,
+  UpdateOrganizationPostRequest,
   UploadPostMediaResponse,
 } from '@sosyospark/contracts';
 import {
@@ -307,6 +308,8 @@ export class PostsService {
   async createOrganizationPost(
     scope: ViewerScope,
     organizationId: string,
+    organizationPublicId: string,
+    organizationLocation: { provinceId: string; districtId: string },
     input: CreateGroupPostRequest,
   ): Promise<Post> {
     await this.moderation.assertMutationAllowed(scope.userId, 'posting');
@@ -334,6 +337,7 @@ export class PostsService {
           body,
           uploads: sortUploadsByTokens(input.mediaTokens, uploads),
           organizationId,
+          organizationLocation,
           now,
         });
         return created.publicId;
@@ -347,11 +351,7 @@ export class PostsService {
       throw error;
     }
 
-    const post = await this.getPost(scope, publicId);
-    if (!post) {
-      throw new Error('Created organization post is not visible to creator');
-    }
-    return post;
+    return this.getManagedOrganizationPost(scope, organizationId, organizationPublicId, publicId);
   }
 
   async getOrganizationFeed(
@@ -371,6 +371,109 @@ export class PostsService {
     const media = await this.posts.listMediaForPosts(pageRows.map((post) => post.id));
     const next = rows.length > limit ? encodeCursor(pageRows[pageRows.length - 1]) : null;
     return { posts: await this.hydratePosts(scope, pageRows, media), nextCursor: next };
+  }
+
+  async updateOrganizationPost(
+    scope: ViewerScope,
+    organizationId: string,
+    organizationPublicId: string,
+    publicId: string,
+    input: UpdateOrganizationPostRequest,
+  ): Promise<Post> {
+    await this.moderation.assertMutationAllowed(scope.userId, 'posting');
+    const current = await this.posts.findManagedOrganizationPostByPublicId(
+      scope.userId,
+      organizationId,
+      publicId,
+    );
+    if (!current) {
+      throw postError('POST_NOT_FOUND', HttpStatus.NOT_FOUND, 'Post not found');
+    }
+    const body = normalizeBody(input.body);
+    if (!body && !(await this.posts.listMediaForPosts([current.id])).length) {
+      throw postError('POST_CONTENT_REQUIRED', HttpStatus.BAD_REQUEST, 'Post content is required');
+    }
+    const updated = await this.posts.updateOrganizationPost({
+      scope,
+      organizationId,
+      publicId,
+      body,
+      now: new Date(),
+    });
+    if (!updated) throw postError('POST_NOT_FOUND', HttpStatus.NOT_FOUND, 'Post not found');
+    const post = await this.getManagedOrganizationPost(
+      scope,
+      organizationId,
+      organizationPublicId,
+      publicId,
+    );
+    this.realtime.emit({
+      channel: 'feed',
+      provinceId: post.provinceId,
+      type: 'post.updated',
+      payload: { postPublicId: publicId },
+    });
+    return post;
+  }
+
+  async getManagedOrganizationFeed(
+    scope: ViewerScope,
+    organizationId: string,
+    organizationPublicId: string,
+    limit: number,
+    cursor?: string,
+  ): Promise<FeedResponse> {
+    const decoded = cursor ? decodeCursor(cursor) : undefined;
+    const rows = await this.posts.listManagedOrganizationFeed({
+      userId: scope.userId,
+      organizationId,
+      limit: limit + 1,
+      ...(decoded ? { cursor: decoded } : {}),
+    });
+    const pageRows = rows.slice(0, limit);
+    const media = await this.posts.listMediaForPosts(pageRows.map((post) => post.id));
+    return {
+      posts: (await this.hydratePosts(scope, pageRows, media)).map((post) =>
+        withManagedOrganizationMedia(post, organizationPublicId),
+      ),
+      nextCursor: rows.length > limit ? encodeCursor(pageRows.at(-1)) : null,
+    };
+  }
+
+  async getManagedOrganizationMedia(
+    userId: string,
+    organizationId: string,
+    publicId: string,
+    mediaId: string,
+  ) {
+    const post = await this.posts.findManagedOrganizationPostByPublicId(
+      userId,
+      organizationId,
+      publicId,
+    );
+    if (!post) throw postError('POST_NOT_FOUND', HttpStatus.NOT_FOUND, 'Post not found');
+    const media = await this.posts.listMediaForPosts([post.id]);
+    const item = media.find((candidate) => candidate.id === mediaId);
+    if (!item) throw postError('MEDIA_NOT_FOUND', HttpStatus.NOT_FOUND, 'Media not found');
+    return this.storage.getObject(item.storageKey);
+  }
+
+  private async getManagedOrganizationPost(
+    scope: ViewerScope,
+    organizationId: string,
+    organizationPublicId: string,
+    publicId: string,
+  ): Promise<Post> {
+    const row = await this.posts.findManagedOrganizationPostByPublicId(
+      scope.userId,
+      organizationId,
+      publicId,
+    );
+    if (!row) throw postError('POST_NOT_FOUND', HttpStatus.NOT_FOUND, 'Post not found');
+    const media = await this.posts.listMediaForPosts([row.id]);
+    const [post] = await this.hydratePosts(scope, [row], media);
+    if (!post) throw postError('POST_NOT_FOUND', HttpStatus.NOT_FOUND, 'Post not found');
+    return withManagedOrganizationMedia(post, organizationPublicId);
   }
 
   async createGroupPost(
@@ -833,6 +936,24 @@ export class PostsService {
       ),
     );
   }
+}
+
+function withManagedOrganizationMedia(post: Post, organizationPublicId: string): Post {
+  return {
+    ...post,
+    organization: post.organization
+      ? {
+          ...post.organization,
+          logoUrl: post.organization.logoUrl
+            ? `/api/v1/organizations/${organizationPublicId}/logo`
+            : null,
+        }
+      : null,
+    media: post.media.map((item) => ({
+      ...item,
+      url: `/api/v1/organizations/${organizationPublicId}/posts/${post.publicId}/media/${item.id}`,
+    })),
+  };
 }
 
 function emptyPostingEligibility(

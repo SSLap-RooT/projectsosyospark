@@ -4,7 +4,7 @@ import type {
   NotificationPreferences,
   NotificationType,
 } from '@sosyospark/contracts';
-import type { DatabaseClient } from '@sosyospark/database';
+import type { DatabaseClient, PublicationNotification } from '@sosyospark/database';
 import { DATABASE_CLIENT } from '../tokens.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 
@@ -37,6 +37,8 @@ const preferenceColumns = {
   event_update: 'eventUpdate',
   event_reminder: 'eventUpdate',
   organization_approval: 'organizationApproval',
+  organization_announcement: 'organizationUpdates',
+  organization_campaign: 'organizationUpdates',
   ad_approval: 'adApproval',
   auction_result: 'auctionResult',
   eft_update: 'eftUpdate',
@@ -183,6 +185,7 @@ export class NotificationsService {
         group_membership = ${next.groupMembership},
         event_update = ${next.eventUpdate},
         organization_approval = ${next.organizationApproval},
+        organization_updates = ${next.organizationUpdates},
         ad_approval = ${next.adApproval},
         auction_result = ${next.auctionResult},
         eft_update = ${next.eftUpdate},
@@ -193,6 +196,17 @@ export class NotificationsService {
       returning *
     `;
     return { preferences: toPreferences(row ?? {}) };
+  }
+
+  announceCommitted(rows: readonly PublicationNotification[]): void {
+    for (const recipientUserId of new Set(rows.map((row) => row.recipient_user_id))) {
+      this.realtime.emit({
+        channel: 'notification',
+        recipientUserId,
+        type: 'notification.unread_count_invalidated',
+        payload: {},
+      });
+    }
   }
 
   async create(params: {
@@ -272,6 +286,7 @@ function toPreferences(row: Record<string, unknown>): NotificationPreferences {
     groupMembership: Boolean(row.group_membership ?? true),
     eventUpdate: Boolean(row.event_update ?? true),
     organizationApproval: Boolean(row.organization_approval ?? true),
+    organizationUpdates: Boolean(row.organization_updates ?? true),
     adApproval: Boolean(row.ad_approval ?? true),
     auctionResult: Boolean(row.auction_result ?? true),
     eftUpdate: Boolean(row.eft_update ?? true),

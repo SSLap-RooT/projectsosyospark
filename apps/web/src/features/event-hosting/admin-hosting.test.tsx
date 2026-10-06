@@ -151,11 +151,61 @@ describe('admin hosting page', () => {
     const detail = await openRound(sealedRound);
     const offer = within(detail).getByRole('article', { name: 'Park Kafe' });
     expect(within(offer).getByText('Şartları karşılamıyor')).toBeInTheDocument();
+    const choose = within(offer).getByRole('button', { name: 'Bu işletmeyi seç: Park Kafe' });
+    expect(choose).toBeDisabled();
+    fireEvent.click(choose);
+    expect(network).toHaveBeenCalledTimes(2);
     expect(
       within(offer).getByText('Karşılanmayan imkân şartları: Çocuk alanı, Servis Türü'),
     ).toBeInTheDocument();
     expect(offer).not.toHaveTextContent('hasKidsArea');
     expect(within(detail).getByText(/yalnız süper yöneticiye açılır/)).toBeInTheDocument();
+  });
+
+  it.each(['open', 'draft', 'cancelled'] as const)(
+    'prevents host selection while the round is %s',
+    async (status) => {
+      const detail = await openRound({ ...hostingRound, status });
+      expect(
+        within(detail).getByRole('button', { name: 'Bu işletmeyi seç: Park Kafe' }),
+      ).toBeDisabled();
+    },
+  );
+
+  it.each(['withdrawn', 'disqualified', 'not_selected', 'payment_defaulted'] as const)(
+    'prevents selection of a %s offer',
+    async (status) => {
+      const detail = await openRound({
+        ...hostingRound,
+        offers: [{ ...hostingOffer, status }],
+      });
+      expect(
+        within(detail).getByRole('button', { name: 'Bu işletmeyi seç: Park Kafe' }),
+      ).toBeDisabled();
+    },
+  );
+
+  it('allows an eligible replacement after the previous host defaults on payment', async () => {
+    const detail = await openRound({
+      ...sealedRound,
+      status: 'payment_defaulted',
+      assignment: { ...hostingAssignment, status: 'cancelled' },
+      bids: [
+        {
+          ...hostingBid,
+          eligibility: {
+            ...hostingBid.eligibility,
+            eligible: true,
+            reasons: [],
+            missingFacilityKeys: [],
+          },
+        },
+      ],
+    });
+    expect(
+      within(detail).getByRole('button', { name: 'Bu işletmeyi seç: Park Kafe' }),
+    ).toBeEnabled();
+    expect(within(detail).getByRole('textbox', { name: 'Seçim gerekçesi' })).toBeVisible();
   });
 
   it('does not describe a payment-pending selection as an official assignment', async () => {

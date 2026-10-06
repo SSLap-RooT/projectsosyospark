@@ -1,7 +1,7 @@
 import { registerMember } from '../auth/test-register-member.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
-import { seedTurkiyeLocations } from '@sosyospark/database';
+import { dispatchCampaignPublications, seedTurkiyeLocations } from '@sosyospark/database';
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
@@ -182,6 +182,10 @@ describe('API campaigns and system messages', () => {
 
     const org = await createActiveBusiness(owner, admin);
     const profilePublicId = org.profiles[0]!.publicId;
+    const followed = await member.agent
+      .post(`/api/v1/organizations/${org.profiles[0]!.slug}/follow`)
+      .set('Origin', ORIGIN);
+    expect(followed.status).toBe(201);
 
     const invited = await owner.agent
       .post(`/api/v1/organizations/${org.publicId}/invitations`)
@@ -296,10 +300,25 @@ describe('API campaigns and system messages', () => {
 
     const approve = await admin.agent
       .post(`/api/v1/admin/campaigns/${campaignPublicId}/approve`)
-      .set('Origin', ORIGIN);
+      .set('Origin', ORIGIN)
+      .send({ revision: submitCampaign.body.campaign.revision });
     expect(approve.status).toBe(201);
     expect(approve.body.campaign.status).toBe('active');
     expect(approve.body.campaign.imageUrl).toBe(`/api/v1/campaigns/${campaignPublicId}/image`);
+    const campaignNotifications = await member.agent.get('/api/v1/notifications');
+    expect(
+      campaignNotifications.body.notifications.filter(
+        (item: { type: string; entityPublicId: string }) =>
+          item.type === 'organization_campaign' && item.entityPublicId === campaignPublicId,
+      ),
+    ).toHaveLength(1);
+    await dispatchCampaignPublications(created.db.sql);
+    const repeatedNotifications = await member.agent.get('/api/v1/notifications');
+    expect(
+      repeatedNotifications.body.notifications.filter(
+        (item: { entityPublicId: string }) => item.entityPublicId === campaignPublicId,
+      ),
+    ).toHaveLength(1);
 
     const publicImage = await member.agent.get(`/api/v1/campaigns/${campaignPublicId}/image`);
     expect(publicImage.status).toBe(200);
@@ -348,12 +367,82 @@ describe('API campaigns and system messages', () => {
     expect(lookup.status).toBe(200);
     expect(lookup.body.participation.code).toBe(code);
 
+    const originalTerms = join.body.participation;
+    await expect(created.db.sql`
+      update promo_campaign_participations set benefit_text = 'Degistirilmis hak'
+      where public_id = ${originalTerms.publicId}
+    `).rejects.toMatchObject({ message: 'CAMPAIGN_PARTICIPATION_TERMS_IMMUTABLE' });
+    await expect(created.db.sql`
+      update promo_campaign_participations set expires_at = expires_at - interval '1 day'
+      where public_id = ${originalTerms.publicId}
+    `).rejects.toMatchObject({ message: 'CAMPAIGN_PARTICIPATION_TERMS_IMMUTABLE' });
+    const edited = await owner.agent
+      .patch(`/api/v1/campaigns/${campaignPublicId}`)
+      .set('Origin', ORIGIN)
+      .send({
+        title: 'Yeni kahve kampanyasi',
+        benefitText: 'Yuzde on indirim',
+        termsText: 'Yeni katilimlarda hafta ici gecerlidir.',
+        endsAt: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString(),
+      });
+    expect(edited.status).toBe(200);
+    expect(edited.body.campaign.status).toBe('pending_approval');
+    const blockedJoin = await owner.agent
+      .post(`/api/v1/campaigns/${campaignPublicId}/join`)
+      .set('Origin', ORIGIN);
+    expect(blockedJoin.status).toBe(404);
+    const preserved = await member.agent.get('/api/v1/campaigns/mine');
+    expect(
+      preserved.body.participations.find((item: { code: string }) => item.code === code),
+    ).toMatchObject({
+      campaignTitle: originalTerms.campaignTitle,
+      benefitText: originalTerms.benefitText,
+      termsText: originalTerms.termsText,
+      expiresAt: originalTerms.expiresAt,
+    });
+    const staleApproval = await admin.agent
+      .post(`/api/v1/admin/campaigns/${campaignPublicId}/approve`)
+      .set('Origin', ORIGIN)
+      .send({ revision: submitCampaign.body.campaign.revision });
+    expect(staleApproval.status).toBe(409);
+    expect(staleApproval.body.code).toBe('CAMPAIGN_CHANGED');
+
+    const oldCodeLookup = await staff.agent.get(`/api/v1/campaigns/redeem/${code}`);
+    expect(oldCodeLookup.body.participation).toMatchObject({
+      benefitText: originalTerms.benefitText,
+      termsText: originalTerms.termsText,
+      expiresAt: originalTerms.expiresAt,
+    });
+
     const redeem = await staff.agent
       .post('/api/v1/campaigns/redeem')
       .set('Origin', ORIGIN)
       .send({ code });
     expect(redeem.status).toBe(201);
     expect(redeem.body.participation.status).toBe('redeemed');
+
+    const reapproved = await admin.agent
+      .post(`/api/v1/admin/campaigns/${campaignPublicId}/approve`)
+      .set('Origin', ORIGIN)
+      .send({ revision: edited.body.campaign.revision });
+    expect(reapproved.status).toBe(201);
+    const reapprovalNotifications = await member.agent.get('/api/v1/notifications');
+    expect(
+      reapprovalNotifications.body.notifications.filter(
+        (item: { entityPublicId: string }) => item.entityPublicId === campaignPublicId,
+      ),
+    ).toHaveLength(1);
+    const newJoin = await owner.agent
+      .post(`/api/v1/campaigns/${campaignPublicId}/join`)
+      .set('Origin', ORIGIN);
+    expect(newJoin.status).toBe(201);
+    expect(newJoin.body.participation).toMatchObject({
+      campaignTitle: 'Yeni kahve kampanyasi',
+      benefitText: 'Yuzde on indirim',
+      termsText: 'Yeni katilimlarda hafta ici gecerlidir.',
+      expiresAt: edited.body.campaign.endsAt,
+    });
+    expect(newJoin.body.participation.code).not.toBe(code);
 
     const reuse = await owner.agent
       .post('/api/v1/campaigns/redeem')
@@ -372,5 +461,117 @@ describe('API campaigns and system messages', () => {
     expect(rail.status).toBe(200);
     expect(Array.isArray(rail.body.ads)).toBe(true);
     expect(rail.body.ads.length).toBeLessThanOrEqual(2);
+  });
+
+  it('publishes scheduled campaigns once, respects preferences, and keeps concurrent edits pending', async () => {
+    const owner = await signedInAt('schedown');
+    const follower = await signedInAt('schedfol');
+    const muted = await signedInAt('schedmut');
+    const admin = await signedInAt('schedadm');
+    await makeSuperAdmin(admin.userId);
+    const org = await createActiveBusiness(owner, admin);
+    for (const actor of [follower, muted]) {
+      expect(
+        (
+          await actor.agent
+            .post(`/api/v1/organizations/${org.profiles[0]!.slug}/follow`)
+            .set('Origin', ORIGIN)
+        ).status,
+      ).toBe(201);
+    }
+    expect(
+      (
+        await muted.agent
+          .patch('/api/v1/notifications/preferences')
+          .set('Origin', ORIGIN)
+          .send({ organizationUpdates: false })
+      ).status,
+    ).toBe(200);
+    const draft = await owner.agent
+      .post('/api/v1/campaigns')
+      .set('Origin', ORIGIN)
+      .send({
+        organizationProfilePublicId: org.profiles[0]!.publicId,
+        title: 'Yarın başlayacak kampanya',
+        description: 'Zamanlanmış kampanya açıklaması.',
+        benefitText: 'Yüzde yirmi indirim',
+        termsText: 'Bir defa kullanılabilir.',
+        category: 'services',
+        provinceId: antalyaProvinceId,
+        districtId: muratpasaDistrictId,
+        startsAt: new Date(Date.now() + 86_400_000).toISOString(),
+        endsAt: new Date(Date.now() + 172_800_000).toISOString(),
+      });
+    expect(draft.status).toBe(201);
+    const id = draft.body.campaign.publicId as string;
+    const submitted = await owner.agent
+      .post(`/api/v1/campaigns/${id}/submit`)
+      .set('Origin', ORIGIN);
+    expect(submitted.status).toBe(201);
+    const approved = await admin.agent
+      .post(`/api/v1/admin/campaigns/${id}/approve`)
+      .set('Origin', ORIGIN)
+      .send({ revision: submitted.body.campaign.revision });
+    expect(approved.status).toBe(201);
+    expect(approved.body.campaign.status).toBe('approved');
+    const notificationsFor = async (actor: SignedInUser) => {
+      const response = await actor.agent.get('/api/v1/notifications');
+      expect(response.status).toBe(200);
+      return response.body.notifications.filter(
+        (item: { entityPublicId: string }) => item.entityPublicId === id,
+      );
+    };
+    expect(await notificationsFor(follower)).toHaveLength(0);
+    await created.db
+      .sql`update promo_campaigns set starts_at = now() - interval '1 minute' where public_id = ${id}`;
+    await Promise.all([
+      dispatchCampaignPublications(created.db.sql),
+      dispatchCampaignPublications(created.db.sql),
+    ]);
+    const [active] = await created.db.sql<
+      { status: string }[]
+    >`select status from promo_campaigns where public_id = ${id}`;
+    expect(active?.status).toBe('active');
+    expect(await notificationsFor(follower)).toHaveLength(1);
+    expect(await notificationsFor(muted)).toHaveLength(0);
+    const [history] = await created.db.sql<{ count: number }[]>`
+      select count(*)::int as count from promo_campaign_status_history h
+      join promo_campaigns c on c.id = h.campaign_id
+      where c.public_id = ${id} and h.reason = 'scheduled_start'
+    `;
+    expect(history?.count).toBe(1);
+    const edited = await owner.agent
+      .patch(`/api/v1/campaigns/${id}`)
+      .set('Origin', ORIGIN)
+      .send({ title: 'İncelenecek kampanya' });
+    expect(edited.status).toBe(200);
+    const [review, edit] = await Promise.all([
+      admin.agent
+        .post(`/api/v1/admin/campaigns/${id}/approve`)
+        .set('Origin', ORIGIN)
+        .send({ revision: edited.body.campaign.revision }),
+      owner.agent
+        .patch(`/api/v1/campaigns/${id}`)
+        .set('Origin', ORIGIN)
+        .send({ benefitText: 'Yeni koşullarla yüzde otuz indirim' }),
+    ]);
+    expect([201, 409]).toContain(review.status);
+    expect([200, 409]).toContain(edit.status);
+    expect(review.status === 201 || edit.status === 200).toBe(true);
+    const [current] = await created.db.sql<{ status: string; benefit_text: string }[]>`
+      select status, benefit_text from promo_campaigns where public_id = ${id}
+    `;
+    if (edit.status === 200) {
+      expect(current).toMatchObject({
+        status: 'pending_approval',
+        benefit_text: 'Yeni koşullarla yüzde otuz indirim',
+      });
+      expect(
+        (await follower.agent.post(`/api/v1/campaigns/${id}/join`).set('Origin', ORIGIN)).status,
+      ).toBe(404);
+    } else {
+      expect(current).toMatchObject({ status: 'active', benefit_text: 'Yüzde yirmi indirim' });
+    }
+    expect(await notificationsFor(follower)).toHaveLength(1);
   });
 });

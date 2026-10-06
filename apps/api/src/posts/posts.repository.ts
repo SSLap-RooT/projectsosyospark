@@ -227,6 +227,7 @@ export class PostsRepository {
     uploads: readonly PendingUpload[];
     groupId?: string;
     organizationId?: string;
+    organizationLocation?: { provinceId: string; districtId: string };
     eventId?: string | null;
     showInFeed?: boolean;
     now: Date;
@@ -239,8 +240,11 @@ export class PostsRepository {
         organizationId: params.organizationId ?? null,
         eventId: params.eventId ?? null,
         showInFeed: params.showInFeed ?? true,
-        provinceId: params.scope.provinceId,
-        districtId: params.postScope === 'district' ? params.scope.districtId : null,
+        provinceId: params.organizationLocation?.provinceId ?? params.scope.provinceId,
+        districtId:
+          params.postScope === 'district'
+            ? (params.organizationLocation?.districtId ?? params.scope.districtId)
+            : null,
         scope: params.postScope,
         visibility: params.visibility,
         kind: params.kind ?? 'standard',
@@ -693,6 +697,65 @@ export class PostsRepository {
       .where(and(eq(posts.publicId, publicId), this.visibleWhere(scope, 'read')))
       .limit(1);
     return (rows[0] as PostRow | undefined) ?? null;
+  }
+
+  async updateOrganizationPost(params: {
+    scope: ViewerScope;
+    organizationId: string;
+    publicId: string;
+    body: string | null;
+    now: Date;
+  }): Promise<boolean> {
+    const updated = await this.database.db
+      .update(posts)
+      .set({ body: params.body, editedAt: params.now, updatedAt: params.now })
+      .where(
+        and(
+          eq(posts.publicId, params.publicId),
+          this.managedOrganizationWhere(params.scope.userId, params.organizationId),
+          or(
+            sql`${params.body}::text IS NOT NULL`,
+            sql`EXISTS (SELECT 1 FROM ${postMedia} WHERE ${postMedia.postId} = ${posts.id})`,
+          ),
+        ),
+      )
+      .returning({ id: posts.id });
+    return updated.length > 0;
+  }
+
+  async findManagedOrganizationPostByPublicId(
+    userId: string,
+    organizationId: string,
+    publicId: string,
+  ): Promise<PostRow | null> {
+    const rows = await this.baseVisibleQuery(userId)
+      .where(
+        and(eq(posts.publicId, publicId), this.managedOrganizationWhere(userId, organizationId)),
+      )
+      .limit(1);
+    return (rows[0] as PostRow | undefined) ?? null;
+  }
+
+  async listManagedOrganizationFeed(params: {
+    userId: string;
+    organizationId: string;
+    limit: number;
+    cursor?: { publishedAt: Date; publicId: string };
+  }): Promise<PostRow[]> {
+    const cursorWhere = params.cursor
+      ? or(
+          lt(posts.publishedAt, params.cursor.publishedAt),
+          and(
+            eq(posts.publishedAt, params.cursor.publishedAt),
+            lt(posts.publicId, params.cursor.publicId),
+          ),
+        )
+      : undefined;
+    const rows = await this.baseVisibleQuery(params.userId)
+      .where(and(this.managedOrganizationWhere(params.userId, params.organizationId), cursorWhere))
+      .orderBy(desc(posts.publishedAt), desc(posts.publicId))
+      .limit(params.limit);
+    return rows as PostRow[];
   }
 
   async findPostByPublicIdForModeration(
@@ -1581,6 +1644,20 @@ export class PostsRepository {
       })
       .from(postComments)
       .innerJoin(userProfiles, eq(userProfiles.userId, postComments.authorUserId));
+  }
+
+  private managedOrganizationWhere(userId: string, organizationId: string) {
+    return and(
+      eq(posts.organizationId, organizationId),
+      eq(posts.status, 'published'),
+      sql`EXISTS (
+        SELECT 1 FROM organization_memberships om
+        WHERE om.organization_id = ${posts.organizationId}
+          AND om.user_id = ${userId}::uuid
+          AND om.status = 'active'
+          AND om.role IN ('owner', 'admin')
+      )`,
+    );
   }
 
   private visibleWhere(scope: ViewerScope, mode: 'feed' | 'read' | 'group_read' | 'interact') {

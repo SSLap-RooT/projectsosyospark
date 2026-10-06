@@ -18,7 +18,7 @@ export default async function Page() {
         locale="en"
         messages={messages}
         title="Business account"
-        lead="Enter the business details. After registration you land on the Business panel, not the member feed."
+        lead="Enter your business details and verify your email. Then complete your application by uploading your logo and documents in the panel."
       >
         <OperatorRegisterForm locale="en" messages={messages} kind="business" />
       </AuthLayout>

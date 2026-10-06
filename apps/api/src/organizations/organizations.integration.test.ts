@@ -1,9 +1,11 @@
 import { registerMember } from '../auth/test-register-member.js';
+import { registerOperator } from '../auth/test-register-operator.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
+import sharp from 'sharp';
 import { createApiApp, type CreatedApi } from '../create-app.js';
 
 const ORIGIN = 'http://127.0.0.1:3000';
@@ -931,6 +933,34 @@ describe('API organizations integration technical acceptance', () => {
     const org = await createActiveOrganization(owner, admin);
     const slug = org.profiles[0]!.slug;
 
+    const profilePath = `/api/v1/organizations/${org.publicId}/profiles/${org.profiles[0]!.publicId}`;
+    const contact = {
+      description: 'Mahalle buluşmaları için kahve ve sohbet.',
+      addressText: 'Test Caddesi 12',
+      publicPhone: '+905551112233',
+      publicEmail: 'iletisim@example.com',
+      websiteUrl: 'https://example.com',
+    };
+    const savedContact = await owner.agent.patch(profilePath).set('Origin', ORIGIN).send(contact);
+    expect(savedContact.status).toBe(200);
+    expect(savedContact.body.organization.profiles[0]).toMatchObject(contact);
+    const unchangedContact = await owner.agent
+      .patch(profilePath)
+      .set('Origin', ORIGIN)
+      .send({ displayName: 'Mahalle Kahvesi' });
+    expect(unchangedContact.status).toBe(200);
+    expect(unchangedContact.body.organization.profiles[0]).toMatchObject(contact);
+    const clearedContact = Object.fromEntries(Object.keys(contact).map((key) => [key, null]));
+    const clearContact = await owner.agent
+      .patch(profilePath)
+      .set('Origin', ORIGIN)
+      .send(clearedContact);
+    expect(clearContact.status).toBe(200);
+    expect(clearContact.body.organization.profiles[0]).toMatchObject(clearedContact);
+    const visibleContact = await member.agent.get(`/api/v1/organizations/${slug}`);
+    expect(visibleContact.status).toBe(200);
+    expect(visibleContact.body.organization).toMatchObject(clearedContact);
+
     const category = await owner.agent
       .post(`/api/v1/organizations/${org.publicId}/menu/categories`)
       .set('Origin', ORIGIN)
@@ -942,6 +972,36 @@ describe('API organizations integration technical acceptance', () => {
       .set('Origin', ORIGIN)
       .send({ name: 'Filtre kahve', priceKurus: 8500 });
     expect(item.status).toBe(201);
+    const itemPublicId = item.body.itemPublicId as string;
+    expect(itemPublicId).toBe(item.body.categories[0].items[0].publicId);
+    const productImage = await sharp({
+      create: { width: 1600, height: 1000, channels: 3, background: '#2368ba' },
+    })
+      .png()
+      .toBuffer();
+    const productUpload = await owner.agent
+      .post(`/api/v1/organizations/${org.publicId}/menu-items/${itemPublicId}/image`)
+      .set('Origin', ORIGIN)
+      .set('Content-Type', 'image/png')
+      .send(productImage);
+    expect(productUpload.status).toBe(201);
+    const productUrl = productUpload.body.categories[0].items[0].imageUrl as string;
+    expect(productUrl).toBe(
+      `/api/v1/organizations/${org.publicId}/menu-items/${itemPublicId}/image/manage`,
+    );
+    expect((await member.agent.get(productUrl)).status).toBe(404);
+    const productDownload = await owner.agent.get(productUrl);
+    expect(productDownload.status).toBe(200);
+    expect(productDownload.headers['content-type']).toContain('image/webp');
+    const productMetadata = await sharp(productDownload.body as Buffer).metadata();
+    expect(productMetadata.width).toBe(960);
+    expect(productMetadata.height).toBe(600);
+    const forbiddenImage = await member.agent
+      .post(`/api/v1/organizations/${org.publicId}/menu-items/${itemPublicId}/image`)
+      .set('Origin', ORIGIN)
+      .set('Content-Type', 'image/png')
+      .send(productImage);
+    expect(forbiddenImage.status).toBe(404);
 
     const amenities = await owner.agent
       .put(`/api/v1/organizations/${org.publicId}/amenities`)
@@ -980,11 +1040,46 @@ describe('API organizations integration technical acceptance', () => {
       .set('Origin', ORIGIN)
       .send({ scope: 'district', body: 'Yeni sezon menümüz yayında.' });
     expect(post.status).toBe(201);
+    const postImage = await owner.agent
+      .post(`/api/v1/organizations/${org.publicId}/posts/media`)
+      .set('Origin', ORIGIN)
+      .set('Content-Type', 'image/png')
+      .send(productImage);
+    expect(postImage.status).toBe(201);
+    const illustrated = await owner.agent
+      .post(`/api/v1/organizations/${org.publicId}/posts`)
+      .set('Origin', ORIGIN)
+      .send({ scope: 'district', body: 'Urun gorseli', mediaTokens: [postImage.body.mediaToken] });
+    expect(illustrated.status).toBe(201);
+    expect(illustrated.body.post.media).toHaveLength(1);
+    const edited = await owner.agent
+      .patch(`/api/v1/organizations/${org.publicId}/posts/${illustrated.body.post.publicId}`)
+      .set('Origin', ORIGIN)
+      .send({ body: 'Guncellenen urun aciklamasi' });
+    expect(edited.status).toBe(200);
+    expect(edited.body.post.body).toBe('Guncellenen urun aciklamasi');
+    expect(edited.body.post.media).toHaveLength(1);
+    const forbiddenEdit = await member.agent
+      .patch(`/api/v1/organizations/${org.publicId}/posts/${illustrated.body.post.publicId}`)
+      .set('Origin', ORIGIN)
+      .send({ body: 'Yetkisiz duzenleme' });
+    expect(forbiddenEdit.status).toBe(404);
+    const emptyPost = await owner.agent
+      .patch(`/api/v1/organizations/${org.publicId}/posts/${post.body.post.publicId}`)
+      .set('Origin', ORIGIN)
+      .send({ body: '' });
+    expect(emptyPost.status).toBe(400);
 
     const publicMenu = await member.agent.get(`/api/v1/organizations/${slug}/menu`);
     expect(publicMenu.status).toBe(200);
     expect(publicMenu.body.categories[0]?.items[0]?.name).toBe('Filtre kahve');
     expect(publicMenu.body.categories[0]?.items[0]?.priceKurus).toBe(8500);
+    expect(publicMenu.body.categories[0]?.items[0]?.imageUrl).toBe(
+      `/api/v1/organizations/${slug}/menu-items/${itemPublicId}/image`,
+    );
+    expect((await member.agent.get(publicMenu.body.categories[0].items[0].imageUrl)).status).toBe(
+      200,
+    );
 
     const publicProfile = await member.agent.get(`/api/v1/organizations/${slug}`);
     expect(publicProfile.status).toBe(200);
@@ -1065,6 +1160,435 @@ describe('API organizations integration technical acceptance', () => {
     ).toBe(404);
   });
 
+  it('notifies followers once on announcement publication and respects notification preferences', async () => {
+    const owner = await signedInAt('annown');
+    const follower = await signedInAt('annfol');
+    const muted = await signedInAt('annmut');
+    const late = await signedInAt('annlat');
+    const admin = await signedInAt('annadm');
+    await makePlatformRole({ userId: admin.userId, role: 'super_admin' });
+    const org = await createActiveOrganization(owner, admin);
+    const slug = org.profiles[0]!.slug;
+    for (const user of [follower, muted]) {
+      expect(
+        (await user.agent.post(`/api/v1/organizations/${slug}/follow`).set('Origin', ORIGIN))
+          .status,
+      ).toBe(201);
+    }
+    const preferences = await muted.agent
+      .patch('/api/v1/notifications/preferences')
+      .set('Origin', ORIGIN)
+      .send({ organizationUpdates: false });
+    expect(preferences.status).toBe(200);
+    const draft = await owner.agent
+      .post(`/api/v1/organizations/${org.publicId}/announcements`)
+      .set('Origin', ORIGIN)
+      .send({ title: 'Yeni hizmetimiz', body: 'Artik randevu ile hizmet veriyoruz.' });
+    expect(draft.status).toBe(201);
+    const id = draft.body.announcement.publicId as string;
+    const matching = async (user: SignedInUser) => {
+      const result = await user.agent.get('/api/v1/notifications');
+      expect(result.status).toBe(200);
+      return result.body.notifications.filter(
+        (item: { entityPublicId: string }) => item.entityPublicId === id,
+      );
+    };
+    expect(await matching(follower)).toHaveLength(0);
+    const publish = () =>
+      owner.agent
+        .post(`/api/v1/organizations/${org.publicId}/announcements/${id}/publish`)
+        .set('Origin', ORIGIN);
+    expect((await publish()).status).toBe(201);
+    const notifications = await matching(follower);
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0]).toMatchObject({
+      type: 'organization_announcement',
+      metadata: { organizationSlug: slug, title: 'Yeni hizmetimiz' },
+    });
+    expect(await matching(muted)).toHaveLength(0);
+    expect(
+      (await late.agent.post(`/api/v1/organizations/${slug}/follow`).set('Origin', ORIGIN)).status,
+    ).toBe(201);
+    const edit = await owner.agent
+      .patch(`/api/v1/organizations/${org.publicId}/announcements/${id}`)
+      .set('Origin', ORIGIN)
+      .send({ body: 'Randevu saatlerimiz guncellendi.' });
+    expect(edit.status).toBe(200);
+    const repeats = await Promise.all([publish(), publish()]);
+    expect(repeats.map((response) => response.status)).toEqual([201, 201]);
+    expect(await matching(follower)).toHaveLength(1);
+    expect(await matching(late)).toHaveLength(0);
+    const visible = await follower.agent.get(`/api/v1/organizations/${slug}/announcements`);
+    expect(
+      visible.body.announcements.find((item: { publicId: string }) => item.publicId === id)?.body,
+    ).toBe('Randevu saatlerimiz guncellendi.');
+  });
+
+  it('protects public tabs and images by location and application logos by administrative scope', async () => {
+    const owner = await signedInAt('geoown');
+    const viewer = await signedInAt('geoview');
+    const otherDistrict = await signedInAt('geodist', antalyaProvinceId, kepezDistrictId);
+    const otherProvince = await signedInAt('geoprov', izmirProvinceId, konakDistrictId);
+    const admin = await signedInAt('geoadmin');
+    const districtAdmin = await signedInAt('geodadmin');
+    await makePlatformRole({ userId: admin.userId, role: 'super_admin' });
+    await makePlatformRole({
+      userId: districtAdmin.userId,
+      role: 'district_admin',
+      provinceId: antalyaProvinceId,
+      districtId: kepezDistrictId,
+    });
+    const org = await createOrganization(owner);
+    const image = await sharp({
+      create: { width: 32, height: 24, channels: 3, background: '#2368ba' },
+    })
+      .png()
+      .toBuffer();
+    expect(
+      (
+        await owner.agent
+          .post(`/api/v1/organizations/${org.publicId}/logo`)
+          .set('Origin', ORIGIN)
+          .set('Content-Type', 'image/png')
+          .send(image)
+      ).status,
+    ).toBe(200);
+    const logoUrl = `/api/v1/admin/organizations/${org.publicId}/logo`;
+    const preview = await admin.agent.get(logoUrl);
+    expect(preview.status).toBe(200);
+    expect(preview.headers['cache-control']).toContain('no-store');
+    for (const actor of [viewer, districtAdmin])
+      expect((await actor.agent.get(logoUrl)).status).toBe(404);
+    const document = await uploadDocument(owner, org.publicId);
+    await submit(owner, org.publicId);
+    await acceptDocument(admin, document.publicId);
+    await approveOrganization(admin, org.publicId);
+    const slug = org.profiles[0]!.slug;
+    expect(
+      (
+        await owner.agent
+          .post(`/api/v1/organizations/${org.publicId}/cover`)
+          .set('Origin', ORIGIN)
+          .set('Content-Type', 'image/png')
+          .send(image)
+      ).status,
+    ).toBe(200);
+    const gallery = await owner.agent
+      .post(`/api/v1/organizations/${org.publicId}/gallery`)
+      .set('Origin', ORIGIN)
+      .set('Content-Type', 'image/png')
+      .send(image);
+    expect(gallery.status).toBe(201);
+    const category = await owner.agent
+      .post(`/api/v1/organizations/${org.publicId}/menu/categories`)
+      .set('Origin', ORIGIN)
+      .send({ name: 'Ürünler' });
+    expect(category.status).toBe(201);
+    const product = await owner.agent
+      .post(
+        `/api/v1/organizations/${org.publicId}/menu/categories/${category.body.categories[0].publicId}/items`,
+      )
+      .set('Origin', ORIGIN)
+      .send({ name: 'Ürün', priceKurus: 2500 });
+    expect(product.status).toBe(201);
+    const productId = product.body.itemPublicId as string;
+    const productImage = await owner.agent
+      .post(`/api/v1/organizations/${org.publicId}/menu-items/${productId}/image`)
+      .set('Origin', ORIGIN)
+      .set('Content-Type', 'image/png')
+      .send(image);
+    expect(productImage.status).toBe(201);
+    const managedProductUrl = productImage.body.categories[0].items[0].imageUrl as string;
+    const publicMenu = await viewer.agent.get(`/api/v1/organizations/${slug}/menu`);
+    expect(publicMenu.status).toBe(200);
+    const productUrl = publicMenu.body.categories[0].items[0].imageUrl as string;
+    const publicGallery = await viewer.agent.get(`/api/v1/organizations/${slug}/gallery`);
+    expect(publicGallery.status).toBe(200);
+    const urls = [
+      ...[
+        '',
+        '/posts',
+        '/announcements',
+        '/menu',
+        '/facilities',
+        '/amenities',
+        '/gallery',
+        '/media/logo',
+        '/media/cover',
+      ].map((suffix) => `/api/v1/organizations/${slug}${suffix}`),
+      publicGallery.body.images[0].imageUrl as string,
+      productUrl,
+    ];
+    for (const url of urls) {
+      const visible = await viewer.agent.get(url);
+      expect(visible.status, url).toBe(200);
+      expect(visible.headers['cache-control'], url).toContain('no-store');
+      for (const actor of [otherDistrict, otherProvince]) {
+        expect((await actor.agent.get(url)).status, url).toBe(404);
+      }
+    }
+    const hidden = await owner.agent
+      .patch(`/api/v1/organizations/${org.publicId}/menu-items/${productId}`)
+      .set('Origin', ORIGIN)
+      .send({ active: false });
+    expect(hidden.status).toBe(200);
+    expect((await viewer.agent.get(productUrl)).status).toBe(404);
+    expect((await owner.agent.get(productUrl)).status).toBe(200);
+    expect((await owner.agent.get(managedProductUrl)).status).toBe(200);
+  });
+
+  it('lets out-of-area owners and admins manage posts and images while preserving public scope and membership boundaries', async () => {
+    const owner = await signedInAt('remoteown', izmirProvinceId, konakDistrictId);
+    const manager = await signedInAt('remotemgr', antalyaProvinceId, kepezDistrictId);
+    const staff = await signedInAt('remotestaff');
+    const viewer = await signedInAt('remoteview');
+    const admin = await signedInAt('remoteadmin');
+    await makePlatformRole({ userId: admin.userId, role: 'super_admin' });
+    const org = await createActiveOrganization(owner, admin);
+    const slug = org.profiles[0]!.slug;
+    const root = `/api/v1/organizations/${org.publicId}`;
+    for (const [actor, role] of [
+      [manager, 'admin'],
+      [staff, 'staff'],
+    ] as const) {
+      const invitation = await invite(owner, org.publicId, actor.email, role);
+      const accepted = await actor.agent
+        .post(`/api/v1/organization-invitations/${invitation.invitation.publicId}/accept`)
+        .set('Origin', ORIGIN)
+        .send({ token: invitation.token });
+      expect(accepted.status).toBe(201);
+    }
+    const image = await sharp({
+      create: { width: 80, height: 60, channels: 3, background: '#2368ba' },
+    })
+      .png()
+      .toBuffer();
+    const upload = (actor: SignedInUser, path: string) =>
+      actor.agent.post(path).set('Origin', ORIGIN).set('Content-Type', 'image/png').send(image);
+    expect((await upload(owner, `${root}/logo`)).status).toBe(200);
+    const cover = await upload(manager, `${root}/cover`);
+    expect(cover.status).toBe(200);
+    const profile = cover.body.organization.profiles[0];
+    expect(profile.logoUrl).toBe(`${root}/logo`);
+    expect(profile.coverUrl).toBe(`${root}/profiles/${org.profiles[0]!.publicId}/cover`);
+    const gallery = await upload(manager, `${root}/gallery`);
+    expect(gallery.status).toBe(201);
+    const category = await manager.agent
+      .post(`${root}/menu/categories`)
+      .set('Origin', ORIGIN)
+      .send({ name: 'Ürünler' });
+    expect(category.status).toBe(201);
+    const product = await manager.agent
+      .post(`${root}/menu/categories/${category.body.categories[0].publicId}/items`)
+      .set('Origin', ORIGIN)
+      .send({ name: 'Yeni ürün', priceKurus: 2500 });
+    expect(product.status).toBe(201);
+    const productId = product.body.itemPublicId as string;
+    const productImage = await upload(manager, `${root}/menu-items/${productId}/image`);
+    expect(productImage.status).toBe(201);
+    const postImage = await upload(owner, `${root}/posts/media`);
+    expect(postImage.status).toBe(201);
+    const post = await owner.agent
+      .post(`${root}/posts`)
+      .set('Origin', ORIGIN)
+      .send({
+        scope: 'district',
+        body: 'İşletme konumundan haberler',
+        mediaTokens: [postImage.body.mediaToken],
+      });
+    expect(post.status).toBe(201);
+    expect(post.body.post).toMatchObject({
+      provinceId: antalyaProvinceId,
+      districtId: muratpasaDistrictId,
+    });
+    const postId = post.body.post.publicId as string;
+    const second = await manager.agent
+      .post(`${root}/posts`)
+      .set('Origin', ORIGIN)
+      .send({ scope: 'district', body: 'İkinci haber' });
+    expect(second.status).toBe(201);
+    const paths = [
+      `${root}/posts/manage`,
+      `${root}/menu/manage`,
+      `${root}/gallery/manage`,
+      profile.logoUrl as string,
+      profile.coverUrl as string,
+      gallery.body.images[0].imageUrl as string,
+      productImage.body.categories[0].items[0].imageUrl as string,
+      post.body.post.media[0].url as string,
+      post.body.post.organization.logoUrl as string,
+    ];
+    for (const path of paths) {
+      for (const actor of [owner, manager]) {
+        const response = await actor.agent.get(path);
+        expect(response.status, path).toBe(200);
+        expect(response.headers['cache-control'], path).toContain('no-store');
+      }
+      for (const actor of [staff, viewer, admin]) {
+        expect((await actor.agent.get(path)).status, path).toBe(404);
+      }
+    }
+    for (const actor of [owner, manager]) {
+      for (const suffix of ['/posts', '/menu', '/gallery', '/media/logo', '/media/cover']) {
+        expect((await actor.agent.get(`/api/v1/organizations/${slug}${suffix}`)).status).toBe(404);
+      }
+    }
+    const publicFeed = await viewer.agent.get(`/api/v1/organizations/${slug}/posts`);
+    expect(publicFeed.status).toBe(200);
+    expect(publicFeed.body.posts).toHaveLength(2);
+    const publicPost = publicFeed.body.posts.find(
+      (row: { publicId: string }) => row.publicId === postId,
+    );
+    expect(publicPost.media[0].url).toBe(
+      `/api/v1/posts/${postId}/media/${post.body.post.media[0].id}`,
+    );
+    expect((await viewer.agent.get(publicPost.media[0].url)).status).toBe(200);
+    const page1 = await manager.agent.get(`${root}/posts/manage`).query({ limit: 1 });
+    expect(page1.status).toBe(200);
+    expect(page1.body.posts).toHaveLength(1);
+    expect(page1.body.nextCursor).toBeTruthy();
+    const page2 = await manager.agent
+      .get(`${root}/posts/manage`)
+      .query({ limit: 1, cursor: page1.body.nextCursor });
+    expect(page2.status).toBe(200);
+    expect(page2.body.posts).toHaveLength(1);
+    expect(page2.body.posts[0].publicId).not.toBe(page1.body.posts[0].publicId);
+    const edited = await manager.agent
+      .patch(`${root}/posts/${postId}`)
+      .set('Origin', ORIGIN)
+      .send({ body: 'Yönetici tarafından güncellendi' });
+    expect(edited.status).toBe(200);
+    expect(edited.body.post.body).toBe('Yönetici tarafından güncellendi');
+    expect(edited.body.post.media).toEqual(post.body.post.media);
+    for (const actor of [staff, viewer]) {
+      expect(
+        (
+          await actor.agent
+            .patch(`${root}/posts/${postId}`)
+            .set('Origin', ORIGIN)
+            .send({ body: 'Yetkisiz' })
+        ).status,
+      ).toBe(404);
+    }
+    const unrelated = await createActiveOrganization(owner, admin);
+    const unrelatedRoot = `/api/v1/organizations/${unrelated.publicId}`;
+    for (const path of [
+      `${unrelatedRoot}/posts/${postId}/media/${post.body.post.media[0].id}`,
+      `${unrelatedRoot}/menu-items/${productId}/image/manage`,
+      `${unrelatedRoot}/gallery/${gallery.body.images[0].publicId}/manage`,
+      `${unrelatedRoot}/profiles/${org.profiles[0]!.publicId}/cover`,
+    ])
+      expect((await owner.agent.get(path)).status, path).toBe(404);
+    expect(
+      (
+        await owner.agent
+          .patch(`${unrelatedRoot}/posts/${postId}`)
+          .set('Origin', ORIGIN)
+          .send({ body: 'Yanlış işletme' })
+      ).status,
+    ).toBe(404);
+    const revoked = await owner.agent
+      .delete(`${root}/members/${manager.username}`)
+      .set('Origin', ORIGIN);
+    expect(revoked.status).toBe(200);
+    for (const path of paths) expect((await manager.agent.get(path)).status, path).toBe(404);
+    expect((await owner.agent.delete(`${root}/posts/${postId}`).set('Origin', ORIGIN)).status).toBe(
+      200,
+    );
+    expect((await owner.agent.get(post.body.post.media[0].url)).status).toBe(404);
+  });
+
+  it('enforces organization-action sanctions on publication and media mutations and supports revocation', async () => {
+    const owner = await signedInAt('sancown');
+    const admin = await signedInAt('sancadm');
+    await makePlatformRole({ userId: admin.userId, role: 'super_admin' });
+    const org = await createActiveOrganization(owner, admin);
+    const announcement = await owner.agent
+      .post(`/api/v1/organizations/${org.publicId}/announcements`)
+      .set('Origin', ORIGIN)
+      .send({ title: 'Hizmet duyurusu', body: 'Yeni hizmetlerimiz yakında.' });
+    expect(announcement.status).toBe(201);
+    const campaign = await owner.agent
+      .post('/api/v1/campaigns')
+      .set('Origin', ORIGIN)
+      .send({
+        organizationProfilePublicId: org.profiles[0]!.publicId,
+        title: 'Üyelere özel avantaj',
+        description: 'SosyoSpark üyeleri için hizmet avantajı.',
+        benefitText: 'Yüzde on indirim',
+        termsText: 'Bir kez kullanılabilir.',
+        category: 'other',
+        provinceId: antalyaProvinceId,
+        districtId: muratpasaDistrictId,
+        startsAt: new Date(Date.now() - 60_000).toISOString(),
+        endsAt: new Date(Date.now() + 86_400_000).toISOString(),
+      });
+    expect(campaign.status).toBe(201);
+    const sanction = await admin.agent
+      .post('/api/v1/admin/moderation/sanctions')
+      .set('Origin', ORIGIN)
+      .send({
+        targetUserPublicId: owner.userId,
+        sanctionType: 'temporary_restriction',
+        restrictionScope: 'organization_actions',
+        reasonCode: 'spam',
+        adminNote: 'İşletme işlemleri geçici olarak kısıtlandı.',
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      });
+    expect(sanction.status).toBe(201);
+    const paths = [
+      [
+        `/api/v1/organizations/${org.publicId}/posts`,
+        { scope: 'district', body: 'Kısıtlı gönderi' },
+      ],
+      [`/api/v1/organizations/${org.publicId}/menu/categories`, { name: 'Kısıtlı kategori' }],
+      [
+        `/api/v1/organizations/${org.publicId}/announcements/${announcement.body.announcement.publicId}/publish`,
+        {},
+      ],
+      [`/api/v1/campaigns/${campaign.body.campaign.publicId}/submit`, {}],
+    ] as const;
+    for (const [url, body] of paths) {
+      const blocked = await owner.agent.post(url).set('Origin', ORIGIN).send(body);
+      expect(blocked.status, url).toBe(403);
+      expect(blocked.body.code, url).toBe('MODERATION_SANCTION_ACTIVE');
+    }
+    const image = await sharp({
+      create: { width: 32, height: 24, channels: 3, background: '#2368ba' },
+    })
+      .png()
+      .toBuffer();
+    for (const suffix of ['gallery', 'cover', 'posts/media']) {
+      const blocked = await owner.agent
+        .post(`/api/v1/organizations/${org.publicId}/${suffix}`)
+        .set('Origin', ORIGIN)
+        .set('Content-Type', 'image/png')
+        .send(image);
+      expect(blocked.status, suffix).toBe(403);
+      expect(blocked.body.code, suffix).toBe('MODERATION_SANCTION_ACTIVE');
+    }
+    expect(
+      (await owner.agent.get(`/api/v1/organizations/${org.publicId}/menu/manage`)).status,
+    ).toBe(200);
+    expect(
+      (
+        await admin.agent
+          .post(`/api/v1/admin/moderation/sanctions/${sanction.body.sanction.publicId}/revoke`)
+          .set('Origin', ORIGIN)
+          .send({ reason: 'İnceleme tamamlandı.' })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await owner.agent
+          .post(
+            `/api/v1/organizations/${org.publicId}/announcements/${announcement.body.announcement.publicId}/publish`,
+          )
+          .set('Origin', ORIGIN)
+      ).status,
+    ).toBe(201);
+  });
+
   it('persists business facilities and forbids other businesses and institutions', async () => {
     const owner = await signedInAt('facown');
     const otherOwner = await signedInAt('facoth');
@@ -1142,21 +1666,18 @@ describe('API organizations integration technical acceptance', () => {
 
     const institutionAgent = request.agent(created.app.getHttpServer());
     const institutionBody = registerBody('facins');
-    const institution = await institutionAgent
-      .post('/api/v1/auth/register/institution')
-      .set('Origin', ORIGIN)
-      .send({
-        email: institutionBody.email,
-        password: 'ValidPass12',
-        legalName: nextOrgName('Institution'),
-        addressText: 'Belediye Caddesi 12',
-        phone: '+905551112233',
-        provinceId: antalyaProvinceId,
-        districtId: muratpasaDistrictId,
-        termsAccepted: true,
-        privacyAccepted: true,
-      });
-    expect(institution.status).toBe(201);
+    const institution = await registerOperator(created, institutionAgent, 'institution', {
+      email: institutionBody.email,
+      password: 'ValidPass12',
+      legalName: nextOrgName('Institution'),
+      addressText: 'Belediye Caddesi 12',
+      phone: '+905551112233',
+      provinceId: antalyaProvinceId,
+      districtId: muratpasaDistrictId,
+      termsAccepted: true,
+      privacyAccepted: true,
+    });
+    expect(institution.status).toBe(200);
     const institutionOrgId = institution.body.user.managedOrganization?.publicId as string;
     expect(institutionOrgId).toBeTruthy();
     expect(

@@ -71,12 +71,12 @@ import { fetchCampaigns } from '../campaigns/campaigns-api';
 import { fetchClientSession } from '../auth/client-session';
 import { authPath, campaignPath, organizationManagePath, organizationPath } from '../auth/routes';
 import { usePanelLinks } from '../operator/operator-links';
+import { OperatorApplicationPage } from '../operator/operator-application';
 import { getMessages, type Locale } from '../locale';
 import { BookmarkButton } from '../saved/bookmark-button';
 import {
   BUSINESS_FACILITY_BOOLEAN_KEYS,
   businessFacilitiesCopy,
-  publicBooleanValue,
   publicSmokingValue,
 } from './business-facilities';
 import {
@@ -115,6 +115,7 @@ import {
   submitOrganization,
   unfollowOrganization,
   uploadOrganizationDocument,
+  OrganizationsApiError,
 } from './organizations-api';
 
 const copy = {
@@ -165,19 +166,23 @@ const copy = {
     facilities: 'İmkanlar',
     gallery: 'Galeri',
     emptyAnnouncements: 'Yayınlanmış duyuru yok.',
-    emptyPosts: 'Bu işletmenin henüz paylaşımı yok.',
-    emptyMenu: 'Bu işletme henüz menüsünü yayınlamadı.',
+    emptyPosts: 'Henüz paylaşım yok.',
+    emptyMenu: 'Henüz menü yayınlanmadı.',
     emptyFacilities: 'Bu işletme henüz imkan belirtmedi.',
     emptyGallery: 'Galeride henüz görsel yok.',
     emptyCampaigns: 'Aktif kampanya yok.',
     allCategories: 'Tümü',
     businessInfo: 'İşletme Bilgileri',
+    institutionInfo: 'Kurum Bilgileri',
     contactInfo: 'İletişim',
     facilitiesSummary: 'İmkanlar & Özellikler',
     location: 'Konum',
-    noDescription: 'İşletme hakkında henüz detaylı bir açıklama girilmedi.',
+    noDescription: 'Henüz detaylı bir açıklama girilmedi.',
     hours: 'Çalışma saatleri',
     verified: 'Doğrulanmış işletme',
+    verifiedInstitution: 'Doğrulanmış kurum',
+    profileLoadError: 'Profil yüklenemedi.',
+    tabLoadError: 'Bu bölüm yüklenemedi. Lütfen yeniden deneyin.',
     closedDay: 'Kapalı',
     createAnnouncement: 'Duyuru oluştur',
     publish: 'Yayınla',
@@ -201,7 +206,7 @@ const copy = {
     next: 'Devam',
     back: 'Geri',
     logoLater:
-      'Logo ve kapak görseli, onay sonrası kuruluş yönetiminden yüklenir. Başvuru sırasında belge yeterlidir.',
+      'Bilgilerinizi kaydettikten sonra kuruluş yönetiminde logonuzu ve belgelerinizi tamamlayıp başvuruyu onaya gönderebilirsiniz. Kapak görseli onay sonrası eklenir.',
     types: {
       business: 'İşletme',
       municipality: 'Belediye',
@@ -263,19 +268,23 @@ const copy = {
     facilities: 'Facilities',
     gallery: 'Gallery',
     emptyAnnouncements: 'No published announcements.',
-    emptyPosts: 'This business has not posted yet.',
-    emptyMenu: 'This business has not published its menu yet.',
+    emptyPosts: 'No posts yet.',
+    emptyMenu: 'No menu published yet.',
     emptyFacilities: 'This business has not listed facilities yet.',
     emptyGallery: 'No gallery images yet.',
     emptyCampaigns: 'No active campaigns.',
     allCategories: 'All',
     businessInfo: 'Business Details',
+    institutionInfo: 'Institution Details',
     contactInfo: 'Contact',
     facilitiesSummary: 'Amenities & Facilities',
     location: 'Location',
     noDescription: 'No detailed description provided yet.',
     hours: 'Opening hours',
     verified: 'Verified business',
+    verifiedInstitution: 'Verified institution',
+    profileLoadError: 'Profile could not be loaded.',
+    tabLoadError: 'This section could not be loaded. Please try again.',
     closedDay: 'Closed',
     createAnnouncement: 'Create announcement',
     publish: 'Publish',
@@ -299,7 +308,7 @@ const copy = {
     next: 'Continue',
     back: 'Back',
     logoLater:
-      'Logo and cover are uploaded from organization management after approval. Documents are enough for this application.',
+      'After saving these details, complete your logo and documents in organization management and submit for review. A cover photo can be added after approval.',
     types: {
       business: 'Business',
       municipality: 'Municipality',
@@ -361,19 +370,23 @@ const copy = {
     menu: 'Menü',
     facilities: 'Ausstattung',
     gallery: 'Galerie',
-    emptyPosts: 'Dieses Unternehmen hat noch keine Beiträge.',
-    emptyMenu: 'Dieses Unternehmen hat seine Speisekarte noch nicht veröffentlicht.',
+    emptyPosts: 'Noch keine Beiträge.',
+    emptyMenu: 'Noch keine Speisekarte veröffentlicht.',
     emptyFacilities: 'Dieses Unternehmen hat noch keine Ausstattung angegeben.',
     emptyGallery: 'Noch keine Galeriebilder.',
     emptyCampaigns: 'Keine aktiven Kampagnen.',
     allCategories: 'Alle',
     businessInfo: 'Unternehmensdaten',
+    institutionInfo: 'Institutionsdaten',
     contactInfo: 'Kontakt',
     facilitiesSummary: 'Ausstattung & Service',
     location: 'Standort',
     noDescription: 'Noch keine detaillierte Beschreibung hinzugefügt.',
     hours: 'Öffnungszeiten',
     verified: 'Verifiziertes Unternehmen',
+    verifiedInstitution: 'Verifizierte Institution',
+    profileLoadError: 'Profil konnte nicht geladen werden.',
+    tabLoadError: 'Dieser Bereich konnte nicht geladen werden. Bitte erneut versuchen.',
     closedDay: 'Geschlossen',
     createAnnouncement: 'Mitteilung erstellen',
     publish: 'Veröffentlichen',
@@ -398,7 +411,7 @@ const copy = {
     next: 'Weiter',
     back: 'Zurück',
     logoLater:
-      'Logo und Titelbild werden nach der Freigabe in der Organisationsverwaltung hochgeladen. Für den Antrag reichen die Dokumente.',
+      'Ergänzen Sie nach dem Speichern Logo und Dokumente in der Organisationsverwaltung und reichen Sie den Antrag ein. Ein Titelbild kann nach der Freigabe hinzugefügt werden.',
     types: {
       business: 'Unternehmen',
       municipality: 'Gemeinde',
@@ -620,31 +633,41 @@ function BusinessFacilitiesGrid({
 }) {
   const t = businessFacilitiesCopy[locale];
   const items = [
-    {
-      key: 'capacity',
-      icon: facilityIcons.capacity,
-      label: t.capacityPublic,
-      value:
-        facilities.maxCapacity == null
-          ? t.unspecified
-          : `${facilities.maxCapacity} ${t.capacityUnit}`,
-    },
-    {
-      key: 'service',
-      icon: facilityIcons.service,
-      label: t.servicePublic,
-      value: facilities.serviceType ? t.service[facilities.serviceType] : t.unspecified,
-    },
-    ...BUSINESS_FACILITY_BOOLEAN_KEYS.map((key) => ({
+    ...(facilities.maxCapacity == null
+      ? []
+      : [
+          {
+            key: 'capacity',
+            icon: facilityIcons.capacity,
+            label: t.capacityPublic,
+            value: `${facilities.maxCapacity} ${t.capacityUnit}`,
+          },
+        ]),
+    ...(facilities.serviceType
+      ? [
+          {
+            key: 'service',
+            icon: facilityIcons.service,
+            label: t.servicePublic,
+            value: t.service[facilities.serviceType],
+          },
+        ]
+      : []),
+    ...BUSINESS_FACILITY_BOOLEAN_KEYS.filter((key) => facilities[key]).map((key) => ({
       key,
       icon: facilityIcons[key],
       label: t.fields[key].publicLabel,
-      value:
-        key === 'smokingAllowed'
-          ? publicSmokingValue(locale, facilities[key])
-          : publicBooleanValue(locale, facilities[key]),
+      value: null,
+    })),
+    ...facilities.customFacilities.map((label) => ({
+      key: `custom-${label}`,
+      icon: IconSparkle,
+      label,
+      value: null,
     })),
   ];
+
+  if (!items.length) return <EmptyBlock title={t.empty} />;
 
   return (
     <div className="biz-facilities">
@@ -657,7 +680,7 @@ function BusinessFacilitiesGrid({
             </span>
             <div>
               <div className="biz-facility__label">{item.label}</div>
-              <div className="biz-facility__value">{item.value}</div>
+              {item.value ? <div className="biz-facility__value">{item.value}</div> : null}
             </div>
           </article>
         );
@@ -740,6 +763,9 @@ function OrganizationAboutTab({
         label: ft.fields.hasAlcoholService.publicLabel,
       });
     }
+    for (const label of item.facilities.customFacilities) {
+      facilityBadges.push({ key: `custom-${label}`, icon: IconSparkle, label });
+    }
   }
 
   if (item.amenities?.length) {
@@ -796,7 +822,9 @@ function OrganizationAboutTab({
 
       <aside className="biz-about-sidebar">
         <section className="biz-info-card">
-          <h3 className="biz-info-card__title">{t.businessInfo}</h3>
+          <h3 className="biz-info-card__title">
+            {item.type === 'business' ? t.businessInfo : t.institutionInfo}
+          </h3>
           <div className="biz-info-rows">
             <div className="biz-info-row">
               <span className="biz-info-row__icon">
@@ -1006,34 +1034,85 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
   const [gallery, setGallery] = useState<OrganizationGalleryImage[]>([]);
   const [tab, setTab] = useState<BusinessTab>('posts');
   const [notFound, setNotFound] = useState(false);
+  const [profileLoadError, setProfileLoadError] = useState(false);
+  const [tabStates, setTabStates] = useState<
+    Partial<Record<BusinessTab, 'loading' | 'ready' | 'error'>>
+  >({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [isMember, setIsMember] = useState(true);
 
+  useEffect(() => {
+    const value = new URLSearchParams(window.location.search).get('tab');
+    if (
+      ['posts', 'about', 'announcements', 'campaigns', 'menu', 'facilities', 'gallery'].includes(
+        value ?? '',
+      )
+    )
+      setTab(value as BusinessTab);
+  }, [slug]);
+
+  useEffect(() => {
+    if (tab !== 'announcements' || !announcements.length) return;
+    const target = window.location.hash.slice(1);
+    if (target.startsWith('announcement-'))
+      document.getElementById(target)?.scrollIntoView({ block: 'center' });
+  }, [tab, announcements]);
+
   const load = useCallback(async () => {
+    setNotFound(false);
+    setProfileLoadError(false);
     try {
-      const [org, notes, feed, promo, categories, images, session] = await Promise.all([
-        fetchOrganization(slug),
-        fetchOrganizationAnnouncements(slug).catch(() => []),
-        fetchOrganizationPosts(slug).catch(() => []),
-        fetchCampaigns({ limit: 20, organizationSlug: slug }).catch(() => ({ campaigns: [] })),
-        fetchOrganizationMenu(slug).catch(() => []),
-        fetchOrganizationGallery(slug).catch(() => []),
-        fetchClientSession(),
-      ]);
+      const [org, session] = await Promise.all([fetchOrganization(slug), fetchClientSession()]);
       setItem(org);
-      setAnnouncements(notes);
-      setPosts(feed);
-      setCampaigns(promo.campaigns);
-      setMenu(categories);
-      setGallery(images);
+      setTabStates({});
       setIsMember(session.authenticated ? session.user.accountKind === 'member' : true);
-    } catch {
-      setNotFound(true);
+    } catch (cause) {
+      if (cause instanceof OrganizationsApiError && cause.status === 404) setNotFound(true);
+      else setProfileLoadError(true);
     }
   }, [slug]);
 
   useEffect(() => void load(), [load]);
+
+  const loadTab = useCallback(
+    async (selected: BusinessTab) => {
+      setTabStates((current) => ({ ...current, [selected]: 'loading' }));
+      try {
+        switch (selected) {
+          case 'posts':
+            setPosts(await fetchOrganizationPosts(slug));
+            break;
+          case 'announcements':
+            setAnnouncements(await fetchOrganizationAnnouncements(slug));
+            break;
+          case 'campaigns':
+            setCampaigns((await fetchCampaigns({ limit: 20, organizationSlug: slug })).campaigns);
+            break;
+          case 'menu':
+            setMenu(await fetchOrganizationMenu(slug));
+            break;
+          case 'gallery':
+            setGallery(await fetchOrganizationGallery(slug));
+            break;
+        }
+        setTabStates((current) => ({ ...current, [selected]: 'ready' }));
+      } catch {
+        setTabStates((current) => ({ ...current, [selected]: 'error' }));
+      }
+    },
+    [slug],
+  );
+
+  const remoteTab = tab !== 'about' && tab !== 'facilities';
+  const tabState = tabStates[tab];
+  useEffect(() => {
+    if (item && remoteTab && !tabState) void loadTab(tab);
+  }, [item, remoteTab, tab, tabState, loadTab]);
+
+  useEffect(() => {
+    if (item && item.type !== 'business' && tab === 'facilities') setTab('about');
+  }, [item, tab]);
 
   async function toggle() {
     if (!item || busy) return;
@@ -1073,7 +1152,14 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
     return (
       <div className="ss-page">
         <Panel>
-          <RowSkeleton count={3} />
+          {profileLoadError ? (
+            <ErrorBlock
+              title={t.profileLoadError}
+              actions={<RetryButton label={messages.shell.retry} onClick={() => void load()} />}
+            />
+          ) : (
+            <RowSkeleton count={3} />
+          )}
         </Panel>
       </div>
     );
@@ -1139,7 +1225,7 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
                 {item.verified ? (
                   <StatusTag tone="brand" plain>
                     <IconBuilding size={14} />
-                    {t.verified}
+                    {item.type === 'business' ? t.verified : t.verifiedInstitution}
                   </StatusTag>
                 ) : null}
               </div>
@@ -1206,7 +1292,15 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
         />
       </div>
 
-      {tab === 'posts' ? (
+      {remoteTab && tabState === 'error' ? (
+        <ErrorBlock
+          title={t.tabLoadError}
+          actions={<RetryButton label={messages.shell.retry} onClick={() => void loadTab(tab)} />}
+        />
+      ) : null}
+      {remoteTab && (!tabState || tabState === 'loading') ? <RowSkeleton count={3} /> : null}
+
+      {tab === 'posts' && tabState === 'ready' ? (
         posts.length === 0 ? (
           <div className="biz-empty-card">
             <div className="biz-empty-card__icon">
@@ -1225,7 +1319,7 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
 
       {tab === 'about' ? <OrganizationAboutTab item={item} locale={locale} /> : null}
 
-      {tab === 'announcements' ? (
+      {tab === 'announcements' && tabState === 'ready' ? (
         announcements.length === 0 ? (
           <div className="biz-empty-card">
             <div className="biz-empty-card__icon">
@@ -1240,7 +1334,12 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
                 <p className="announcement-card__kicker">
                   {formatDate(announcement.publishedAt ?? announcement.createdAt, locale)}
                 </p>
-                <h2 className="announcement-card__title">{announcement.title}</h2>
+                <h2
+                  id={`announcement-${announcement.publicId}`}
+                  className="announcement-card__title"
+                >
+                  {announcement.title}
+                </h2>
                 <p className="announcement-card__body">{announcement.body}</p>
               </article>
             ))}
@@ -1248,7 +1347,7 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
         )
       ) : null}
 
-      {tab === 'campaigns' ? (
+      {tab === 'campaigns' && tabState === 'ready' ? (
         campaigns.length === 0 ? (
           <div className="biz-empty-card">
             <div className="biz-empty-card__icon">
@@ -1271,7 +1370,9 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
         )
       ) : null}
 
-      {tab === 'menu' ? <OrganizationMenuTab menu={menu} locale={locale} /> : null}
+      {tab === 'menu' && tabState === 'ready' ? (
+        <OrganizationMenuTab menu={menu} locale={locale} />
+      ) : null}
 
       {tab === 'facilities' ? (
         !item.facilities?.declared ? (
@@ -1286,7 +1387,7 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
         )
       ) : null}
 
-      {tab === 'gallery' ? (
+      {tab === 'gallery' && tabState === 'ready' ? (
         gallery.length === 0 ? (
           <div className="biz-empty-card">
             <div className="biz-empty-card__icon">
@@ -1365,6 +1466,8 @@ export function OrganizationApplyPage({ locale }: { locale: Locale }) {
         publicEmail: String(form.get('publicEmail') ?? '') || undefined,
         websiteUrl: String(form.get('websiteUrl') ?? '') || undefined,
       });
+      // Preserve the draft if a following upload fails; retrying must not create another organization.
+      setCreated(organization);
       const file = form.get('document');
       if (file instanceof File && file.size > 0) {
         await uploadOrganizationDocument({
@@ -1705,6 +1808,7 @@ export function OrganizationManagePage({
   const t = copy[locale];
   const messages = getMessages(locale);
   const links = usePanelLinks(locale);
+  const sections = include.join(',');
   const show = (section: OrganizationManageSection) => include.includes(section);
   const [item, setItem] = useState<OrganizationManage | null>(null);
   const [documents, setDocuments] = useState<OrganizationDocument[]>([]);
@@ -1718,15 +1822,17 @@ export function OrganizationManagePage({
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
+    setError(null);
+    const enabled = (section: OrganizationManageSection) => sections.split(',').includes(section);
     try {
       const [manage, docs, staff, notes, menuItems, facilityItems, images] = await Promise.all([
         fetchManage(publicId),
-        fetchOrganizationDocuments(publicId).catch(() => []),
-        fetchOrganizationMembers(publicId).catch(() => []),
-        fetchManagedAnnouncements(publicId).catch(() => []),
-        fetchManagedMenu(publicId).catch(() => []),
-        fetchManagedAmenities(publicId).catch(() => []),
-        fetchManagedGallery(publicId).catch(() => []),
+        enabled('documents') ? fetchOrganizationDocuments(publicId) : Promise.resolve([]),
+        enabled('staff') ? fetchOrganizationMembers(publicId) : Promise.resolve([]),
+        enabled('announcements') ? fetchManagedAnnouncements(publicId) : Promise.resolve([]),
+        enabled('menu') ? fetchManagedMenu(publicId) : Promise.resolve([]),
+        enabled('facilities') ? fetchManagedAmenities(publicId) : Promise.resolve([]),
+        enabled('gallery') ? fetchManagedGallery(publicId) : Promise.resolve([]),
       ]);
       setItem(manage);
       setDocuments(docs);
@@ -1738,7 +1844,7 @@ export function OrganizationManagePage({
     } catch {
       setError(t.error);
     }
-  }, [publicId, t.error]);
+  }, [publicId, sections, t.error]);
 
   useEffect(() => void load(), [load]);
 
@@ -1803,6 +1909,24 @@ export function OrganizationManagePage({
     });
   }
 
+  if (!item && error) {
+    return (
+      <div className="ss-page">
+        <ErrorBlock
+          title={error}
+          actions={
+            <RetryButton
+              label={
+                locale === 'en' ? 'Retry' : locale === 'de' ? 'Erneut versuchen' : 'Yeniden dene'
+              }
+              onClick={() => void load()}
+            />
+          }
+        />
+      </div>
+    );
+  }
+
   if (!item) {
     return (
       <div className="ss-page">
@@ -1814,6 +1938,13 @@ export function OrganizationManagePage({
   }
 
   const viewerRole = item.profiles.find((profile) => profile.viewerRole)?.viewerRole ?? null;
+  if (
+    viewerRole === 'owner' &&
+    show('identity') &&
+    ['draft', 'pending_approval', 'changes_requested', 'rejected'].includes(item.status)
+  ) {
+    return <OperatorApplicationPage locale={locale} publicId={publicId} />;
+  }
   const canFinance = viewerRole === 'owner' || viewerRole === 'admin';
   const profilePublicId = item.profiles[0]?.publicId ?? publicId;
   const toolsCopy =
@@ -1853,7 +1984,9 @@ export function OrganizationManagePage({
         </div>
         <div className="ss-head__actions">
           <StatusBadge status={item.status} messages={messages} />
-          {item.status === 'draft' || item.status === 'changes_requested' ? (
+          {show('status') &&
+          viewerRole === 'owner' &&
+          ['draft', 'changes_requested', 'rejected'].includes(item.status) ? (
             <button
               type="button"
               className="ss-button ss-button--primary ss-button--sm"

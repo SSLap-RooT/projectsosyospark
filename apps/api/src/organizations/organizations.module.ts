@@ -4,6 +4,7 @@ import { LocationsModule } from '../locations/locations.module.js';
 import { PostsModule } from '../posts/posts.module.js';
 import { ModerationModule } from '../moderation/moderation.module.js';
 import { SystemMessagesModule } from '../system-messages/system-messages.module.js';
+import { NotificationsModule } from '../notifications/notifications.module.js';
 import { AnnouncementsService } from './announcements.service.js';
 import { BusinessProfileService } from './business-profile.service.js';
 import {
@@ -16,7 +17,14 @@ import { OrganizationsRepository } from './organizations.repository.js';
 import { OrganizationsService } from './organizations.service.js';
 
 @Module({
-  imports: [AuthModule, LocationsModule, PostsModule, ModerationModule, SystemMessagesModule],
+  imports: [
+    AuthModule,
+    LocationsModule,
+    PostsModule,
+    ModerationModule,
+    SystemMessagesModule,
+    NotificationsModule,
+  ],
   controllers: [
     OrganizationsController,
     OrganizationInvitationsController,

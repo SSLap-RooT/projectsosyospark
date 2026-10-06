@@ -13,7 +13,7 @@ export async function registerMember(
     .post('/api/v1/auth/register')
     .set('Origin', 'http://127.0.0.1:3000')
     .set('X-Forwarded-For', ip)
-    .send(body);
+    .send({ phone: '+905551112233', ...body });
   if (registered.status !== 201) return registered;
   expect(registered.body).toEqual({ ok: true, verificationRequired: true });
   await created.db.sql`

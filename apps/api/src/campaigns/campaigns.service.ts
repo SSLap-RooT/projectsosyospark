@@ -6,7 +6,9 @@ import type {
   PromoParticipation,
   UpdatePromoCampaign,
 } from '@sosyospark/contracts';
-import type { DatabaseClient } from '@sosyospark/database';
+import { dispatchCampaignPublications, type DatabaseClient } from '@sosyospark/database';
+import { ModerationService } from '../moderation/moderation.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { randomBytes } from 'node:crypto';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { canAdminModerateOrganization } from '../organizations/organization-policy.js';
@@ -30,6 +32,8 @@ type CampaignRow = {
   organization_name: string;
   organization_logo_key: string | null;
   organization_type: string;
+  organization_status: string;
+  profile_status: string;
   title: string;
   description: string;
   benefit_text: string;
@@ -46,6 +50,7 @@ type CampaignRow = {
   ends_at: Date | string;
   status: PromoCampaign['status'];
   rejection_reason: string | null;
+  revision: number;
   created_at: Date | string;
   viewer_joined: boolean;
   participant_count: string | number | null;
@@ -75,6 +80,8 @@ export class CampaignsService {
     @Inject(SystemMessagesService) private readonly systemMessages: SystemMessagesService,
     @Inject(RateLimitService) private readonly rateLimit: RateLimitService,
     @Inject(BadgesService) private readonly badges: BadgesService,
+    @Inject(NotificationsService) private readonly notifications: NotificationsService,
+    @Inject(ModerationService) private readonly moderation: ModerationService,
   ) {}
 
   async listPublic(scope: ViewerScope, query: PromoCampaignsQuery) {
@@ -85,6 +92,7 @@ export class CampaignsService {
     const rows = await this.database.sql<CampaignRow[]>`
       ${this.database.sql.unsafe(CAMPAIGN_SELECT)}
       where pc.status = 'active'
+        and o.status = 'active' and op.status = 'active'
         and pc.starts_at <= now() and pc.ends_at > now()
         and pc.province_id = ${scope.provinceId}
         and (pc.district_id is null or pc.district_id = ${scope.districtId})
@@ -121,7 +129,7 @@ export class CampaignsService {
     await this.refreshStates();
     const row = await this.byPublicId(publicId, scope.userId);
     if (!row) throwCampaign('CAMPAIGN_NOT_FOUND', 'Campaign not found', 404);
-    if (row.status !== 'active' || !inViewerScope(row, scope)) {
+    if (!isPublicCampaign(row) || !inViewerScope(row, scope)) {
       throwCampaign('CAMPAIGN_NOT_FOUND', 'Campaign not found', 404);
     }
     return { campaign: campaignDto(row, scope.userId) };
@@ -139,6 +147,7 @@ export class CampaignsService {
       ${this.database.sql.unsafe(CAMPAIGN_SELECT)}
       where pc.public_id = any(${publicIds}::uuid[])
         and pc.status = 'active'
+        and o.status = 'active' and op.status = 'active'
         and pc.starts_at <= now() and pc.ends_at > now()
         and pc.province_id = ${scope.provinceId}
         and (pc.district_id is null or pc.district_id = ${scope.districtId})
@@ -172,7 +181,7 @@ export class CampaignsService {
           for update of pc
         `
       )[0];
-      if (!campaign || campaign.status !== 'active' || !inViewerScope(campaign, scope)) {
+      if (!campaign || !isPublicCampaign(campaign) || !inViewerScope(campaign, scope)) {
         throwCampaign('CAMPAIGN_NOT_FOUND', 'Campaign not found', 404);
       }
       if (new Date(campaign.ends_at).getTime() <= Date.now()) {
@@ -188,24 +197,22 @@ export class CampaignsService {
       if (existing) {
         return this.participationByPublicIdInTx(sql, existing.public_id, scope.userId);
       }
-      let code = generateCampaignCode();
       for (let attempt = 0; attempt < 8; attempt += 1) {
-        try {
-          const inserted = (
-            await sql<{ public_id: string }[]>`
-              insert into promo_campaign_participations (
-                campaign_id, user_id, code, status, expires_at
-              )
-              values (
-                ${campaign.id}, ${scope.userId}, ${code}, 'issued', ${campaign.ends_at}
-              )
-              returning public_id
-            `
-          )[0];
+        const inserted = (
+          await sql<{ public_id: string }[]>`
+            insert into promo_campaign_participations (
+              campaign_id, user_id, code, status, expires_at, campaign_title, benefit_text, terms_text
+            )
+            values (
+              ${campaign.id}, ${scope.userId}, ${generateCampaignCode()}, 'issued', ${campaign.ends_at},
+              ${campaign.title}, ${campaign.benefit_text}, ${campaign.terms_text}
+            )
+            on conflict (code) do nothing
+            returning public_id
+          `
+        )[0];
+        if (inserted) {
           return this.participationByPublicIdInTx(sql, inserted!.public_id, scope.userId);
-        } catch (error) {
-          if (!isUniqueViolation(error)) throw error;
-          code = generateCampaignCode();
         }
       }
       throwCampaign('CAMPAIGN_CODE_FAILED', 'Could not issue campaign code', 500);
@@ -289,13 +296,34 @@ export class CampaignsService {
   }
 
   async update(userId: string, publicId: string, input: UpdatePromoCampaign) {
-    const campaign = await this.requireManageable(userId, publicId, ['draft', 'rejected']);
+    const campaign = await this.requireManageable(userId, publicId, [
+      'draft',
+      'rejected',
+      'approved',
+      'active',
+      'paused',
+      'pending_approval',
+    ]);
+    const profile = await this.requireBusinessManager(
+      userId,
+      campaign.organization_profile_public_id,
+    );
+    if (input.districtId && input.districtId !== profile.district_id) {
+      throwCampaign('CAMPAIGN_GEO_INVALID', 'Target district must match the business', 400);
+    }
     const startsAt = input.startsAt ?? iso(campaign.starts_at);
     const endsAt = input.endsAt ?? iso(campaign.ends_at);
-    if (new Date(endsAt).getTime() <= new Date(startsAt).getTime()) {
+    if (
+      new Date(endsAt).getTime() <= new Date(startsAt).getTime() ||
+      new Date(endsAt).getTime() <= Date.now()
+    ) {
       throwCampaign('CAMPAIGN_WINDOW_INVALID', 'End must be after start', 400);
     }
-    await this.database.sql`
+    const next = ['approved', 'active', 'paused', 'pending_approval'].includes(campaign.status)
+      ? 'pending_approval'
+      : 'draft';
+    await this.database.sql.begin(async (sql) => {
+      const changed = await sql<{ id: string }[]>`
       update promo_campaigns set
         title = coalesce(${input.title ?? null}, title),
         description = coalesce(${input.description ?? null}, description),
@@ -308,17 +336,27 @@ export class CampaignsService {
         end,
         starts_at = coalesce(${input.startsAt ?? null}::timestamptz, starts_at),
         ends_at = coalesce(${input.endsAt ?? null}::timestamptz, ends_at),
-        status = case when status = 'rejected' then 'draft' else status end,
-        rejection_reason = case when status = 'rejected' then null else rejection_reason end,
+        status = ${next},
+        rejection_reason = null,
+        submitted_at = case when ${next} = 'pending_approval' then now() else submitted_at end,
+        approved_at = null, approved_by_user_id = null, revision = revision + 1,
         updated_at = now()
-      where id = ${campaign.id}
-    `;
+      where id = ${campaign.id} and status = ${campaign.status} and revision = ${campaign.revision}
+      returning id
+      `;
+      if (!changed.length)
+        throwCampaign('CAMPAIGN_CHANGED', 'Campaign changed; refresh and try again', 409);
+      await sql`
+        insert into promo_campaign_status_history (campaign_id, from_status, to_status, actor_user_id, reason)
+        values (${campaign.id}, ${campaign.status}, ${next}, ${userId}, 'edited_by_manager')
+      `;
+    });
     return this.getManaged(userId, publicId);
   }
 
   async submit(userId: string, publicId: string) {
     const campaign = await this.requireManageable(userId, publicId, ['draft', 'rejected']);
-    await this.transition(campaign.id, campaign.status, 'pending_approval', userId, null, {
+    await this.transition(campaign, 'pending_approval', userId, null, {
       submitted: true,
     });
     return this.getManaged(userId, publicId);
@@ -326,7 +364,7 @@ export class CampaignsService {
 
   async pause(userId: string, publicId: string) {
     const campaign = await this.requireManageable(userId, publicId, ['active']);
-    await this.transition(campaign.id, campaign.status, 'paused', userId, 'paused_by_manager');
+    await this.transition(campaign, 'paused', userId, 'paused_by_manager');
     return this.getManaged(userId, publicId);
   }
 
@@ -337,7 +375,8 @@ export class CampaignsService {
       new Date(campaign.ends_at).getTime() > Date.now()
         ? 'active'
         : 'approved';
-    await this.transition(campaign.id, campaign.status, next, userId, 'resumed_by_manager');
+    await this.transition(campaign, next, userId, 'resumed_by_manager');
+    await this.refreshStates();
     return this.getManaged(userId, publicId);
   }
 
@@ -348,8 +387,9 @@ export class CampaignsService {
       'paused',
       'approved',
       'active',
+      'pending_approval',
     ]);
-    await this.transition(campaign.id, campaign.status, 'cancelled', userId, 'archived_by_manager');
+    await this.transition(campaign, 'cancelled', userId, 'archived_by_manager');
     return this.getManaged(userId, publicId);
   }
 
@@ -364,7 +404,9 @@ export class CampaignsService {
       'pending_approval',
       'approved',
       'paused',
+      'active',
     ]);
+    await this.requireBusinessManager(userId, campaign.organization_profile_public_id);
     let converted: Awaited<ReturnType<typeof createCampaignCoverImage>>;
     try {
       converted = await createCampaignCoverImage(body);
@@ -382,11 +424,25 @@ export class CampaignsService {
     const oldKey = campaign.image_storage_key;
     try {
       await this.storage.putObject({ key, body: converted.webp, mimeType: 'image/webp' });
-      await this.database.sql`
-        update promo_campaigns
-        set image_storage_key = ${key}, updated_at = now()
-        where id = ${campaign.id}
-      `;
+      await this.database.sql.begin(async (sql) => {
+        const next = ['active', 'approved', 'paused', 'pending_approval'].includes(campaign.status)
+          ? 'pending_approval'
+          : 'draft';
+        const changed = await sql<{ id: string }[]>`
+          update promo_campaigns
+          set image_storage_key = ${key}, status = ${next}, revision = revision + 1,
+            submitted_at = case when ${next} = 'pending_approval' then now() else submitted_at end,
+            approved_at = null, approved_by_user_id = null, rejection_reason = null, updated_at = now()
+          where id = ${campaign.id} and status = ${campaign.status} and revision = ${campaign.revision}
+          returning id
+        `;
+        if (!changed.length)
+          throwCampaign('CAMPAIGN_CHANGED', 'Campaign changed; refresh and try again', 409);
+        await sql`
+          insert into promo_campaign_status_history (campaign_id, from_status, to_status, actor_user_id, reason)
+          values (${campaign.id}, ${campaign.status}, ${next}, ${userId}, 'image_edited_by_manager')
+        `;
+      });
     } catch (error) {
       await this.storage.deleteObject(key).catch(() => undefined);
       throw error;
@@ -400,9 +456,12 @@ export class CampaignsService {
     const row = await this.byPublicId(publicId, scope.userId);
     if (!row?.image_storage_key) throwCampaign('CAMPAIGN_IMAGE_NOT_FOUND', 'Image not found', 404);
     const canSee =
-      row.status === 'active' && inViewerScope(row, scope)
-        ? true
-        : await this.hasMembership(scope.userId, row.organization_id);
+      (isPublicCampaign(row) && inViewerScope(row, scope)) ||
+      canAdminModerateOrganization(scope, {
+        provinceId: row.province_id,
+        districtId: row.district_id ?? '',
+      }) ||
+      (await this.hasMembership(scope.userId, row.organization_id));
     if (!canSee) throwCampaign('CAMPAIGN_IMAGE_NOT_FOUND', 'Image not found', 404);
     return this.storage.getObject(row.image_storage_key);
   }
@@ -519,16 +578,21 @@ export class CampaignsService {
     };
   }
 
-  async approve(scope: ViewerScope, publicId: string) {
+  async approve(scope: ViewerScope, publicId: string, revision: number) {
     const campaign = await this.requireReviewable(scope, publicId, ['pending_approval']);
+    if (revision !== campaign.revision)
+      throwCampaign('CAMPAIGN_CHANGED', 'Campaign changed; review the latest version', 409);
+    if (new Date(campaign.ends_at).getTime() <= Date.now())
+      throwCampaign('CAMPAIGN_EXPIRED', 'Campaign has ended', 400);
     const next =
       new Date(campaign.starts_at).getTime() <= Date.now() &&
       new Date(campaign.ends_at).getTime() > Date.now()
         ? 'active'
         : 'approved';
-    await this.transition(campaign.id, campaign.status, next, scope.userId, null, {
+    await this.transition(campaign, next, scope.userId, null, {
       approvedBy: scope.userId,
     });
+    await this.refreshStates();
     const owner = (
       await this.database.sql<{ user_id: string }[]>`
         select om.user_id
@@ -555,9 +619,11 @@ export class CampaignsService {
     }));
   }
 
-  async reject(scope: ViewerScope, publicId: string, reason: string) {
+  async reject(scope: ViewerScope, publicId: string, reason: string, revision: number) {
     const campaign = await this.requireReviewable(scope, publicId, ['pending_approval']);
-    await this.transition(campaign.id, campaign.status, 'rejected', scope.userId, reason, {
+    if (revision !== campaign.revision)
+      throwCampaign('CAMPAIGN_CHANGED', 'Campaign changed; review the latest version', 409);
+    await this.transition(campaign, 'rejected', scope.userId, reason, {
       rejectionReason: reason,
     });
     const owner = (
@@ -596,11 +662,7 @@ export class CampaignsService {
   }
 
   private async refreshStates() {
-    await this.database.sql`
-      update promo_campaigns
-      set status = 'active', updated_at = now()
-      where status = 'approved' and starts_at <= now() and ends_at > now()
-    `;
+    this.notifications.announceCommitted(await dispatchCampaignPublications(this.database.sql));
     await this.database.sql`
       update promo_campaigns
       set status = 'expired', updated_at = now()
@@ -632,6 +694,7 @@ export class CampaignsService {
   }
 
   private async requireBusinessManager(userId: string, profilePublicId: string) {
+    await this.moderation.assertMutationAllowed(userId, 'organization_actions');
     const row = (
       await this.database.sql<
         {
@@ -683,6 +746,7 @@ export class CampaignsService {
     if (!statuses.includes(row.status)) {
       throwCampaign('CAMPAIGN_STATUS_INVALID', 'Campaign status is invalid', 400);
     }
+    await this.requireBusinessManager(userId, row.organization_profile_public_id);
     return row;
   }
 
@@ -735,27 +799,31 @@ export class CampaignsService {
   }
 
   private async transition(
-    id: string,
-    from: string,
+    campaign: CampaignRow,
     to: string,
     actorUserId: string,
     reason: string | null,
     extra?: { submitted?: boolean; approvedBy?: string; rejectionReason?: string },
   ) {
-    await this.database.sql`
+    await this.database.sql.begin(async (sql) => {
+      const changed = await sql<{ id: string }[]>`
       update promo_campaigns set
-        status = ${to},
+        status = ${to}, revision = revision + 1,
         submitted_at = case when ${extra?.submitted ?? false} then now() else submitted_at end,
         approved_at = case when ${extra?.approvedBy ?? null}::uuid is null then approved_at else now() end,
         approved_by_user_id = coalesce(${extra?.approvedBy ?? null}::uuid, approved_by_user_id),
-        rejection_reason = coalesce(${extra?.rejectionReason ?? null}, rejection_reason),
+        rejection_reason = ${extra?.rejectionReason ?? null},
         updated_at = now()
-      where id = ${id} and status = ${from}
-    `;
-    await this.database.sql`
+      where id = ${campaign.id} and status = ${campaign.status} and revision = ${campaign.revision}
+      returning id
+      `;
+      if (!changed.length)
+        throwCampaign('CAMPAIGN_CHANGED', 'Campaign changed; refresh and try again', 409);
+      await sql`
       insert into promo_campaign_status_history (campaign_id, from_status, to_status, actor_user_id, reason)
-      values (${id}, ${from}, ${to}, ${actorUserId}, ${reason})
-    `;
+      values (${campaign.id}, ${campaign.status}, ${to}, ${actorUserId}, ${reason})
+      `;
+    });
   }
 
   private async recordHistory(
@@ -791,10 +859,11 @@ const CAMPAIGN_SELECT = `
   select pc.id, pc.public_id, pc.organization_id, o.public_id as organization_public_id,
     pc.organization_profile_id, op.public_id as organization_profile_public_id,
     op.slug as organization_slug, op.display_name as organization_name, op.logo_key as organization_logo_key,
-    o.type as organization_type, pc.title, pc.description, pc.benefit_text, pc.terms_text, pc.category,
+    o.type as organization_type, o.status as organization_status, op.status as profile_status,
+    pc.title, pc.description, pc.benefit_text, pc.terms_text, pc.category,
     pc.image_storage_key, pc.province_id, pr.name as province_name, pr.slug as province_slug,
     pc.district_id, d.name as district_name, d.slug as district_slug,
-    pc.starts_at, pc.ends_at, pc.status, pc.rejection_reason, pc.created_at,
+    pc.starts_at, pc.ends_at, pc.status, pc.rejection_reason, pc.revision, pc.created_at,
     false as viewer_joined,
     (select count(*) from promo_campaign_participations p where p.campaign_id = pc.id) as participant_count,
     (select count(*) from promo_campaign_participations p where p.campaign_id = pc.id and p.status = 'redeemed') as redeemed_count
@@ -806,9 +875,9 @@ const CAMPAIGN_SELECT = `
 `;
 
 const PARTICIPATION_SELECT = `
-  select p.public_id, pc.public_id as campaign_public_id, pc.title as campaign_title,
+  select p.public_id, pc.public_id as campaign_public_id, p.campaign_title,
     op.display_name as organization_name, op.slug as organization_slug, p.code, p.status,
-    pc.terms_text, pc.benefit_text, p.expires_at, p.redeemed_at, p.created_at
+    p.terms_text, p.benefit_text, p.expires_at, p.redeemed_at, p.created_at
   from promo_campaign_participations p
   join promo_campaigns pc on pc.id = p.campaign_id
   join organization_profiles op on op.id = pc.organization_profile_id
@@ -850,6 +919,7 @@ function campaignDto(
         }
       : {}),
     createdAt: iso(row.created_at),
+    revision: row.revision,
   };
 }
 
@@ -870,6 +940,17 @@ function participationDto(row: ParticipationRow): PromoParticipation {
   };
 }
 
+function isPublicCampaign(row: CampaignRow): boolean {
+  const now = Date.now();
+  return (
+    row.status === 'active' &&
+    row.organization_status === 'active' &&
+    row.profile_status === 'active' &&
+    new Date(row.starts_at).getTime() <= now &&
+    new Date(row.ends_at).getTime() > now
+  );
+}
+
 function inViewerScope(row: CampaignRow, scope: ViewerScope): boolean {
   if (row.province_id !== scope.provinceId) return false;
   return row.district_id == null || row.district_id === scope.districtId;
@@ -886,15 +967,6 @@ function generateCampaignCode(): string {
 
 function iso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return Boolean(
-    error &&
-    typeof error === 'object' &&
-    'code' in error &&
-    (error as { code?: string }).code === '23505',
-  );
 }
 
 function throwCampaign(code: string, message: string, status = 400): never {

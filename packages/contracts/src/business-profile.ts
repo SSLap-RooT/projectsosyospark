@@ -13,6 +13,16 @@ export const BUSINESS_MAX_CAPACITY_MAX = 100_000;
 
 export const businessServiceTypeSchema = z.enum(['SELF_SERVICE', 'WAITER_SERVICE']);
 
+export const customBusinessFacilitiesSchema = z
+  .array(z.string().trim().min(1).max(60))
+  .max(20)
+  .refine(
+    (items) =>
+      new Set(items.map((item) => item.normalize('NFKC').toLocaleLowerCase('tr-TR'))).size ===
+      items.length,
+    { message: 'DUPLICATE_FACILITY' },
+  );
+
 export const businessFacilitiesSchema = z
   .object({
     declared: z.boolean(),
@@ -24,6 +34,7 @@ export const businessFacilitiesSchema = z
     hasAlcoholService: z.boolean(),
     hasAirConditioning: z.boolean(),
     hasMusic: z.boolean(),
+    customFacilities: customBusinessFacilitiesSchema.default([]),
   })
   .strict();
 
@@ -37,6 +48,7 @@ export const updateBusinessFacilitiesRequestSchema = z
     hasAlcoholService: z.boolean(),
     hasAirConditioning: z.boolean(),
     hasMusic: z.boolean(),
+    customFacilities: customBusinessFacilitiesSchema.default([]),
   })
   .strict();
 
@@ -109,6 +121,10 @@ export const organizationMenuCategorySchema = z.object({
 
 export const organizationMenuResponseSchema = z.object({
   categories: z.array(organizationMenuCategorySchema),
+});
+
+export const createOrganizationMenuItemResponseSchema = organizationMenuResponseSchema.extend({
+  itemPublicId: z.string().uuid(),
 });
 
 export const createOrganizationMenuCategoryRequestSchema = z

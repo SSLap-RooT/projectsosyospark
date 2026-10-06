@@ -5,6 +5,7 @@ import {
   loginRequestSchema,
   normalizeThemePreference,
   passwordSchema,
+  phoneNumberSchema,
   resetPasswordRequestSchema,
   registerBusinessRequestSchema,
   registerInstitutionRequestSchema,
@@ -18,6 +19,7 @@ describe('auth contracts', () => {
   it('accepts a valid register payload', () => {
     const parsed = registerRequestSchema.parse({
       email: 'ada@example.com',
+      phone: '+905551112233',
       password: 'ValidPass12',
       username: 'ada_lovelace',
       firstName: 'Ada',
@@ -33,6 +35,7 @@ describe('auth contracts', () => {
   it('treats register locale as optional and rejects unknown locales', () => {
     const base = {
       email: 'ada@example.com',
+      phone: '+905551112233',
       password: 'ValidPass12',
       username: 'ada_lovelace',
       firstName: 'Ada',
@@ -50,6 +53,7 @@ describe('auth contracts', () => {
   it('accepts business and institution register payloads without personal owner fields', () => {
     const business = registerBusinessRequestSchema.parse({
       email: 'cafe@example.com',
+      phone: '+905551112233',
       password: 'ValidPass12',
       legalName: 'Kahve Dünyası',
       addressText: 'Muratpaşa Mah. 12',
@@ -148,4 +152,22 @@ describe('auth contracts', () => {
     expect(updateProfileRequestSchema.safeParse({ themePreference: 'dark' }).success).toBe(true);
     expect(updateProfileRequestSchema.safeParse({ themePreference: 'system' }).success).toBe(false);
   });
+});
+
+describe('registration phone numbers', () => {
+  it.each([
+    '0555 111 22 33',
+    '5551112233',
+    '905551112233',
+    '+90 (555) 111-22-33',
+    '00905551112233',
+  ])('normalizes %s to E.164', (value) =>
+    expect(phoneNumberSchema.parse(value)).toBe('+905551112233'),
+  );
+  it.each([undefined, '', '1234', 'abc05551112233', '+00012345678', '++905551112233'])(
+    'rejects missing or invalid phone %s',
+    (value) => expect(phoneNumberSchema.safeParse(value).success).toBe(false),
+  );
+  it('accepts international phone numbers', () =>
+    expect(phoneNumberSchema.parse('+49 151 23456789')).toBe('+4915123456789'));
 });

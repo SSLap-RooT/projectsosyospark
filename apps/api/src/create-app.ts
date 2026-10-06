@@ -70,6 +70,7 @@ function configureHttp(app: NestExpressApplication, env: ApiEnv, logger: AppLogg
           /^\/api\/v1\/campaigns\/[^/]+\/image$/.test(path) ||
           /^\/api\/v1\/groups\/[^/]+\/(avatar|cover)$/.test(path) ||
           /^\/api\/v1\/organizations\/[^/]+\/(logo|cover|gallery)$/.test(path) ||
+          /^\/api\/v1\/organizations\/[^/]+\/posts\/media$/.test(path) ||
           /^\/api\/v1\/organizations\/[^/]+\/menu-items\/[^/]+\/image$/.test(path) ||
           /^\/api\/v1\/admin\/badges\/[^/]+\/icon$/.test(path) ||
           /^\/api\/v1\/events\/[^/]+\/cover$/.test(path) ||

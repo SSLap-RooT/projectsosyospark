@@ -63,6 +63,7 @@ export const promoCampaignSchema = z.object({
   redeemedCount: z.number().int().nonnegative().optional(),
   rejectionReason: z.string().nullable().optional(),
   createdAt: z.string().datetime(),
+  revision: z.number().int().positive().default(1),
 });
 
 export const promoParticipationSchema = z.object({
@@ -128,7 +129,11 @@ export const redeemPromoCampaignSchema = z
   })
   .strict();
 
-export const rejectPromoCampaignSchema = z.object({
+export const reviewPromoCampaignSchema = z
+  .object({ revision: z.number().int().positive() })
+  .strict();
+
+export const rejectPromoCampaignSchema = reviewPromoCampaignSchema.extend({
   reason: z.string().trim().min(3).max(1000),
 });
 
