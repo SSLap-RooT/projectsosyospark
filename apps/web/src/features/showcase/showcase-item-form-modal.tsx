@@ -1,5 +1,7 @@
 'use client';
 
+import { UploadGuidance } from '../uploads/upload-guidance';
+
 import { useState } from 'react';
 import type {
   CreateShowcaseItemRequest,
@@ -11,6 +13,7 @@ import type {
 import { IconClose, IconPlus } from '../../components/icons';
 import { InlineAlert } from '../../components/ui';
 import type { Messages } from '../locale/messages';
+import type { Locale } from '../locale';
 import {
   createShowcaseItem,
   deleteShowcaseImage,
@@ -25,11 +28,13 @@ interface UploadedImg {
 }
 
 export function ShowcaseItemFormModal({
+  locale,
   messages,
   itemToEdit,
   onClose,
   onSaved,
 }: {
+  locale: Locale;
   messages: Messages;
   itemToEdit?: ShowcaseItemDetail | null;
   onClose: () => void;
@@ -400,6 +405,7 @@ export function ShowcaseItemFormModal({
                   </label>
                 ) : null}
               </div>
+              <UploadGuidance kind="showcase" locale={locale} />
             </div>
           </div>
 

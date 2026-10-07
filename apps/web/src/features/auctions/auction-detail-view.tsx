@@ -3,7 +3,7 @@ import { purchaseJson } from '../finance/direct-purchases';
 
 import type { BusinessAuction } from '@sosyospark/contracts/auctions';
 import Link from 'next/link';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { formatDate, formatDateTime, formatMoney, formatTime } from '../../components/format';
 import {
   IconCheck,
@@ -25,6 +25,11 @@ import {
   StatusTag,
 } from '../../components/ui';
 import { eventPath } from '../auth/routes';
+import {
+  HostingSubmissionInfo,
+  hostingWindowProblem,
+  useSubmissionClock,
+} from '../event-hosting/hosting-review';
 import { getMessages, type Locale } from '../locale';
 import { usePanelLinks } from '../operator/operator-links';
 import { businessFacilitiesCopy } from '../organizations/business-facilities';
@@ -59,12 +64,18 @@ export function AuctionDetailPage({ locale, publicId }: { locale: Locale; public
   const [forbidden, setForbidden] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
+  const loadVersion = useRef(0);
 
   const load = useCallback(async () => {
+    const version = ++loadVersion.current;
     try {
-      setAuction(await fetchAuction(publicId));
+      const result = await fetchAuction(publicId);
+      if (version !== loadVersion.current) return;
+      setAuction(result);
+      setMissing(false);
+      setForbidden(false);
     } catch (caught) {
+      if (version !== loadVersion.current) return;
       if (caught instanceof AuctionsApiError && caught.status === 403) {
         setForbidden(true);
       } else {
@@ -73,23 +84,38 @@ export function AuctionDetailPage({ locale, publicId }: { locale: Locale; public
     }
   }, [publicId]);
 
-  useEffect(() => void load(), [load]);
+  useEffect(() => {
+    setAuction(null);
+    setMissing(false);
+    setForbidden(false);
+    void load();
+    return () => {
+      loadVersion.current += 1;
+    };
+  }, [load]);
   useEffect(() => {
     const profile = auction?.myEligibility?.organizationProfilePublicId;
-    if (!profile || !auction?.requiredParticipationCredits) return;
     setAvailableCredits(null);
+    if (!profile || !auction?.requiredParticipationCredits) return;
+    let current = true;
     void purchaseJson(`/api/v1/organizations/${profile}/participation-rights`)
-      .then((result) => setAvailableCredits(result.account.availableCredits))
-      .catch(() => setAvailableCredits(null));
+      .then((result) => {
+        if (current) setAvailableCredits(result.account.availableCredits);
+      })
+      .catch(() => {
+        if (current) setAvailableCredits(null);
+      });
+    return () => {
+      current = false;
+    };
   }, [auction]);
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30000);
-    return () => window.clearInterval(timer);
-  }, []);
+  const rounds = useMemo(() => (auction ? [auction] : null), [auction]);
+  const now = useSubmissionClock(rounds, load);
 
   async function sendBid(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !auction) return;
+    if (busy || !auction || !auction.myEligibility?.eligible || hostingWindowProblem(auction))
+      return;
     const profile = auction.myEligibility?.organizationProfilePublicId;
     const amountKurus = tlToKurus(amount);
     if (!profile || (!auction.requiredParticipationCredits && !amountKurus)) return;
@@ -170,7 +196,8 @@ export function AuctionDetailPage({ locale, publicId }: { locale: Locale; public
     !auction.requiredParticipationCredits ||
     (availableCredits !== null && availableCredits >= auction.requiredParticipationCredits) ||
     auction.myBid?.status === 'submitted';
-  const canBid = auction.status === 'open' && eligibility?.eligible === true && creditsSufficient;
+  const windowProblem = hostingWindowProblem(auction, now);
+  const canBid = !windowProblem && eligibility?.eligible === true && creditsSufficient;
   const org = auction.organization;
   const location = [org.districtName, org.provinceName].filter(Boolean).join(' / ');
   const remaining = formatRemaining(auction.closesAt, locale, t, now);
@@ -295,9 +322,19 @@ export function AuctionDetailPage({ locale, publicId }: { locale: Locale; public
         {eligibility ? (
           <section className="auction-doc__section">
             <h2>{t.eligibility}</h2>
-            <p className={eligibility.eligible ? 'auction-doc__ok' : 'auction-doc__warn'}>
-              {eligibility.eligible ? t.eligible : t.notEligible}
+            <p
+              className={
+                eligibility.eligible && !windowProblem ? 'auction-doc__ok' : 'auction-doc__warn'
+              }
+            >
+              {eligibility.eligible && !windowProblem ? t.eligible : t.notEligible}
             </p>
+            <HostingSubmissionInfo
+              locale={locale}
+              round={auction}
+              now={now}
+              reasons={eligibility.reasons.filter((code) => code.startsWith('EVENT_HOSTING_'))}
+            />
             {eligibility.checks.length > 0 ? (
               <ul className="auction-check auction-check--compare">
                 {eligibility.checks.map((item) => (
@@ -321,7 +358,12 @@ export function AuctionDetailPage({ locale, publicId }: { locale: Locale; public
             {!eligibility.eligible ? (
               <ul className="ss-bullets">
                 {eligibility.reasons
-                  .filter((code) => code !== 'CAPACITY_TOO_LOW' && code !== 'FACILITIES_MISSING')
+                  .filter(
+                    (code) =>
+                      !code.startsWith('EVENT_HOSTING_') &&
+                      code !== 'CAPACITY_TOO_LOW' &&
+                      code !== 'FACILITIES_MISSING',
+                  )
                   .map((code) => (
                     <li key={code}>{reasonLabel(t, code)}</li>
                   ))}

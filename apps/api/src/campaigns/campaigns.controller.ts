@@ -303,6 +303,22 @@ export class AdminCampaignsController {
       await this.campaigns.reject(scope, publicId, input.reason, input.revision),
     );
   }
+
+  @Post(':publicId/request-changes')
+  @UseGuards(OriginGuard, SessionGuard)
+  async requestChanges(
+    @Param('publicId') publicId: string,
+    @Body(new ZodValidationPipe(rejectPromoCampaignSchema)) body: unknown,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    const input = rejectPromoCampaignSchema.parse(body);
+    return promoCampaignResponseSchema.parse(
+      await this.campaigns.requestChanges(scope, publicId, input.reason, input.revision),
+    );
+  }
 }
 
 function setNoStore(res: Response): void {

@@ -1,3 +1,4 @@
+import { BADGE_IMAGE_MAX_BYTES } from '@sosyospark/contracts';
 import { isFixedBadgeRequirement } from '@sosyospark/contracts';
 import { refreshBadges } from './refresh-badges.js';
 import { HttpException, HttpStatus, Inject, Injectable, type StreamableFile } from '@nestjs/common';
@@ -41,7 +42,7 @@ type UserBadgeRow = BadgeDefinitionRow & {
   source: string;
 };
 
-const BADGE_ICON_MAX_BYTES = 512 * 1024;
+const BADGE_ICON_MAX_BYTES = BADGE_IMAGE_MAX_BYTES;
 
 @Injectable()
 export class BadgesService {

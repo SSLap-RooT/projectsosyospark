@@ -94,13 +94,11 @@ describe('API social expansion phase B', () => {
     `;
   }
 
-  async function createPublishedEvent(owner: SignedInUser, admin: SignedInUser, capacity = 10) {
+  async function createPublishedEvent(owner: SignedInUser, admin: SignedInUser, capacity = 4) {
     eventCounter += 1;
-    const startsAt = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString();
-    const endsAt = new Date(
-      Date.now() + 10 * 24 * 60 * 60 * 1000 + 2 * 60 * 60 * 1000,
-    ).toISOString();
-    const deadline = new Date(Date.now() + 9 * 24 * 60 * 60 * 1000).toISOString();
+    const startsAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const endsAt = new Date(Date.now() + 24 * 60 * 60 * 1000 + 2 * 60 * 60 * 1000).toISOString();
+    const deadline = new Date(Date.now() + 23 * 60 * 60 * 1000).toISOString();
     const createdEvent = await owner.agent
       .post('/api/v1/events')
       .set('Origin', ORIGIN)
@@ -209,7 +207,7 @@ describe('API social expansion phase B', () => {
     expect(bobRow?.socialContext?.mutualFriendsCount).toBe(1);
 
     const owner = await signedIn('seown');
-    const event = await createPublishedEvent(owner, admin, 10);
+    const event = await createPublishedEvent(owner, admin, 4);
     const joinBob = await bob.agent.post(`/api/v1/events/${event.slug}/join`).set('Origin', ORIGIN);
     expect(joinBob.status).toBe(201);
     const detail = await alice.agent.get(`/api/v1/events/${event.slug}`);

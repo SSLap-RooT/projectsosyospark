@@ -1,3 +1,4 @@
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { buildDatabaseUrl, loadDatabaseEnv } from '@sosyospark/config';
 import { createDatabaseClient, seedTurkiyeLocations } from '@sosyospark/database';
@@ -10,8 +11,11 @@ import { EventHostingService } from './event-hosting.service.js';
 const env = loadDatabaseEnv(process.env);
 const database = createDatabaseClient({ connectionString: buildDatabaseUrl(env), max: 2 });
 const ledger = new FinancialLedgerService(database);
-const service = new EventHostingService(database, ledger);
-const events = new EventsRepository(database);
+const notifications = new NotificationsService(database, {
+  emit() {},
+} as unknown as ConstructorParameters<typeof NotificationsService>[1]);
+const service = new EventHostingService(database, ledger, notifications);
+const events = new EventsRepository(database, notifications);
 const purchases = directPurchaseFixture(database);
 beforeAll(async () => purchases.setup());
 
@@ -143,6 +147,10 @@ async function creditRound(adminScope: ViewerScope, base: BaseFixture, label: st
     requiredParticipationCredits: 3,
     requiredFacilities: { hasInternet: true, hasAirConditioning: true },
   });
+  await expect(service.openRound(adminScope, round.publicId, {})).rejects.toMatchObject({
+    response: { code: 'EVENT_HOSTING_APPROVAL_REQUIRED' },
+  });
+  await service.reviewRound(adminScope, round.publicId, { decision: 'approve' });
   await service.openRound(adminScope, round.publicId, {});
   return { event, round, startsAt, endsAt };
 }
@@ -322,9 +330,20 @@ describe('sealed credit hosting bids', () => {
     const [state] =
       await database.sql`select status, participation_round from event_auctions where public_id = ${round.publicId}`;
     expect(state).toMatchObject({ status: 'closed', participation_round: 2 });
-    await service.openRound(adminScope, round.publicId, {
+    const reopening = await service.requestReopenRound(adminScope, round.publicId, {
       closesAt: new Date(Date.now() + 7200000).toISOString(),
+      reason: 'Selected host withdrew; request fresh participation.',
     });
+    expect(reopening).toMatchObject({ status: 'draft', approvalStatus: 'pending_approval' });
+    await expect(service.openRound(adminScope, round.publicId, {})).rejects.toMatchObject({
+      response: { code: 'EVENT_HOSTING_APPROVAL_REQUIRED' },
+    });
+    expect((await purchases.service.account(owner, profile.publicId)).account).toMatchObject({
+      availableCredits: 2,
+      reservedCredits: 0,
+    });
+    await service.reviewRound(adminScope, round.publicId, { decision: 'approve' });
+    await service.openRound(adminScope, round.publicId, {});
     const fresh = await service.submitBid(scope(nextOwner, base), round.publicId, {
       ...terms,
       businessProfilePublicId: next.publicId,

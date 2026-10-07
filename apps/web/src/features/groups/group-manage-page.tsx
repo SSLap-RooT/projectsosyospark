@@ -1,5 +1,7 @@
 'use client';
 
+import { UploadGuidance } from '../uploads/upload-guidance';
+
 import type {
   Group,
   GroupBan,
@@ -239,7 +241,13 @@ export function GroupManagePage({
               />
             ) : null}
             {section === 'appearance' ? (
-              <AppearancePanel group={group} t={t} onError={setError} onUpdated={setGroup} />
+              <AppearancePanel
+                locale={locale}
+                group={group}
+                t={t}
+                onError={setError}
+                onUpdated={setGroup}
+              />
             ) : null}
             {section === 'members' ? (
               <MembersPanel
@@ -389,11 +397,13 @@ function GeneralPanel({
 }
 
 function AppearancePanel({
+  locale,
   group,
   t,
   onError,
   onUpdated,
 }: {
+  locale: Locale;
   group: Group;
   t: Messages['groups'];
   onError: (value: string | null) => void;
@@ -411,6 +421,8 @@ function AppearancePanel({
   return (
     <div className="gm-stack">
       <ImageSlot
+        locale={locale}
+        kind="avatar"
         title={t.avatarLabel}
         preview={<UserAvatar name={group.name} src={group.avatarUrl} size="xl" />}
         t={t}
@@ -425,6 +437,8 @@ function AppearancePanel({
           : {})}
       />
       <ImageSlot
+        locale={locale}
+        kind="cover"
         title={t.coverLabel}
         preview={
           group.coverUrl ? (
@@ -450,12 +464,16 @@ function AppearancePanel({
 }
 
 function ImageSlot({
+  locale,
+  kind,
   title,
   preview,
   t,
   onPick,
   onClear,
 }: {
+  locale: Locale;
+  kind: 'avatar' | 'cover';
   title: string;
   preview: React.ReactNode;
   t: Messages['groups'];
@@ -466,6 +484,7 @@ function ImageSlot({
     <Panel>
       <PanelHead title={title} />
       <PanelBody>
+        <UploadGuidance kind={kind} locale={locale} />
         <div className="gm-media">
           {preview}
           <div className="ss-btn-row">

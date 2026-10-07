@@ -1671,11 +1671,11 @@ export class PostsRepository {
       return and(
         eq(posts.status, 'published'),
         lte(posts.publishedAt, new Date()),
-        isNull(posts.groupId),
         notBlocked,
         or(
           // 1. Eligible Member posts in the viewer's province (all districts)
           and(
+            isNull(posts.groupId),
             isNull(posts.organizationId),
             eq(posts.showInFeed, true),
             eq(posts.provinceId, scope.provinceId),
@@ -1686,6 +1686,7 @@ export class PostsRepository {
           ),
           // 2. Eligible posts from followed active businesses
           and(
+            isNull(posts.groupId),
             sql`${posts.organizationId} IS NOT NULL`,
             inArray(posts.visibility, ['public', 'same_city']),
             sql`EXISTS (
@@ -1696,6 +1697,20 @@ export class PostsRepository {
                 AND ofl.user_id = ${scope.userId}::uuid
                 AND org.status = 'active'
                 AND op.status = 'active'
+            )`,
+          ),
+          // Group managers also see their own published group posts in their feed.
+          and(
+            eq(posts.authorUserId, scope.userId),
+            eq(posts.provinceId, scope.provinceId),
+            sql`EXISTS (
+              SELECT 1 FROM ${groupMemberships}
+              INNER JOIN ${groups} ON ${groups.id} = ${groupMemberships.groupId}
+              WHERE ${groupMemberships.groupId} = ${posts.groupId}
+                AND ${groupMemberships.userId} = ${scope.userId}::uuid
+                AND ${groupMemberships.status} = 'active'
+                AND ${groupMemberships.role} IN ('owner', 'admin')
+                AND ${groups.status} = 'active'
             )`,
           ),
         ),

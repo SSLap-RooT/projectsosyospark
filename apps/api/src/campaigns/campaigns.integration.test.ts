@@ -1,11 +1,12 @@
 import { registerMember } from '../auth/test-register-member.js';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { dispatchCampaignPublications, seedTurkiyeLocations } from '@sosyospark/database';
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { createApiApp, type CreatedApi } from '../create-app.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 
 const ORIGIN = 'http://127.0.0.1:3000';
 const RUN_ID = `cmp${Date.now().toString(36)}`;
@@ -164,6 +165,162 @@ describe('API campaigns and system messages', () => {
     expect(approve.status).toBe(201);
     return approve.body.organization as OrganizationManage;
   }
+
+  it('delivers mandatory reasoned decisions, preserves corrections and rolls a failed review back', async () => {
+    const owner = await signedInAt('reviewown');
+    const admin = await signedInAt('reviewadm');
+    await makeSuperAdmin(admin.userId);
+    const org = await createActiveBusiness(owner, admin);
+    expect(
+      (
+        await owner.agent
+          .patch('/api/v1/notifications/preferences')
+          .set('Origin', ORIGIN)
+          .send({ organizationUpdates: false })
+      ).status,
+    ).toBe(200);
+    const draft = await owner.agent
+      .post('/api/v1/campaigns')
+      .set('Origin', ORIGIN)
+      .send({
+        organizationProfilePublicId: org.profiles[0]!.publicId,
+        title: 'Düzeltilmesi gereken kampanya',
+        description: 'Üyelere özel kampanya açıklaması.',
+        benefitText: 'Yüzde yirmi indirim',
+        termsText: 'Koşullar düzeltilecek.',
+        category: 'services',
+        provinceId: antalyaProvinceId,
+        districtId: muratpasaDistrictId,
+        startsAt: new Date(Date.now() + 86_400_000).toISOString(),
+        endsAt: new Date(Date.now() + 172_800_000).toISOString(),
+      });
+    expect(draft.status).toBe(201);
+    const id = draft.body.campaign.publicId as string;
+    const submitted = await owner.agent
+      .post(`/api/v1/campaigns/${id}/submit`)
+      .set('Origin', ORIGIN);
+    expect(submitted.status).toBe(201);
+    const revision = submitted.body.campaign.revision as number;
+    const missingReason = await admin.agent
+      .post(`/api/v1/admin/campaigns/${id}/request-changes`)
+      .set('Origin', ORIGIN)
+      .send({ revision, reason: '   ' });
+    expect(missingReason.status).toBe(400);
+
+    const notifications = created.app.get(NotificationsService);
+    const persist = notifications.createDecisionInTransaction.bind(notifications);
+    const announce = vi.spyOn(notifications, 'announceCommitted');
+    const failure = vi
+      .spyOn(notifications, 'createDecisionInTransaction')
+      .mockImplementationOnce(async (sql, params) => {
+        await persist(sql, params);
+        throw new Error('TEST_CAMPAIGN_NOTIFICATION_PERSISTENCE_FAILURE');
+      });
+    const reason = 'İndirimin hangi günlerde geçerli olduğunu açıklayın.';
+    try {
+      const failed = await admin.agent
+        .post(`/api/v1/admin/campaigns/${id}/request-changes`)
+        .set('Origin', ORIGIN)
+        .send({ revision, reason });
+      expect(failed.status).toBe(500);
+      const [state] = await created.db.sql<
+        {
+          status: string;
+          revision: number;
+          rejection_reason: string | null;
+          history_count: number;
+          notification_count: number;
+          message_count: number;
+        }[]
+      >`
+        select c.status, c.revision, c.rejection_reason,
+          (select count(*)::int from promo_campaign_status_history h where h.campaign_id = c.id and h.to_status = 'changes_requested') as history_count,
+          (select count(*)::int from notifications n where n.entity_public_id = c.public_id) as notification_count,
+          (select count(*)::int from system_messages m where m.entity_public_id = c.public_id) as message_count
+        from promo_campaigns c where c.public_id = ${id}
+      `;
+      expect(state).toEqual({
+        status: 'pending_approval',
+        revision,
+        rejection_reason: null,
+        history_count: 0,
+        notification_count: 0,
+        message_count: 0,
+      });
+      expect(announce).not.toHaveBeenCalled();
+    } finally {
+      failure.mockRestore();
+      announce.mockRestore();
+    }
+
+    const corrected = await admin.agent
+      .post(`/api/v1/admin/campaigns/${id}/request-changes`)
+      .set('Origin', ORIGIN)
+      .send({ revision, reason: `  ${reason}  ` });
+    expect(corrected.status).toBe(201);
+    expect(corrected.body.campaign).toMatchObject({
+      status: 'changes_requested',
+      rejectionReason: reason,
+    });
+    const checkDecision = async (decision: string, expectedReason: string) => {
+      const notices = await owner.agent.get('/api/v1/notifications');
+      expect(notices.status).toBe(200);
+      expect(
+        notices.body.notifications.filter(
+          (item: { entityPublicId: string; metadata: { reviewDecision?: string } }) =>
+            item.entityPublicId === id && item.metadata.reviewDecision === decision,
+        ),
+      ).toEqual([
+        expect.objectContaining({
+          metadata: expect.objectContaining({
+            reviewDecision: decision,
+            reason: expectedReason,
+            targetPath: `/kuruluslarim/${org.publicId}/kampanyalar`,
+          }),
+        }),
+      ]);
+      const inbox = await owner.agent.get('/api/v1/system-messages');
+      expect(inbox.status).toBe(200);
+      expect(inbox.body.messages).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            entityPublicId: id,
+            body: expect.stringContaining(expectedReason),
+            ctaPath: `/kuruluslarim/${org.publicId}/kampanyalar`,
+          }),
+        ]),
+      );
+    };
+    await checkDecision('changes_requested', reason);
+    const edited = await owner.agent
+      .patch(`/api/v1/campaigns/${id}`)
+      .set('Origin', ORIGIN)
+      .send({ termsText: 'İndirim hafta içi geçerlidir, üye başına bir kez kullanılabilir.' });
+    expect(edited.status).toBe(200);
+    expect(edited.body.campaign).toMatchObject({
+      status: 'changes_requested',
+      rejectionReason: reason,
+    });
+    const resubmitted = await owner.agent
+      .post(`/api/v1/campaigns/${id}/submit`)
+      .set('Origin', ORIGIN);
+    expect(resubmitted.status).toBe(201);
+    expect(resubmitted.body.campaign).toMatchObject({
+      status: 'pending_approval',
+      rejectionReason: null,
+    });
+    const rejection = 'Kampanya koşulları işletmenin ilanıyla uyuşmuyor.';
+    const rejected = await admin.agent
+      .post(`/api/v1/admin/campaigns/${id}/reject`)
+      .set('Origin', ORIGIN)
+      .send({ revision: resubmitted.body.campaign.revision, reason: rejection });
+    expect(rejected.status).toBe(201);
+    expect(rejected.body.campaign).toMatchObject({
+      status: 'rejected',
+      rejectionReason: rejection,
+    });
+    await checkDecision('rejected', rejection);
+  });
 
   it('issues unique campaign codes, blocks staff create, and redeems once', async () => {
     const owner = await signedInAt('cown');

@@ -31,6 +31,11 @@ import {
   authPath,
   campaignPath,
   eventPath,
+  eventManagePath,
+  groupManagePath,
+  organizationManagePath,
+  organizationCampaignsPath,
+  organizationAdsPath,
   organizationPath,
   postPath,
   publicUserPath,
@@ -86,6 +91,25 @@ function iconFor(type: string) {
  * notifications never dead-end on an unresolvable id.
  */
 function targetFor(item: Notification, locale: Locale, homeHref: string): string | null {
+  if (typeof item.metadata.reviewDecision === 'string') {
+    const target = item.metadata.targetPath;
+    if (typeof target !== 'string') return null;
+    // Only known local management destinations are accepted from notification metadata.
+    const event = /^\/etkinlikler\/([a-zA-Z0-9_-]+)\/yonet$/.exec(target);
+    if (event?.[1]) return eventManagePath(locale, event[1]);
+    const group = /^\/gruplar\/([a-zA-Z0-9_-]+)\/yonet$/.exec(target);
+    if (group?.[1]) return groupManagePath(locale, group[1]);
+    const organization = /^\/kuruluslarim\/([a-fA-F0-9-]+)\/(yonet|kampanyalar|reklamlar)$/.exec(
+      target,
+    );
+    if (organization?.[1]) {
+      if (organization[2] === 'kampanyalar')
+        return organizationCampaignsPath(locale, organization[1]);
+      if (organization[2] === 'reklamlar') return organizationAdsPath(locale, organization[1]);
+      return organizationManagePath(locale, organization[1]);
+    }
+    return null;
+  }
   switch (item.type) {
     case 'organization_announcement':
       return typeof item.metadata.organizationSlug === 'string'
@@ -175,7 +199,9 @@ export function NotificationItem({
       </span>
       <span className="notif__body">
         <span className="notif__text">
-          {item.actor ? <strong>{item.actor.displayName} </strong> : null}
+          {item.actor && !item.metadata.reviewDecision ? (
+            <strong>{item.actor.displayName} </strong>
+          ) : null}
           {clause}
         </span>
         {context ? <span className="notif__context">{context}</span> : null}
@@ -226,6 +252,28 @@ export function NotificationItem({
 }
 
 function notificationClause(item: Notification, locale: Locale, messages: Messages): string {
+  const decision = item.metadata.reviewDecision;
+  if (typeof decision === 'string') {
+    const title = typeof item.metadata.title === 'string' ? item.metadata.title : '';
+    const decisions: Record<string, Record<Locale, string>> = {
+      approved: { tr: 'Onaylandı', en: 'Approved', de: 'Genehmigt' },
+      active: { tr: 'Onaylandı', en: 'Approved', de: 'Genehmigt' },
+      published: {
+        tr: 'Onaylandı ve yayınlandı',
+        en: 'Approved and published',
+        de: 'Genehmigt und veröffentlicht',
+      },
+      changes_requested: {
+        tr: 'Düzeltme istendi',
+        en: 'Changes requested',
+        de: 'Korrektur angefordert',
+      },
+      rejected: { tr: 'Reddedildi', en: 'Rejected', de: 'Abgelehnt' },
+      cancelled: { tr: 'İptal edildi', en: 'Cancelled', de: 'Abgesagt' },
+      suspended: { tr: 'Askıya alındı', en: 'Suspended', de: 'Gesperrt' },
+    };
+    return `${title ? `${title}: ` : ''}${decisions[decision]?.[locale] ?? messages.notificationCenter.types[item.type] ?? ''}`;
+  }
   if (item.type === 'organization_announcement' || item.type === 'organization_campaign') {
     const name =
       typeof item.metadata.organizationName === 'string' ? item.metadata.organizationName : '';
@@ -282,6 +330,13 @@ function notificationClause(item: Notification, locale: Locale, messages: Messag
 }
 
 function eventNotificationContext(item: Notification, locale: Locale): string | null {
+  if (
+    item.metadata.reviewDecision &&
+    typeof item.metadata.reason === 'string' &&
+    item.metadata.reason.trim()
+  ) {
+    return `${locale === 'tr' ? 'Gerekçe' : locale === 'de' ? 'Begründung' : 'Reason'}: ${item.metadata.reason}`;
+  }
   if (item.type !== 'event_update') return null;
   const event = asMetadataRecord(item.metadata.event);
   const business = asMetadataRecord(item.metadata.business);

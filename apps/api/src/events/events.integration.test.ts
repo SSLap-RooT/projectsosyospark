@@ -6,12 +6,13 @@ import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import { createApiApp, type CreatedApi } from '../create-app.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 
 const ORIGIN = 'http://127.0.0.1:3000';
 const RUN_ID = `p10${randomUUID().slice(0, 8)}`;
-const FUTURE_START = '2099-05-01T10:00:00.000Z';
-const FUTURE_END = '2099-05-01T12:00:00.000Z';
-const FUTURE_DEADLINE = '2099-05-01T09:00:00.000Z';
+const FUTURE_START = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+const FUTURE_END = new Date(new Date(FUTURE_START).getTime() + 2 * 60 * 60 * 1000).toISOString();
+const FUTURE_DEADLINE = FUTURE_START;
 const PAST_START = '2000-05-01T10:00:00.000Z';
 const PAST_END = '2000-05-01T12:00:00.000Z';
 const PAST_DEADLINE = '2000-05-01T09:00:00.000Z';
@@ -65,7 +66,7 @@ function eventBody(overrides: Partial<Record<string, unknown>> = {}) {
     categorySlug: 'community',
     organizerType: 'user',
     scope: 'district',
-    capacity: 10,
+    capacity: 4,
     startsAt: FUTURE_START,
     endsAt: FUTURE_END,
     registrationDeadline: FUTURE_DEADLINE,
@@ -456,7 +457,13 @@ describe('API events integration technical acceptance', () => {
     const updated = await owner.agent
       .patch(`/api/v1/events/${reviewEvent.slug}`)
       .set('Origin', ORIGIN)
-      .send({ description: 'Updated event description with venue details' });
+      .send({
+        description: 'Updated event description with venue details',
+        agendaText: 'Meet at the entrance, walk together, then introductions.',
+      });
+    expect(updated.body.event.agendaText).toBe(
+      'Meet at the entrance, walk together, then introductions.',
+    );
     expect(updated.status).toBe(200);
     const resubmit = await owner.agent
       .post(`/api/v1/events/${reviewEvent.slug}/submit`)
@@ -692,11 +699,10 @@ describe('API events integration technical acceptance', () => {
     await makePlatformRole({ userId: admin.userId, role: 'super_admin' });
     const participant = await signedInAt('closedjoin');
 
-    const deadlinePast = await createPublishedEvent(owner, admin, {
-      startsAt: FUTURE_START,
-      endsAt: FUTURE_END,
-      registrationDeadline: PAST_DEADLINE,
-    });
+    const deadlinePast = await createPublishedEvent(owner, admin);
+    // Simulate the registration deadline passing after a valid creation.
+    await created.db.sql`update events set registration_deadline = ${PAST_DEADLINE}
+      where public_id = ${deadlinePast.publicId}`;
     expect(
       (
         await participant.agent
@@ -1114,7 +1120,7 @@ describe('API events integration technical acceptance', () => {
     expect(runIds.length).toBeGreaterThanOrEqual(2);
     expect((await owner.agent.get('/api/v1/events?cursor=not-valid')).status).toBe(400);
 
-    const event = await createPublishedEvent(owner, admin, { capacity: 10 });
+    const event = await createPublishedEvent(owner, admin, { capacity: 4 });
     const joiners = [
       await signedInAt('pagej1'),
       await signedInAt('pagej2'),
@@ -1164,5 +1170,216 @@ describe('API events integration technical acceptance', () => {
     expect(
       (await member.agent.get(`/api/v1/events/${event.slug}/participants/waitlist`)).status,
     ).toBe(404);
+  });
+
+  it('delivers mandatory review reasons only to the owner and current active group authorities', async () => {
+    const admin = await signedInAt('noticeadmin');
+    await makePlatformRole({ userId: admin.userId, role: 'super_admin' });
+    const owner = await signedInAt('noticeowner');
+    const group = await createGroup(owner, admin);
+    const [groupRow] = await created.db.sql<{ id: string }[]>`
+      select id from groups where public_id = ${group.publicId}
+    `;
+    const manager = await signedInAt('noticemanager');
+    const representative = await signedInAt('noticerep');
+    const member = await signedInAt('noticemember');
+    const removedManager = await signedInAt('noticeremoved');
+    const revokedRepresentative = await signedInAt('noticerevoked');
+    const disabledManager = await signedInAt('noticedisabled');
+    await created.db.sql`
+      insert into group_memberships (group_id, user_id, role, status, ended_at)
+      values
+        (${groupRow!.id}, ${manager.userId}, 'admin', 'active', null),
+        (${groupRow!.id}, ${representative.userId}, 'member', 'active', null),
+        (${groupRow!.id}, ${member.userId}, 'member', 'active', null),
+        (${groupRow!.id}, ${removedManager.userId}, 'admin', 'removed', now()),
+        (${groupRow!.id}, ${revokedRepresentative.userId}, 'member', 'active', null),
+        (${groupRow!.id}, ${disabledManager.userId}, 'admin', 'active', null)
+    `;
+    await created.db.sql`
+      insert into community_role_assignments (user_id, role, group_id, active, revoked_at)
+      values (${representative.userId}, 'group_representative', ${groupRow!.id}, true, null),
+        (${revokedRepresentative.userId}, 'group_representative', ${groupRow!.id}, false, now())
+    `;
+    await created.db.sql`update users set status = 'disabled' where id = ${disabledManager.userId}`;
+    await created.db.sql`
+      insert into notification_preferences (user_id, event_update)
+      values (${owner.userId}, false), (${manager.userId}, false), (${representative.userId}, false)
+      on conflict (user_id) do update set event_update = false
+    `;
+    const event = await createEvent(owner, { organizerType: 'group', groupSlug: group.slug });
+    expect(
+      (await owner.agent.post(`/api/v1/events/${event.slug}/submit`).set('Origin', ORIGIN)).status,
+    ).toBe(201);
+    const reason = 'Neler yapılacak bölümünde buluşma programını açıklayın.';
+    const response = await admin.agent
+      .post(`/api/v1/admin/events/${event.publicId}/request-changes`)
+      .set('Origin', ORIGIN)
+      .send({ reason });
+    expect(response.status, JSON.stringify(response.body)).toBe(201);
+    expect(response.body.event.rejectionReason).toBe(reason);
+    const notices = await created.db.sql<
+      { recipient_user_id: string; metadata_json: Record<string, unknown> }[]
+    >`
+      select recipient_user_id, metadata_json from notifications
+      where entity_public_id = ${event.publicId} and metadata_json->>'reviewDecision' = 'changes_requested'
+    `;
+    expect(notices.map((row) => row.recipient_user_id).sort()).toEqual(
+      [owner.userId, manager.userId, representative.userId].sort(),
+    );
+    for (const notice of notices) {
+      expect(notice.metadata_json).toMatchObject({
+        reviewDecision: 'changes_requested',
+        reason,
+        targetPath: `/etkinlikler/${event.slug}/yonet`,
+      });
+    }
+    const corrected = await owner.agent
+      .patch(`/api/v1/events/${event.slug}`)
+      .set('Origin', ORIGIN)
+      .send({ agendaText: 'Kapıda buluşma, birlikte yürüyüş ve tanışma.' });
+    expect(corrected.status).toBe(200);
+    expect(corrected.body.event.agendaText).toBe('Kapıda buluşma, birlikte yürüyüş ve tanışma.');
+  });
+
+  it('rolls the decision, history, audit and notifications back if notification persistence fails', async () => {
+    const admin = await signedInAt('rollbackadmin');
+    await makePlatformRole({ userId: admin.userId, role: 'super_admin' });
+    const owner = await signedInAt('rollbackowner');
+    const event = await createEvent(owner);
+    expect(
+      (await owner.agent.post(`/api/v1/events/${event.slug}/submit`).set('Origin', ORIGIN)).status,
+    ).toBe(201);
+    const notifications = created.app.get(NotificationsService);
+    const persist = notifications.createDecisionInTransaction.bind(notifications);
+    const announce = vi.spyOn(notifications, 'announceCommitted');
+    const failure = vi
+      .spyOn(notifications, 'createDecisionInTransaction')
+      .mockImplementationOnce(async (sql, params) => {
+        await persist(sql, params);
+        throw new Error('TEST_NOTIFICATION_PERSISTENCE_FAILURE');
+      });
+    try {
+      const response = await admin.agent
+        .post(`/api/v1/admin/events/${event.publicId}/reject`)
+        .set('Origin', ORIGIN)
+        .send({ reason: 'Açıklama eksik.' });
+      expect(response.status).toBe(500);
+      const [state] = await created.db.sql<
+        {
+          status: string;
+          rejection_reason: string | null;
+          history_count: number;
+          audit_count: number;
+          notification_count: number;
+        }[]
+      >`
+        select e.status, e.rejection_reason,
+          (select count(*)::int from event_status_history h where h.event_id = e.id and h.to_status = 'rejected') as history_count,
+          (select count(*)::int from admin_audit_events a where a.target_public_id = e.public_id::text and a.action = 'event.moderate') as audit_count,
+          (select count(*)::int from notifications n where n.entity_public_id = e.public_id) as notification_count
+        from events e where e.public_id = ${event.publicId}
+      `;
+      expect(state).toEqual({
+        status: 'pending_approval',
+        rejection_reason: null,
+        history_count: 0,
+        audit_count: 0,
+        notification_count: 0,
+      });
+      expect(announce).not.toHaveBeenCalled();
+    } finally {
+      failure.mockRestore();
+      announce.mockRestore();
+    }
+    const retry = await admin.agent
+      .post(`/api/v1/admin/events/${event.publicId}/reject`)
+      .set('Origin', ORIGIN)
+      .send({ reason: 'Açıklama eksik.' });
+    expect(retry.status).toBe(201);
+  });
+
+  it('accepts one concurrent review and rejects stale decisions without duplicate notifications', async () => {
+    const admin = await signedInAt('concurrentadmin');
+    await makePlatformRole({ userId: admin.userId, role: 'super_admin' });
+    const owner = await signedInAt('concurrentowner');
+    const event = await createEvent(owner);
+    expect(
+      (await owner.agent.post(`/api/v1/events/${event.slug}/submit`).set('Origin', ORIGIN)).status,
+    ).toBe(201);
+    const decide = () =>
+      admin.agent
+        .post(`/api/v1/admin/events/${event.publicId}/request-changes`)
+        .set('Origin', ORIGIN)
+        .send({ reason: 'Programı tamamlayın.' });
+    const responses = await Promise.all([decide(), decide()]);
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
+    expect((await decide()).status).toBe(409);
+    const [counts] = await created.db.sql<{ history_count: number; notification_count: number }[]>`
+      select
+        (select count(*)::int from event_status_history h join events e on e.id = h.event_id
+          where e.public_id = ${event.publicId} and h.to_status = 'changes_requested') as history_count,
+        (select count(*)::int from notifications n where n.entity_public_id = ${event.publicId}
+          and n.metadata_json->>'reviewDecision' = 'changes_requested') as notification_count
+    `;
+    expect(counts).toEqual({ history_count: 1, notification_count: 1 });
+  });
+
+  it('searches only active local business venues and treats search wildcards literally', async () => {
+    const viewer = await signedInAt('venuesearch');
+    const prefix = `Venue${randomUUID().slice(0, 8)}`;
+    async function venue(
+      name: string,
+      options: {
+        provinceId?: string;
+        districtId?: string;
+        type?: 'business' | 'institution';
+        organizationStatus?: 'active' | 'suspended';
+        profileStatus?: 'active' | 'draft';
+      } = {},
+    ) {
+      const [organization] = await created.db.sql<{ id: string }[]>`
+        insert into organizations (type, legal_name, status, owner_user_id)
+        values (${options.type ?? 'business'}, ${name}, ${options.organizationStatus ?? 'active'}, ${viewer.userId})
+        returning id
+      `;
+      const [profile] = await created.db.sql<{ public_id: string }[]>`
+        insert into organization_profiles (organization_id, slug, display_name, description, province_id, district_id, address_text, status)
+        values (${organization!.id}, ${`venue-${randomUUID()}`}, ${name}, 'Search fixture',
+          ${options.provinceId ?? antalyaProvinceId}, ${options.districtId ?? muratpasaDistrictId},
+          ${`${name} address`}, ${options.profileStatus ?? 'active'}) returning public_id
+      `;
+      return profile!.public_id;
+    }
+    const local = await venue(`${prefix} Z local`);
+    const neighbor = await venue(`${prefix} A neighbor`, { districtId: kepezDistrictId });
+    await venue(`${prefix} other province`, {
+      provinceId: izmirProvinceId,
+      districtId: konakDistrictId,
+    });
+    await venue(`${prefix} suspended`, { organizationStatus: 'suspended' });
+    await venue(`${prefix} draft`, { profileStatus: 'draft' });
+    await venue(`${prefix} institution`, { type: 'institution' });
+    const response = await viewer.agent.get('/api/v1/events/venues').query({ q: prefix });
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
+    expect(response.headers['cache-control']).toContain('no-store');
+    expect(response.body.venues.map((item: { publicId: string }) => item.publicId)).toEqual([
+      local,
+      neighbor,
+    ]);
+    expect(response.body.venues[0].addressText).toBe(`${prefix} Z local address`);
+    for (const literal of ['%', '_', '\\']) {
+      const query = `${prefix}${literal}`;
+      const matching = await venue(`${query} literal`);
+      await venue(`${prefix}x decoy`);
+      const result = await viewer.agent.get('/api/v1/events/venues').query({ q: query });
+      expect(result.status, JSON.stringify(result.body)).toBe(200);
+      expect(result.body.venues.map((item: { publicId: string }) => item.publicId)).toEqual([
+        matching,
+      ]);
+    }
+    for (let index = 0; index < 11; index += 1) await venue(`${prefix} limit ${index}`);
+    const limited = await viewer.agent.get('/api/v1/events/venues').query({ q: `${prefix} limit` });
+    expect(limited.body.venues).toHaveLength(10);
   });
 });

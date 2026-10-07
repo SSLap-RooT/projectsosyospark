@@ -10,6 +10,7 @@ import {
   manualAdsResponseSchema,
 } from '@sosyospark/contracts';
 import { AdsService } from '../ads/ads.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { ManualAdsService } from '../ads/manual-ads.service.js';
 import { DirectPurchasesService } from '../finance/direct-purchases.service.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
@@ -69,7 +70,13 @@ describe.skipIf(!url)('manual ads, contact and broadcast integration', () => {
     db = createDatabaseClient({ connectionString: url! });
     support = new SupportService(db);
     manual = new ManualAdsService(db, storage as never, { POST_MEDIA_MAX_BYTES: 1000000 } as never);
-    ads = new AdsService(db, {} as never, storage as never, {} as never);
+    ads = new AdsService(
+      db,
+      {} as never,
+      storage as never,
+      {} as never,
+      new NotificationsService(db, { emit() {} } as never),
+    );
     await migrate(db.db, {
       migrationsFolder: fileURLToPath(
         new URL('../../../../packages/database/drizzle', import.meta.url),

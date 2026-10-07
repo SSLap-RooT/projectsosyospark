@@ -379,7 +379,7 @@ describe('participant verification access', () => {
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
     window.history.replaceState({}, '', '/#participant-verification');
     fireEvent(window, new globalThis.Event('hashchange'));
-    expect(panel).toHaveFocus();
+    await waitFor(() => expect(panel).toHaveFocus());
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledOnce();
   });
 });

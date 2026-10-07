@@ -1,5 +1,7 @@
 'use client';
 
+import { UploadGuidance } from '../uploads/upload-guidance';
+
 import {
   BUSINESS_MAX_CAPACITY_MAX,
   type OrganizationAnnouncement,
@@ -314,6 +316,7 @@ export function BusinessProfilePage({ locale, publicId }: { locale: Locale; publ
               Logo
               <input name="logo" type="file" accept="image/jpeg,image/png,image/webp" />
             </label>
+            <UploadGuidance kind="avatar" locale={locale} />
             <button type="submit" className="ss-button ss-button--secondary" disabled={busy}>
               {locale === 'en' ? 'Upload logo' : 'Logoyu yükle'}
             </button>
@@ -342,6 +345,7 @@ export function BusinessProfilePage({ locale, publicId }: { locale: Locale; publ
               {locale === 'en' ? 'Cover' : 'Kapak görseli'}
               <input name="cover" type="file" accept="image/jpeg,image/png,image/webp" />
             </label>
+            <UploadGuidance kind="businessCover" locale={locale} />
             <button type="submit" className="ss-button ss-button--secondary" disabled={busy}>
               {locale === 'en' ? 'Upload cover' : 'Kapağı yükle'}
             </button>
@@ -501,6 +505,7 @@ export function BusinessPostsPage({ locale, publicId }: { locale: Locale; public
       {viewer ? (
         <div className="biz-composer">
           <PostComposer
+            locale={locale}
             messages={messages}
             viewer={viewer}
             mediaLimit={mediaLimit}
@@ -1367,14 +1372,8 @@ export function BusinessGalleryPage({ locale, publicId }: { locale: Locale; publ
         <label className="ss-label">
           <IconImage size={16} /> {locale === 'en' ? 'Add photo' : 'Fotoğraf ekle'}
           <input name="image" type="file" accept="image/jpeg,image/png,image/webp" required />
-          <span className="ss-form__note">
-            {locale === 'en'
-              ? 'JPEG, PNG or WebP, up to 2 MB.'
-              : locale === 'de'
-                ? 'JPEG, PNG oder WebP, bis 2 MB.'
-                : 'JPEG, PNG veya WebP; en fazla 2 MB.'}
-          </span>
         </label>
+        <UploadGuidance kind="gallery" locale={locale} />
         <button type="submit" className="ss-button ss-button--primary" disabled={busy}>
           {locale === 'en' ? 'Upload' : 'Yükle'}
         </button>

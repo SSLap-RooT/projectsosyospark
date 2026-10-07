@@ -26,6 +26,8 @@ import {
   createEventCategoryRequestSchema,
   createEventRequestSchema,
   eventCategoriesResponseSchema,
+  eventVenueSearchQuerySchema,
+  eventVenuesResponseSchema,
   eventCheckInRequestSchema,
   eventCheckInResponseSchema,
   eventCheckInSessionResponseSchema,
@@ -84,6 +86,20 @@ export class EventsController {
     setNoStore(res);
     return eventOrganizerGroupsResponseSchema.parse(
       await this.events.organizerGroups(auth.user.id),
+    );
+  }
+
+  @Get('venues')
+  @UseGuards(SessionGuard)
+  async venues(
+    @Query(new ZodValidationPipe(eventVenueSearchQuerySchema)) query: unknown,
+    @CurrentAuth() auth: { user: SessionUser },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScopeFromSession(auth.user);
+    return eventVenuesResponseSchema.parse(
+      await this.events.venues(scope, eventVenueSearchQuerySchema.parse(query).q),
     );
   }
 

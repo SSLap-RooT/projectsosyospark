@@ -194,7 +194,7 @@ describe('event lifecycle service enforcement', () => {
 
   it('removes only the new object when the event ends during cover upload', async () => {
     vi.setSystemTime(endsAt.getTime() - 1);
-    const { service, events, storage } = setup();
+    const { service, events, storage } = setup({ viewerHasOrganizerGroup: true });
     vi.mocked(validateAndCleanImage).mockReturnValue({
       buffer: Buffer.from('safe'),
       mimeType: 'image/png',

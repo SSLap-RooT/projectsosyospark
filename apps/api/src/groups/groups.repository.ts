@@ -6,7 +6,8 @@ import type {
   AdminGroupsQuery,
   AdminGroupUpdate,
 } from '@sosyospark/contracts';
-import type { DatabaseClient } from '@sosyospark/database';
+import type { DatabaseClient, PublicationNotification } from '@sosyospark/database';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { DATABASE_CLIENT } from '../tokens.js';
 import { auditScopeColumns } from '../common/audit-scope.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
@@ -51,7 +52,10 @@ export interface GroupMemberRow {
 
 @Injectable()
 export class GroupsRepository {
-  constructor(@Inject(DATABASE_CLIENT) private readonly database: DatabaseClient) {}
+  constructor(
+    @Inject(DATABASE_CLIENT) private readonly database: DatabaseClient,
+    @Inject(NotificationsService) private readonly notifications: NotificationsService,
+  ) {}
 
   async categories() {
     return this.database.sql<{ slug: string; nameKey: string }[]>`
@@ -317,7 +321,8 @@ export class GroupsRepository {
     adminScope?: ViewerScope;
   }) {
     const timestamp = params.now.toISOString();
-    return this.database.sql.begin(async (sql) => {
+    let delivered: PublicationNotification[] = [];
+    const result = await this.database.sql.begin(async (sql) => {
       if (params.adminScope) {
         const [group] = await sql<
           GroupRow[]
@@ -335,6 +340,24 @@ export class GroupsRepository {
             ${JSON.stringify({ reason: params.reason, fromStatus: group.status, toStatus: params.toStatus, provinceId: group.provinceId, districtId: group.districtId })}::jsonb,
             ${auditScopeColumns(sql, params.actorUserId)})
         `;
+        const managers = await sql<{ user_id: string }[]>`
+          select user_id from group_memberships
+          where group_id = ${group.id} and status = 'active' and role in ('owner', 'admin')
+        `;
+        delivered = await this.notifications.createDecisionInTransaction(sql, {
+          recipientUserIds: [group.creatorUserId, ...managers.map((row) => row.user_id)].filter(
+            (id): id is string => typeof id === 'string',
+          ),
+          actorUserId: params.actorUserId,
+          type: 'group_membership',
+          entityType: 'group',
+          entityPublicId: group.publicId,
+          decision: params.toStatus,
+          reason: params.reason ?? null,
+          title: group.name,
+          targetPath: `/gruplar/${group.slug}/yonet`,
+          dedupeKey: `group-review:${group.publicId}:${params.toStatus}:${timestamp}`,
+        });
       }
       const rows = await sql<
         { status: GroupStatus }[]
@@ -356,6 +379,8 @@ export class GroupsRepository {
       `;
       return true;
     });
+    this.notifications.announceCommitted(delivered);
+    return result;
   }
 
   async join(slug: string, scope: ViewerScope, now: Date): Promise<true | false | 'banned'> {

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {
   auctionRequiredFacilitiesSchema,
@@ -19,6 +20,7 @@ import {
 } from '@sosyospark/contracts/auctions';
 import type { DatabaseClient } from '@sosyospark/database';
 import { EventHostingService } from '../event-hosting/event-hosting.service.js';
+import { hostingSubmissionProblem } from '../event-hosting/event-hosting.policy.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { FinancialLedgerService } from '../finance/finance.service.js';
 import { DATABASE_CLIENT } from '../tokens.js';
@@ -30,15 +32,19 @@ type Query = any;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 interface AuctionRow {
+  approvalStatus: AdminAuction['approvalStatus'];
+  approvalReason: string | null;
+  reviewedAt: Date | string | null;
   financialModel: 'legacy_money' | 'participation_credits';
   requiredParticipationCredits: number | null;
   participationLocked: boolean;
+  requirementsLocked: boolean;
   id: string;
   publicId: string;
   eventPublicId: string;
   eventSlug: string;
   eventTitle: string;
-  eventStatus: string;
+  eventStatus: AdminAuction['eventStatus'];
   status: AdminAuction['status'];
   provinceId: string;
   districtId: string | null;
@@ -138,6 +144,7 @@ export class AuctionsService {
           from events
           where public_id = ${input.eventPublicId}
           limit 1
+          for update
         `
       )[0];
       if (!event) throwError('EVENT_NOT_FOUND', 'Event not found', HttpStatus.NOT_FOUND);
@@ -191,13 +198,86 @@ export class AuctionsService {
     input: UpdateAuctionRequest,
   ): Promise<AdminAuction> {
     this.assertSuperAdmin(scope);
-    const auction = await this.requireAuction(publicId);
-    if (
-      auction.status !== 'draft' &&
-      !Object.keys(input).every((key) => key === 'requiredParticipationCredits')
-    )
-      this.fail('AUCTION_NOT_EDITABLE', 'Only draft auctions can be edited');
     await this.database.sql.begin(async (sql) => {
+      const auction = await this.requireAuctionForUpdate(sql, publicId);
+      const creditsOnly = Object.entries(input).every(
+        ([key, value]) => value === undefined || key === 'requiredParticipationCredits',
+      );
+      const closedCorrection =
+        ['closed', 'payment_defaulted'].includes(auction.status) &&
+        ['changes_requested', 'rejected'].includes(auction.approvalStatus);
+      if (auction.status !== 'draft' && !closedCorrection && !creditsOnly)
+        this.fail(
+          'AUCTION_NOT_EDITABLE',
+          'Taslak veya yönetimin düzeltme istediği kapalı ihaleler düzenlenebilir.',
+        );
+      if (creditsOnly && !['draft', 'open', 'closed'].includes(auction.status))
+        this.fail('AUCTION_NOT_EDITABLE', 'Bu aşamada Katılım Hakkı değiştirilemez.');
+      if (auction.requirementsLocked) {
+        const amenitiesChanged =
+          input.requiredAmenitySlugs !== undefined &&
+          !isDeepStrictEqual(
+            [...new Set(input.requiredAmenitySlugs)].sort(),
+            (await this.requiredAmenities(auction.id, sql)).map((item) => item.slug).sort(),
+          );
+        const benefitsChanged =
+          input.codeHolderBenefits !== undefined &&
+          !isDeepStrictEqual(
+            input.codeHolderBenefits,
+            await this.codeHolderBenefits(auction.id, sql),
+          );
+        if (
+          (input.scope !== undefined && input.scope !== auction.scope) ||
+          (input.minimumCapacity !== undefined &&
+            input.minimumCapacity !== auction.minimumCapacity) ||
+          (input.requiredFacilities !== undefined &&
+            !isDeepStrictEqual(
+              input.requiredFacilities,
+              parseRequiredFacilities(auction.requiredFacilities),
+            )) ||
+          (input.paymentWindowHours !== undefined &&
+            input.paymentWindowHours !== auction.paymentWindowHours) ||
+          amenitiesChanged ||
+          benefitsChanged
+        )
+          this.fail(
+            'EVENT_HOSTING_ROUND_MATERIAL_CHANGE_REQUIRES_CANCEL_REOPEN',
+            'İhale daha önce açıldığı için kapsam, kapasite, gerekli imkânlar, katılımcı avantajları ve ödeme süresi değiştirilemez. Bu koşulları değiştirmek için mevcut ihaleyi iptal edip yeni bir ihale oluşturun.',
+          );
+      }
+      if (
+        closedCorrection &&
+        ((input.opensAt !== undefined &&
+          new Date(input.opensAt).getTime() !== new Date(auction.opensAt).getTime()) ||
+          (input.closesAt !== undefined &&
+            new Date(input.closesAt).getTime() !== new Date(auction.closesAt).getTime()))
+      )
+        this.fail(
+          'EVENT_HOSTING_CLOSED_WINDOW_LOCKED',
+          'Kapalı ihalenin teklif tarihleri düzeltme sırasında değiştirilemez. Yeniden onay, teklif alımını açmaz.',
+        );
+      if (
+        new Date(input.closesAt ?? auction.closesAt) <= new Date(input.opensAt ?? auction.opensAt)
+      )
+        this.fail(
+          'AUCTION_CLOSES_BEFORE_OPEN',
+          'İhale teklif bitişi başlangıcından sonra olmalıdır.',
+        );
+      if (
+        input.requiredParticipationCredits !== undefined &&
+        input.requiredParticipationCredits !== auction.requiredParticipationCredits &&
+        auction.participationLocked
+      )
+        this.fail(
+          'AUCTION_REQUIRED_CREDITS_LOCKED',
+          'İlk işletme katıldıktan sonra Katılım Hakkı değiştirilemez.',
+          HttpStatus.CONFLICT,
+        );
+      if (input.scope === 'district' && !auction.districtId)
+        this.fail(
+          'AUCTION_DISTRICT_REQUIRED',
+          'İlçe kapsamı için etkinliğin ilçesi belirlenmiş olmalıdır.',
+        );
       await sql`
         update event_auctions
         set scope = coalesce(${input.scope ?? null}, scope),
@@ -212,13 +292,17 @@ export class AuctionsService {
             payment_window_hours = coalesce(${input.paymentWindowHours ?? null}, payment_window_hours),
             organization_description = coalesce(${input.organizationDescription ?? null}, organization_description),
             required_facilities = coalesce(${input.requiredFacilities ? JSON.stringify(input.requiredFacilities) : null}::jsonb, required_facilities),
+            approval_status = case when not ${creditsOnly} and approval_status = 'approved' then 'pending_approval' else approval_status end,
+            approval_reason = case when not ${creditsOnly} and approval_status = 'approved' then null else approval_reason end,
+            reviewed_at = case when not ${creditsOnly} and approval_status = 'approved' then null else reviewed_at end,
+            reviewed_by_user_id = case when not ${creditsOnly} and approval_status = 'approved' then null else reviewed_by_user_id end,
             updated_at = now()
         where public_id = ${publicId}
       `;
-      if (input.requiredAmenitySlugs) {
+      if (input.requiredAmenitySlugs && !auction.requirementsLocked) {
         await replaceAmenities(sql, auction.id, input.requiredAmenitySlugs);
       }
-      if (input.codeHolderBenefits) {
+      if (input.codeHolderBenefits && !auction.requirementsLocked) {
         await replaceCodeHolderBenefits(sql, auction.id, input.codeHolderBenefits);
       }
     });
@@ -255,7 +339,19 @@ export class AuctionsService {
     await this.assertBusinessAuctionAccess(scope.userId);
     const rows = await this.database.sql<AuctionRow[]>`
       ${this.auctionSelect()}
-      where ea.status in ('open','closed','winner_selected','payment_pending','awarded','payment_defaulted')
+      where ea.mode = 'sealed_hosting_bid'
+        and (
+          (ea.status in ('open','closed','winner_selected','payment_pending','awarded','payment_defaulted')
+            and ea.approval_status = 'approved' and e.status = 'published')
+          or exists (
+            select 1 from auction_bids own_bid
+            join organization_profiles own_profile on own_profile.id = own_bid.organization_profile_id
+            join organization_memberships own_membership on own_membership.organization_id = own_profile.organization_id
+              and (own_membership.profile_id is null or own_membership.profile_id = own_profile.id)
+            where own_bid.auction_id = ea.id and own_membership.user_id = ${scope.userId}
+              and own_membership.status = 'active' and own_membership.role in ('owner','admin')
+          )
+        )
         and ea.province_id = ${scope.provinceId}
         and (ea.scope = 'province' or ea.district_id = ${scope.districtId})
         and (${input.cursor ?? null}::uuid is null or ea.public_id < ${input.cursor ?? null}::uuid)
@@ -274,7 +370,8 @@ export class AuctionsService {
     const location = input.location ? `%${input.location.replace(/[\\%_]/g, '\\$&')}%` : null;
     const rows = await this.database.sql<AuctionRow[]>`
       ${this.auctionSelect()}
-      where (${input.cursor ?? null}::uuid is null or (ea.created_at, ea.public_id) < (select c.created_at, c.public_id from event_auctions c where c.public_id = ${input.cursor ?? null}::uuid))
+      where ea.mode = 'sealed_hosting_bid'
+        and (${input.cursor ?? null}::uuid is null or (ea.created_at, ea.public_id) < (select c.created_at, c.public_id from event_auctions c where c.public_id = ${input.cursor ?? null}::uuid))
         and (${input.status ?? null}::text is null or ea.status::text = ${input.status ?? null})
         and (${search}::text is null or e.title ilike ${search})
         and (${location}::text is null or p.name ilike ${location} or d.name ilike ${location})
@@ -298,13 +395,33 @@ export class AuctionsService {
   async getBusiness(scope: ViewerScope, publicId: string): Promise<BusinessAuction> {
     await this.assertBusinessAuctionAccess(scope.userId);
     const row = await this.requireAuction(publicId);
+    await this.assertBusinessReadable(scope, row);
+    return this.toBusinessAuction(row, scope);
+  }
+
+  private async assertBusinessReadable(scope: ViewerScope, row: AuctionRow): Promise<void> {
     if (
       row.provinceId !== scope.provinceId ||
       (row.scope === 'district' && row.districtId !== scope.districtId)
     ) {
       this.fail('AUCTION_NOT_FOUND', 'Auction not found', HttpStatus.NOT_FOUND);
     }
-    return this.toBusinessAuction(row, scope);
+    if (
+      row.eventStatus === 'published' &&
+      row.approvalStatus === 'approved' &&
+      row.status !== 'draft'
+    )
+      return;
+    const [ownBid] = await this.database.sql`
+      select b.id from auction_bids b
+      join organization_profiles op on op.id = b.organization_profile_id
+      join organization_memberships om on om.organization_id = op.organization_id
+        and (om.profile_id is null or om.profile_id = op.id)
+      where b.auction_id = ${row.id} and om.user_id = ${scope.userId}
+        and om.status = 'active' and om.role in ('owner','admin')
+      limit 1
+    `;
+    if (!ownBid) this.fail('AUCTION_NOT_FOUND', 'Auction not found', HttpStatus.NOT_FOUND);
   }
 
   async getAdmin(scope: ViewerScope, publicId: string): Promise<AdminAuction> {
@@ -314,11 +431,9 @@ export class AuctionsService {
 
   async transition(scope: ViewerScope, publicId: string, action: 'open' | 'close') {
     this.assertSuperAdmin(scope);
-    const auction = await this.requireAuction(publicId);
-    const toStatus = action === 'open' ? 'open' : 'closed';
-    const allowed = action === 'open' ? auction.status === 'draft' : auction.status === 'open';
-    if (!allowed) this.fail('AUCTION_INVALID_TRANSITION', 'Invalid auction transition');
-    await this.changeStatus(auction.id, auction.status, toStatus, scope.userId, null);
+    await this.requireAuction(publicId);
+    if (action === 'open') await this.eventHosting.openRound(scope, publicId, {});
+    else await this.eventHosting.closeRound(scope, publicId);
     return this.getAdmin(scope, publicId);
   }
 
@@ -348,6 +463,7 @@ export class AuctionsService {
   async eligibility(scope: ViewerScope, publicId: string): Promise<AuctionEligibility> {
     await this.assertBusinessAuctionAccess(scope.userId);
     const auction = await this.requireAuction(publicId);
+    await this.assertBusinessReadable(scope, auction);
     const profile = await this.bestProfileForUser(scope.userId, auction);
     return this.evaluateEligibility(auction, profile, new Date());
   }
@@ -540,6 +656,7 @@ export class AuctionsService {
             select 1 from organization_memberships om
             join organization_profiles op on op.organization_id = om.organization_id
             where op.id = b.organization_profile_id and om.user_id = ${scope.userId}
+              and (om.profile_id is null or om.profile_id = op.id)
               and om.status = 'active' and om.role in ('owner','admin')
           )
         order by b.submitted_at desc
@@ -576,6 +693,7 @@ export class AuctionsService {
         select 1 from organization_memberships om
         join organization_profiles op on op.organization_id = om.organization_id
         where op.id = b.organization_profile_id and om.user_id = ${userId}
+          and (om.profile_id is null or om.profile_id = op.id)
           and om.status = 'active' and om.role in ('owner','admin')
       )
       and (${input.cursor ?? null}::uuid is null or b.public_id < ${input.cursor ?? null}::uuid)
@@ -750,17 +868,19 @@ export class AuctionsService {
     const row = (
       await this.database.sql<
         AuctionRow[]
-      >`${this.auctionSelect()} where ea.public_id = ${publicId} limit 1`
+      >`${this.auctionSelect()} where ea.public_id = ${publicId} and ea.mode = 'sealed_hosting_bid' limit 1`
     )[0];
     if (!row) this.fail('AUCTION_NOT_FOUND', 'Auction not found', HttpStatus.NOT_FOUND);
     return row;
   }
 
   private async requireAuctionForUpdate(sql: Query, publicId: string): Promise<AuctionRow> {
+    await sql`select e.id from events e join event_auctions ea on ea.event_id = e.id
+      where ea.public_id = ${publicId} and ea.mode = 'sealed_hosting_bid' for update of e`;
     const row = (
       await sql<
         AuctionRow[]
-      >`${this.auctionSelect()} where ea.public_id = ${publicId} for update of ea limit 1`
+      >`${this.auctionSelect()} where ea.public_id = ${publicId} and ea.mode = 'sealed_hosting_bid' for update of ea limit 1`
     )[0];
     if (!row) this.fail('AUCTION_NOT_FOUND', 'Auction not found', HttpStatus.NOT_FOUND);
     return row;
@@ -770,9 +890,14 @@ export class AuctionsService {
     return this.database.sql`
       select ea.id, ea.public_id as "publicId", e.public_id as "eventPublicId", e.slug as "eventSlug",
         e.title as "eventTitle", e.status as "eventStatus", ea.status, ea.province_id as "provinceId",
+        ea.approval_status as "approvalStatus", ea.approval_reason as "approvalReason", ea.reviewed_at as "reviewedAt",
         ea.district_id as "districtId", ea.scope, ea.minimum_capacity as "minimumCapacity",
         ea.financial_model as "financialModel", ea.required_participation_credits as "requiredParticipationCredits",
         (ea.participation_locked_at is not null) as "participationLocked",
+        (ea.status <> 'draft' or exists (
+          select 1 from auction_status_history h where h.auction_id = ea.id
+            and (h.from_status = 'open' or h.to_status = 'open')
+        ) or exists (select 1 from auction_bids b where b.auction_id = ea.id)) as "requirementsLocked",
         ea.opens_at as "opensAt", ea.closes_at as "closesAt", ea.payment_window_hours as "paymentWindowHours",
         ea.organization_description as "organizationDescription", ea.required_facilities as "requiredFacilities",
         e.starts_at as "eventStartsAt", e.ends_at as "eventEndsAt", e.venue_name as "venueName",
@@ -823,8 +948,11 @@ export class AuctionsService {
     `;
   }
 
-  private async requiredAmenities(auctionId: string) {
-    return this.database.sql<{ slug: string; nameKey: string }[]>`
+  private async requiredAmenities(
+    auctionId: string,
+    sql: Query = this.database.sql,
+  ): Promise<{ slug: string; nameKey: string }[]> {
+    return sql<{ slug: string; nameKey: string }[]>`
       select oa.slug, oa.name_key as "nameKey"
       from auction_required_amenities ara
       join organization_amenities oa on oa.id = ara.amenity_id
@@ -915,9 +1043,8 @@ export class AuctionsService {
     if (profile?.activePenalty) reasons.push('ACTIVE_AUCTION_PENALTY');
     if (auction.eventStatus === 'cancelled' || auction.eventStatus === 'suspended')
       reasons.push('EVENT_NOT_AVAILABLE');
-    if (checkBidWindow && auction.status !== 'open') reasons.push('AUCTION_NOT_OPEN');
-    if (checkBidWindow && (now < new Date(auction.opensAt) || now >= new Date(auction.closesAt)))
-      reasons.push('AUCTION_NOT_IN_BID_WINDOW');
+    const submissionProblem = checkBidWindow ? hostingSubmissionProblem(auction, now) : null;
+    if (submissionProblem) reasons.push(submissionProblem.code);
     const required = await this.requiredAmenities(auction.id);
     const owned = profile
       ? await sql<{ slug: string }[]>`
@@ -1013,11 +1140,13 @@ export class AuctionsService {
     reason: string | null,
   ): Promise<void> {
     await this.database.sql.begin(async (sql) => {
-      await sql`
+      const changed = await sql`
         update event_auctions
         set status = ${toStatus}, updated_at = now()
         where id = ${auctionId} and status = ${fromStatus}
+        returning id
       `;
+      if (!changed.length) return;
       await sql`
         insert into auction_status_history (auction_id, from_status, to_status, actor_user_id, reason)
         values (${auctionId}, ${fromStatus}, ${toStatus}, ${actorUserId}, ${reason})
@@ -1045,6 +1174,9 @@ export class AuctionsService {
       this.codeHolderBenefits(row.id),
     ]);
     return {
+      approvalStatus: row.approvalStatus,
+      approvalReason: row.approvalReason,
+      reviewedAt: nullableIso(row.reviewedAt),
       financialModel: row.financialModel,
       requiredParticipationCredits: row.requiredParticipationCredits,
       participationLocked: row.participationLocked,
@@ -1052,6 +1184,7 @@ export class AuctionsService {
       eventPublicId: row.eventPublicId,
       eventSlug: row.eventSlug,
       eventTitle: row.eventTitle,
+      eventStatus: row.eventStatus,
       status: row.status,
       scope: row.scope,
       provinceId: row.provinceId,
@@ -1092,6 +1225,10 @@ export class AuctionsService {
         )
       : null;
     return {
+      requirementsLocked: row.requirementsLocked,
+      approvalStatus: row.approvalStatus,
+      approvalReason: row.approvalReason,
+      reviewedAt: nullableIso(row.reviewedAt),
       financialModel: row.financialModel,
       requiredParticipationCredits: row.requiredParticipationCredits,
       participationLocked: row.participationLocked,
@@ -1099,6 +1236,7 @@ export class AuctionsService {
       eventPublicId: row.eventPublicId,
       eventSlug: row.eventSlug,
       eventTitle: row.eventTitle,
+      eventStatus: row.eventStatus,
       status: row.status,
       scope: row.scope,
       provinceId: row.provinceId,
@@ -1183,13 +1321,8 @@ export class AuctionsService {
   }
 
   private assertBidWindow(auction: AuctionRow, now: Date): void {
-    if (
-      auction.status !== 'open' ||
-      now < new Date(auction.opensAt) ||
-      now >= new Date(auction.closesAt)
-    ) {
-      this.fail('AUCTION_NOT_IN_BID_WINDOW', 'Auction is not in bid window');
-    }
+    const problem = hostingSubmissionProblem(auction, now);
+    if (problem) this.fail(problem.code, problem.message);
   }
 
   private assertSuperAdmin(scope: ViewerScope): void {
@@ -1197,8 +1330,11 @@ export class AuctionsService {
       this.fail('SUPER_ADMIN_REQUIRED', 'Super admin required', HttpStatus.FORBIDDEN);
   }
 
-  private async codeHolderBenefits(auctionId: string): Promise<AuctionCodeHolderBenefit[]> {
-    return this.database.sql<AuctionCodeHolderBenefit[]>`
+  private async codeHolderBenefits(
+    auctionId: string,
+    sql: Query = this.database.sql,
+  ): Promise<AuctionCodeHolderBenefit[]> {
+    return sql<AuctionCodeHolderBenefit[]>`
       select title, description
       from auction_code_holder_benefits
       where auction_id = ${auctionId}

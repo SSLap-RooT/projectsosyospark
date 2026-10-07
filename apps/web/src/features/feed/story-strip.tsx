@@ -1,5 +1,7 @@
 'use client';
 
+import { UploadGuidance } from '../uploads/upload-guidance';
+
 import {
   MAX_ACTIVE_STORIES,
   groupStoriesIntoRings,
@@ -105,6 +107,7 @@ export function StoryStrip({
           );
         })}
       </div>
+      <UploadGuidance kind="story" locale={locale} />
       {atLimit ? (
         <p className="stories__limit" role="status">
           {messages.feed.storyLimitReached}

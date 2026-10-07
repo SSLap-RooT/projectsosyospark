@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getMessages } from '../locale';
 import { LoginForm } from './login-form';
+import { AuthApiError, login } from './api';
 
 const replace = vi.fn();
 const refresh = vi.fn();
@@ -30,6 +31,7 @@ describe('LoginForm', () => {
   beforeEach(() => {
     replace.mockReset();
     refresh.mockReset();
+    vi.mocked(login).mockReset();
   });
 
   it('links to the forgot-password flow', () => {
@@ -39,6 +41,31 @@ describe('LoginForm', () => {
       '/sifremi-unuttum',
     );
   });
+
+  it.each(['EMAIL_INVALID', 'INVALID_STRING'])(
+    'localizes email validation code %s',
+    async (code) => {
+      const messages = getMessages('tr');
+      vi.mocked(login).mockRejectedValue(
+        new AuthApiError({
+          code: 'VALIDATION_FAILED',
+          message: 'Validation failed',
+          status: 400,
+          fieldErrors: { email: [code] },
+        }),
+      );
+      render(<LoginForm locale="tr" messages={messages} returnUrl="" />);
+      const user = userEvent.setup();
+      await user.type(screen.getByRole('textbox', { name: messages.auth.emailLabel }), 'invalid');
+      await user.type(
+        screen.getByLabelText(new RegExp(messages.auth.passwordLabel, 'i')),
+        'Password123',
+      );
+      await user.click(screen.getByRole('button', { name: messages.auth.loginSubmit }));
+      expect(await screen.findByText(messages.auth.errorEmailInvalid)).toBeInTheDocument();
+      expect(screen.queryByText(code)).not.toBeInTheDocument();
+    },
+  );
 
   it('renders email/password fields and submit control', async () => {
     const messages = getMessages('en');

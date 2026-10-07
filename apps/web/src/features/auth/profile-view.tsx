@@ -1,5 +1,7 @@
 'use client';
 
+import { UploadGuidance } from '../uploads/upload-guidance';
+
 import type {
   SessionUser,
   UserBadge,
@@ -245,6 +247,7 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
               accept="image/jpeg,image/png,image/webp"
               disabled={uploading}
               onChange={(event) => void onCoverFile(event)}
+              aria-describedby="profile-cover-guidance"
             />
           </label>
         }
@@ -263,6 +266,7 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
               accept="image/jpeg,image/png,image/webp"
               disabled={uploading}
               onChange={(event) => void onAvatarFile(event)}
+              aria-describedby="profile-avatar-guidance"
             />
           </label>
         }
@@ -291,6 +295,24 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
         }
       />
 
+      <div className="ss-form__grid ss-form__grid--2">
+        <div>
+          <strong>
+            {locale === 'en'
+              ? 'Profile photo'
+              : locale === 'de'
+                ? 'Profilfoto'
+                : 'Profil fotoğrafı'}
+          </strong>
+          <UploadGuidance id="profile-avatar-guidance" kind="avatar" locale={locale} />
+        </div>
+        <div>
+          <strong>
+            {locale === 'en' ? 'Cover photo' : locale === 'de' ? 'Titelbild' : 'Kapak fotoğrafı'}
+          </strong>
+          <UploadGuidance id="profile-cover-guidance" kind="cover" locale={locale} />
+        </div>
+      </div>
       {uploadError ? <InlineAlert>{uploadError}</InlineAlert> : null}
 
       {tab === 'about' ? (

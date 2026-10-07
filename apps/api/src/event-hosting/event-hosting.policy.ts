@@ -14,6 +14,59 @@ export const HOSTING_SELECTABLE_MODES: readonly HostingMode[] = [
   'sealed_hosting_bid',
 ];
 
+/** Shared by both hosting APIs; winner selection deliberately skips the submission window. */
+export function hostingSubmissionProblem(
+  input: {
+    eventStatus: string;
+    approvalStatus: string;
+    status: string;
+    opensAt: Date | string;
+    closesAt: Date | string;
+  },
+  now = new Date(),
+): { code: string; message: string } | null {
+  if (input.eventStatus !== 'published')
+    return {
+      code: 'EVENT_HOSTING_EVENT_NOT_PUBLISHED',
+      message:
+        'Etkinlik henüz onaylanıp yayımlanmadı veya yayından kaldırıldı. Etkinlik yayımlanmadan teklif kabul edilmez.',
+    };
+  if (input.approvalStatus !== 'approved')
+    return {
+      code:
+        input.approvalStatus === 'changes_requested'
+          ? 'EVENT_HOSTING_CHANGES_REQUESTED'
+          : input.approvalStatus === 'rejected'
+            ? 'EVENT_HOSTING_REJECTED'
+            : 'EVENT_HOSTING_APPROVAL_REQUIRED',
+      message:
+        input.approvalStatus === 'changes_requested'
+          ? 'Yönetim bu teklif süreci için düzeltme istedi. Düzenleyici düzeltmeleri gönderip yeniden onay almalıdır.'
+          : input.approvalStatus === 'rejected'
+            ? 'Bu teklif süreci yönetim tarafından reddedildi.'
+            : 'İhale veya ev sahipliği teklif süreci ayrıca yönetici onayı bekliyor. Etkinlik onayı tek başına teklif vermeyi açmaz.',
+    };
+  if (now >= new Date(input.closesAt))
+    return {
+      code: 'EVENT_HOSTING_WINDOW_ENDED',
+      message:
+        'Teklif verme süresi sona erdi. Yeni teklif gönderilemez veya mevcut teklif güncellenemez.',
+    };
+  if (input.status !== 'open')
+    return {
+      code: 'EVENT_HOSTING_ROUND_NOT_OPEN',
+      message:
+        'Teklif süreci şu anda kapalı. Onaydan sonra düzenleyici veya yönetici süreci açmalıdır.',
+    };
+  if (now < new Date(input.opensAt))
+    return {
+      code: 'EVENT_HOSTING_WINDOW_NOT_STARTED',
+      message:
+        'Teklif verme süresi henüz başlamadı. Belirtilen teklif başlangıç tarih ve saatinde teklif verebilirsiniz.',
+    };
+  return null;
+}
+
 export function recommendHostingMode(
   registeredParticipantCount: number,
   settings: HostingSettings,
@@ -108,7 +161,10 @@ export function canSelectHostingWinner(input: {
   isSuperAdmin: boolean;
 }): boolean {
   if (input.mode === 'sealed_hosting_bid') return input.isSuperAdmin;
-  if (input.organizerType === 'group' && ['owner', 'admin'].includes(input.groupRole ?? '')) {
+  if (
+    input.organizerType === 'group' &&
+    ['owner', 'admin', 'group_representative'].includes(input.groupRole ?? '')
+  ) {
     return true;
   }
   return input.isAdminInScope;

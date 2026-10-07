@@ -1,5 +1,5 @@
 import type { Event } from '@sosyospark/contracts';
-import type { AdminAuction } from '@sosyospark/contracts/auctions';
+import { adminAuctionSchema, type AdminAuction } from '@sosyospark/contracts/auctions';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +9,7 @@ import { AuctionAdminForm } from './auction-admin-form';
 import { AdminAuctionsPage } from './auctions-pages';
 import { text } from './auction-shared';
 import { adminAuctionCopy } from './admin-auction-copy';
+import { hostingReviewCopy } from '../event-hosting/hosting-review';
 
 vi.mock('next/link', () => ({
   default: ({ href, children, ...props }: ComponentProps<'a'> & { href: string }) => (
@@ -39,27 +40,64 @@ const descriptionLabel = new RegExp(`^${t.orgDescription}`);
 const creditsLabel = new RegExp(`^${t.credits}`);
 const capacityLabel = new RegExp(`^${t.capacity}`);
 
-const draftAuction = {
+const draftAuction = adminAuctionSchema.parse({
   publicId: '00000000-0000-4000-8000-0000000000a1',
+  eventPublicId: '00000000-0000-4000-8000-0000000000b1',
+  eventSlug: 'ihale-etkinligi',
   eventTitle: 'Taslak Etkinlik',
+  eventStatus: 'published',
   status: 'draft',
+  approvalStatus: 'pending_approval',
+  financialModel: 'participation_credits',
+  requiredParticipationCredits: 2,
+  participationLocked: false,
+  scope: 'province',
+  provinceId: '00000000-0000-4000-8000-0000000000c1',
+  districtId: null,
+  opensAt: '2099-05-01T10:00:00.000Z',
   closesAt: '2099-05-01T12:00:00.000Z',
+  paymentWindowHours: 24,
+  requiredAmenities: [],
+  requiredFacilities: {},
+  codeHolderBenefits: [],
   bidSummaryVisible: true,
   bidCount: 0,
   minimumCapacity: 50,
-  organization: { provinceName: 'Antalya', districtName: 'Muratpaşa' },
-} as AdminAuction;
+  organization: {
+    description: 'Yerel işletmede sohbet ve ikram düzeni kurmak isteyen etkinlik.',
+    eventStartsAt: '2099-05-03T10:00:00.000Z',
+    eventEndsAt: '2099-05-03T12:00:00.000Z',
+    venueName: 'Salon',
+    addressText: 'Muratpaşa, Antalya',
+    provinceName: 'Antalya',
+    districtName: 'Muratpaşa',
+    estimatedAttendees: 120,
+    categorySlug: 'community',
+    categoryNameKey: 'community',
+    eventAttendanceMode: 'self_present',
+  },
+  selectedBidPublicId: null,
+  winnerSelectedAt: null,
+  paymentDueAt: null,
+  awardedAt: null,
+  cancelledAt: null,
+  cancellationReason: null,
+  createdByUserId: '00000000-0000-4000-8000-0000000000d1',
+  winnerOrganizationName: null,
+  paymentObligation: null,
+  createdAt: '2099-04-01T10:00:00.000Z',
+});
 
-const openAuction = {
+const openAuction: AdminAuction = {
+  ...draftAuction,
   publicId: '00000000-0000-4000-8000-0000000000a2',
   eventTitle: 'Açık Etkinlik',
   status: 'open',
+  approvalStatus: 'approved',
   closesAt: '2099-05-02T12:00:00.000Z',
   bidSummaryVisible: false,
   bidCount: null,
-  minimumCapacity: 50,
-  organization: { provinceName: 'Antalya', districtName: 'Muratpaşa' },
-} as AdminAuction;
+};
 
 const event = {
   publicId: '00000000-0000-4000-8000-0000000000b1',
@@ -187,7 +225,7 @@ describe('admin auction form', () => {
     vi.mocked(createAuction).mockResolvedValue({
       publicId: openAuction.publicId,
     } as Awaited<ReturnType<typeof createAuction>>);
-    render(<AuctionAdminForm locale="tr" />);
+    render(<AuctionAdminForm locale="tr" onSaved={vi.fn()} />);
     await advanceToLastStep();
 
     const opens = '2099-05-02T10:00';
@@ -209,6 +247,8 @@ describe('admin auction form', () => {
       organizationDescription:
         'Yerel işletmede sohbet ve ikram düzeni kurmak isteyen bir etkinlik.',
       codeHolderBenefits: [],
+      opensAt: '2099-05-02T07:00:00.000Z',
+      closesAt: '2099-05-03T07:00:00.000Z',
     });
   });
 
@@ -228,30 +268,10 @@ describe('admin auction form', () => {
   });
 
   it('locks the participation credits once bidding started', () => {
-    const existing = {
-      publicId: openAuction.publicId,
-      eventPublicId: event.publicId,
+    const existing: AdminAuction = {
+      ...openAuction,
       participationLocked: true,
-      scope: 'province',
-      minimumCapacity: 50,
-      requiredParticipationCredits: 2,
-      requiredFacilities: {},
-      codeHolderBenefits: [],
-      opensAt: '2099-05-01T10:00:00.000Z',
-      closesAt: '2099-05-02T10:00:00.000Z',
-      paymentWindowHours: 24,
-      financialModel: 'participation_credit',
-      organization: {
-        description: 'Yerel işletmede sohbet ve ikram düzeni kurmak isteyen etkinlik.',
-        eventStartsAt: '2099-05-01T10:00:00.000Z',
-        eventEndsAt: '2099-05-01T12:00:00.000Z',
-        venueName: 'Salon',
-        provinceName: 'Antalya',
-        estimatedAttendees: 120,
-        categorySlug: 'community',
-        categoryNameKey: 'community',
-      },
-    } as unknown as AdminAuction;
+    };
     render(<AuctionAdminForm locale="tr" existing={existing} />);
 
     fireEvent.click(screen.getByRole('button', { name: t.next }));
@@ -260,4 +280,66 @@ describe('admin auction form', () => {
     expect(screen.getByText(t.creditsLocked)).toBeInTheDocument();
     expect(updateAuction).not.toHaveBeenCalled();
   });
+
+  it.each(['draft', 'closed', 'payment_defaulted'] as const)(
+    'saves a %s correction without replacing locked requirements or participation credits',
+    async (status) => {
+      const existing: AdminAuction = {
+        ...draftAuction,
+        status,
+        approvalStatus: 'changes_requested',
+        approvalReason: 'İşletmeler için açıklamayı netleştirin.',
+        participationLocked: true,
+        requirementsLocked: true,
+        requiredFacilities: { hasInternet: true },
+        codeHolderBenefits: [{ title: 'Çay ikramı', description: 'Her katılımcıya bir çay.' }],
+        opensAt: status === 'draft' ? '2099-05-01T10:00:17.123Z' : '2025-05-01T10:00:17.123Z',
+        closesAt: status === 'draft' ? '2099-05-02T10:00:19.456Z' : '2025-05-02T10:00:19.456Z',
+      };
+      const onSaved = vi.fn();
+      vi.mocked(updateAuction).mockResolvedValue(existing);
+      render(<AuctionAdminForm locale="tr" existing={existing} onSaved={onSaved} />);
+      if (status !== 'draft') {
+        expect(screen.getByText(hostingReviewCopy.tr.closedCorrection)).toBeInTheDocument();
+      }
+      expect(screen.getByText(hostingReviewCopy.tr.requirementsLocked)).toBeInTheDocument();
+      const description =
+        'Katılımcılar için ayrılacak salon ve ikram düzeni açıklığa kavuşturuldu.';
+      fireEvent.change(screen.getByLabelText(descriptionLabel), { target: { value: description } });
+      fireEvent.click(screen.getByRole('button', { name: t.next }));
+      expect(screen.getByLabelText(creditsLabel)).toBeDisabled();
+      expect(screen.getByLabelText(capacityLabel)).toBeDisabled();
+      fireEvent.click(screen.getByRole('button', { name: t.next }));
+      fireEvent.click(screen.getByRole('button', { name: t.next }));
+      if (status === 'draft') {
+        expect(screen.getByLabelText(t.opensAt)).toBeEnabled();
+        expect(screen.getByLabelText(t.closesAt)).toBeEnabled();
+      } else {
+        expect(screen.getByLabelText(t.opensAt)).toBeDisabled();
+        expect(screen.getByLabelText(t.closesAt)).toBeDisabled();
+      }
+      fireEvent.click(screen.getByRole('button', { name: t.save }));
+      await waitFor(() => expect(onSaved).toHaveBeenCalledWith(existing.publicId));
+      const [publicId, payload] = vi.mocked(updateAuction).mock.calls[0]!;
+      expect(publicId).toBe(existing.publicId);
+      // JSON is what the API receives: omit locked values instead of rounding timestamps.
+      const sent = JSON.parse(JSON.stringify(payload));
+      expect(sent).toMatchObject({ organizationDescription: description });
+      expect(sent).not.toHaveProperty('requiredParticipationCredits');
+      for (const key of [
+        'scope',
+        'minimumCapacity',
+        'requiredFacilities',
+        'requiredAmenitySlugs',
+        'codeHolderBenefits',
+        'paymentWindowHours',
+      ]) {
+        expect(sent).not.toHaveProperty(key);
+      }
+      if (status !== 'draft') {
+        expect(sent).not.toHaveProperty('opensAt');
+        expect(sent).not.toHaveProperty('closesAt');
+      }
+    },
+  );
 });

@@ -4,6 +4,7 @@ import {
   apiErrorResponseSchema,
   createEventRequestSchema,
   eventCategoriesResponseSchema,
+  eventVenuesResponseSchema,
   eventCheckInRequestSchema,
   eventCheckInResponseSchema,
   eventCheckInSessionResponseSchema,
@@ -32,7 +33,7 @@ import {
   type UpdateEventRequest,
 } from '@sosyospark/contracts';
 
-export const DEFAULT_EVENT_COVER = '/default-event-cover.svg';
+export { DEFAULT_EVENT_COVER } from '@sosyospark/contracts';
 
 export class EventsApiError extends Error {
   readonly code: string;
@@ -96,6 +97,14 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
 
 export async function fetchEventCategories() {
   return eventCategoriesResponseSchema.parse(await json('/api/v1/events/categories')).categories;
+}
+
+export async function searchEventVenues(q: string, signal?: AbortSignal) {
+  return eventVenuesResponseSchema.parse(
+    await json(`/api/v1/events/venues?q=${encodeURIComponent(q)}`, {
+      ...(signal ? { signal } : {}),
+    }),
+  ).venues;
 }
 
 export async function fetchEventOrganizerGroups() {

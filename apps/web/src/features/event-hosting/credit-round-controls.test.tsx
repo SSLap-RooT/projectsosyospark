@@ -22,7 +22,7 @@ describe('Credit auction admin controls', () => {
     );
     expect(screen.getByRole('spinbutton', { name: 'Gerekli Katılım Hakkı' })).toBeDisabled();
     expect(screen.getByText('İlk işletme katıldığı için miktar değiştirilemez.')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Yeniden Katılıma Aç' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Yeniden açılışı onaya gönder' })).toBeVisible();
     expect(screen.getByText(/Tüketilmiş haklar geri verilmez/)).toBeVisible();
   });
   it('updates only the required integer quantity before participation', async () => {

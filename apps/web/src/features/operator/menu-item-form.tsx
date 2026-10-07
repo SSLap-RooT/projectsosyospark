@@ -1,5 +1,7 @@
 'use client';
 
+import { UploadGuidance } from '../uploads/upload-guidance';
+
 import type { OrganizationMenuCategory } from '@sosyospark/contracts';
 import { useState, type FormEvent } from 'react';
 import { InlineAlert } from '../../components/ui';
@@ -167,8 +169,8 @@ export function MenuItemForm({
       <label className="ss-label">
         {t.image}
         <input name="image" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} />
-        <span className="ss-form__note">{t.hint}</span>
       </label>
+      <UploadGuidance kind="menu" locale={locale} />
       <div className="ss-btn-row">
         <button className="ss-button ss-button--primary" type="submit" disabled={busy}>
           {t.save}

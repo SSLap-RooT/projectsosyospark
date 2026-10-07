@@ -48,6 +48,8 @@ export const hostingRound = managedEventHostingRoundSchema.parse({
   eventPublicId: id(2),
   mode: 'hosting_offers',
   status: 'closed',
+  approvalStatus: 'approved',
+  eventStatus: 'published',
   opensAt: '2026-09-25T10:00:00.000Z',
   closesAt: timestamp,
   minimumRegistrationCount: 10,
@@ -55,6 +57,7 @@ export const hostingRound = managedEventHostingRoundSchema.parse({
   requiredFacilities: { hasInternet: true },
   event: {
     publicId: id(2),
+    slug: 'mahalle-kitap-bulusmasi',
     title: 'Mahalle kitap buluşması',
     summary: 'Birlikte kitap konuşuyoruz.',
     description: 'Mahalle sakinleriyle kitap üzerine sohbet.',

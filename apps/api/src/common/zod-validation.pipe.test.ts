@@ -1,9 +1,23 @@
 import { BadRequestException } from '@nestjs/common';
-import { registerRequestSchema } from '@sosyospark/contracts';
+import { loginRequestSchema, registerRequestSchema } from '@sosyospark/contracts';
 import { describe, expect, it } from 'vitest';
 import { ZodValidationPipe } from './zod-validation.pipe.js';
 
 describe('ZodValidationPipe', () => {
+  it('identifies an invalid email without exposing validator text', () => {
+    try {
+      new ZodValidationPipe(loginRequestSchema).transform({
+        email: 'invalid',
+        password: 'Password123',
+      });
+      expect.fail('Invalid email must be rejected');
+    } catch (error) {
+      expect(error).toBeInstanceOf(BadRequestException);
+      expect((error as BadRequestException).getResponse()).toMatchObject({
+        fieldErrors: { email: ['EMAIL_INVALID'] },
+      });
+    }
+  });
   it('returns safe fieldErrors with machine codes', () => {
     const pipe = new ZodValidationPipe(registerRequestSchema);
 

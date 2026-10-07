@@ -1,4 +1,5 @@
 import { HttpException, Inject, Injectable } from '@nestjs/common';
+import { isMemberEventStartAllowed, SMALL_EVENT_MAX_CAPACITY } from '@sosyospark/contracts';
 import type {
   EventOrganizerType,
   EventHostingMode,
@@ -10,7 +11,13 @@ import type {
   UpdateEventCategoryRequest,
   AdminEventsQuery,
 } from '@sosyospark/contracts';
-import type { DatabaseClient, Sql, TransactionSql } from '@sosyospark/database';
+import type {
+  DatabaseClient,
+  PublicationNotification,
+  Sql,
+  TransactionSql,
+} from '@sosyospark/database';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { auditScopeColumns } from '../common/audit-scope.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { DATABASE_CLIENT } from '../tokens.js';
@@ -18,6 +25,7 @@ import {
   ATTENDANCE_WINDOW,
   assertEventTransitionAllowed,
   canAdminModerateEvent,
+  canManageEventParticipants,
   canRejectPendingEvent,
   hasEventEnded,
 } from './event-policy.js';
@@ -94,6 +102,8 @@ export interface EventRow {
   createdAt: Date | string;
   viewerGroupRole: GroupMembershipRole | null;
   viewerIsGroupRepresentative: boolean;
+  viewerHasOrganizerGroup: boolean;
+  hasHostingCommitment: boolean;
   viewerParticipationPublicId: string | null;
   viewerParticipationStatus: EventParticipationStatus | null;
   viewerWaitlistPosition: number | null;
@@ -139,7 +149,10 @@ export interface EventTicketRow {
 
 @Injectable()
 export class EventsRepository {
-  constructor(@Inject(DATABASE_CLIENT) private readonly database: DatabaseClient) {}
+  constructor(
+    @Inject(DATABASE_CLIENT) private readonly database: DatabaseClient,
+    @Inject(NotificationsService) private readonly notifications: NotificationsService,
+  ) {}
 
   async categories() {
     return this.database.sql<{ slug: string; nameKey: string }[]>`
@@ -241,6 +254,29 @@ export class EventsRepository {
           )
         )
       order by g.name asc, g.slug asc
+    `;
+  }
+
+  async searchVenues(scope: ViewerScope, query: string) {
+    const pattern = `%${query.replace(/[\\%_]/g, '\\$&')}%`;
+    return this.database.sql<
+      {
+        publicId: string;
+        displayName: string;
+        addressText: string | null;
+        districtName: string;
+      }[]
+    >`
+      select op.public_id as "publicId", op.display_name as "displayName",
+        op.address_text as "addressText", d.name as "districtName"
+      from organization_profiles op
+      join organizations o on o.id = op.organization_id
+      join districts d on d.id = op.district_id
+      where o.type = 'business' and o.status = 'active' and op.status = 'active'
+        and op.province_id = ${scope.provinceId}
+        and op.display_name ilike ${pattern}
+      order by (op.district_id = ${scope.districtId}) desc, op.display_name, op.public_id
+      limit 10
     `;
   }
 
@@ -602,20 +638,73 @@ export class EventsRepository {
           )[0]
         : null;
       if (values.categorySlug && !category) return null;
-      const current = adminManaged
-        ? (
-            await sql<
-              EventRow[]
-            >`${this.baseSelect(scope.userId)} where e.slug = ${slug} for update of e`
-          )[0]
-        : await this.findBySlugForViewer(scope, slug, true);
+      const current = (
+        await sql<
+          EventRow[]
+        >`${this.baseSelect(scope.userId)} where e.slug = ${slug} for update of e`
+      )[0];
       if (!current) return null;
-      if (adminManaged) {
-        if (!canAdminModerateEvent(scope, current))
-          throw new HttpException({ code: 'ADMIN_FORBIDDEN' }, 403);
-        if (hasEventEnded(current)) return 'event_ended';
-        if (['cancelled', 'suspended'].includes(current.status))
-          throw new HttpException({ code: 'EVENT_READ_ONLY' }, 409);
+      const admin = canAdminModerateEvent(scope, current);
+      if (adminManaged && !admin) throw new HttpException({ code: 'ADMIN_FORBIDDEN' }, 403);
+      if (!canManageEventParticipants(scope, current))
+        throw new HttpException({ code: 'EVENT_NOT_FOUND' }, 404);
+      if (hasEventEnded(current, now)) return 'event_ended';
+      if (['cancelled', 'suspended'].includes(current.status))
+        throw new HttpException({ code: 'EVENT_READ_ONLY' }, 409);
+      const dateChanged = (key: 'startsAt' | 'endsAt' | 'registrationDeadline') =>
+        values[key] instanceof Date &&
+        (values[key] as Date).getTime() !== new Date(current[key]).getTime();
+      const scheduleChanged =
+        dateChanged('startsAt') || dateChanged('endsAt') || dateChanged('registrationDeadline');
+      const capacityChanged =
+        typeof values.capacity === 'number' && values.capacity !== Number(current.capacity);
+      if (current.eventType === 'instant' && scheduleChanged)
+        throw new HttpException({ code: 'EVENT_INSTANT_TIME_EDIT_REJECTED' }, 409);
+      // Re-read after acquiring the event lock. Offer/assignment writers acquire this lock too.
+      const [commitment] = await sql<{ exists: boolean }[]>`
+        select exists (
+          select 1 from auction_bids ab join event_auctions ea on ea.id = ab.auction_id
+          where ea.event_id = ${current.id}
+          union all
+          select 1 from event_host_assignments where event_id = ${current.id}
+        ) as exists
+      `;
+      if (!admin && (scheduleChanged || capacityChanged) && commitment?.exists)
+        throw new HttpException({ code: 'EVENT_HOSTING_EDIT_LOCKED' }, 409);
+      if (
+        !admin &&
+        current.status === 'published' &&
+        ((values.scope !== undefined && values.scope !== current.scope) ||
+          (values.hostingMode !== undefined && values.hostingMode !== current.hostingMode))
+      )
+        throw new HttpException({ code: 'EVENT_PUBLISHED_CRITICAL_EDIT_REJECTED' }, 409);
+      const simpleMember =
+        scope.platformRole === 'standard_user' &&
+        !current.viewerHasOrganizerGroup &&
+        current.organizerType === 'user';
+      if (capacityChanged) {
+        if (
+          (current.eventType === 'instant' || simpleMember) &&
+          Number(values.capacity) > SMALL_EVENT_MAX_CAPACITY
+        )
+          throw new HttpException({ code: 'EVENT_CAPACITY_MAX_FOUR' }, 400);
+        if (Number(values.capacity) < Number(current.confirmedCount))
+          throw new HttpException({ code: 'EVENT_CAPACITY_BELOW_PARTICIPANTS' }, 409);
+      }
+      if (scheduleChanged) {
+        const startsAt =
+          values.startsAt instanceof Date ? values.startsAt : new Date(current.startsAt);
+        const endsAt = values.endsAt instanceof Date ? values.endsAt : new Date(current.endsAt);
+        if (simpleMember) values.registrationDeadline = startsAt;
+        const deadline =
+          values.registrationDeadline instanceof Date
+            ? values.registrationDeadline
+            : new Date(current.registrationDeadline);
+        if (endsAt <= startsAt) throw new HttpException({ code: 'EVENT_ENDS_BEFORE_START' }, 400);
+        if (deadline > startsAt)
+          throw new HttpException({ code: 'EVENT_REGISTRATION_AFTER_START' }, 400);
+        if (simpleMember && !isMemberEventStartAllowed(startsAt, now))
+          throw new HttpException({ code: 'EVENT_MEMBER_START_OUT_OF_RANGE' }, 400);
       }
       const districtId =
         values.scope === 'district'
@@ -788,7 +877,8 @@ export class EventsRepository {
     sideEffects?: (sql: TransactionSql) => Promise<void>;
   }) {
     const timestamp = params.now.toISOString();
-    return this.database.sql.begin(async (sql) => {
+    let delivered: PublicationNotification[] = [];
+    const result = await this.database.sql.begin(async (sql) => {
       const current = (
         await sql<
           EventRow[]
@@ -819,7 +909,7 @@ export class EventsRepository {
       const changed = await sql<{ id: string }[]>`
         update events
         set status = ${params.toStatus},
-            rejection_reason = case when ${params.toStatus} in ('rejected', 'changes_requested') then ${params.reason ?? null} else rejection_reason end,
+            rejection_reason = case when ${params.toStatus} in ('rejected', 'changes_requested') then ${params.reason ?? null} when ${params.toStatus} = 'published' then null else rejection_reason end,
             cancellation_reason = case when ${params.toStatus} = 'cancelled' then ${params.reason ?? null} else cancellation_reason end,
             submitted_at = case when ${params.toStatus} = 'pending_approval' then ${timestamp} else submitted_at end,
             published_at = case when ${params.toStatus} = 'published' then ${timestamp} else published_at end,
@@ -851,9 +941,43 @@ export class EventsRepository {
             ${JSON.stringify({ reason: params.reason, fromStatus: current.status, toStatus: params.toStatus, provinceId: current.provinceId, districtId: current.districtId })}::jsonb,
             ${auditScopeColumns(sql, params.actorUserId)})
         `;
+        if (
+          ['published', 'changes_requested', 'rejected', 'cancelled', 'suspended'].includes(
+            params.toStatus,
+          )
+        ) {
+          const managers = await sql<{ user_id: string }[]>`
+            select user_id from group_memberships
+            where group_id = ${current.organizerGroupId} and status = 'active' and role in ('owner', 'admin')
+            union
+            select cra.user_id from community_role_assignments cra
+            join group_memberships gm on gm.group_id = cra.group_id
+              and gm.user_id = cra.user_id and gm.status = 'active'
+            where cra.group_id = ${current.organizerGroupId} and cra.role = 'group_representative'
+              and cra.active = true and cra.revoked_at is null
+          `;
+          delivered = await this.notifications.createDecisionInTransaction(sql, {
+            recipientUserIds: [
+              current.creatorUserId,
+              current.organizerUserId,
+              ...managers.map((row) => row.user_id),
+            ].filter((id): id is string => typeof id === 'string'),
+            actorUserId: params.actorUserId,
+            type: 'event_update',
+            entityType: 'event',
+            entityPublicId: current.publicId,
+            decision: params.toStatus,
+            reason: params.reason ?? null,
+            title: current.title,
+            targetPath: `/etkinlikler/${current.slug}/yonet`,
+            dedupeKey: `event-review:${current.publicId}:${params.toStatus}:${timestamp}`,
+          });
+        }
       }
       return true;
     });
+    this.notifications.announceCommitted(delivered);
+    return result;
   }
 
   async joinEvent(params: {
@@ -1701,6 +1825,24 @@ export class EventsRepository {
         e.hosting_mode as "hostingMode",
         e.is_free as "isFree",
         e.capacity,
+        exists (
+          select 1 from auction_bids ab join event_auctions ea on ea.id = ab.auction_id
+          where ea.event_id = e.id
+          union all
+          select 1 from event_host_assignments eha where eha.event_id = e.id
+        ) as "hasHostingCommitment",
+        exists (
+          select 1 from groups managed_group
+          join group_memberships managed_member on managed_member.group_id = managed_group.id
+            and managed_member.user_id = ${viewerUserId} and managed_member.status = 'active'
+          where managed_group.status = 'active' and (
+            managed_member.role in ('owner', 'admin') or exists (
+              select 1 from community_role_assignments cra
+              where cra.group_id = managed_group.id and cra.user_id = ${viewerUserId}
+                and cra.role = 'group_representative' and cra.active = true and cra.revoked_at is null
+            )
+          )
+        ) as "viewerHasOrganizerGroup",
         e.confirmed_count as "confirmedCount",
         e.waitlist_count as "waitlistCount",
         e.starts_at as "startsAt",

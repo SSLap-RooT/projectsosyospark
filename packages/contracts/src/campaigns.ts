@@ -8,6 +8,7 @@ export const CAMPAIGN_TERMS_MAX_LENGTH = 4000;
 export const promoCampaignStatusSchema = z.enum([
   'draft',
   'pending_approval',
+  'changes_requested',
   'approved',
   'rejected',
   'active',

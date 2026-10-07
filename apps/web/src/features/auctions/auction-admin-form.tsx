@@ -19,7 +19,12 @@ import {
 } from '../organizations/business-facilities';
 import { createAuction, updateAuction } from './auctions-api';
 import { adminAuctionCopy } from './admin-auction-copy';
-import { FACILITY_BOOLS, categoryLabel, text, toDatetimeLocal } from './auction-shared';
+import { FACILITY_BOOLS, categoryLabel, text } from './auction-shared';
+import {
+  hostingDateInput,
+  hostingDateValue,
+  hostingReviewCopy,
+} from '../event-hosting/hosting-review';
 
 /*
  * İhale oluşturma/düzenleme formu dört adımlı bir sihirbazdır. Adımlar
@@ -84,9 +89,17 @@ export function AuctionAdminForm({
     existing?.codeHolderBenefits.length ? existing.codeHolderBenefits : [emptyBenefit()],
   );
   const [scope, setScope] = useState(existing?.scope ?? 'province');
-  const [opensAt, setOpensAt] = useState(existing ? toDatetimeLocal(existing.opensAt) : '');
-  const [closesAt, setClosesAt] = useState(existing ? toDatetimeLocal(existing.closesAt) : '');
+  const [opensAt, setOpensAt] = useState(existing ? hostingDateInput(existing.opensAt) : '');
+  const [closesAt, setClosesAt] = useState(existing ? hostingDateInput(existing.closesAt) : '');
   const [paymentWindowHours, setPaymentWindowHours] = useState(existing?.paymentWindowHours ?? 24);
+  const closedCorrection = Boolean(
+    existing &&
+    ['closed', 'payment_defaulted'].includes(existing.status) &&
+    ['changes_requested', 'rejected'].includes(existing.approvalStatus),
+  );
+  const requirementsLocked = Boolean(
+    existing && (existing.requirementsLocked || existing.status !== 'draft'),
+  );
 
   const loadEvents = useCallback(async (cursor?: string) => {
     setEventLoading(true);
@@ -166,8 +179,8 @@ export function AuctionAdminForm({
       }
     }
     if (index === 3) {
-      const opens = opensAt ? new Date(opensAt) : null;
-      const closes = closesAt ? new Date(closesAt) : null;
+      const opens = opensAt ? new Date(`${opensAt}:00+03:00`) : null;
+      const closes = closesAt ? new Date(`${closesAt}:00+03:00`) : null;
       if (!opens || Number.isNaN(opens.getTime())) next.opensAt = t.invalidDates;
       if (!closes || Number.isNaN(closes.getTime())) next.closesAt = t.invalidDates;
       if (!next.opensAt && !next.closesAt && opens && closes && closes <= opens)
@@ -221,8 +234,8 @@ export function AuctionAdminForm({
       requiredParticipationCredits,
       scope: scope === 'district' ? ('district' as const) : ('province' as const),
       minimumCapacity,
-      opensAt: new Date(opensAt).toISOString(),
-      closesAt: new Date(closesAt).toISOString(),
+      opensAt: hostingDateValue(opensAt),
+      closesAt: hostingDateValue(closesAt),
       paymentWindowHours,
       organizationDescription: organizationDescription.trim(),
       requiredFacilities,
@@ -232,7 +245,20 @@ export function AuctionAdminForm({
     };
     try {
       const saved = existing
-        ? await updateAuction(existing.publicId, payload)
+        ? await updateAuction(existing.publicId, {
+            ...payload,
+            ...(existing.participationLocked ? { requiredParticipationCredits: undefined } : {}),
+            ...(closedCorrection ? { opensAt: undefined, closesAt: undefined } : {}),
+            ...(requirementsLocked
+              ? {
+                  scope: undefined,
+                  minimumCapacity: undefined,
+                  requiredFacilities: undefined,
+                  codeHolderBenefits: undefined,
+                  paymentWindowHours: undefined,
+                }
+              : {}),
+          })
         : await createAuction({ ...payload, eventPublicId, requiredAmenitySlugs: [] });
       if (onSaved) onSaved(saved.publicId);
       else window.location.href = adminAuctionPath(locale, saved.publicId);
@@ -259,6 +285,8 @@ export function AuctionAdminForm({
       onSubmit={(event) => void save(event)}
     >
       {error ? <InlineAlert>{error}</InlineAlert> : null}
+      {closedCorrection ? <p>{hostingReviewCopy[locale].closedCorrection}</p> : null}
+      {requirementsLocked ? <p>{hostingReviewCopy[locale].requirementsLocked}</p> : null}
       <ol className="ss-steps">
         {steps.map((label, index) => (
           <li
@@ -430,6 +458,7 @@ export function AuctionAdminForm({
               step={1}
               required
               value={minimumCapacity}
+              disabled={requirementsLocked}
               suppressHydrationWarning
               aria-invalid={Boolean(errors.minimumCapacity)}
               onChange={(event) => setMinimumCapacity(Number(event.target.value))}
@@ -466,6 +495,7 @@ export function AuctionAdminForm({
                 <input
                   type="checkbox"
                   checked={requiredFacilities[key] === true}
+                  disabled={requirementsLocked}
                   onChange={(event) => toggleFacility(key, event.target.checked)}
                 />
                 {facilitiesCopy.fields[key].on}
@@ -475,6 +505,7 @@ export function AuctionAdminForm({
               {facilitiesCopy.serviceType}
               <select
                 value={requiredFacilities.serviceType ?? ''}
+                disabled={requirementsLocked}
                 suppressHydrationWarning
                 onChange={(event) => {
                   const value = event.target.value;
@@ -497,7 +528,7 @@ export function AuctionAdminForm({
       ) : null}
 
       {step === 2 ? (
-        <fieldset className="ss-fieldset">
+        <fieldset className="ss-fieldset" disabled={requirementsLocked}>
           <legend>{t.stepBenefits}</legend>
           <p className="auction-doc__muted">{t.codeBenefitsNote}</p>
           <ul className="auction-repeat">
@@ -573,6 +604,7 @@ export function AuctionAdminForm({
               {t.scope}
               <select
                 value={scope}
+                disabled={requirementsLocked}
                 suppressHydrationWarning
                 onChange={(event) =>
                   setScope(event.target.value === 'district' ? 'district' : 'province')
@@ -583,11 +615,12 @@ export function AuctionAdminForm({
               </select>
             </label>
             <label className="ss-label">
-              {t.opensAt}
+              {hostingReviewCopy[locale].opens}
               <input
                 name="opensAt"
                 type="datetime-local"
                 required
+                disabled={closedCorrection}
                 value={opensAt}
                 suppressHydrationWarning
                 aria-invalid={Boolean(errors.opensAt)}
@@ -595,11 +628,12 @@ export function AuctionAdminForm({
               />
             </label>
             <label className="ss-label">
-              {t.closesAt}
+              {hostingReviewCopy[locale].closes}
               <input
                 name="closesAt"
                 type="datetime-local"
                 required
+                disabled={closedCorrection}
                 value={closesAt}
                 suppressHydrationWarning
                 aria-invalid={Boolean(errors.closesAt)}
@@ -615,6 +649,7 @@ export function AuctionAdminForm({
                   min={1}
                   max={PAYMENT_HOURS_MAX}
                   value={paymentWindowHours}
+                  disabled={requirementsLocked}
                   suppressHydrationWarning
                   aria-invalid={Boolean(errors.paymentWindowHours)}
                   onChange={(event) => setPaymentWindowHours(Number(event.target.value))}
@@ -623,6 +658,7 @@ export function AuctionAdminForm({
             ) : null}
           </div>
           {fieldError('opensAt')}
+          <p className="ss-label__hint">{hostingReviewCopy[locale].hint}</p>
           {fieldError('closesAt')}
           {fieldError('paymentWindowHours')}
         </fieldset>

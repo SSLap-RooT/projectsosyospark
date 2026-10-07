@@ -1,5 +1,7 @@
 'use client';
 
+import { UploadGuidance } from '../uploads/upload-guidance';
+
 import {
   adBusinessesResponseSchema,
   manualAdInputSchema,
@@ -256,7 +258,7 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)}
               />
             </label>
-            <p className={styles.muted}>{t.imageHint}</p>
+            <UploadGuidance kind="ad" locale={locale} />
             <label className={styles.check}>
               <input
                 type="checkbox"

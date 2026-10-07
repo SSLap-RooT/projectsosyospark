@@ -1,7 +1,17 @@
 import type { Messages } from '../locale';
 
-export function mapAuthFieldError(code: string, m: Messages['auth']): string {
+export function mapAuthFieldError(code: string, m: Messages['auth'], field?: string): string {
+  if (field === 'email' && ['INVALID_STRING', 'REQUIRED', 'TOO_SMALL'].includes(code)) {
+    return m.errorEmailInvalid;
+  }
   switch (code) {
+    case 'EMAIL_INVALID':
+      return m.errorEmailInvalid;
+    case 'REQUIRED':
+    case 'TOO_SMALL':
+    case 'TOO_BIG':
+    case 'INVALID_STRING':
+      return m.errorValidation;
     case 'CONSENT_REQUIRED':
       return m.errorConsentRequired;
     case 'PASSWORD_TOO_SHORT':

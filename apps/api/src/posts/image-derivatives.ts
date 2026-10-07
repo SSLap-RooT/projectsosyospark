@@ -1,3 +1,4 @@
+import { CAMPAIGN_UPLOAD_MAX_BYTES } from '@sosyospark/contracts';
 import sharp, { type Sharp } from 'sharp';
 import { validateAndCleanImage, type SafeImage } from './image-safety.js';
 
@@ -77,7 +78,7 @@ export const CAMPAIGN_COVER_MIN_WIDTH = 400;
 export const CAMPAIGN_COVER_MIN_HEIGHT = 240;
 export const CAMPAIGN_COVER_MAX_PIXELS = 40_000_000;
 export const CAMPAIGN_COVER_WEBP_QUALITY = 82;
-export const CAMPAIGN_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+export const CAMPAIGN_IMAGE_MAX_BYTES = CAMPAIGN_UPLOAD_MAX_BYTES;
 
 export type CampaignCoverImage = {
   source: SafeImage;

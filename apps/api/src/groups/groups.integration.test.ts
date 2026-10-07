@@ -876,6 +876,28 @@ describe('API groups integration technical acceptance', () => {
     expect(counts.post_count).toBe(7);
   });
 
+  it('shows a group manager their own group posts without exposing them to the public feed', async () => {
+    const admin = await superAdmin('feedadm');
+    const owner = await signedInAt('feedown');
+    const stranger = await signedInAt('feedstr');
+    const group = await createApprovedGroup(owner, admin, nextGroupName('Manager Feed'));
+    const post = await createGroupPost(owner, group.slug, `Manager post ${RUN_ID}`);
+    const ownFeed = await owner.agent.get('/api/v1/feed');
+    expect(ownFeed.status).toBe(200);
+    expect(ownFeed.body.posts.map((item: { publicId: string }) => item.publicId)).toContain(
+      post.publicId,
+    );
+    const strangerFeed = await stranger.agent.get('/api/v1/feed');
+    expect(
+      strangerFeed.body.posts.map((item: { publicId: string }) => item.publicId),
+    ).not.toContain(post.publicId);
+    await setGroupStatus(group.publicId, 'suspended');
+    const suspendedFeed = await owner.agent.get('/api/v1/feed');
+    expect(
+      suspendedFeed.body.posts.map((item: { publicId: string }) => item.publicId),
+    ).not.toContain(post.publicId);
+  });
+
   it('late-joining member can read historical group posts', async () => {
     const admin = await superAdmin('histadm');
     const owner = await signedInAt('histown');

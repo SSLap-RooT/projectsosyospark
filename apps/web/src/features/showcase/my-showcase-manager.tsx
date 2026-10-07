@@ -521,6 +521,7 @@ export function MyShowcaseManager({
       {/* Item Form Modal */}
       {modalOpen ? (
         <ShowcaseItemFormModal
+          locale={locale}
           messages={messages}
           itemToEdit={itemToEdit}
           onClose={() => {

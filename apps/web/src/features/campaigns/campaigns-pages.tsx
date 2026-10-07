@@ -1,5 +1,7 @@
 'use client';
 
+import { UploadGuidance } from '../uploads/upload-guidance';
+
 import {
   CAMPAIGN_BENEFIT_MAX_LENGTH,
   CAMPAIGN_DESCRIPTION_MAX_LENGTH,
@@ -52,6 +54,7 @@ import {
   lookupCampaignCode,
   redeemCampaignCode,
   rejectCampaign,
+  requestCampaignChanges,
   pauseCampaign,
   resumeCampaign,
   archiveCampaign,
@@ -119,10 +122,11 @@ const copy = {
     emptyPending: 'Onay bekleyen kampanya yok.',
     rejectReasonDefault: 'Yönetim tarafından uygun bulunmadı.',
     rejectReasonPlaceholder: 'İşletmenin düzeltmesi gereken noktaları açıklayın.',
-    reasonRequired: 'Reddetmek için en az 3 karakterlik bir gerekçe yazın.',
+    reasonRequired: 'Düzeltme veya ret için en az 3 karakterlik bir gerekçe yazın.',
     loadError: 'Kampanyalar yüklenemedi.',
     approve: 'Onayla',
     reject: 'Reddet',
+    requestChanges: 'Düzeltme iste',
     reason: 'Gerekçe',
     error: 'İşlem tamamlanamadı.',
     image: 'Kampanya görseli',
@@ -239,10 +243,11 @@ const copy = {
     emptyPending: 'No campaigns are awaiting approval.',
     rejectReasonDefault: 'Not approved by management.',
     rejectReasonPlaceholder: 'Explain what the business needs to correct.',
-    reasonRequired: 'Enter a rejection reason of at least 3 characters.',
+    reasonRequired: 'Enter a reason of at least 3 characters for rejection or changes.',
     loadError: 'Campaigns could not be loaded.',
     approve: 'Approve',
     reject: 'Reject',
+    requestChanges: 'Request changes',
     reason: 'Reason',
     error: 'The action could not be completed.',
     image: 'Campaign image',
@@ -358,10 +363,12 @@ const copy = {
     emptyPending: 'Keine Kampagnen warten auf Freigabe.',
     rejectReasonDefault: 'Von der Verwaltung nicht freigegeben.',
     rejectReasonPlaceholder: 'Erläutern Sie die erforderlichen Korrekturen.',
-    reasonRequired: 'Geben Sie einen Ablehnungsgrund mit mindestens 3 Zeichen ein.',
+    reasonRequired:
+      'Geben Sie einen Grund für die Ablehnung oder Korrektur mit mindestens 3 Zeichen ein.',
     loadError: 'Kampagnen konnten nicht geladen werden.',
     approve: 'Freigeben',
     reject: 'Ablehnen',
+    requestChanges: 'Korrektur anfordern',
     reason: 'Begründung',
     error: 'Die Aktion konnte nicht abgeschlossen werden.',
     image: 'Kampagnenbild',
@@ -471,11 +478,13 @@ function isCampaignLive(status: PromoCampaign['status']): boolean {
 }
 
 function CampaignImagePicker({
+  locale,
   t,
   file,
   remoteUrl,
   onFile,
 }: {
+  locale: Locale;
   t: CampaignCopy;
   file: File | null;
   remoteUrl?: string | null;
@@ -505,7 +514,7 @@ function CampaignImagePicker({
 
   return (
     <div className="campaign-upload">
-      <p className="campaign-upload__hint">{t.imageHint}</p>
+      <UploadGuidance kind="campaign" locale={locale} />
       <div
         className={`campaign-upload__drop${dragOver ? ' is-over' : ''}${preview ? ' has-preview' : ''}`}
         onDragOver={(event: DragEvent) => {
@@ -1080,7 +1089,7 @@ export function OrganizationCampaignsPage({
         saved = await uploadCampaignImage(saved.publicId, imageFile);
         savedCampaign.current = saved;
       }
-      if (submitAfter && (saved.status === 'draft' || saved.status === 'rejected')) {
+      if (submitAfter && ['draft', 'rejected', 'changes_requested'].includes(saved.status)) {
         saved = await submitCampaign(saved.publicId);
         savedCampaign.current = saved;
       }
@@ -1099,9 +1108,15 @@ export function OrganizationCampaignsPage({
   }
 
   const canEdit = (campaign: PromoCampaign) =>
-    ['draft', 'rejected', 'active', 'approved', 'paused', 'pending_approval'].includes(
-      campaign.status,
-    );
+    [
+      'draft',
+      'rejected',
+      'changes_requested',
+      'active',
+      'approved',
+      'paused',
+      'pending_approval',
+    ].includes(campaign.status);
 
   return (
     <div className="ss-page campaign-manage" aria-busy={busy}>
@@ -1130,8 +1145,16 @@ export function OrganizationCampaignsPage({
               key={editing?.publicId ?? 'create'}
               ref={formRef}
               className="ss-form ss-form--wide ss-form--wizard campaign-form"
-              onSubmit={(event) => void onSave(event, !editing || editing.status === 'rejected')}
+              onSubmit={(event) =>
+                void onSave(
+                  event,
+                  !editing || ['rejected', 'changes_requested'].includes(editing.status),
+                )
+              }
             >
+              {editing?.rejectionReason ? (
+                <InlineAlert>{editing.rejectionReason}</InlineAlert>
+              ) : null}
               {editing && editing.status !== 'draft' ? (
                 <InlineAlert tone="info">{t.editReview}</InlineAlert>
               ) : null}
@@ -1184,6 +1207,7 @@ export function OrganizationCampaignsPage({
               <fieldset className="ss-fieldset" disabled={busy}>
                 <legend>{t.sectionImage}</legend>
                 <CampaignImagePicker
+                  locale={locale}
                   t={t}
                   file={imageFile}
                   remoteUrl={editing?.imageUrl ?? null}
@@ -1286,6 +1310,9 @@ export function OrganizationCampaignsPage({
                   )}
                   <div className="ss-row__main">
                     <span className="ss-row__title">{campaign.title}</span>
+                    {campaign.rejectionReason ? (
+                      <InlineAlert>{campaign.rejectionReason}</InlineAlert>
+                    ) : null}
                     <span className="ss-row__meta">
                       {campaign.benefitText}
                       {campaign.participantCount != null
@@ -1307,7 +1334,7 @@ export function OrganizationCampaignsPage({
                       </button>
                     ) : null}
                     {canManage &&
-                    (campaign.status === 'draft' || campaign.status === 'rejected') ? (
+                    ['draft', 'rejected', 'changes_requested'].includes(campaign.status) ? (
                       <button
                         type="button"
                         className="ss-button ss-button--primary ss-button--sm"
@@ -1549,10 +1576,13 @@ export function AdminCampaignsPage({ locale }: { locale: Locale }) {
     void load();
   }, [load]);
 
-  async function decide(campaign: PromoCampaign, decision: 'approve' | 'reject') {
+  async function decide(
+    campaign: PromoCampaign,
+    decision: 'approve' | 'reject' | 'request-changes',
+  ) {
     if (busyId) return;
     const reason = reasons[campaign.publicId]?.trim() ?? '';
-    if (decision === 'reject' && reason.length < 3) {
+    if (decision !== 'approve' && reason.length < 3) {
       setError(t.reasonRequired);
       return;
     }
@@ -1560,6 +1590,8 @@ export function AdminCampaignsPage({ locale }: { locale: Locale }) {
     setError(null);
     try {
       if (decision === 'approve') await approveCampaign(campaign.publicId, campaign.revision);
+      else if (decision === 'request-changes')
+        await requestCampaignChanges(campaign.publicId, reason, campaign.revision);
       else await rejectCampaign(campaign.publicId, reason, campaign.revision);
       setCampaigns((current) =>
         (current ?? []).filter((item) => item.publicId !== campaign.publicId),
@@ -1611,6 +1643,9 @@ export function AdminCampaignsPage({ locale }: { locale: Locale }) {
                 <div className="ss-row">
                   <div className="ss-row__main">
                     <span className="ss-row__title">{campaign.title}</span>
+                    {campaign.rejectionReason ? (
+                      <InlineAlert>{campaign.rejectionReason}</InlineAlert>
+                    ) : null}
                     <span className="ss-row__meta">{campaign.organizationName}</span>
                     <details className="campaign-review">
                       <summary className="ss-button ss-button--secondary ss-button--sm">
@@ -1694,6 +1729,14 @@ export function AdminCampaignsPage({ locale }: { locale: Locale }) {
                       onClick={() => void decide(campaign, 'approve')}
                     >
                       {t.approve}
+                    </button>
+                    <button
+                      type="button"
+                      className="ss-button ss-button--secondary ss-button--sm"
+                      disabled={busyId !== null}
+                      onClick={() => void decide(campaign, 'request-changes')}
+                    >
+                      {t.requestChanges}
                     </button>
                     <button
                       type="button"

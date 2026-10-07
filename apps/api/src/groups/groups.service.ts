@@ -1,3 +1,4 @@
+import { PROFILE_IMAGE_MAX_BYTES } from '@sosyospark/contracts';
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type {
@@ -42,7 +43,7 @@ import {
 } from './group-policy.js';
 import { GroupsRepository, type GroupMemberRow, type GroupRow } from './groups.repository.js';
 
-const GROUP_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+const GROUP_IMAGE_MAX_BYTES = PROFILE_IMAGE_MAX_BYTES;
 
 @Injectable()
 export class GroupsService {

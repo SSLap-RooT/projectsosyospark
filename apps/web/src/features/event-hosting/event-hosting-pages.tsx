@@ -9,6 +9,7 @@ import type {
   EventHostingOffer,
   ManagedEventHostingRound,
 } from '@sosyospark/contracts';
+import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { DetailDrawer, DetailTrigger } from '../../components/detail-drawer';
 import { formatDateTime, formatMoney } from '../../components/format';
@@ -26,6 +27,7 @@ import {
   TabStrip,
 } from '../../components/ui';
 import { getMessages, type Locale } from '../locale';
+import { eventManagePath } from '../auth/routes';
 import { businessFacilitiesCopy } from '../organizations/business-facilities';
 import { adminHostingCopy } from './admin-hosting-copy';
 import adminStyles from './admin-hosting.module.css';
@@ -37,28 +39,74 @@ import {
   fetchManagedHostingRounds,
   createHostingRound,
   openHostingRound,
+  requestHostingRoundReopen,
   fetchHostingRecommendation,
   selectHostingWinner,
   submitFreeHostingOffer,
   submitSealedHostingBid,
+  updateHostingRound,
+  resubmitHostingRound,
 } from './event-hosting-api';
+import {
+  HostingReviewActions,
+  HostingReviewStatus,
+  HostingSubmissionInfo,
+  hostingWindowProblem,
+  hostingReviewCopy,
+  hostingDateInput,
+  hostingDateValue,
+  hostingDateTime,
+  useSubmissionClock,
+} from './hosting-review';
 
 export function EventHostingRoundSetup({ locale, event }: { locale: Locale; event: Event }) {
   const [round, setRound] = useState<ManagedEventHostingRound | null>(null);
   const [recommendation, setRecommendation] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const loadVersion = useRef(0);
+  const review = hostingReviewCopy[locale];
   const mode = event.hostingMode;
   const canHaveRound = mode === 'hosting_offers' || mode === 'sealed_hosting_bid';
+  const closedCorrection = Boolean(
+    round &&
+    ['closed', 'payment_defaulted'].includes(round.status) &&
+    ['changes_requested', 'rejected'].includes(round.approvalStatus),
+  );
+  const requirementsLocked = Boolean(
+    round && (round.requirementsLocked || round.status !== 'draft'),
+  );
   const refresh = useCallback(async () => {
     if (!canHaveRound) return;
-    const rounds = await fetchManagedHostingRounds(event.organizer.groupSlug ?? undefined);
-    setRound(rounds.find((item) => item.eventPublicId === event.publicId) ?? null);
-    const suggestion = await fetchHostingRecommendation(event.publicId);
-    setRecommendation(modeLabel(locale, suggestion.recommendedMode));
+    const version = ++loadVersion.current;
+    setLoading(true);
+    try {
+      const [rounds, suggestion] = await Promise.all([
+        fetchManagedHostingRounds(event.organizer.groupSlug ?? undefined),
+        fetchHostingRecommendation(event.publicId),
+      ]);
+      if (version !== loadVersion.current) return;
+      setRound(rounds.find((item) => item.eventPublicId === event.publicId) ?? null);
+      setRecommendation(modeLabel(locale, suggestion.recommendedMode));
+      setLoadFailed(false);
+      setError(null);
+    } catch {
+      if (version === loadVersion.current) {
+        setLoadFailed(true);
+        setError(hostingModeText(locale).loadFailed);
+      }
+    } finally {
+      if (version === loadVersion.current) setLoading(false);
+    }
   }, [canHaveRound, event.organizer.groupSlug, event.publicId, locale]);
   useEffect(() => {
-    void refresh().catch(() => setError(hostingModeText(locale).loadFailed));
+    void refresh();
+    return () => {
+      loadVersion.current += 1;
+    };
   }, [refresh, locale]);
   if (!canHaveRound)
     return (
@@ -69,29 +117,57 @@ export function EventHostingRoundSetup({ locale, event }: { locale: Locale; even
 
   async function create(eventForm: FormEvent<HTMLFormElement>) {
     eventForm.preventDefault();
+    if (busy || loading || loadFailed) return;
     const form = new FormData(eventForm.currentTarget);
     setBusy(true);
     setError(null);
     try {
-      const created = await createHostingRound({
-        eventPublicId: event.publicId,
-        mode: mode as 'hosting_offers' | 'sealed_hosting_bid',
-        opensAt: new Date(String(form.get('opensAt'))).toISOString(),
-        closesAt: new Date(String(form.get('closesAt'))).toISOString(),
-        minimumCapacity: Number(form.get('minimumCapacity') ?? event.capacity),
-        ...(mode === 'sealed_hosting_bid'
-          ? { requiredParticipationCredits: Number(form.get('requiredParticipationCredits')) }
-          : {}),
-        requiredFacilities: {
-          ...(form.get('hasInternet') === 'on' ? { hasInternet: true as const } : {}),
-          ...(form.get('hasAirConditioning') === 'on' ? { hasAirConditioning: true as const } : {}),
-          ...(form.get('hasKidsArea') === 'on' ? { hasKidsArea: true as const } : {}),
-          ...(form.get('hasMusic') === 'on' ? { hasMusic: true as const } : {}),
-        },
-      });
-      setRound({ ...created, assignment: null });
-    } catch {
-      setError(hostingModeText(locale).createFailed);
+      const opensAt =
+        closedCorrection && round ? round.opensAt : hostingDateValue(String(form.get('opensAt')));
+      const closesAt =
+        closedCorrection && round ? round.closesAt : hostingDateValue(String(form.get('closesAt')));
+      if (
+        new Date(closesAt) <= new Date(opensAt) ||
+        (!closedCorrection && new Date(closesAt) <= new Date())
+      ) {
+        setError(review.invalidDates);
+        return;
+      }
+      const fields = {
+        opensAt,
+        closesAt,
+        minimumCapacity:
+          requirementsLocked && round
+            ? round.minimumCapacity
+            : Number(form.get('minimumCapacity') ?? event.capacity),
+        requiredFacilities:
+          requirementsLocked && round
+            ? round.requiredFacilities
+            : {
+                ...(round?.requiredFacilities ?? {}),
+                hasInternet: form.get('hasInternet') === 'on' ? (true as const) : undefined,
+                hasAirConditioning:
+                  form.get('hasAirConditioning') === 'on' ? (true as const) : undefined,
+                hasKidsArea: form.get('hasKidsArea') === 'on' ? (true as const) : undefined,
+                hasMusic: form.get('hasMusic') === 'on' ? (true as const) : undefined,
+              },
+      };
+      const saved = round
+        ? await updateHostingRound(round.publicId, fields)
+        : await createHostingRound({
+            ...fields,
+            eventPublicId: event.publicId,
+            mode: mode as 'hosting_offers' | 'sealed_hosting_bid',
+            ...(mode === 'sealed_hosting_bid'
+              ? { requiredParticipationCredits: Number(form.get('requiredParticipationCredits')) }
+              : {}),
+          });
+      setRound({ ...round, ...saved, assignment: round?.assignment ?? null });
+      setEditing(false);
+    } catch (caught) {
+      setError(
+        caught instanceof EventHostingApiError && locale === 'tr' ? caught.message : review.error,
+      );
     } finally {
       setBusy(false);
     }
@@ -105,7 +181,13 @@ export function EventHostingRoundSetup({ locale, event }: { locale: Locale; even
       />
       <PanelBody>
         {error ? <InlineAlert>{error}</InlineAlert> : null}
-        {round ? (
+        <p className="ss-head__lead">{review.hint}</p>
+        {round ? <HostingReviewStatus locale={locale} round={round} /> : null}
+        {loading ? (
+          <RowSkeleton count={3} />
+        ) : loadFailed ? (
+          <RetryButton label={getMessages(locale).shell.retry} onClick={() => void refresh()} />
+        ) : round && !editing ? (
           <div className="hosting-round-summary">
             {round.financialModel === 'participation_credits' &&
             round.status === 'closed' &&
@@ -116,10 +198,10 @@ export function EventHostingRoundSetup({ locale, event }: { locale: Locale; even
                   event.preventDefault();
                   const data = new FormData(event.currentTarget);
                   setBusy(true);
-                  void openHostingRound(
+                  void requestHostingRoundReopen(
                     round.publicId,
                     hostingModeText(locale).reopenReason,
-                    new Date(String(data.get('closesAt'))).toISOString(),
+                    hostingDateValue(String(data.get('closesAt'))),
                   )
                     .then(() => refresh())
                     .catch(() => setError(hostingModeText(locale).reopenFailed))
@@ -127,45 +209,86 @@ export function EventHostingRoundSetup({ locale, event }: { locale: Locale; even
                 }}
               >
                 <label className="ss-label">
-                  Yeni son katılım zamanı
+                  {review.closes}
                   <input name="closesAt" type="datetime-local" required />
                 </label>
                 <button type="submit" className="ss-button ss-button--primary" disabled={busy}>
-                  Yeniden Katılıma Aç
+                  {adminHostingCopy[locale].reopenAction}
                 </button>
-                <p>
-                  Önceki tüketilmiş haklar geri verilmez. İşletmeler yeniden katılmalı ve hak
-                  ayırmalıdır.
-                </p>
+                <p>{adminHostingCopy[locale].reopenHelp}</p>
               </form>
             ) : null}
             <dl className="hosting-facts">
               <Fact label={copy[locale].round} value={statusLabel(locale, round.status)} />
               <Fact label={copy[locale].capacity} value={String(round.minimumCapacity)} />
-              <Fact label={copy[locale].closes} value={formatDateTime(round.closesAt, locale)} />
+              <Fact label={review.opens} value={hostingDateTime(round.opensAt, locale)} />
+              <Fact label={review.closes} value={hostingDateTime(round.closesAt, locale)} />
             </dl>
-            {round.status === 'draft' ? (
-              <button
-                type="button"
-                className="ss-button ss-button--primary"
-                disabled={busy}
-                onClick={() => {
-                  setBusy(true);
-                  void openHostingRound(round.publicId)
-                    .then(() => refresh())
-                    .catch(() =>
-                      setError(locale === 'tr' ? 'Round açılamadı.' : 'Round could not be opened.'),
-                    )
-                    .finally(() => setBusy(false));
-                }}
-              >
-                {hostingModeText(locale).openRound}
-              </button>
+            {round.status === 'draft' || closedCorrection ? (
+              <div className="ss-btn-row">
+                <button
+                  type="button"
+                  className="ss-button ss-button--secondary"
+                  disabled={busy}
+                  onClick={() => setEditing(true)}
+                >
+                  {review.edit}
+                </button>
+                {['changes_requested', 'rejected'].includes(round.approvalStatus) ? (
+                  <button
+                    type="button"
+                    className="ss-button ss-button--primary"
+                    disabled={busy}
+                    onClick={() => {
+                      setBusy(true);
+                      setError(null);
+                      void resubmitHostingRound(round.publicId)
+                        .then(() => refresh())
+                        .catch((caught: unknown) =>
+                          setError(
+                            caught instanceof EventHostingApiError && locale === 'tr'
+                              ? caught.message
+                              : review.error,
+                          ),
+                        )
+                        .finally(() => setBusy(false));
+                    }}
+                  >
+                    {review.resubmit}
+                  </button>
+                ) : null}
+                {round.status === 'draft' ? (
+                  <button
+                    type="button"
+                    className="ss-button ss-button--primary"
+                    disabled={
+                      busy || round.approvalStatus !== 'approved' || event.status !== 'published'
+                    }
+                    onClick={() => {
+                      setBusy(true);
+                      void openHostingRound(round.publicId)
+                        .then(() => refresh())
+                        .catch((caught: unknown) =>
+                          setError(
+                            caught instanceof EventHostingApiError && locale === 'tr'
+                              ? caught.message
+                              : review.error,
+                          ),
+                        )
+                        .finally(() => setBusy(false));
+                    }}
+                  >
+                    {hostingModeText(locale).openRound}
+                  </button>
+                ) : null}
+              </div>
             ) : null}
           </div>
         ) : (
           <form className="ss-form" onSubmit={(formEvent) => void create(formEvent)}>
-            {mode === 'sealed_hosting_bid' ? (
+            {closedCorrection ? <p>{review.closedCorrection}</p> : null}
+            {requirementsLocked ? <p>{review.requirementsLocked}</p> : null}
+            {mode === 'sealed_hosting_bid' && !round ? (
               <label className="ss-label">
                 Gerekli Katılım Hakkı
                 <input
@@ -183,12 +306,24 @@ export function EventHostingRoundSetup({ locale, event }: { locale: Locale; even
             ) : null}
             <div className="ss-form__grid">
               <label className="ss-label">
-                {hostingModeText(locale).opens}
-                <input name="opensAt" type="datetime-local" required />
+                {review.opens}
+                <input
+                  name="opensAt"
+                  type="datetime-local"
+                  defaultValue={round ? hostingDateInput(round.opensAt) : ''}
+                  disabled={closedCorrection}
+                  required
+                />
               </label>
               <label className="ss-label">
-                {hostingModeText(locale).closes}
-                <input name="closesAt" type="datetime-local" required />
+                {review.closes}
+                <input
+                  name="closesAt"
+                  type="datetime-local"
+                  defaultValue={round ? hostingDateInput(round.closesAt) : ''}
+                  disabled={closedCorrection}
+                  required
+                />
               </label>
               <label className="ss-label">
                 {copy[locale].capacity}
@@ -196,25 +331,42 @@ export function EventHostingRoundSetup({ locale, event }: { locale: Locale; even
                   name="minimumCapacity"
                   type="number"
                   min={1}
-                  defaultValue={event.capacity}
+                  defaultValue={round?.minimumCapacity ?? event.capacity}
+                  disabled={requirementsLocked}
                   required
                 />
               </label>
             </div>
-            <fieldset className="ss-fieldset">
+            <fieldset className="ss-fieldset" disabled={requirementsLocked}>
               <legend>{copy[locale].facilities}</legend>
               {(['hasInternet', 'hasAirConditioning', 'hasKidsArea', 'hasMusic'] as const).map(
                 (key) => (
                   <label className="ss-check" key={key}>
-                    <input name={key} type="checkbox" />
+                    <input
+                      name={key}
+                      type="checkbox"
+                      defaultChecked={round?.requiredFacilities[key] === true}
+                    />
                     {businessFacilitiesCopy[locale].fields[key].label}
                   </label>
                 ),
               )}
             </fieldset>
-            <button className="ss-button ss-button--primary" disabled={busy}>
-              {hostingModeText(locale).createRound}
-            </button>
+            <div className="ss-btn-row">
+              <button className="ss-button ss-button--primary" disabled={busy || loading}>
+                {round ? review.save : hostingModeText(locale).createRound}
+              </button>
+              {round ? (
+                <button
+                  type="button"
+                  className="ss-button ss-button--secondary"
+                  disabled={busy}
+                  onClick={() => setEditing(false)}
+                >
+                  {review.cancel}
+                </button>
+              ) : null}
+            </div>
           </form>
         )}
       </PanelBody>
@@ -376,24 +528,41 @@ export function BusinessHostingOpportunitiesPage({
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const loadVersion = useRef(0);
   const load = useCallback(async () => {
+    const version = ++loadVersion.current;
     try {
-      setItems(await fetchBusinessHostingOpportunities(businessProfilePublicId));
-      const rights = await purchaseJson(
-        `/api/v1/organizations/${businessProfilePublicId}/participation-rights`,
+      const [opportunities, rights] = await Promise.allSettled([
+        fetchBusinessHostingOpportunities(businessProfilePublicId),
+        purchaseJson(`/api/v1/organizations/${businessProfilePublicId}/participation-rights`),
+      ]);
+      if (version !== loadVersion.current) return;
+      if (opportunities.status === 'rejected') throw opportunities.reason;
+      setItems(opportunities.value);
+      setAvailableCredits(
+        rights.status === 'fulfilled' ? rights.value.account.availableCredits : null,
       );
-      setAvailableCredits(rights.account.availableCredits);
       setError(null);
     } catch {
+      if (version !== loadVersion.current) return;
       setError(locale === 'tr' ? 'Fırsatlar yüklenemedi.' : 'Opportunities could not be loaded.');
     }
   }, [businessProfilePublicId, locale]);
 
-  useEffect(() => void load(), [load]);
+  useEffect(() => {
+    setItems(null);
+    setActive(null);
+    setAvailableCredits(null);
+    void load();
+    return () => {
+      loadVersion.current += 1;
+    };
+  }, [load]);
+  const now = useSubmissionClock(items, load);
 
   async function submit(event: FormEvent<HTMLFormElement>, item: BusinessEventHostingOpportunity) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !item.eligibility.eligible || hostingWindowProblem(item)) return;
     const form = new FormData(event.currentTarget);
     setBusy(true);
     setError(null);
@@ -453,6 +622,7 @@ export function BusinessHostingOpportunitiesPage({
         <div className="hosting-grid">
           {items.map((item) => {
             const own = item.mode === 'hosting_offers' ? item.myOffer : item.myBid;
+            const canSubmit = item.eligibility.eligible && !hostingWindowProblem(item, now);
             return (
               <Panel key={item.publicId} className="hosting-card">
                 <PanelHead
@@ -472,8 +642,13 @@ export function BusinessHostingOpportunitiesPage({
                     />
                     <Fact label={t.capacity} value={String(item.minimumCapacity)} />
                     <Fact label={t.mode} value={modeLabel(locale, item.mode)} />
-                    <Fact label={t.closes} value={formatDateTime(item.closesAt, locale)} />
                   </dl>
+                  <HostingSubmissionInfo
+                    locale={locale}
+                    round={item}
+                    reasons={item.eligibility.reasons}
+                    now={now}
+                  />
                   <FacilityChips
                     locale={locale}
                     facilities={item.requiredFacilities}
@@ -519,12 +694,8 @@ export function BusinessHostingOpportunitiesPage({
                       </p>
                     </div>
                   ) : null}
-                  {!item.eligibility.eligible && !own ? (
-                    <InlineAlert>{t.ineligible}</InlineAlert>
-                  ) : null}
                   {(!own || ((item.participationRound ?? 1) > 1 && own.status !== 'submitted')) &&
-                  item.status === 'open' &&
-                  item.eligibility.eligible ? (
+                  canSubmit ? (
                     <button
                       type="button"
                       className="ss-button ss-button--primary"
@@ -538,7 +709,7 @@ export function BusinessHostingOpportunitiesPage({
                       {item.mode === 'hosting_offers' ? t.free : t.sealed}
                     </button>
                   ) : null}
-                  {active === item.publicId ? (
+                  {active === item.publicId && canSubmit ? (
                     <form
                       className="ss-form hosting-form"
                       onSubmit={(event) => void submit(event, item)}
@@ -686,6 +857,13 @@ export function GroupHostingManagementPanel({
                   <Fact label={t.capacity} value={String(detail.minimumCapacity)} />
                   <Fact label={t.round} value={statusLabel(locale, detail.status)} />
                 </dl>
+                <HostingReviewStatus locale={locale} round={detail} />
+                <Link
+                  className="ss-button ss-button--secondary"
+                  href={eventManagePath(locale, detail.event.slug)}
+                >
+                  {hostingReviewCopy[locale].edit}
+                </Link>
                 {detail.assignment ? (
                   <InlineAlert tone="success">
                     {t.assignment}: {detail.assignment.officialVenue.displayName} ·{' '}
@@ -712,7 +890,14 @@ export function GroupHostingManagementPanel({
                         <button
                           type="button"
                           className="ss-button ss-button--primary ss-button--sm"
-                          disabled={busy || Boolean(detail.assignment)}
+                          disabled={
+                            busy ||
+                            Boolean(detail.assignment) ||
+                            detail.approvalStatus !== 'approved' ||
+                            detail.eventStatus !== 'published' ||
+                            !['closed', 'payment_defaulted'].includes(detail.status) ||
+                            offer.status !== 'submitted'
+                          }
                           onClick={() => void choose(offer)}
                         >
                           {t.choose}
@@ -937,6 +1122,41 @@ export function AdminHostingPage({ locale }: { locale: Locale }) {
                 >
                   {detail ? (
                     <div className={adminStyles.details}>
+                      <HostingReviewActions
+                        key={`review:${detail.publicId}`}
+                        locale={locale}
+                        round={detail}
+                        onReviewed={async () => {
+                          setDetail(await fetchManagedHostingRound(detail.publicId, true));
+                          await load();
+                        }}
+                      />
+                      {detail.status === 'draft' && detail.approvalStatus === 'approved' ? (
+                        <button
+                          type="button"
+                          className="ss-button ss-button--primary"
+                          disabled={busy || detail.eventStatus !== 'published'}
+                          onClick={() => {
+                            setBusy(true);
+                            setActionError(null);
+                            void openHostingRound(detail.publicId)
+                              .then(async () => {
+                                setDetail(await fetchManagedHostingRound(detail.publicId, true));
+                                await load();
+                              })
+                              .catch((caught: unknown) =>
+                                setActionError(
+                                  caught instanceof EventHostingApiError && locale === 'tr'
+                                    ? caught.message
+                                    : hostingReviewCopy[locale].error,
+                                ),
+                              )
+                              .finally(() => setBusy(false));
+                          }}
+                        >
+                          {hostingModeText(locale).openRound}
+                        </button>
+                      ) : null}
                       <TabStrip
                         label={t.tabs}
                         items={tabs.map((item) => ({
@@ -1031,6 +1251,8 @@ export function AdminHostingPage({ locale }: { locale: Locale }) {
                                         disabled={
                                           busy ||
                                           assignmentBlocksSelection ||
+                                          detail.approvalStatus !== 'approved' ||
+                                          detail.eventStatus !== 'published' ||
                                           !['closed', 'payment_defaulted'].includes(
                                             detail.status,
                                           ) ||
@@ -1088,7 +1310,7 @@ export function AdminHostingPage({ locale }: { locale: Locale }) {
                       ) : null}
                       {tab === 'credits' ? (
                         <CreditRoundControls
-                          key={detail.publicId}
+                          key={`credits:${detail.publicId}`}
                           locale={locale}
                           round={detail}
                           onChanged={async () => {

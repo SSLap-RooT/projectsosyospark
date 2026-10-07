@@ -1,5 +1,7 @@
 'use client';
 
+import { UploadGuidance } from '../uploads/upload-guidance';
+
 import { useState } from 'react';
 import { InlineAlert, Panel, PanelBody, PanelHead } from '../../components/ui';
 import type { Locale } from '../locale';
@@ -60,6 +62,7 @@ export function OperatorLogoPanel({ locale, publicId }: { locale: Locale; public
             Logo
             <input type="file" name="logo" accept="image/jpeg,image/png,image/webp" required />
           </label>
+          <UploadGuidance kind="avatar" locale={locale} />
           <button
             type="submit"
             className="ss-button ss-button--primary ss-button--sm"

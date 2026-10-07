@@ -1,7 +1,8 @@
+import { MENU_UPLOAD_MAX_BYTES } from '@sosyospark/contracts';
 import sharp from 'sharp';
 import { validateAndCleanImage } from '../posts/image-safety.js';
 
-export const MENU_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+export const MENU_IMAGE_MAX_BYTES = MENU_UPLOAD_MAX_BYTES;
 export const MENU_IMAGE_MAX_EDGE = 960;
 
 export async function createMenuItemImage(input: Buffer, declaredType: string | undefined) {

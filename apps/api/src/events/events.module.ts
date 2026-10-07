@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { NotificationsModule } from '../notifications/notifications.module.js';
 import { PassportModule } from '../passport/passport.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { LocationsModule } from '../locations/locations.module.js';
@@ -29,6 +30,7 @@ import { EventsService } from './events.service.js';
     SocialModule,
     BadgesModule,
     FinanceModule,
+    NotificationsModule,
   ],
   controllers: [
     EventsController,

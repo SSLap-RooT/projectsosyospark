@@ -340,6 +340,21 @@
   border-radius: inherit;
 }
 
+.detail__avatar--group {
+  position: relative;
+  z-index: 1;
+  justify-self: start;
+  margin-top: -3rem;
+  border-radius: var(--ss-radius-full);
+  --ss-group-avatar-size: 7rem;
+}
+
+.detail__avatar--group .ss-avatar {
+  width: var(--ss-group-avatar-size);
+  height: var(--ss-group-avatar-size);
+  font-size: var(--ss-font-size-2xl);
+}
+
 .detail__ident {
   grid-area: ident;
   min-width: 0;
@@ -998,6 +1013,11 @@
 
   .detail__avatar {
     margin-top: -2.75rem;
+  }
+
+  .detail__avatar--group {
+    margin-top: -4rem;
+    --ss-group-avatar-size: 9rem;
   }
 
   .detail__ident {
