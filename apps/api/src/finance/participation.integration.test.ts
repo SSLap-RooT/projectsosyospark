@@ -1,3 +1,4 @@
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -17,7 +18,10 @@ if (!url || !['127.0.0.1', 'localhost'].includes(new URL(url).hostname))
   throw new Error('ISOLATED_PARTICIPATION_TEST_DATABASE_REQUIRED');
 const db = createDatabaseClient({ connectionString: url, max: 10 });
 const ledger = new FinancialLedgerService(db);
-const hosting = new EventHostingService(db, ledger);
+const notifications = new NotificationsService(db, {
+  emit() {},
+} as unknown as ConstructorParameters<typeof NotificationsService>[1]);
+const hosting = new EventHostingService(db, ledger, notifications);
 const auctions = new AuctionsService(db, ledger, hosting);
 const initialized: { intentPublicId: string; amountKurus: string }[] = [];
 const iyzico = {
@@ -128,6 +132,7 @@ async function round(credits = 3) {
   // Registration threshold is an unrelated fixture policy; keep eligibility checks active.
   await db.sql`update event_hosting_settings set sealed_bid_min_registrations = 0`;
   await db.sql`update event_auctions set minimum_registration_count = 0 where public_id = ${result.publicId}`;
+  await hosting.reviewRound(admin, result.publicId, { decision: 'approve' });
   await hosting.openRound(admin, result.publicId, {});
   return result;
 }
@@ -258,7 +263,20 @@ describe('Participation rights: real PostgreSQL transactions', () => {
     expect(await balance(a)).toMatchObject({ availableCredits: 2, reservedCredits: 3 });
     await expect(
       auctions.update(admin, auction.publicId, { requiredParticipationCredits: 4 }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: {
+        code: 'AUCTION_REQUIRED_CREDITS_LOCKED',
+        message: 'İlk işletme katıldıktan sonra Katılım Hakkı değiştirilemez.',
+      },
+    });
+    await expect(
+      db.sql`update event_auctions set required_participation_credits = 4 where public_id = ${auction.publicId}`,
     ).rejects.toThrow('AUCTION_REQUIRED_CREDITS_LOCKED');
+    expect(await hosting.getRound(admin, auction.publicId, true)).toMatchObject({
+      requiredParticipationCredits: 3,
+      participationLocked: true,
+    });
     await hosting.closeRound(admin, auction.publicId);
     await Promise.all(
       Array.from({ length: 3 }, () =>
@@ -339,7 +357,7 @@ describe('Participation rights: real PostgreSQL transactions', () => {
       new PremiumService(db, ledger).purchase(profile.owner, {} as never),
     ).rejects.toThrow();
     await expect(
-      new AdsService(db, ledger, {} as never, env as never).activate(
+      new AdsService(db, ledger, {} as never, env as never, notifications).activate(
         profile.owner,
         randomUUID(),
         {} as never,
@@ -479,7 +497,7 @@ describe('Participation rights: real PostgreSQL transactions', () => {
     async (code) => {
       const profile = await business();
       await buy(profile, 3);
-      const ads = new AdsService(db, ledger, {} as never, env as never);
+      const ads = new AdsService(db, ledger, {} as never, env as never, notifications);
       await expect(
         ads.create(profile.owner, {
           organizationProfilePublicId: profile.publicId,
@@ -530,9 +548,18 @@ describe('Participation rights: real PostgreSQL transactions', () => {
     await expect(
       hosting.selectHost(admin, auction.publicId, loser.publicId, 'No new reservation'),
     ).rejects.toThrow();
-    await hosting.openRound(admin, auction.publicId, {
+    const reopening = await hosting.requestReopenRound(admin, auction.publicId, {
       closesAt: new Date(Date.now() + 7200000).toISOString(),
+      reason: 'Selected host withdrew; request fresh participation.',
     });
+    expect(reopening).toMatchObject({ status: 'draft', approvalStatus: 'pending_approval' });
+    await expect(hosting.openRound(admin, auction.publicId, {})).rejects.toMatchObject({
+      response: { code: 'EVENT_HOSTING_APPROVAL_REQUIRED' },
+    });
+    expect(await balance(a)).toMatchObject({ availableCredits: 2, reservedCredits: 0 });
+    expect(await balance(b)).toMatchObject({ availableCredits: 5, reservedCredits: 0 });
+    await hosting.reviewRound(admin, auction.publicId, { decision: 'approve' });
+    await hosting.openRound(admin, auction.publicId, {});
     const fresh = await participate(b, auction.publicId);
     expect(await balance(b)).toMatchObject({ availableCredits: 2, reservedCredits: 3 });
     await hosting.closeRound(admin, auction.publicId);

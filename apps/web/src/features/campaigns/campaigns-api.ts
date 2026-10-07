@@ -173,3 +173,12 @@ export async function rejectCampaign(publicId: string, reason: string, revision:
     }),
   ).campaign;
 }
+
+export async function requestCampaignChanges(publicId: string, reason: string, revision: number) {
+  return promoCampaignResponseSchema.parse(
+    await json(`/api/v1/admin/campaigns/${publicId}/request-changes`, {
+      method: 'POST',
+      body: JSON.stringify(rejectPromoCampaignSchema.parse({ reason, revision })),
+    }),
+  ).campaign;
+}

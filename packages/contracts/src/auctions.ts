@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { requiredParticipationCreditsSchema } from './participation.js';
 import { businessServiceTypeSchema } from './business-profile.js';
-import { eventAttendanceModeSchema } from './events.js';
+import { eventAttendanceModeSchema, eventStatusSchema } from './events.js';
 
 export const auctionStatusSchema = z.enum([
   'draft',
@@ -15,6 +15,22 @@ export const auctionStatusSchema = z.enum([
   'failed',
 ]);
 export const auctionScopeSchema = z.enum(['province', 'district']);
+export const hostingApprovalStatusSchema = z.enum([
+  'pending_approval',
+  'approved',
+  'changes_requested',
+  'rejected',
+]);
+export const hostingReviewRequestSchema = z
+  .object({
+    decision: z.enum(['approve', 'request-changes', 'reject']),
+    reason: z.string().trim().min(1).max(1000).optional(),
+  })
+  .strict()
+  .refine((input) => input.decision === 'approve' || Boolean(input.reason), {
+    path: ['reason'],
+    message: 'REVIEW_REASON_REQUIRED',
+  });
 export const auctionBidStatusSchema = z.enum([
   'submitted',
   'withdrawn',
@@ -167,6 +183,9 @@ export const auctionPaymentObligationSchema = z.object({
 });
 
 export const businessAuctionSchema = z.object({
+  approvalStatus: hostingApprovalStatusSchema.default('pending_approval'),
+  approvalReason: z.string().nullable().default(null),
+  reviewedAt: z.string().datetime().nullable().default(null),
   financialModel: z.enum(['legacy_money', 'participation_credits']).optional(),
   requiredParticipationCredits: requiredParticipationCreditsSchema.nullable().optional(),
   participationLocked: z.boolean().optional(),
@@ -174,6 +193,7 @@ export const businessAuctionSchema = z.object({
   eventPublicId: z.string().uuid(),
   eventSlug: z.string(),
   eventTitle: z.string(),
+  eventStatus: eventStatusSchema,
   status: auctionStatusSchema,
   scope: auctionScopeSchema,
   provinceId: z.string().uuid(),
@@ -210,6 +230,7 @@ export const adminAuctionBidSchema = z.object({
 export const adminAuctionSchema = businessAuctionSchema
   .omit({ myEligibility: true, myBid: true })
   .extend({
+    requirementsLocked: z.boolean().optional(),
     selectedBidPublicId: z.string().uuid().nullable(),
     winnerSelectedAt: z.string().datetime().nullable(),
     paymentDueAt: z.string().datetime().nullable(),

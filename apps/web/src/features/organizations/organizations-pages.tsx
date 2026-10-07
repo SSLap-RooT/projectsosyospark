@@ -1,5 +1,7 @@
 'use client';
 
+import { UploadGuidance } from '../uploads/upload-guidance';
+
 import { amenityLabels } from './amenity-labels';
 
 import type {
@@ -1648,6 +1650,7 @@ export function OrganizationApplyPage({ locale }: { locale: Locale }) {
                       suppressHydrationWarning
                     />
                   </label>
+                  <UploadGuidance kind="document" locale={locale} />
                 </div>
                 <div hidden={step !== 5}>
                   <Note>{t.applyLead}</Note>
@@ -2157,6 +2160,7 @@ export function OrganizationManagePage({
                 Cover
                 <input name="cover" type="file" accept="image/jpeg,image/png,image/webp" />
               </label>
+              <UploadGuidance kind="businessCover" locale={locale} />
               <button type="submit" className="ss-button ss-button--secondary" disabled={busy}>
                 {t.save}
               </button>
@@ -2363,7 +2367,13 @@ export function OrganizationManagePage({
                 }
               }}
             >
-              <input name="image" type="file" accept="image/jpeg,image/png,image/webp" />
+              <input
+                name="image"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                aria-label={t.upload}
+              />
+              <UploadGuidance kind="gallery" locale={locale} />
               <button type="submit" className="ss-button ss-button--secondary" disabled={busy}>
                 {t.upload}
               </button>
@@ -2485,6 +2495,7 @@ export function OrganizationManagePage({
                     suppressHydrationWarning
                   />
                 </label>
+                <UploadGuidance kind="document" locale={locale} />
               </div>
               <div className="ss-form__actions">
                 <button type="submit" className="ss-button ss-button--secondary" disabled={busy}>

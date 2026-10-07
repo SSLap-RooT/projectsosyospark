@@ -532,8 +532,8 @@ export function GroupDetailPage({
           </div>
           <div className="detail__main">
             <div className="detail__topline">
-              <div className="detail__avatar">
-                <UserAvatar name={group.name} src={group.avatarUrl} size="xl" ring />
+              <div className="detail__avatar detail__avatar--group">
+                <UserAvatar name={group.name} src={group.avatarUrl} size="2xl" />
               </div>
               <div className="detail__ident">
                 <h1 className="detail__title">{group.name}</h1>
@@ -782,6 +782,7 @@ export function GroupDetailPage({
           <div className="profile-timeline">
             {isMember && group.status === 'active' && viewer ? (
               <PostComposer
+                locale={locale}
                 messages={messages}
                 viewer={viewer}
                 mediaLimit={mediaLimit}

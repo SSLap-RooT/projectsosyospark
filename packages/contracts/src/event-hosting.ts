@@ -4,6 +4,7 @@ import {
   auctionBidStatusSchema,
   auctionRequiredFacilitiesSchema,
   auctionStatusSchema,
+  hostingApprovalStatusSchema,
 } from './auctions.js';
 import { eventHostingModeSchema } from './events.js';
 
@@ -274,6 +275,7 @@ export const adminSealedHostingBidSchema = sealedHostingBidSchema
 export const eventHostingPublicEventSchema = z
   .object({
     publicId: z.string().uuid(),
+    slug: z.string().min(1),
     title: z.string().min(1),
     summary: z.string().nullable(),
     description: z.string().min(1),
@@ -295,6 +297,11 @@ export const eventHostingPublicEventSchema = z
 
 export const eventHostingRoundSchema = z
   .object({
+    requirementsLocked: z.boolean().optional(),
+    approvalStatus: hostingApprovalStatusSchema.default('pending_approval'),
+    approvalReason: z.string().nullable().default(null),
+    reviewedAt: z.string().datetime().nullable().default(null),
+    eventStatus: z.string().default('pending_approval'),
     financialModel: z.enum(['legacy_money', 'participation_credits']).optional(),
     participationRound: z.number().int().positive().optional(),
     requiredParticipationCredits: requiredParticipationCreditsSchema.nullable().optional(),
@@ -402,7 +409,6 @@ export const cancelEventHostAssignmentRequestSchema = z
 
 export const eventHostingRoundActionRequestSchema = z
   .object({
-    closesAt: z.string().datetime().optional(),
     reason: z.string().trim().min(1).max(1000).optional(),
     adminOverride: z.boolean().default(false),
   })
@@ -416,6 +422,13 @@ export const eventHostingRoundActionRequestSchema = z
       });
     }
   });
+
+export const requestEventHostingRoundReopenSchema = z
+  .object({
+    closesAt: z.string().datetime(),
+    reason: z.string().trim().min(1).max(1000),
+  })
+  .strict();
 
 export const eventHostingEligibilitySchema = z
   .object({

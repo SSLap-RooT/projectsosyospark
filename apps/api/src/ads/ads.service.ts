@@ -6,9 +6,10 @@ import type {
   UpdateAdCampaign,
   UpdateAdPricingRule,
 } from '@sosyospark/contracts';
-import type { DatabaseClient } from '@sosyospark/database';
+import type { DatabaseClient, PublicationNotification } from '@sosyospark/database';
 import { FinancialLedgerService } from '../finance/finance.service.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { createAdBannerDerivatives, type AdBannerVariant } from '../posts/image-derivatives.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
 import { API_ENV, DATABASE_CLIENT } from '../tokens.js';
@@ -25,6 +26,7 @@ export class AdsService {
     @Inject(FinancialLedgerService) private readonly ledger: FinancialLedgerService,
     @Inject(ObjectStorageService) private readonly storage: ObjectStorageService,
     @Inject(API_ENV) private readonly env: ApiEnv,
+    @Inject(NotificationsService) private readonly notifications: NotificationsService,
   ) {}
 
   async pricing(includeInactive = false) {
@@ -270,6 +272,8 @@ export class AdsService {
   }
 
   async reject(scope: ViewerScope, publicId: string, reason: string) {
+    reason = reason.trim();
+    if (!reason) throwAd('REASON_REQUIRED', 'A rejection reason is required', 400);
     const campaign = await this.requireReviewable(scope, publicId, ['pending_approval']);
     await this.transition(campaign.id, campaign.status, 'rejected', scope.userId, reason, {
       reviewedBy: scope.userId,
@@ -630,9 +634,10 @@ export class AdsService {
     reason: string | null,
     extra?: { reviewedBy?: string; rejectionReason?: string },
   ) {
-    await this.database.sql.begin((sql) =>
+    const notices = await this.database.sql.begin((sql) =>
       this.transitionInTx(sql, id, from, to, actorUserId, reason, extra),
     );
+    this.notifications.announceCommitted(notices);
   }
 
   private async transitionInTx(
@@ -643,19 +648,53 @@ export class AdsService {
     actorUserId: string,
     reason: string | null,
     extra?: { reviewedBy?: string; rejectionReason?: string },
-  ) {
-    await sql`
+  ): Promise<PublicationNotification[]> {
+    const changed = await sql`
       update ad_campaigns set status = ${to},
         reviewed_by_user_id = coalesce(${extra?.reviewedBy ?? null}, reviewed_by_user_id),
         reviewed_at = case when ${extra?.reviewedBy ?? null}::uuid is null then reviewed_at else now() end,
-        rejection_reason = coalesce(${extra?.rejectionReason ?? null}, rejection_reason),
+        rejection_reason = ${extra?.rejectionReason ?? null},
         updated_at = now()
-      where id = ${id}
+      where id = ${id} and status = ${from}
+      returning id
     `;
-    await sql`
+    if (!changed.length) throwAd('AD_CHANGED', 'Ad changed; refresh and try again', 409);
+    const [history] = await sql`
       insert into ad_status_history (campaign_id, from_status, to_status, actor_user_id, reason)
       values (${id}, ${from}, ${to}, ${actorUserId}, ${reason})
+      returning id
     `;
+    if (from !== 'pending_approval' || !['approved', 'rejected'].includes(to)) return [];
+    const [campaign] = await sql`
+      select ac.public_id, ac.title, ac.created_by_user_id, ac.organization_profile_id,
+        o.id as organization_id, o.public_id as organization_public_id, o.owner_user_id
+      from ad_campaigns ac
+      join organization_profiles op on op.id = ac.organization_profile_id
+      join organizations o on o.id = op.organization_id
+      where ac.id = ${id}
+    `;
+    const managers: { user_id: string }[] = await sql`
+      select user_id from organization_memberships
+      where organization_id = ${campaign.organization_id} and status = 'active'
+        and role in ('owner', 'admin')
+        and (profile_id is null or profile_id = ${campaign.organization_profile_id})
+    `;
+    return this.notifications.createDecisionInTransaction(sql, {
+      recipientUserIds: [
+        campaign.owner_user_id,
+        campaign.created_by_user_id,
+        ...managers.map((row) => row.user_id),
+      ],
+      actorUserId,
+      type: 'ad_approval',
+      entityType: 'ad_campaign',
+      entityPublicId: campaign.public_id,
+      decision: to,
+      reason,
+      title: campaign.title,
+      targetPath: `/kuruluslarim/${campaign.organization_public_id}/reklamlar`,
+      dedupeKey: `ad.review:${history.id}`,
+    });
   }
 
   private async refreshActiveStates(): Promise<void> {

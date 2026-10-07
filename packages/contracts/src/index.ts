@@ -1,4 +1,5 @@
 export * from './platform-support.js';
+export * from './upload-policy.js';
 export * from './passport.js';
 export * from './participation.js';
 export {
@@ -446,6 +447,13 @@ export {
   type EventsCursorQuery,
   type UpdateEventRequest,
   type UpdateEventCategoryRequest,
+  DEFAULT_EVENT_COVER,
+  SMALL_EVENT_MAX_CAPACITY,
+  eventLocalDay,
+  isMemberEventStartAllowed,
+  eventVenueSearchQuerySchema,
+  eventVenuesResponseSchema,
+  type EventVenue,
 } from './events.js';
 
 export {
@@ -475,6 +483,7 @@ export {
   eventHostingRecommendationResponseSchema,
   eventHostingRecommendationSchema,
   eventHostingRoundActionRequestSchema,
+  requestEventHostingRoundReopenSchema,
   eventHostingRoundModeSchema,
   eventHostingRoundResponseSchema,
   eventHostingRoundSchema,

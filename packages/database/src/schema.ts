@@ -67,6 +67,7 @@ export const accountKindEnum = pgEnum('account_kind', ['member', 'business', 'in
 export const promoCampaignStatusEnum = pgEnum('promo_campaign_status', [
   'draft',
   'pending_approval',
+  'changes_requested',
   'approved',
   'rejected',
   'active',
@@ -2749,6 +2750,14 @@ export const eventAuctions = pgTable(
     participationLockedAt: timestamp('participation_locked_at', { withTimezone: true }),
     participationRound: integer('participation_round').notNull().default(1),
     status: auctionStatusEnum('status').notNull().default('draft'),
+    approvalStatus: varchar('approval_status', { length: 30 })
+      .notNull()
+      .default('pending_approval'),
+    approvalReason: varchar('approval_reason', { length: 1000 }),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+    reviewedByUserId: uuid('reviewed_by_user_id').references(() => users.id, {
+      onDelete: 'restrict',
+    }),
     provinceId: uuid('province_id')
       .notNull()
       .references(() => provinces.id, { onDelete: 'restrict' }),
@@ -2794,6 +2803,10 @@ export const eventAuctions = pgTable(
       table.publicId,
     ),
     check('event_auctions_min_capacity_chk', sql`${table.minimumCapacity} > 0`),
+    check(
+      'event_auctions_approval_status_chk',
+      sql`${table.approvalStatus} IN ('pending_approval', 'approved', 'changes_requested', 'rejected')`,
+    ),
     check(
       'event_auctions_hosting_mode_chk',
       sql`${table.mode} IN ('hosting_offers', 'sealed_hosting_bid')`,

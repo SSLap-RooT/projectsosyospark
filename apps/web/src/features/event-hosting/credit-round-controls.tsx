@@ -5,7 +5,8 @@ import type { ManagedEventHostingRound } from '@sosyospark/contracts';
 import { updateAuction } from '../auctions/auctions-api';
 import type { Locale } from '../locale';
 import { adminHostingCopy } from './admin-hosting-copy';
-import { openHostingRound } from './event-hosting-api';
+import { requestHostingRoundReopen } from './event-hosting-api';
+import { hostingDateValue } from './hosting-review';
 
 /**
  * Katılım Hakkı ile yürüyen ev sahipliği ihalelerinde miktar ve yeniden
@@ -38,10 +39,10 @@ export function CreditRoundControls({
           requiredParticipationCredits: Number(data.get('credits')),
         });
       else
-        await openHostingRound(
+        await requestHostingRoundReopen(
           round.publicId,
           t.reopenReason,
-          new Date(String(data.get('closesAt'))).toISOString(),
+          hostingDateValue(String(data.get('closesAt'))),
         );
       await onChanged();
     } catch (caught) {

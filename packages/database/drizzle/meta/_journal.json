@@ -498,6 +498,13 @@
       "when": 1791158404000,
       "tag": "0071_campaign_participation_legacy_insert",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1791331200000,
+      "tag": "0072_hosting_review",
+      "breakpoints": true
     }
   ]
 }

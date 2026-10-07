@@ -1,3 +1,4 @@
+import { PROFILE_IMAGE_MAX_BYTES } from '@sosyospark/contracts';
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { PassportAchievementService } from '../passport/passport-achievement.service.js';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
@@ -16,6 +17,11 @@ import type {
   EventTicketQr,
   UpdateEventRequest,
   UpdateEventCategoryRequest,
+} from '@sosyospark/contracts';
+import {
+  DEFAULT_EVENT_COVER,
+  SMALL_EVENT_MAX_CAPACITY,
+  isMemberEventStartAllowed,
 } from '@sosyospark/contracts';
 import { slugifyLocationName } from '@sosyospark/database';
 import type { TransactionSql } from '@sosyospark/database';
@@ -42,7 +48,6 @@ import {
   hasEventEnded,
   isIndividualEventOwner,
   isSelfPresentWindowOpen,
-  publishedCriticalFieldsChanged,
   ATTENDANCE_WINDOW,
 } from './event-policy.js';
 import {
@@ -52,7 +57,7 @@ import {
   type EventTicketRow,
 } from './events.repository.js';
 
-export const EVENT_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+export const EVENT_IMAGE_MAX_BYTES = PROFILE_IMAGE_MAX_BYTES;
 
 function normalizeImageContentType(
   contentType: string | undefined,
@@ -80,6 +85,10 @@ export class EventsService {
 
   async categories() {
     return { categories: await this.events.categories() };
+  }
+
+  async venues(scope: ViewerScope, query: string) {
+    return { venues: await this.events.searchVenues(scope, query) };
   }
 
   async organizerGroups(userId: string) {
@@ -157,13 +166,42 @@ export class EventsService {
       throw eventError('EVENT_FORBIDDEN', HttpStatus.NOT_FOUND, 'Event not found');
     }
     const now = new Date();
+    const simpleMember =
+      scope.platformRole === 'standard_user' &&
+      input.organizerType === 'user' &&
+      (await this.events.organizerGroups(scope.userId)).length === 0;
+    if (
+      (simpleMember || input.eventType === 'instant') &&
+      input.capacity > SMALL_EVENT_MAX_CAPACITY
+    ) {
+      throw eventError(
+        'EVENT_CAPACITY_MAX_FOUR',
+        HttpStatus.BAD_REQUEST,
+        'Capacity cannot exceed four',
+      );
+    }
     const startsAt = input.eventType === 'instant' ? now : new Date(input.startsAt);
+    if (
+      simpleMember &&
+      input.eventType === 'scheduled' &&
+      !isMemberEventStartAllowed(startsAt, now)
+    ) {
+      throw eventError(
+        'EVENT_MEMBER_START_OUT_OF_RANGE',
+        HttpStatus.BAD_REQUEST,
+        'Choose a future time today, tomorrow or the day after',
+      );
+    }
     const endsAt =
       input.eventType === 'instant'
         ? new Date(startsAt.getTime() + input.durationMinutes * 60_000)
         : new Date(input.endsAt);
     const registrationDeadline =
-      input.eventType === 'instant' ? endsAt : new Date(input.registrationDeadline);
+      input.eventType === 'instant'
+        ? endsAt
+        : simpleMember
+          ? startsAt
+          : new Date(input.registrationDeadline);
     const eventForPolicy = {
       creatorUserId: scope.userId,
       organizerType: input.organizerType,
@@ -437,7 +475,11 @@ export class EventsService {
     this.assertEventEditable(event);
     if (['cancelled', 'suspended'].includes(event.status))
       throw eventError('EVENT_READ_ONLY', HttpStatus.CONFLICT, 'Event is read only');
-    const result = await this.events.updateEvent(event.slug, input, scope, new Date(), true);
+    const values: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(input)) {
+      if (value !== undefined) values[key] = dateKeys.has(key) ? new Date(value as string) : value;
+    }
+    const result = await this.events.updateEvent(event.slug, values, scope, new Date(), true);
     if (result === 'event_ended') throw endedEventError();
     if (!result)
       throw eventError(
@@ -450,24 +492,20 @@ export class EventsService {
 
   async update(scope: ViewerScope, slug: string, input: UpdateEventRequest): Promise<Event> {
     const current = await this.requireEvent(scope, slug);
-    const admin = canAdminModerateEvent(scope, current);
     if (!canManageEventParticipants(scope, current)) throw eventNotFound();
     this.assertEventEditable(current);
     if (
       current.eventType === 'instant' &&
-      ['startsAt', 'endsAt', 'registrationDeadline'].some((key) => key in input)
+      (['startsAt', 'endsAt', 'registrationDeadline'] as const).some(
+        (key) =>
+          input[key] !== undefined &&
+          new Date(input[key]).getTime() !== new Date(current[key]).getTime(),
+      )
     ) {
       throw eventError(
         'EVENT_INSTANT_TIME_EDIT_REJECTED',
         HttpStatus.CONFLICT,
         'Instant event times cannot be edited',
-      );
-    }
-    if (current.status === 'published' && publishedCriticalFieldsChanged(input) && !admin) {
-      throw eventError(
-        'EVENT_PUBLISHED_CRITICAL_EDIT_REJECTED',
-        HttpStatus.CONFLICT,
-        'Published event critical fields cannot be edited',
       );
     }
     const values: Record<string, unknown> = {};
@@ -524,9 +562,11 @@ export class EventsService {
     input: EventDecisionRequest,
   ): Promise<Event> {
     const event = await this.requireAdminEvent(scope, publicId);
-    if (action === 'cancel' && !input.reason?.trim()) {
+    if (['cancel', 'reject', 'request-changes'].includes(action) && !input.reason?.trim()) {
       throw eventError(
-        'EVENT_CANCELLATION_REASON_REQUIRED',
+        action === 'cancel'
+          ? 'EVENT_CANCELLATION_REASON_REQUIRED'
+          : 'EVENT_DECISION_REASON_REQUIRED',
         HttpStatus.BAD_REQUEST,
         'A cancellation reason is required',
       );
@@ -910,6 +950,17 @@ export class EventsService {
       throw eventError('EVENT_FORBIDDEN', HttpStatus.FORBIDDEN, 'You cannot edit this event');
     }
     this.assertEventEditable(row);
+    if (
+      scope.platformRole === 'standard_user' &&
+      row.organizerType === 'user' &&
+      !row.viewerHasOrganizerGroup
+    ) {
+      throw eventError(
+        'EVENT_DEFAULT_COVER_REQUIRED',
+        HttpStatus.FORBIDDEN,
+        'This event uses the default cover',
+      );
+    }
     const declared = normalizeImageContentType(contentType);
     if (!declared) {
       throw eventError(
@@ -1057,6 +1108,13 @@ function endedEventError() {
 }
 
 function toEvent(row: EventRow, scope: ViewerScope): Event {
+  const editable = canEditEvent(scope, row) && !['cancelled', 'suspended'].includes(row.status);
+  const simpleMember =
+    scope.platformRole === 'standard_user' &&
+    row.organizerType === 'user' &&
+    !row.viewerHasOrganizerGroup;
+  const scheduleEditable =
+    editable && (canAdminModerateEvent(scope, row) || !row.hasHostingCommitment);
   const joinCta = eventJoinCta(
     {
       status: row.status,
@@ -1127,7 +1185,7 @@ function toEvent(row: EventRow, scope: ViewerScope): Event {
     contactEmail: row.contactEmail,
     contactUrl: row.contactUrl,
     publicParticipantList: row.publicParticipantList,
-    coverUrl: row.coverKey ? `/api/v1/events/${row.slug}/cover` : null,
+    coverUrl: row.coverKey ? `/api/v1/events/${row.slug}/cover` : DEFAULT_EVENT_COVER,
     rejectionReason: row.rejectionReason,
     submittedAt: isoNullable(row.submittedAt),
     publishedAt: isoNullable(row.publishedAt),
@@ -1144,7 +1202,14 @@ function toEvent(row: EventRow, scope: ViewerScope): Event {
           checkedInAt: isoNullable(row.viewerCheckedInAt),
         }
       : null,
-    viewerCanEdit: canEditEvent(scope, row),
+    viewerCanEdit: editable,
+    viewerCanEditSchedule: scheduleEditable && row.eventType === 'scheduled',
+    viewerCanEditCapacity: scheduleEditable,
+    viewerCanUploadCover: editable && !simpleMember,
+    viewerUsesSimpleSchedule: simpleMember,
+    viewerCapacityLimit:
+      simpleMember || row.eventType === 'instant' ? SMALL_EVENT_MAX_CAPACITY : null,
+    hasHostingCommitment: row.hasHostingCommitment,
     viewerCanSubmit: canSubmitEvent(scope, row),
     viewerCanJoin: joinCta === 'join' || joinCta === 'join_waitlist',
     viewerCanCancelParticipation: canCancelOwnParticipation({

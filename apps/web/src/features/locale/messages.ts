@@ -218,6 +218,7 @@ export interface Messages {
     errorInvalidCredentials: string;
     errorAccountUnavailable: string;
     errorEmailTaken: string;
+    errorEmailInvalid: string;
     errorUsernameTaken: string;
     errorUsernameReserved: string;
     errorUnderage: string;
@@ -909,6 +910,7 @@ const tr: Messages = {
     errorInvalidCredentials: 'E-posta veya şifre hatalı.',
     errorAccountUnavailable: 'Hesap kullanılamıyor.',
     errorEmailTaken: 'Bu e-posta zaten kayıtlı.',
+    errorEmailInvalid: 'Geçerli bir e-posta adresi girin. Örnek: ad@ornek.com',
     errorUsernameTaken: 'Bu kullanıcı adı alınmış.',
     errorUsernameReserved: 'Bu kullanıcı adı kullanılamaz. Lütfen başka bir kullanıcı adı seç.',
     errorUnderage: "SosyoSpark'a kayıt olabilmek için 18 yaşını doldurmuş olmalısınız.",
@@ -1741,6 +1743,7 @@ const en: Messages = {
     errorInvalidCredentials: 'Incorrect email or password.',
     errorAccountUnavailable: 'This account is unavailable.',
     errorEmailTaken: 'This email is already registered.',
+    errorEmailInvalid: 'Enter a valid email address, for example name@example.com.',
     errorUsernameTaken: 'This username is taken.',
     errorUsernameReserved: 'This username cannot be used. Please choose another username.',
     errorUnderage: 'You must be at least 18 years old to register on SosyoSpark.',
@@ -2571,6 +2574,7 @@ const de: Messages = {
     errorInvalidCredentials: 'E-Mail oder Passwort ist falsch.',
     errorAccountUnavailable: 'Dieses Konto ist nicht verfügbar.',
     errorEmailTaken: 'Diese E-Mail ist bereits registriert.',
+    errorEmailInvalid: 'Geben Sie eine gültige E-Mail-Adresse ein, zum Beispiel name@beispiel.de.',
     errorUsernameTaken: 'Dieser Benutzername ist vergeben.',
     errorUsernameReserved:
       'Dieser Benutzername kann nicht verwendet werden. Bitte wählen Sie einen anderen.',

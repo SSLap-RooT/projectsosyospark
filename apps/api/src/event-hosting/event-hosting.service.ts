@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { DatabaseClient, TransactionSql } from '@sosyospark/database';
+import type { UpdateEventHostingRoundRequest } from '@sosyospark/contracts/event-hosting';
 import { auditScopeColumns } from '../common/audit-scope.js';
 import { FinancialLedgerService } from '../finance/finance.service.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { DATABASE_CLIENT } from '../tokens.js';
 import {
   HOSTING_SELECTABLE_MODES,
@@ -11,6 +14,7 @@ import {
   canSelectHostingWinner,
   recommendHostingMode,
   sealedBidOpenDecision,
+  hostingSubmissionProblem,
   type HostingMode,
 } from './event-hosting.policy.js';
 
@@ -47,6 +51,9 @@ type EventContext = {
 };
 
 type RoundRow = {
+  approvalStatus: 'pending_approval' | 'approved' | 'changes_requested' | 'rejected';
+  approvalReason: string | null;
+  reviewedAt: Date | string | null;
   financialModel?: string;
   requiredParticipationCredits?: number | null;
   participationLocked?: boolean;
@@ -63,6 +70,7 @@ type RoundRow = {
   eventEndsAt: Date | string;
   eventCapacity: number;
   eventTitle: string;
+  eventSlug: string;
   eventSummary: string | null;
   eventDescription: string;
   eventCategorySlug: string;
@@ -200,6 +208,7 @@ export class EventHostingService {
   constructor(
     @Inject(DATABASE_CLIENT) private readonly database: DatabaseClient,
     @Inject(FinancialLedgerService) private readonly ledger: FinancialLedgerService,
+    @Inject(NotificationsService) private readonly notifications: NotificationsService,
   ) {}
 
   async settings() {
@@ -359,28 +368,279 @@ export class EventHostingService {
     return this.getRound(scope, publicId, false);
   }
 
+  async updateRound(
+    scope: ViewerScope,
+    roundPublicId: string,
+    input: UpdateEventHostingRoundRequest,
+  ) {
+    await this.database.sql.begin(async (sql) => {
+      const round = await this.requireRound(sql, roundPublicId, scope.userId, true);
+      this.assertRoundManager(scope, this.eventFromRound(round));
+      const closedCorrection =
+        ['closed', 'payment_defaulted'].includes(round.status) &&
+        ['changes_requested', 'rejected'].includes(round.approvalStatus);
+      if (round.status !== 'draft' && !closedCorrection)
+        this.fail(
+          'EVENT_HOSTING_ROUND_NOT_EDITABLE',
+          'Taslak veya yönetimin düzeltme istediği kapalı teklif süreçleri düzenlenebilir.',
+        );
+      const requirementsLocked = await this.roundRequirementsLocked(sql, round);
+      if (
+        requirementsLocked &&
+        ((input.minimumCapacity !== undefined && input.minimumCapacity !== round.minimumCapacity) ||
+          (input.minimumRegistrationCount !== undefined &&
+            input.minimumRegistrationCount !== round.minimumRegistrationCount) ||
+          (input.requiredFacilities !== undefined &&
+            !isDeepStrictEqual(input.requiredFacilities, round.requiredFacilities)))
+      )
+        this.fail(
+          'EVENT_HOSTING_ROUND_MATERIAL_CHANGE_REQUIRES_CANCEL_REOPEN',
+          'Teklif süreci daha önce açıldığı için kapasite, kayıt eşiği ve gerekli imkânlar değiştirilemez. Bu koşulları değiştirmek için mevcut süreci iptal edip yeni bir süreç oluşturun.',
+        );
+      if (
+        closedCorrection &&
+        ((input.opensAt !== undefined &&
+          new Date(input.opensAt).getTime() !== new Date(round.opensAt).getTime()) ||
+          (input.closesAt !== undefined &&
+            new Date(input.closesAt).getTime() !== new Date(round.closesAt).getTime()))
+      )
+        this.fail(
+          'EVENT_HOSTING_CLOSED_WINDOW_LOCKED',
+          'Kapalı teklif sürecinin tarihleri düzeltme sırasında değiştirilemez. Yeniden onay, teklif alımını açmaz.',
+        );
+      const opensAt = input.opensAt ?? iso(round.opensAt);
+      const closesAt = input.closesAt ?? iso(round.closesAt);
+      if (new Date(closesAt) <= new Date(opensAt))
+        this.fail(
+          'EVENT_HOSTING_ROUND_CLOSES_BEFORE_OPEN',
+          'Teklif bitişi başlangıcından sonra olmalıdır.',
+        );
+      const settings = await this.requireSettings(sql);
+      const minimum = input.minimumRegistrationCount ?? round.minimumRegistrationCount;
+      if (round.mode === 'sealed_hosting_bid' && minimum < settings.sealedBidMinRegistrations)
+        this.fail(
+          'EVENT_HOSTING_MIN_REGISTRATIONS_BELOW_CONFIG',
+          'Asgari kayıtlı katılımcı sayısı platform sınırının altında olamaz.',
+        );
+      await sql`
+        update event_auctions set opens_at = ${opensAt}, closes_at = ${closesAt},
+          minimum_capacity = ${input.minimumCapacity ?? round.minimumCapacity}, minimum_registration_count = ${minimum},
+          required_facilities = ${JSON.stringify(input.requiredFacilities ?? round.requiredFacilities)}::jsonb,
+          approval_status = case when approval_status = 'approved' then 'pending_approval' else approval_status end,
+          approval_reason = case when approval_status = 'approved' then null else approval_reason end,
+          reviewed_at = case when approval_status = 'approved' then null else reviewed_at end,
+          reviewed_by_user_id = case when approval_status = 'approved' then null else reviewed_by_user_id end,
+          updated_at = now() where id = ${round.id}
+      `;
+      await this.audit(
+        sql,
+        scope.userId,
+        'hosting.round.updated',
+        'hosting_round',
+        round.publicId,
+        { eventPublicId: round.eventPublicId },
+      );
+    });
+    return this.getRound(scope, roundPublicId, false);
+  }
+
+  async resubmitRound(scope: ViewerScope, roundPublicId: string) {
+    await this.database.sql.begin(async (sql) => {
+      const round = await this.requireRound(sql, roundPublicId, scope.userId, true);
+      this.assertRoundManager(scope, this.eventFromRound(round));
+      if (
+        !['draft', 'closed', 'payment_defaulted'].includes(round.status) ||
+        !['changes_requested', 'rejected'].includes(round.approvalStatus)
+      )
+        this.fail(
+          'EVENT_HOSTING_REVIEW_INVALID_TRANSITION',
+          'Bu teklif süreci yeniden onaya gönderilemez.',
+        );
+      if (round.status === 'draft' && new Date(round.closesAt) <= new Date())
+        this.fail(
+          'EVENT_HOSTING_WINDOW_ENDED',
+          'Teklif bitiş zamanı geçmiş. Yeniden göndermeden önce tarihleri güncelleyin.',
+        );
+      await sql`update event_auctions set approval_status = 'pending_approval', approval_reason = null,
+        reviewed_at = null, reviewed_by_user_id = null, updated_at = now() where id = ${round.id}`;
+      await this.audit(
+        sql,
+        scope.userId,
+        'hosting.round.resubmitted',
+        'hosting_round',
+        round.publicId,
+        { eventPublicId: round.eventPublicId },
+      );
+    });
+    return this.getRound(scope, roundPublicId, false);
+  }
+
+  async reviewRound(
+    scope: ViewerScope,
+    roundPublicId: string,
+    input: { decision: 'approve' | 'request-changes' | 'reject'; reason?: string | undefined },
+  ) {
+    const notices = await this.database.sql.begin(async (sql) => {
+      const round = await this.requireRound(sql, roundPublicId, scope.userId, true);
+      this.assertAdminInScope(scope, this.eventFromRound(round));
+      if (round.mode === 'sealed_hosting_bid') this.assertSuperAdmin(scope);
+      if (
+        round.approvalStatus !== 'pending_approval' ||
+        !['draft', 'open', 'closed', 'payment_defaulted'].includes(round.status)
+      )
+        this.fail(
+          'EVENT_HOSTING_REVIEW_INVALID_TRANSITION',
+          'Yalnız onay bekleyen teklif süreçleri incelenebilir.',
+        );
+      const reason = input.reason?.trim() || null;
+      if (input.decision !== 'approve' && !reason)
+        this.fail('REASON_REQUIRED', 'Düzeltme veya ret kararının gerekçesini yazın.');
+      if (
+        input.decision === 'approve' &&
+        ['draft', 'open'].includes(round.status) &&
+        new Date(round.closesAt) <= new Date()
+      )
+        this.fail(
+          'EVENT_HOSTING_WINDOW_ENDED',
+          'Teklif bitiş zamanı geçmiş. Düzenleyiciden tarihleri düzeltmesini isteyin.',
+        );
+      const status =
+        input.decision === 'approve'
+          ? 'approved'
+          : input.decision === 'reject'
+            ? 'rejected'
+            : 'changes_requested';
+      await sql`update event_auctions set approval_status = ${status}, approval_reason = ${reason},
+        status = case when ${status} <> 'approved' and status = 'open' then 'draft' else status end,
+        reviewed_at = now(), reviewed_by_user_id = ${scope.userId}, updated_at = now() where id = ${round.id}`;
+      if (status !== 'approved' && round.status === 'open') {
+        await sql`insert into auction_status_history (auction_id, from_status, to_status, actor_user_id, reason)
+          values (${round.id}, 'open', 'draft', ${scope.userId}, ${reason})`;
+      }
+      await this.audit(
+        sql,
+        scope.userId,
+        `hosting.round.${status}`,
+        'hosting_round',
+        round.publicId,
+        { reason, eventPublicId: round.eventPublicId },
+      );
+      const recipients = await sql<{ user_id: string }[]>`
+        select e.organizer_user_id as user_id from events e where e.id = ${round.eventId} and e.organizer_user_id is not null
+        union select g.creator_user_id from groups g where g.id = ${round.eventOrganizerGroupId}
+        union select ${round.createdByUserId}::uuid
+        union select gm.user_id from group_memberships gm where gm.group_id = ${round.eventOrganizerGroupId}
+          and gm.status = 'active' and (gm.role in ('owner','admin') or exists (
+            select 1 from community_role_assignments cra where cra.group_id = gm.group_id
+              and cra.user_id = gm.user_id and cra.role = 'group_representative'
+              and cra.active = true and cra.revoked_at is null
+          ))
+      `;
+      return this.notifications.createDecisionInTransaction(sql, {
+        recipientUserIds: recipients.map((recipient) => recipient.user_id),
+        actorUserId: scope.userId,
+        type: 'auction_result',
+        entityType: 'auction',
+        entityPublicId: round.publicId,
+        decision: status,
+        reason,
+        title: `${round.eventTitle} — ${round.mode === 'hosting_offers' ? 'Ev sahipliği teklifleri' : 'İhale'}`,
+        targetPath: `/etkinlikler/${(await sql<{ slug: string }[]>`select slug from events where id = ${round.eventId}`)[0]!.slug}/yonet`,
+        dedupeKey: `hosting.review:${round.publicId}:${status}:${iso(round.updatedAt)}`,
+      });
+    });
+    this.notifications.announceCommitted(notices);
+    return this.getRound(scope, roundPublicId, false);
+  }
+
+  async requestReopenRound(
+    scope: ViewerScope,
+    roundPublicId: string,
+    input: { closesAt: string; reason: string },
+  ) {
+    this.assertSuperAdmin(scope);
+    await this.database.sql.begin(async (sql) => {
+      const round = await this.requireRound(sql, roundPublicId, scope.userId, true);
+      this.assertRoundManager(scope, this.eventFromRound(round));
+      const [reopening] = await sql`select participation_round from event_auctions
+        where id = ${round.id} and financial_model = 'participation_credits'
+          and participation_round > 1 and selected_bid_id is null`;
+      if (round.status !== 'closed' || !reopening) {
+        this.fail(
+          'EVENT_HOSTING_ROUND_NOT_REOPENABLE',
+          'Yalnız kazananı çekilen ve kapalı durumdaki katılım süreci yeniden onaya gönderilebilir.',
+        );
+      }
+      if (round.eventStatus !== 'published') {
+        this.fail(
+          'EVENT_HOSTING_EVENT_NOT_PUBLISHED',
+          'Yeniden açılış için etkinlik onaylanıp yayımlanmalıdır.',
+        );
+      }
+      const opensAt = new Date();
+      const closesAt = new Date(input.closesAt);
+      if (!Number.isFinite(closesAt.getTime()) || closesAt <= opensAt) {
+        this.fail(
+          'AUCTION_REOPEN_DEADLINE_REQUIRED',
+          'Gelecekte bir teklif bitiş zamanı belirleyin.',
+        );
+      }
+      const reason = input.reason.trim();
+      if (!reason) this.fail('REASON_REQUIRED', 'Yeniden açılış gerekçesini yazın.');
+      await sql`update event_auctions set opens_at = ${opensAt.toISOString()}, closes_at = ${closesAt.toISOString()},
+        approval_status = 'pending_approval', approval_reason = null,
+        reviewed_at = null, reviewed_by_user_id = null, updated_at = now() where id = ${round.id}`;
+      await this.transitionRound(sql, round, 'draft', scope.userId, reason);
+      await this.audit(
+        sql,
+        scope.userId,
+        'hosting.round.reopening_requested',
+        'hosting_round',
+        round.publicId,
+        {
+          eventPublicId: round.eventPublicId,
+          reason,
+          previousOpensAt: iso(round.opensAt),
+          previousClosesAt: iso(round.closesAt),
+          opensAt: opensAt.toISOString(),
+          closesAt: closesAt.toISOString(),
+        },
+      );
+    });
+    return this.getRound(scope, roundPublicId, false);
+  }
+
   async openRound(
     scope: ViewerScope,
     roundPublicId: string,
     input: {
       adminOverride?: boolean | undefined;
       reason?: string | undefined;
-      closesAt?: string | undefined;
     },
   ) {
     await this.database.sql.begin(async (sql) => {
       const round = await this.requireRound(sql, roundPublicId, scope.userId, true);
       this.assertRoundManager(scope, this.eventFromRound(round));
-      const [reopening] =
-        await sql`select participation_round from event_auctions where id = ${round.id} and financial_model = 'participation_credits' and participation_round > 1 and selected_bid_id is null`;
-      if (round.status !== 'draft' && !(round.status === 'closed' && reopening)) {
+      if (round.eventStatus !== 'published') {
+        this.fail(
+          'EVENT_HOSTING_EVENT_NOT_PUBLISHED',
+          'Teklif sürecini açmadan önce etkinlik onaylanıp yayımlanmalıdır.',
+        );
+      }
+      if (round.approvalStatus !== 'approved') {
+        this.fail(
+          'EVENT_HOSTING_APPROVAL_REQUIRED',
+          'İhale veya ev sahipliği teklif süreci ayrıca yönetici onayı almalıdır.',
+        );
+      }
+      if (round.status !== 'draft') {
         this.fail('EVENT_HOSTING_ROUND_NOT_DRAFT', 'Only a draft hosting round can be opened');
       }
-      if (round.status === 'closed' && reopening) {
-        this.assertSuperAdmin(scope);
-        if (!input.closesAt || new Date(input.closesAt) <= new Date())
-          this.fail('AUCTION_REOPEN_DEADLINE_REQUIRED', 'Yeni son katılım zamanı gerekli.');
-        await sql`update event_auctions set opens_at = now(), closes_at = ${input.closesAt} where id = ${round.id}`;
+      if (new Date(round.closesAt) <= new Date()) {
+        this.fail(
+          'EVENT_HOSTING_WINDOW_ENDED',
+          'Teklif bitiş zamanı geçmiş. Teklif tarihlerini düzeltip yeniden onaya gönderin.',
+        );
       }
       const registeredCount = await this.registeredCount(sql, round.eventId);
       const openDecision =
@@ -500,7 +760,28 @@ export class EventHostingService {
       scope.userId,
       businessProfilePublicId,
     );
-    return this.evaluateEligibility(this.database.sql, round, profile, round.minimumCapacity);
+    this.assertOfferManager(profile);
+    const [own] = await this.database.sql<{ exists: boolean }[]>`
+      select exists (select 1 from auction_bids where auction_id = ${round.id}
+        and organization_profile_id = ${profile.id}) as exists
+    `;
+    if (
+      !own?.exists &&
+      (round.eventStatus !== 'published' ||
+        round.approvalStatus !== 'approved' ||
+        round.status === 'draft' ||
+        round.provinceId !== profile.provinceId ||
+        (round.scope === 'district' && round.districtId !== profile.districtId))
+    ) {
+      this.fail('EVENT_HOSTING_ROUND_NOT_FOUND', 'Hosting round not found', HttpStatus.NOT_FOUND);
+    }
+    const eligibility = await this.evaluateEligibility(
+      this.database.sql,
+      round,
+      profile,
+      round.minimumCapacity,
+    );
+    return this.withSubmissionEligibility(round, eligibility);
   }
 
   async submitOffer(
@@ -941,6 +1222,18 @@ export class EventHostingService {
         this.fail(
           'EVENT_HOSTING_ROUND_NOT_CLOSED',
           'Hosting round must be closed or awaiting next selection',
+        );
+      }
+      if (round.eventStatus !== 'published') {
+        this.fail(
+          'EVENT_HOSTING_EVENT_NOT_PUBLISHED',
+          'Ev sahibi seçmeden önce etkinlik onaylanıp yayımlanmalıdır.',
+        );
+      }
+      if (round.approvalStatus !== 'approved') {
+        this.fail(
+          'EVENT_HOSTING_APPROVAL_REQUIRED',
+          'Ev sahibi seçmeden önce teklif süreci ayrıca yönetici onayı almalıdır.',
         );
       }
       const offer = await this.requireOffer(sql, sourceOfferPublicId, round.id, true);
@@ -1609,14 +1902,10 @@ export class EventHostingService {
       if (!businessProfile)
         this.fail('EVENT_HOSTING_ROUND_NOT_FOUND', 'Hosting round not found', HttpStatus.NOT_FOUND);
     }
-    const base = await this.toRound(this.database.sql, round);
+    const base = await this.toRound(this.database.sql, round, canManage);
     if (includeAllOffers && canManage) {
       if (round.mode === 'sealed_hosting_bid' && scope.platformRole !== 'super_admin') {
-        this.fail(
-          'EVENT_HOSTING_SEALED_BIDS_ADMIN_ONLY',
-          'Sealed bids are visible only to super admin',
-          HttpStatus.FORBIDDEN,
-        );
+        return { ...base, sealedBidsHidden: true };
       }
       if (round.mode === 'sealed_hosting_bid') {
         // Tur kapanmadan teklifler açıklanmaz. Ancak tur bilgileri gizli
@@ -1663,16 +1952,23 @@ export class EventHostingService {
     const rows = await this.database.sql<RoundRow[]>`
       select ea.id, ea.public_id as "publicId", ea.event_id as "eventId",
         e.public_id as "eventPublicId", e.organizer_type as "eventOrganizerType",
-        e.organizer_group_id as "eventOrganizerGroupId", gm.role as "groupRole",
+        e.organizer_group_id as "eventOrganizerGroupId", case when gm.role in ('owner','admin') then gm.role::text
+          when gm.user_id is not null and exists (
+            select 1 from community_role_assignments cra
+            where cra.group_id = e.organizer_group_id and cra.user_id = gm.user_id
+              and cra.role = 'group_representative' and cra.active = true and cra.revoked_at is null
+          ) then 'group_representative' else gm.role::text end as "groupRole",
         e.status as "eventStatus", e.hosting_mode as "eventHostingMode",
         e.starts_at as "eventStartsAt", e.ends_at as "eventEndsAt", e.capacity as "eventCapacity",
-        e.title as "eventTitle", e.summary as "eventSummary", e.description as "eventDescription",
+        e.title as "eventTitle", e.slug as "eventSlug", e.summary as "eventSummary", e.description as "eventDescription",
         ec.slug as "eventCategorySlug", p.name as "provinceName", p.slug as "provinceSlug",
         d.name as "districtName", d.slug as "districtSlug",
         ea.province_id as "provinceId", ea.district_id as "districtId", ea.scope,
         ea.financial_model as "financialModel", ea.required_participation_credits as "requiredParticipationCredits",
         (ea.participation_locked_at is not null) as "participationLocked",
-        ea.mode, ea.status, ea.minimum_registration_count as "minimumRegistrationCount",
+        ea.mode, ea.status, ea.approval_status as "approvalStatus",
+        ea.approval_reason as "approvalReason", ea.reviewed_at as "reviewedAt",
+        ea.minimum_registration_count as "minimumRegistrationCount",
         ea.minimum_capacity as "minimumCapacity", ea.opens_at as "opensAt",
         ea.closes_at as "closesAt", ea.payment_window_hours as "paymentWindowHours",
         ea.required_facilities as "requiredFacilities",
@@ -1685,7 +1981,7 @@ export class EventHostingService {
       left join districts d on d.id = ea.district_id
       left join group_memberships gm on gm.group_id = e.organizer_group_id
         and gm.user_id = ${scope.userId} and gm.status = 'active'
-      where e.status = 'published'
+      where e.status = 'published' and ea.mode = 'hosting_offers' and ea.approval_status = 'approved'
         and e.ends_at > now()
         and ea.status in ('open','closed','winner_selected','payment_pending','awarded','payment_defaulted')
         and ea.province_id = ${profile.provinceId}
@@ -1712,7 +2008,7 @@ export class EventHostingService {
       const base = await this.toRound(this.database.sql, round);
       opportunities.push({
         ...base,
-        eligibility,
+        eligibility: this.withSubmissionEligibility(round, eligibility),
         ...(round.mode === 'sealed_hosting_bid'
           ? {
               myBid: own
@@ -1733,15 +2029,24 @@ export class EventHostingService {
     if (!groupSlug) this.assertPlatformAdmin(scope);
     const rows = await this.database.sql<RoundRow[]>`
       select ea.id, ea.public_id as "publicId", ea.event_id as "eventId",
+        ea.financial_model as "financialModel", ea.required_participation_credits as "requiredParticipationCredits",
+        (ea.participation_locked_at is not null) as "participationLocked",
         e.public_id as "eventPublicId", e.organizer_type as "eventOrganizerType",
-        e.organizer_group_id as "eventOrganizerGroupId", gm.role as "groupRole",
+        e.organizer_group_id as "eventOrganizerGroupId", case when gm.role in ('owner','admin') then gm.role::text
+          when gm.user_id is not null and exists (
+            select 1 from community_role_assignments cra
+            where cra.group_id = e.organizer_group_id and cra.user_id = gm.user_id
+              and cra.role = 'group_representative' and cra.active = true and cra.revoked_at is null
+          ) then 'group_representative' else gm.role::text end as "groupRole",
         e.status as "eventStatus", e.hosting_mode as "eventHostingMode",
         e.starts_at as "eventStartsAt", e.ends_at as "eventEndsAt", e.capacity as "eventCapacity",
-        e.title as "eventTitle", e.summary as "eventSummary", e.description as "eventDescription",
+        e.title as "eventTitle", e.slug as "eventSlug", e.summary as "eventSummary", e.description as "eventDescription",
         ec.slug as "eventCategorySlug", p.name as "provinceName", p.slug as "provinceSlug",
         d.name as "districtName", d.slug as "districtSlug",
         ea.province_id as "provinceId", ea.district_id as "districtId", ea.scope,
-        ea.mode, ea.status, ea.minimum_registration_count as "minimumRegistrationCount",
+        ea.mode, ea.status, ea.approval_status as "approvalStatus",
+        ea.approval_reason as "approvalReason", ea.reviewed_at as "reviewedAt",
+        ea.minimum_registration_count as "minimumRegistrationCount",
         ea.minimum_capacity as "minimumCapacity", ea.opens_at as "opensAt",
         ea.closes_at as "closesAt", ea.payment_window_hours as "paymentWindowHours",
         ea.required_facilities as "requiredFacilities",
@@ -1758,7 +2063,12 @@ export class EventHostingService {
       where (
         (${groupSlug ?? null}::text is not null
           and g.slug = ${groupSlug ?? null}
-          and gm.role in ('owner','admin'))
+          and gm.user_id is not null
+          and (gm.role in ('owner','admin') or exists (
+            select 1 from community_role_assignments cra where cra.group_id = g.id
+              and cra.user_id = ${scope.userId} and cra.role = 'group_representative'
+              and cra.active = true and cra.revoked_at is null
+          )))
         or
         (${groupSlug ?? null}::text is null and (
           ${scope.platformRole} = 'super_admin'
@@ -1773,7 +2083,7 @@ export class EventHostingService {
     `;
     return Promise.all(
       rows.map(async (round) => ({
-        ...(await this.toRound(this.database.sql, round)),
+        ...(await this.toRound(this.database.sql, round, true)),
         assignment: await this.latestAssignmentForRound(round.id),
       })),
     );
@@ -2162,7 +2472,12 @@ export class EventHostingService {
       this.fail('EVENT_NOT_FOUND', 'Event not found', HttpStatus.NOT_FOUND);
     const rows = await sql<EventContext[]>`
       select e.id, e.public_id as "publicId", e.organizer_type as "organizerType",
-        e.organizer_group_id as "organizerGroupId", gm.role as "groupRole",
+        e.organizer_group_id as "organizerGroupId", case when gm.role in ('owner','admin') then gm.role::text
+          when gm.user_id is not null and exists (
+            select 1 from community_role_assignments cra
+            where cra.group_id = e.organizer_group_id and cra.user_id = gm.user_id
+              and cra.role = 'group_representative' and cra.active = true and cra.revoked_at is null
+          ) then 'group_representative' else gm.role::text end as "groupRole",
         e.province_id as "provinceId", e.district_id as "districtId", e.scope,
         e.status, e.hosting_mode as "hostingMode", e.capacity,
         e.starts_at as "startsAt", e.ends_at as "endsAt", e.confirmed_count as "confirmedCount"
@@ -2186,19 +2501,31 @@ export class EventHostingService {
   ): Promise<RoundRow> {
     if (!UUID_RE.test(publicId))
       this.fail('EVENT_HOSTING_ROUND_NOT_FOUND', 'Hosting round not found', HttpStatus.NOT_FOUND);
+    if (lock) {
+      // Event edits and every bid/host writer acquire locks in the same order.
+      await sql`select e.id from events e join event_auctions ea on ea.event_id = e.id
+        where ea.public_id = ${publicId} for update of e`;
+    }
     const rows = await sql<RoundRow[]>`
       select ea.id, ea.public_id as "publicId", ea.event_id as "eventId",
         ea.financial_model as "financialModel", ea.required_participation_credits as "requiredParticipationCredits",
         (ea.participation_locked_at is not null) as "participationLocked",
         e.public_id as "eventPublicId", e.organizer_type as "eventOrganizerType",
-        e.organizer_group_id as "eventOrganizerGroupId", gm.role as "groupRole",
+        e.organizer_group_id as "eventOrganizerGroupId", case when gm.role in ('owner','admin') then gm.role::text
+          when gm.user_id is not null and exists (
+            select 1 from community_role_assignments cra
+            where cra.group_id = e.organizer_group_id and cra.user_id = gm.user_id
+              and cra.role = 'group_representative' and cra.active = true and cra.revoked_at is null
+          ) then 'group_representative' else gm.role::text end as "groupRole",
         e.status as "eventStatus", e.hosting_mode as "eventHostingMode",
         e.starts_at as "eventStartsAt", e.ends_at as "eventEndsAt", e.capacity as "eventCapacity",
-        e.title as "eventTitle", e.summary as "eventSummary", e.description as "eventDescription",
+        e.title as "eventTitle", e.slug as "eventSlug", e.summary as "eventSummary", e.description as "eventDescription",
         ec.slug as "eventCategorySlug", p.name as "provinceName", p.slug as "provinceSlug",
         d.name as "districtName", d.slug as "districtSlug",
         ea.province_id as "provinceId", ea.district_id as "districtId", ea.scope,
-        ea.mode, ea.status, ea.minimum_registration_count as "minimumRegistrationCount",
+        ea.mode, ea.status, ea.approval_status as "approvalStatus",
+        ea.approval_reason as "approvalReason", ea.reviewed_at as "reviewedAt",
+        ea.minimum_registration_count as "minimumRegistrationCount",
         ea.minimum_capacity as "minimumCapacity", ea.opens_at as "opensAt",
         ea.closes_at as "closesAt", ea.payment_window_hours as "paymentWindowHours",
         ea.required_facilities as "requiredFacilities",
@@ -2286,6 +2613,11 @@ export class EventHostingService {
     lock = false,
   ): Promise<AssignmentRow | null> {
     if (!UUID_RE.test(publicId)) return null;
+    if (lock) {
+      await sql`select e.id from events e
+        join event_host_assignments eha on eha.event_id = e.id
+        where eha.public_id = ${publicId} for update of e`;
+    }
     const rows = await sql<AssignmentRow[]>`
       ${this.assignmentSelect()}
       where eha.public_id = ${publicId}
@@ -2301,6 +2633,11 @@ export class EventHostingService {
     lock = false,
   ): Promise<AssignmentRow | null> {
     if (!UUID_RE.test(publicId)) return null;
+    if (lock) {
+      await sql`select e.id from events e
+        join event_host_provisional_winners hpw on hpw.event_id = e.id
+        where hpw.public_id = ${publicId} for update of e`;
+    }
     const [row] = await sql<AssignmentRow[]>`
       select hpw.id, hpw.public_id as "publicId", hpw.event_id as "eventId",
         e.public_id as "eventPublicId", op.public_id as "businessProfilePublicId",
@@ -2451,6 +2788,12 @@ export class EventHostingService {
       limit 1
     `;
     if (existing) return this.profileForUser(sql, userId, existing.public_id);
+    if (
+      round.eventStatus !== 'published' ||
+      round.approvalStatus !== 'approved' ||
+      round.status === 'draft'
+    )
+      return null;
     for (const row of rows) {
       const profile = await this.profileForUser(sql, userId, row.public_id);
       const eligibility = await this.evaluateEligibility(
@@ -2611,6 +2954,9 @@ export class EventHostingService {
 
   private directEligibilityRound(event: EventContext): RoundRow {
     return {
+      approvalStatus: 'approved',
+      approvalReason: null,
+      reviewedAt: null,
       id: '',
       publicId: '',
       eventId: event.id,
@@ -2624,6 +2970,7 @@ export class EventHostingService {
       eventEndsAt: event.endsAt,
       eventCapacity: event.capacity,
       eventTitle: '',
+      eventSlug: '',
       eventSummary: null,
       eventDescription: '',
       eventCategorySlug: '',
@@ -2679,14 +3026,19 @@ export class EventHostingService {
   }
 
   private assertSubmissionWindow(round: RoundRow): void {
-    const now = Date.now();
-    if (
-      round.status !== 'open' ||
-      now < new Date(round.opensAt).getTime() ||
-      now >= new Date(round.closesAt).getTime()
-    ) {
-      this.fail('EVENT_HOSTING_ROUND_NOT_OPEN', 'Hosting round is not accepting offers');
-    }
+    const problem = hostingSubmissionProblem(round);
+    if (problem) this.fail(problem.code, problem.message);
+  }
+
+  private withSubmissionEligibility(round: RoundRow, eligibility: Eligibility): Eligibility {
+    const problem = hostingSubmissionProblem(round);
+    return problem
+      ? {
+          ...eligibility,
+          eligible: false,
+          reasons: [...new Set([...eligibility.reasons, problem.code])],
+        }
+      : eligibility;
   }
 
   private assertOfferManager(profile: ProfileRow | null): asserts profile is ProfileRow {
@@ -2731,7 +3083,10 @@ export class EventHostingService {
   }
 
   private canManageRound(scope: ViewerScope, event: EventContext): boolean {
-    if (event.organizerType === 'group' && ['owner', 'admin'].includes(event.groupRole ?? '')) {
+    if (
+      event.organizerType === 'group' &&
+      ['owner', 'admin', 'group_representative'].includes(event.groupRole ?? '')
+    ) {
       return true;
     }
     return this.canAdminInScope(scope, event);
@@ -2790,7 +3145,7 @@ export class EventHostingService {
   private async transitionRound(
     sql: Query,
     round: RoundRow,
-    toStatus: 'open' | 'closed',
+    toStatus: 'draft' | 'open' | 'closed',
     actorUserId: string,
     reason: string | null,
   ) {
@@ -2826,7 +3181,20 @@ export class EventHostingService {
     };
   }
 
-  private async toRound(sql: Query, row: RoundRow) {
+  private async roundRequirementsLocked(sql: Query, row: RoundRow): Promise<boolean> {
+    if (row.status !== 'draft') return true;
+    const [history] = await sql<{ locked: boolean }[]>`
+      select exists (
+        select 1 from auction_status_history
+        where auction_id = ${row.id} and (from_status = 'open' or to_status = 'open')
+      ) or exists (
+        select 1 from auction_bids where auction_id = ${row.id}
+      ) as locked
+    `;
+    return Boolean(history?.locked);
+  }
+
+  private async toRound(sql: Query, row: RoundRow, canManage = false) {
     const [creditModel] =
       await sql`select financial_model, required_participation_credits, participation_locked_at, participation_round from event_auctions where id = ${row.id}`;
     const registeredParticipantCount = await this.registeredCount(sql, row.eventId);
@@ -2838,6 +3206,11 @@ export class EventHostingService {
     );
     const requiredFacilities = isRecord(row.requiredFacilities) ? row.requiredFacilities : {};
     return {
+      ...(canManage ? { requirementsLocked: await this.roundRequirementsLocked(sql, row) } : {}),
+      approvalStatus: row.approvalStatus,
+      approvalReason: row.approvalReason,
+      reviewedAt: row.reviewedAt ? iso(row.reviewedAt) : null,
+      eventStatus: row.eventStatus,
       publicId: row.publicId,
       financialModel: creditModel?.financial_model ?? 'legacy_money',
       participationRound: creditModel?.participation_round ?? 1,
@@ -2853,6 +3226,7 @@ export class EventHostingService {
       requiredFacilities,
       event: {
         publicId: row.eventPublicId,
+        slug: row.eventSlug,
         title: row.eventTitle,
         summary: row.eventSummary,
         description: row.eventDescription,

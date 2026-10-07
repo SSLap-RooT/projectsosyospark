@@ -4,7 +4,7 @@ import type {
   NotificationPreferences,
   NotificationType,
 } from '@sosyospark/contracts';
-import type { DatabaseClient, PublicationNotification } from '@sosyospark/database';
+import type { DatabaseClient, PublicationNotification, TransactionSql } from '@sosyospark/database';
 import { DATABASE_CLIENT } from '../tokens.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 
@@ -207,6 +207,39 @@ export class NotificationsService {
         payload: {},
       });
     }
+  }
+
+  /** Mandatory review decisions are persisted atomically with the reviewed entity. */
+  async createDecisionInTransaction(
+    sql: TransactionSql,
+    params: {
+      recipientUserIds: readonly string[];
+      actorUserId: string;
+      type: NotificationType;
+      entityType: NonNullable<Notification['entityType']>;
+      entityPublicId: string;
+      decision: string;
+      reason: string | null;
+      title: string;
+      targetPath: string;
+      dedupeKey: string;
+    },
+  ): Promise<PublicationNotification[]> {
+    const recipients = [...new Set(params.recipientUserIds)];
+    if (!recipients.length) return [];
+    return sql<PublicationNotification[]>`
+      insert into notifications (
+        recipient_user_id, actor_user_id, type, entity_type, entity_public_id,
+        title_key, message_key, metadata_json, dedupe_key
+      )
+      select u.id, ${params.actorUserId}, ${params.type}, ${params.entityType},
+        ${params.entityPublicId}, 'notifications.review.title', 'notifications.review.message',
+        ${JSON.stringify({ reviewDecision: params.decision, reason: params.reason, title: params.title, targetPath: params.targetPath })}::jsonb,
+        ${params.dedupeKey}
+      from users u where u.id in ${sql(recipients)} and u.status = 'active'
+      on conflict (recipient_user_id, dedupe_key) do nothing
+      returning public_id, recipient_user_id
+    `;
   }
 
   async create(params: {

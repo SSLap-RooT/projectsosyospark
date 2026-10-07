@@ -5,6 +5,23 @@ export const EVENT_DESCRIPTION_MAX_LENGTH = 2000;
 export const EVENT_SUMMARY_MAX_LENGTH = 280;
 export const EVENT_AGENDA_MAX_LENGTH = 4000;
 export const EVENT_NOTES_MAX_LENGTH = 2000;
+export const DEFAULT_EVENT_COVER = '/default-event-cover.svg';
+export const SMALL_EVENT_MAX_CAPACITY = 4;
+
+/** Event calendar days follow the platform's Turkey time zone. */
+export function eventLocalDay(date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Istanbul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(date);
+}
+
+export function isMemberEventStartAllowed(startsAt: Date, now = new Date()): boolean {
+  const today = new Date(`${eventLocalDay(now)}T00:00:00+03:00`);
+  return startsAt > now && startsAt.getTime() < today.getTime() + 3 * 24 * 60 * 60_000;
+}
 
 export const eventScopeSchema = z.enum(['province', 'district']);
 export const eventTypeSchema = z.enum(['scheduled', 'instant']);
@@ -210,6 +227,12 @@ export const eventSchema = z.object({
     .nullable(),
   viewerAttendance: viewerAttendanceSchema.nullable().default(null),
   viewerCanEdit: z.boolean(),
+  viewerCanEditSchedule: z.boolean().default(false),
+  viewerCanEditCapacity: z.boolean().default(false),
+  viewerCanUploadCover: z.boolean().default(false),
+  viewerUsesSimpleSchedule: z.boolean().default(false),
+  viewerCapacityLimit: z.number().int().positive().nullable().default(null),
+  hasHostingCommitment: z.boolean().default(false),
   viewerCanSubmit: z.boolean(),
   viewerCanJoin: z.boolean(),
   viewerCanCancelParticipation: z.boolean(),
@@ -378,6 +401,13 @@ function refineEventRequest(
   },
   ctx: z.RefinementCtx,
 ) {
+  if (value.eventType === 'instant' && value.capacity > SMALL_EVENT_MAX_CAPACITY) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['capacity'],
+      message: 'EVENT_CAPACITY_MAX_FOUR',
+    });
+  }
   if (value.eventType === 'scheduled') {
     const startsAt = new Date(value.startsAt!);
     const endsAt = new Date(value.endsAt!);
@@ -556,6 +586,17 @@ export const adminEventCategoriesResponseSchema = z.object({
 export const eventOrganizerGroupsResponseSchema = z.object({
   groups: z.array(eventOrganizerGroupSchema),
 });
+export const eventVenueSearchQuerySchema = z.object({
+  q: z.string().trim().min(2).max(160),
+});
+export const eventVenueSchema = z.object({
+  publicId: z.string().uuid(),
+  displayName: z.string(),
+  addressText: z.string().nullable(),
+  districtName: z.string(),
+});
+export const eventVenuesResponseSchema = z.object({ venues: z.array(eventVenueSchema) });
+export type EventVenue = z.infer<typeof eventVenueSchema>;
 export const eventParticipantsResponseSchema = z.object({
   participants: z.array(eventParticipantSchema),
   nextCursor: z.string().nullable(),

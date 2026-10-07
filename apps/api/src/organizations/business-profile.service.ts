@@ -1,3 +1,4 @@
+import { BUSINESS_IMAGE_MAX_BYTES } from '@sosyospark/contracts';
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type {
   CreateGroupPostRequest,
@@ -26,7 +27,7 @@ import { OrganizationsService } from './organizations.service.js';
 import { OrganizationsRepository } from './organizations.repository.js';
 import { createMenuItemImage } from './menu-item-image.js';
 
-const IMAGE_MAX_BYTES = 2 * 1024 * 1024;
+const IMAGE_MAX_BYTES = BUSINESS_IMAGE_MAX_BYTES;
 
 @Injectable()
 export class BusinessProfileService {

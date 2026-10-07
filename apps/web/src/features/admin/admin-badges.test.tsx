@@ -27,7 +27,16 @@ const failure = (code: string, status = 400) =>
 
 beforeEach(() => {
   network.mockReset();
-  vi.stubGlobal('fetch', network);
+  const fetchWithUploadPolicy: typeof fetch = (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (new URL(url, 'http://localhost').pathname === '/api/v1/uploads/policy') {
+      return Promise.resolve(
+        response({ imageMaxBytes: 5 * 1024 * 1024, documentMaxBytes: 10 * 1024 * 1024 }),
+      );
+    }
+    return network(input, init);
+  };
+  vi.stubGlobal('fetch', fetchWithUploadPolicy);
 });
 afterEach(() => {
   cleanup();

@@ -1,3 +1,4 @@
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { afterAll, describe, expect, it } from 'vitest';
 import { buildDatabaseUrl, loadDatabaseEnv } from '@sosyospark/config';
 import { createDatabaseClient } from '@sosyospark/database';
@@ -7,7 +8,14 @@ import { EventHostingService } from './event-hosting.service.js';
 
 const env = loadDatabaseEnv(process.env);
 const database = createDatabaseClient({ connectionString: buildDatabaseUrl(env), max: 2 });
-const service = new EventHostingService(database, new FinancialLedgerService(database));
+const notifications = new NotificationsService(database, {
+  emit() {},
+} as unknown as ConstructorParameters<typeof NotificationsService>[1]);
+const service = new EventHostingService(
+  database,
+  new FinancialLedgerService(database),
+  notifications,
+);
 
 async function superAdminScope(): Promise<ViewerScope> {
   const [row] = await database.sql<
@@ -61,7 +69,7 @@ async function sealedRoundFixture(scope: ViewerScope) {
       ${`hosting-open-${crypto.randomUUID()}`}, 'Sealed threshold integration event',
       'Sealed threshold integration event description.', ${category.id},
       'platform_admin', ${scope.userId}, ${scope.provinceId}, ${scope.districtId},
-      'district', 'draft', 'sealed_hosting_bid', true, 40,
+      'district', 'published', 'sealed_hosting_bid', true, 40,
       '2036-09-20T12:00:00Z', '2036-09-20T15:00:00Z', '2036-09-19T12:00:00Z', null
     ) returning id, public_id
   `;
@@ -102,6 +110,7 @@ describe('event hosting sealed round opening', () => {
     const scope = await superAdminScope();
     const fixture = await sealedRoundFixture(scope);
     try {
+      await service.reviewRound(scope, fixture.round.public_id, { decision: 'approve' });
       await expect(
         service.openRound(scope, fixture.round.public_id, { adminOverride: false }),
       ).rejects.toMatchObject({ status: 409 });

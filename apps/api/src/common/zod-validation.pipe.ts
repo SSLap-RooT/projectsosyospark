@@ -55,7 +55,7 @@ function issueCode(issue: ZodIssue): string {
     case 'too_big':
       return 'TOO_BIG';
     case 'invalid_string':
-      return 'INVALID_STRING';
+      return issue.validation === 'email' ? 'EMAIL_INVALID' : 'INVALID_STRING';
     case 'invalid_literal':
       return 'INVALID_LITERAL';
     default:

@@ -57,6 +57,8 @@ import {
 } from './auctions-api';
 import { adminCreatePath, text } from './auction-shared';
 import { AuctionAdminForm } from './auction-admin-form';
+import { HostingReviewActions, hostingReviewCopy } from '../event-hosting/hosting-review';
+import { resubmitHostingRound } from '../event-hosting/event-hosting-api';
 export { AuctionDetailPage } from './auction-detail-view';
 
 export function AuctionsListPage({ locale }: { locale: Locale }) {
@@ -522,7 +524,15 @@ export function AdminAuctionDetailPage({ locale, publicId }: { locale: Locale; p
 
       <AdminAuctionSummary locale={locale} auction={auction} />
 
-      {auction.status === 'draft' ? (
+      <Panel>
+        <PanelBody>
+          <HostingReviewActions locale={locale} round={auction} onReviewed={load} />
+        </PanelBody>
+      </Panel>
+
+      {auction.status === 'draft' ||
+      (['closed', 'payment_defaulted'].includes(auction.status) &&
+        ['changes_requested', 'rejected'].includes(auction.approvalStatus)) ? (
         <AuctionAdminForm locale={locale} existing={auction} onSaved={() => void load()} />
       ) : (
         <article className="auction-doc">
@@ -567,11 +577,24 @@ export function AdminAuctionDetailPage({ locale, publicId }: { locale: Locale; p
       )}
 
       <div className="ss-btn-row auction-admin-actions">
+        {['draft', 'closed', 'payment_defaulted'].includes(auction.status) &&
+        ['changes_requested', 'rejected'].includes(auction.approvalStatus) ? (
+          <button
+            type="button"
+            className="ss-button ss-button--primary"
+            disabled={busy}
+            onClick={() => void run(() => resubmitHostingRound(publicId))}
+          >
+            {hostingReviewCopy[locale].resubmit}
+          </button>
+        ) : null}
         {auction.status === 'draft' ? (
           <button
             type="button"
             className="ss-button ss-button--primary ss-button--sm"
-            disabled={busy}
+            disabled={
+              busy || auction.approvalStatus !== 'approved' || auction.eventStatus !== 'published'
+            }
             onClick={() => void run(() => adminAuctionAction(publicId, 'open'))}
           >
             {t.open}
@@ -637,7 +660,7 @@ export function AdminAuctionDetailPage({ locale, publicId }: { locale: Locale; p
           </PanelBody>
         ) : (
           <>
-            {auction.status === 'closed' ? (
+            {['closed', 'payment_defaulted'].includes(auction.status) ? (
               <PanelBody>
                 <label className="ss-label">
                   {t.reason}
@@ -691,13 +714,17 @@ export function AdminAuctionDetailPage({ locale, publicId }: { locale: Locale; p
                             : t.hiddenBid}
                       </span>
                       <StatusBadge status={bid.status} messages={messages} />
-                      {auction.status === 'closed' &&
+                      {['closed', 'payment_defaulted'].includes(auction.status) &&
                       bid.status === 'submitted' &&
                       (auction.requiredParticipationCredits || bid.amountKurus) ? (
                         <button
                           type="button"
                           className="ss-button ss-button--primary ss-button--sm"
-                          disabled={busy}
+                          disabled={
+                            busy ||
+                            auction.approvalStatus !== 'approved' ||
+                            auction.eventStatus !== 'published'
+                          }
                           onClick={() => {
                             if (!reason.trim()) {
                               setError(t.reasonRequired);

@@ -1,5 +1,7 @@
 'use client';
 
+import { UploadGuidance } from '../uploads/upload-guidance';
+
 import type {
   OrganizationDocument,
   OrganizationDocumentType,
@@ -306,6 +308,7 @@ export function OperatorApplicationPage({
                     disabled={busy}
                   />
                 </label>
+                <UploadGuidance kind="avatar" locale={locale} />
                 <div className="ss-form__actions">
                   <button type="submit" className="ss-button ss-button--secondary" disabled={busy}>
                     {t.logoSave}
@@ -392,6 +395,7 @@ export function OperatorApplicationPage({
                   disabled={busy}
                 />
               </label>
+              <UploadGuidance kind="document" locale={locale} />
               <div className="ss-form__actions">
                 <button type="submit" className="ss-button ss-button--secondary" disabled={busy}>
                   {t.upload}

@@ -1,5 +1,7 @@
 'use client';
 
+import { UploadGuidance } from '../uploads/upload-guidance';
+
 import {
   badgeRequirementTypeSchema,
   isFixedBadgeRequirement,
@@ -176,7 +178,7 @@ export function AdminBadgeForm({
             onChange={(event) => setIcon(event.target.files?.[0] ?? null)}
           />
         </label>
-        <p className={styles.hint}>{t.iconHint}</p>
+        <UploadGuidance kind="badge" locale={locale} />
         {errors.icon ? <InlineAlert>{errors.icon}</InlineAlert> : null}
       </fieldset>
       <fieldset className={`${styles.section} ${styles.condition}`} disabled={busy}>
@@ -339,9 +341,7 @@ export function AdminBadgeIconForm({
           {fileName || t.noImageSelected}
         </span>
       </div>
-      <p id={`${id}-icon-hint`} className={styles.hint}>
-        {t.iconHint}
-      </p>
+      <UploadGuidance id={`${id}-icon-hint`} kind="badge" locale={locale} />
       {error ? (
         <div id={`${id}-icon-error`}>
           <InlineAlert>{error}</InlineAlert>

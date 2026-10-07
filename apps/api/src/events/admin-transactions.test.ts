@@ -1,3 +1,4 @@
+import type { NotificationsService } from '../notifications/notifications.service.js';
 import type { DatabaseClient, TransactionSql } from '@sosyospark/database';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventHostingService } from '../event-hosting/event-hosting.service.js';
@@ -113,12 +114,17 @@ function setup() {
   );
   const database = { sql } as unknown as DatabaseClient;
   const ledger = { reverseInTransaction: vi.fn().mockResolvedValue({ id: 'reversal-id' }) };
+  const notifications = {
+    createDecisionInTransaction: vi.fn().mockResolvedValue([]),
+    announceCommitted: vi.fn(),
+  } as unknown as NotificationsService;
   const hosting = new EventHostingService(
     database,
     ledger as unknown as ConstructorParameters<typeof EventHostingService>[1],
+    notifications,
   );
-  const events = new EventsRepository(database);
-  const groups = new GroupsRepository(database);
+  const events = new EventsRepository(database, notifications);
+  const groups = new GroupsRepository(database, notifications);
   const cancel = () =>
     events.transitionEvent({
       eventId: event.id,
@@ -142,6 +148,7 @@ function setup() {
     tx,
     sql,
     ledger,
+    notifications,
     hosting,
     events,
     groups,

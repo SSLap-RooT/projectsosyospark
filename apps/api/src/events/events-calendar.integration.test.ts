@@ -45,6 +45,7 @@ function nextUser(prefix: string) {
 
 function eventBody(overrides: Partial<Record<string, unknown>> = {}) {
   eventCounter += 1;
+  const startsAt = Date.now() + 86_400_000;
   return {
     title: `Cal ${RUN_ID} ${eventCounter}`,
     description: `Calendar event ${RUN_ID} ${eventCounter} description`,
@@ -52,9 +53,9 @@ function eventBody(overrides: Partial<Record<string, unknown>> = {}) {
     organizerType: 'user',
     scope: 'district',
     capacity: 2,
-    startsAt: IN_RANGE_START,
-    endsAt: IN_RANGE_END,
-    registrationDeadline: IN_RANGE_DEADLINE,
+    startsAt: new Date(startsAt).toISOString(),
+    endsAt: new Date(startsAt + 7_200_000).toISOString(),
+    registrationDeadline: new Date(startsAt).toISOString(),
     venueName: `Venue ${eventCounter}`,
     addressText: `Address ${eventCounter}`,
     publicParticipantList: true,
@@ -133,11 +134,19 @@ describe('API event discover calendar', () => {
     `;
   }
 
-  async function createPublishedEvent(owner: SignedInUser, admin: SignedInUser, overrides = {}) {
+  async function createPublishedEvent(
+    owner: SignedInUser,
+    admin: SignedInUser,
+    dates = {
+      startsAt: IN_RANGE_START,
+      endsAt: IN_RANGE_END,
+      registrationDeadline: IN_RANGE_DEADLINE,
+    },
+  ) {
     const createdEvent = await owner.agent
       .post('/api/v1/events')
       .set('Origin', ORIGIN)
-      .send(eventBody(overrides));
+      .send(eventBody());
     expect(createdEvent.status).toBe(201);
     const event = createdEvent.body.event as { publicId: string; slug: string };
     expect(
@@ -148,6 +157,13 @@ describe('API event discover calendar', () => {
       .set('Origin', ORIGIN)
       .send({});
     expect(approve.status).toBe(201);
+    // Calendar range fixtures intentionally span distant months. Create through
+    // the member API first, then move only the fixture's dates in the test DB.
+    await created.db.sql`
+      update events set starts_at = ${dates.startsAt}, ends_at = ${dates.endsAt},
+        registration_deadline = ${dates.registrationDeadline}
+      where public_id = ${event.publicId}
+    `;
     return approve.body.event as {
       publicId: string;
       slug: string;
@@ -172,6 +188,11 @@ describe('API event discover calendar', () => {
     });
     const draft = await owner.agent.post('/api/v1/events').set('Origin', ORIGIN).send(eventBody());
     expect(draft.status).toBe(201);
+    await created.db.sql`
+      update events set starts_at = ${IN_RANGE_START}, ends_at = ${IN_RANGE_END},
+        registration_deadline = ${IN_RANGE_DEADLINE}
+      where public_id = ${draft.body.event.publicId}
+    `;
     const cancellable = await createPublishedEvent(owner, admin);
     const cancel = await admin.agent
       .post(`/api/v1/admin/events/${cancellable.publicId}/cancel`)

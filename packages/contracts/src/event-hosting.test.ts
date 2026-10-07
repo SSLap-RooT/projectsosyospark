@@ -173,6 +173,7 @@ describe('event hosting contracts', () => {
       requiredFacilities: {},
       event: {
         publicId: eventPublicId,
+        slug: 'public-hosting-event',
         title: 'Public hosting event',
         summary: 'Public summary',
         description: 'Public event information for eligible businesses.',

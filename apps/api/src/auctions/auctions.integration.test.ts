@@ -11,7 +11,8 @@ import { directPurchaseFixture } from '../finance/test-direct-purchase.js';
 const ORIGIN = 'http://127.0.0.1:3000';
 const RUN_ID = `p12${randomUUID().slice(0, 8)}`;
 const OPEN_AT = '2000-01-01T00:00:00.000Z';
-const CLOSE_AT = '2099-01-01T00:00:00.000Z';
+const EVENT_START = Date.now() + 86_400_000;
+const CLOSE_AT = new Date(EVENT_START - 3_600_000).toISOString();
 const BID_TERMS = {
   participantBenefit: 'Complimentary beverage for each participant.',
   facilityCommitments: ['Reserved seating and Wi-Fi'],
@@ -50,9 +51,9 @@ function eventBody(overrides: Partial<Record<string, unknown>> = {}) {
     organizerType: 'user',
     scope: 'district',
     capacity: 100,
-    startsAt: '2099-05-01T10:00:00.000Z',
-    endsAt: '2099-05-01T12:00:00.000Z',
-    registrationDeadline: '2099-05-01T09:00:00.000Z',
+    startsAt: new Date(EVENT_START).toISOString(),
+    endsAt: new Date(EVENT_START + 7_200_000).toISOString(),
+    registrationDeadline: new Date(EVENT_START).toISOString(),
     venueName: `Venue ${eventCounter}`,
     addressText: `Address ${eventCounter}`,
     publicParticipantList: true,
@@ -66,6 +67,7 @@ describe('API auctions integration technical acceptance', () => {
   let purchases: ReturnType<typeof directPurchaseFixture>;
   let antalyaProvinceId: string;
   let muratpasaDistrictId: string;
+  let kepezDistrictId: string;
 
   beforeAll(async () => {
     const env = loadApiEnv({
@@ -94,6 +96,7 @@ describe('API auctions integration technical acceptance', () => {
     for (const row of rows) {
       antalyaProvinceId = row.province_id;
       if (row.district_slug === 'muratpasa') muratpasaDistrictId = row.district_id;
+      if (row.district_slug === 'kepez') kepezDistrictId = row.district_id;
     }
   });
 
@@ -136,10 +139,25 @@ describe('API auctions integration technical acceptance', () => {
   }
 
   async function publishedEvent(owner: SignedInUser, admin: SignedInUser) {
+    // A group manager may organize events above the four-person member limit.
+    const [group] = await created.db.sql<{ id: string; slug: string }[]>`
+      insert into groups (slug, name, description, category_id, creator_user_id,
+        province_id, district_id, scope, status)
+      select ${`auction-group-${randomUUID()}`}, 'Auction organizer group',
+        'Group for the auction acceptance fixture.', id, ${owner.userId},
+        ${antalyaProvinceId}, ${muratpasaDistrictId}, 'district', 'active'
+      from group_categories where active = true order by position, id limit 1
+      returning id, slug
+    `;
+    if (!group) throw new Error('AUCTION_TEST_GROUP_CATEGORY_REQUIRED');
+    await created.db.sql`
+      insert into group_memberships (group_id, user_id, role, status)
+      values (${group.id}, ${owner.userId}, 'owner', 'active')
+    `;
     const response = await owner.agent
       .post('/api/v1/events')
       .set('Origin', ORIGIN)
-      .send(eventBody());
+      .send(eventBody({ organizerType: 'group', groupSlug: group.slug }));
     expect(response.status).toBe(201);
     const submit = await owner.agent
       .post(`/api/v1/events/${response.body.event.slug}/submit`)
@@ -223,10 +241,43 @@ describe('API auctions integration technical acceptance', () => {
   }
 
   async function openAuction(admin: SignedInUser, auctionPublicId: string) {
-    const response = await admin.agent
+    const unapproved = await admin.agent
       .post(`/api/v1/admin/auctions/${auctionPublicId}/open`)
       .set('Origin', ORIGIN);
-    expect(response.status).toBe(201);
+    expect(unapproved.status).toBe(400);
+    expect(unapproved.body.code).toBe('EVENT_HOSTING_APPROVAL_REQUIRED');
+    const reviewed = await admin.agent
+      .post(`/api/v1/admin/event-hosting/rounds/${auctionPublicId}/review`)
+      .set('Origin', ORIGIN)
+      .send({ decision: 'approve' });
+    expect(reviewed.status).toBe(201);
+    // Satisfy the configured threshold with real confirmed participation rows.
+    // An administrator cannot bypass this requirement.
+    const [round] = await created.db.sql<
+      { event_id: string; minimum_registration_count: number }[]
+    >`
+      select event_id, minimum_registration_count from event_auctions
+      where public_id = ${auctionPublicId}
+    `;
+    if (!round) throw new Error('AUCTION_TEST_ROUND_REQUIRED');
+    for (let i = 0; i < round.minimum_registration_count; i += 1) {
+      const email = `auction-attendee-${randomUUID()}@example.test`;
+      const [participant] = await created.db.sql<{ id: string }[]>`
+        insert into users (email, normalized_email, status)
+        values (${email}, ${email}, 'active') returning id
+      `;
+      if (!participant) throw new Error('AUCTION_TEST_PARTICIPANT_REQUIRED');
+      await created.db.sql`
+        insert into event_participations (event_id, user_id, status)
+        values (${round.event_id}, ${participant.id}, 'confirmed')
+      `;
+    }
+    const opened = await admin.agent
+      .post(`/api/v1/admin/auctions/${auctionPublicId}/open`)
+      .set('Origin', ORIGIN);
+    expect(opened.status).toBe(201);
+    const response = await admin.agent.get(`/api/v1/admin/auctions/${auctionPublicId}`);
+    expect(response.status).toBe(200);
     return response.body.auction as { publicId: string; status: string };
   }
 
@@ -454,7 +505,7 @@ describe('API auctions integration technical acceptance', () => {
     ).toBe(true);
   });
 
-  it('awards the winner by consuming reserved rights and releases losers without payment obligations', async () => {
+  it('preserves reserved rights through correction and reapproval, then awards once without payment obligations', async () => {
     const admin = await signedInAt('winneradmin');
     await makePlatformRole(admin.userId, 'super_admin');
     const firstOwner = await signedInAt('winnerone');
@@ -474,6 +525,65 @@ describe('API auctions integration technical acceptance', () => {
         .send({ bidPublicId: id, reason: 'Best participant package' });
     expect((await select(firstBid.body.bid.publicId)).status).toBe(400);
     await closeAuction(admin, auction.publicId);
+    // An existing closed process awaiting its separate review keeps all reservations.
+    await created.db.sql`update event_auctions set approval_status = 'pending_approval'
+      where public_id = ${auction.publicId}`;
+    const reviewPath = `/api/v1/admin/event-hosting/rounds/${auction.publicId}/review`;
+    const correction = await admin.agent.post(reviewPath).set('Origin', ORIGIN).send({
+      decision: 'request-changes',
+      reason: 'Organizasyon açıklamasını netleştirin.',
+    });
+    expect(correction.status).toBe(201);
+    expect(correction.body.round).toMatchObject({
+      status: 'closed',
+      approvalStatus: 'changes_requested',
+      requirementsLocked: true,
+    });
+    const prematureSelection = await select(firstBid.body.bid.publicId);
+    expect(prematureSelection.status).toBe(400);
+    expect(prematureSelection.body.code).toBe('EVENT_HOSTING_APPROVAL_REQUIRED');
+    const locked = await admin.agent
+      .patch(`/api/v1/admin/auctions/${auction.publicId}`)
+      .set('Origin', ORIGIN)
+      .send({ minimumCapacity: 51 });
+    expect(locked.status).toBe(400);
+    expect(locked.body.code).toBe('EVENT_HOSTING_ROUND_MATERIAL_CHANGE_REQUIRES_CANCEL_REOPEN');
+    const edited = await admin.agent
+      .patch(`/api/v1/admin/auctions/${auction.publicId}`)
+      .set('Origin', ORIGIN)
+      .send({ organizationDescription: 'Katılımcılar için ayrılmış salonda buluşma.' });
+    expect(edited.status).toBe(200);
+    expect(edited.body.auction).toMatchObject({
+      status: 'closed',
+      approvalStatus: 'changes_requested',
+    });
+    for (const [owner, organization] of [
+      [firstOwner, first],
+      [secondOwner, second],
+    ] as const) {
+      expect(
+        (await purchases.service.account(owner.userId, organization.profilePublicId)).account,
+      ).toMatchObject({ availableCredits: 7, reservedCredits: 3 });
+    }
+    const resubmitted = await admin.agent
+      .post(`/api/v1/event-hosting/rounds/${auction.publicId}/resubmit`)
+      .set('Origin', ORIGIN);
+    expect(resubmitted.status).toBe(201);
+    expect(resubmitted.body.round).toMatchObject({
+      status: 'closed',
+      approvalStatus: 'pending_approval',
+    });
+    const approved = await admin.agent
+      .post(reviewPath)
+      .set('Origin', ORIGIN)
+      .send({ decision: 'approve' });
+    expect(approved.status).toBe(201);
+    expect(approved.body.round).toMatchObject({ status: 'closed', approvalStatus: 'approved' });
+    const preserved = await admin.agent.get(`/api/v1/admin/auctions/${auction.publicId}/bids`);
+    expect(preserved.status).toBe(200);
+    expect(preserved.body.bids.map((item: { publicId: string }) => item.publicId).sort()).toEqual(
+      [firstBid.body.bid.publicId, secondBid.body.bid.publicId].sort(),
+    );
     expect(
       (
         await admin.agent
@@ -509,6 +619,76 @@ describe('API auctions integration technical acceptance', () => {
       .sql`select h.to_status from auction_status_history h join event_auctions a on a.id = h.auction_id where a.public_id = ${auction.publicId}`;
     expect(history.map((r) => r.to_status)).toContain('awarded');
     expect(history.map((r) => r.to_status)).not.toContain('payment_pending');
+  });
+
+  it('keeps own-bid history readable during review without bypassing geography, membership or sealed privacy', async () => {
+    const admin = await signedInAt('historyadmin');
+    await makePlatformRole(admin.userId, 'super_admin');
+    const owner = await signedInAt('historyowner');
+    const otherOwner = await signedInAt('historyother');
+    const outsider = await signedInAt('historyoutsider');
+    const elsewhere = await signedInAt('historyelsewhere', antalyaProvinceId, kepezDistrictId);
+    const business = await activeBusiness(owner);
+    const otherBusiness = await activeBusiness(otherOwner);
+    await activeBusiness(outsider);
+    await activeBusiness(elsewhere, { districtId: kepezDistrictId });
+    const auction = await createAuction(admin);
+    await openAuction(admin, auction.publicId);
+    const ownBid = await bid(owner, auction.publicId, business.profilePublicId);
+    const otherBid = await bid(
+      otherOwner,
+      auction.publicId,
+      otherBusiness.profilePublicId,
+      'PRIVATE_COMPETITOR_BENEFIT',
+    );
+    expect(ownBid.status).toBe(201);
+    expect(otherBid.status).toBe(201);
+    await created.db
+      .sql`insert into organization_memberships (organization_id, user_id, role, status)
+      select id, ${elsewhere.userId}, 'admin', 'active' from organizations
+      where public_id = ${business.publicId}`;
+    for (const eventStatus of ['published', 'changes_requested'] as const) {
+      await created.db.sql`update events set status = ${eventStatus} where id = (
+        select event_id from event_auctions where public_id = ${auction.publicId})`;
+      for (const approvalStatus of ['pending_approval', 'changes_requested', 'rejected'] as const) {
+        await created.db
+          .sql`update event_auctions set status = 'draft', approval_status = ${approvalStatus}
+          where public_id = ${auction.publicId}`;
+        const list = await owner.agent.get('/api/v1/auctions?limit=30');
+        expect(list.status).toBe(200);
+        expect(list.body.auctions.map((item: { publicId: string }) => item.publicId)).toContain(
+          auction.publicId,
+        );
+        const detail = await owner.agent.get(`/api/v1/auctions/${auction.publicId}`);
+        expect(detail.status).toBe(200);
+        expect(detail.body.auction).toMatchObject({ approvalStatus, eventStatus });
+        for (const response of [list, detail]) {
+          const serialized = JSON.stringify(response.body);
+          expect(serialized).not.toContain(otherBusiness.profilePublicId);
+          expect(serialized).not.toContain(otherBid.body.bid.publicId);
+          expect(serialized).not.toContain('PRIVATE_COMPETITOR_BENEFIT');
+        }
+        for (const denied of [outsider, elsewhere]) {
+          const deniedList = await denied.agent.get('/api/v1/auctions?limit=30');
+          expect(deniedList.status).toBe(200);
+          expect(
+            deniedList.body.auctions.map((item: { publicId: string }) => item.publicId),
+          ).not.toContain(auction.publicId);
+          expect((await denied.agent.get(`/api/v1/auctions/${auction.publicId}`)).status).toBe(404);
+        }
+      }
+    }
+    // Owning another business still grants entry to the section, but no longer this history.
+    await activeBusiness(owner);
+    await created.db.sql`update organization_memberships set role = 'staff'
+      where user_id = ${owner.userId} and organization_id = (
+        select id from organizations where public_id = ${business.publicId})`;
+    const removedAccess = await owner.agent.get('/api/v1/auctions?limit=30');
+    expect(removedAccess.status).toBe(200);
+    expect(
+      removedAccess.body.auctions.map((item: { publicId: string }) => item.publicId),
+    ).not.toContain(auction.publicId);
+    expect((await owner.agent.get(`/api/v1/auctions/${auction.publicId}`)).status).toBe(404);
   });
 
   it('closes due credit auctions idempotently without manufacturing payment defaults or penalties', async () => {

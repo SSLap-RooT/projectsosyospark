@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { HttpException, Inject, Injectable } from '@nestjs/common';
 import type {
   OrganizationDocumentStatus,
   OrganizationDocumentType,
@@ -9,6 +9,8 @@ import type {
 import type { DatabaseClient } from '@sosyospark/database';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { DATABASE_CLIENT } from '../tokens.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
+import { canAdminModerateOrganization } from './organization-policy.js';
 
 export interface OrganizationProfileRow {
   id: string;
@@ -91,7 +93,104 @@ export interface OrganizationInvitationRow {
 
 @Injectable()
 export class OrganizationsRepository {
-  constructor(@Inject(DATABASE_CLIENT) private readonly database: DatabaseClient) {}
+  constructor(
+    @Inject(DATABASE_CLIENT) private readonly database: DatabaseClient,
+    @Inject(NotificationsService) private readonly notifications: NotificationsService,
+  ) {}
+
+  async adminDecision(
+    scope: ViewerScope,
+    publicId: string,
+    toStatus: OrganizationStatus,
+    reason: string | null,
+  ) {
+    const notices = await this.database.sql.begin(async (sql) => {
+      const [organization] = await sql<
+        {
+          id: string;
+          owner_user_id: string;
+          legal_name: string;
+          status: OrganizationStatus;
+          type: OrganizationType;
+        }[]
+      >`
+        select id, owner_user_id, legal_name, status, type from organizations where public_id = ${publicId} for update
+      `;
+      if (!organization) throw new HttpException({ code: 'ORGANIZATION_NOT_FOUND' }, 404);
+      const profiles = await sql<OrganizationProfileRow[]>`
+        ${this.baseSelect(scope.userId)} where o.id = ${organization.id} for update of op
+      `;
+      if (
+        !profiles.length ||
+        !profiles.every((profile) => canAdminModerateOrganization(scope, profile))
+      ) {
+        throw new HttpException({ code: 'ORGANIZATION_NOT_FOUND' }, 404);
+      }
+      const expected = ['suspended', 'closed'].includes(toStatus) ? 'active' : 'pending_approval';
+      if (
+        organization.status !== expected ||
+        profiles.some((profile) => profile.status !== expected)
+      ) {
+        throw new HttpException({ code: 'ORGANIZATION_NOT_FOUND' }, 404);
+      }
+      if (toStatus !== 'active' && !reason?.trim()) {
+        throw new HttpException(
+          { code: 'REASON_REQUIRED', message: 'Kararın gerekçesini yazın.' },
+          400,
+        );
+      }
+      if (toStatus === 'active') {
+        const required =
+          organization.type === 'business' ? 'tax_certificate' : 'official_authorization';
+        const documents = await sql<{ id: string }[]>`
+          select id from organization_documents where organization_id = ${organization.id}
+            and document_type = ${required} and status = 'accepted' for share
+        `;
+        if (!documents.length)
+          throw new HttpException({ code: 'ORGANIZATION_REQUIRED_DOCUMENT_NOT_ACCEPTED' }, 400);
+      }
+      await sql`
+        update organizations set status = ${toStatus}, rejection_reason = ${reason},
+          approved_at = case when ${toStatus} = 'active' then now() else approved_at end,
+          approved_by_user_id = case when ${toStatus} = 'active' then ${scope.userId}::uuid else approved_by_user_id end,
+          updated_at = now() where id = ${organization.id}
+      `;
+      await sql`
+        insert into organization_status_history (organization_id, from_status, to_status, actor_user_id, reason)
+        values (${organization.id}, ${organization.status}, ${toStatus}, ${scope.userId}, ${reason})
+      `;
+      await sql`
+        insert into organization_status_history (profile_id, from_status, to_status, actor_user_id, reason)
+        select id, status, ${toStatus}, ${scope.userId}, ${reason} from organization_profiles where organization_id = ${organization.id}
+      `;
+      await sql`
+        update organization_profiles set status = ${toStatus}, rejection_reason = ${reason},
+          approved_at = case when ${toStatus} = 'active' then now() else approved_at end,
+          approved_by_user_id = case when ${toStatus} = 'active' then ${scope.userId}::uuid else approved_by_user_id end,
+          updated_at = now() where organization_id = ${organization.id}
+      `;
+      const managers = await sql<{ user_id: string }[]>`
+        select user_id from organization_memberships where organization_id = ${organization.id}
+          and status = 'active' and role in ('owner', 'admin')
+      `;
+      return this.notifications.createDecisionInTransaction(sql, {
+        recipientUserIds: [
+          organization.owner_user_id,
+          ...managers.map((manager) => manager.user_id),
+        ],
+        actorUserId: scope.userId,
+        type: 'organization_approval',
+        entityType: 'organization_profile',
+        entityPublicId: profiles[0]!.publicId,
+        decision: toStatus,
+        reason,
+        title: organization.legal_name,
+        targetPath: `/kuruluslarim/${publicId}/yonet`,
+        dedupeKey: `organization-review:${publicId}:${toStatus}:${crypto.randomUUID()}`,
+      });
+    });
+    this.notifications.announceCommitted(notices);
+  }
 
   async districtBelongsToProvince(provinceId: string, districtId: string): Promise<boolean> {
     const rows = await this.database.sql<{ id: string }[]>`
@@ -620,18 +719,48 @@ export class OrganizationsRepository {
 
   async reviewDocument(
     publicId: string,
-    reviewerUserId: string,
+    scope: ViewerScope,
     status: 'accepted' | 'rejected',
     reason: string | null,
     now: Date,
   ) {
     const timestamp = now.toISOString();
-    await this.database.sql`
-      update organization_documents
-      set status = ${status}, reviewed_by_user_id = ${reviewerUserId},
-          reviewed_at = ${timestamp}, rejection_reason = ${reason}
-      where public_id = ${publicId}
-    `;
+    if (status === 'rejected' && !reason?.trim())
+      throw new HttpException({ code: 'REASON_REQUIRED' }, 400);
+    const notices = await this.database.sql.begin(async (sql) => {
+      // Lock the organization before its documents, as organization approval does.
+      await sql`select o.id from organizations o join organization_documents od on od.organization_id = o.id
+        where od.public_id = ${publicId} for update of o`;
+      const [doc] = await sql<OrganizationDocumentRow[]>`
+        ${this.documentSelect(scope.userId)} where od.public_id = ${publicId} for update of od
+      `;
+      if (!doc || !canAdminModerateOrganization(scope, doc))
+        throw new HttpException({ code: 'ORGANIZATION_NOT_FOUND' }, 404);
+      if (doc.status !== 'pending')
+        throw new HttpException({ code: 'ORGANIZATION_DOCUMENT_ALREADY_REVIEWED' }, 409);
+      await sql`
+        update organization_documents set status = ${status}, reviewed_by_user_id = ${scope.userId},
+          reviewed_at = ${timestamp}, rejection_reason = ${reason} where id = ${doc.id}
+      `;
+      const recipients = await sql<{ user_id: string }[]>`
+        select owner_user_id as user_id from organizations where id = ${doc.organizationId}
+        union select user_id from organization_memberships where organization_id = ${doc.organizationId}
+          and status = 'active' and role in ('owner', 'admin')
+      `;
+      return this.notifications.createDecisionInTransaction(sql, {
+        recipientUserIds: [doc.uploadedByUserId, ...recipients.map((row) => row.user_id)],
+        actorUserId: scope.userId,
+        type: 'organization_approval',
+        entityType: 'organization_profile',
+        entityPublicId: doc.profilePublicId ?? doc.organizationPublicId,
+        decision: status,
+        reason,
+        title: 'Başvuru belgesi',
+        targetPath: `/kuruluslarim/${doc.organizationPublicId}/yonet`,
+        dedupeKey: `document-review:${publicId}:${status}:${timestamp}`,
+      });
+    });
+    this.notifications.announceCommitted(notices);
   }
 
   async follow(scope: ViewerScope, slug: string, now: Date) {

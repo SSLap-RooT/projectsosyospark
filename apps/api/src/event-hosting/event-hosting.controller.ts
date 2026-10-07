@@ -20,13 +20,16 @@ import {
   managedEventHostingRoundsQuerySchema,
   eventHostParticipantAggregateResponseSchema,
   eventHostingRoundActionRequestSchema,
+  requestEventHostingRoundReopenSchema,
   selectEventHostRequestSchema,
   submitSealedHostingBidRequestSchema,
   submitEventHostingOfferRequestSchema,
   updateSealedHostingBidRequestSchema,
   updateEventHostingOfferRequestSchema,
   updateEventHostingSettingsRequestSchema,
+  updateEventHostingRoundRequestSchema,
 } from '@sosyospark/contracts/event-hosting';
+import { hostingReviewRequestSchema } from '@sosyospark/contracts/auctions';
 import type { Response } from 'express';
 import { OriginGuard } from '../auth/origin.guard.js';
 import { CurrentAuth, SessionGuard } from '../auth/session.guard.js';
@@ -109,6 +112,40 @@ export class EventHostingController {
     };
   }
 
+  @Patch('rounds/:roundPublicId')
+  @UseGuards(OriginGuard, SessionGuard)
+  async updateRound(
+    @Param('roundPublicId') publicId: string,
+    @Body(new ZodValidationPipe(updateEventHostingRoundRequestSchema)) body: unknown,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    return {
+      round: await this.hosting.updateRound(
+        await this.locations.buildViewerScope(auth.user.id),
+        publicId,
+        updateEventHostingRoundRequestSchema.parse(body),
+      ),
+    };
+  }
+
+  @Post('rounds/:roundPublicId/resubmit')
+  @UseGuards(OriginGuard, SessionGuard)
+  async resubmitRound(
+    @Param('roundPublicId') publicId: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    return {
+      round: await this.hosting.resubmitRound(
+        await this.locations.buildViewerScope(auth.user.id),
+        publicId,
+      ),
+    };
+  }
+
   @Get('rounds/:roundPublicId')
   @UseGuards(SessionGuard)
   async getRound(
@@ -149,6 +186,25 @@ export class EventHostingController {
         scope,
         roundPublicId,
         input.businessProfilePublicId,
+      ),
+    };
+  }
+
+  @Post('rounds/:roundPublicId/request-reopen')
+  @UseGuards(OriginGuard, SessionGuard)
+  async requestReopenRound(
+    @Param('roundPublicId') roundPublicId: string,
+    @Body(new ZodValidationPipe(requestEventHostingRoundReopenSchema)) body: unknown,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    return {
+      round: await this.hosting.requestReopenRound(
+        scope,
+        roundPublicId,
+        requestEventHostingRoundReopenSchema.parse(body),
       ),
     };
   }
@@ -395,6 +451,24 @@ export class AdminEventHostingController {
     @Inject(EventHostingService) private readonly hosting: EventHostingService,
     @Inject(LocationsService) private readonly locations: LocationsService,
   ) {}
+
+  @Post('rounds/:roundPublicId/review')
+  @UseGuards(OriginGuard, SessionGuard)
+  async reviewRound(
+    @Param('roundPublicId') publicId: string,
+    @Body(new ZodValidationPipe(hostingReviewRequestSchema)) body: unknown,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    return {
+      round: await this.hosting.reviewRound(
+        await this.locations.buildViewerScope(auth.user.id),
+        publicId,
+        hostingReviewRequestSchema.parse(body),
+      ),
+    };
+  }
 
   @Get('rounds')
   @UseGuards(SessionGuard)

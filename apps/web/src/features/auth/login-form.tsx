@@ -6,6 +6,7 @@ import { Button, Input, LinkButton } from '@sosyospark/ui';
 import type { Locale, Messages } from '../locale';
 import { ThemeToggle } from '../theme/theme-toggle';
 import { AuthApiError, login, resendEmailVerification } from './api';
+import { mapAuthFieldError } from './auth-errors';
 import { getPasswordResetCopy } from './password-reset-copy';
 import { PasswordField } from './password-field';
 import { resolvePostLoginPath } from './account-kind';
@@ -53,7 +54,7 @@ export function LoginForm({ locale, messages, returnUrl, passwordReset = false }
         if (error.fieldErrors) {
           for (const [key, messagesForField] of Object.entries(error.fieldErrors)) {
             const first = messagesForField[0];
-            if (first) nextFields[key] = first;
+            if (first) nextFields[key] = mapAuthFieldError(first, m, key);
           }
         }
         setFieldErrors(nextFields);

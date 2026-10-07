@@ -1,3 +1,4 @@
+import { PROFILE_IMAGE_MAX_BYTES } from '@sosyospark/contracts';
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { StreamableFile } from '@nestjs/common';
 import type { ApiEnv } from '@sosyospark/config';
@@ -1457,7 +1458,7 @@ function assertUsernameAvailable(username: string): void {
   }
 }
 
-const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
+const AVATAR_MAX_BYTES = PROFILE_IMAGE_MAX_BYTES;
 const OPERATOR_SENTINEL_BIRTH_DATE = '1990-01-01';
 const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000;
 const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;

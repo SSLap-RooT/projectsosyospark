@@ -39,8 +39,8 @@ export const text = {
     scope: 'Kapsam',
     province: 'İl',
     district: 'İlçe',
-    opensAt: 'Açılış',
-    closesAt: 'Kapanış',
+    opensAt: 'Teklif başlangıç tarihi ve saati',
+    closesAt: 'Teklif bitiş tarihi ve saati',
     amenitySlugs: 'Zorunlu imkânlar (virgülle ayır)',
     save: 'Kaydet',
     open: 'İhaleyi aç',
@@ -130,16 +130,28 @@ export const text = {
     } as Record<string, string>,
     reasons: {
       NO_BUSINESS_PROFILE: 'Aktif işletme profilin yok.',
-      CAPACITY_TOO_LOW: 'İşletme kapasiten ihale için yeterli değil.',
+      ORGANIZATION_NOT_BUSINESS:
+        'Bu kuruluş işletme olarak kayıtlı değil. Teklif için bir işletme profili gerekir.',
+      ORGANIZATION_NOT_ACTIVE:
+        'İşletmenin ve işletme profilinin aktif olması gerekir. İşletme durumunu kontrol edin.',
+      MEMBERSHIP_ROLE_NOT_ALLOWED:
+        'İşletme adına teklif vermek için işletme sahibi veya yöneticisi olmalısınız.',
+      LOCATION_MISMATCH: 'İşletmenin konumu ihalenin il veya ilçe kapsamına uymuyor.',
+      EVENT_NOT_AVAILABLE:
+        'Bağlı etkinlik henüz yayımlanmamış, iptal edilmiş veya tamamlanmış. Teklif kabul edilemiyor.',
+      CAPACITY_TOO_LOW:
+        'İşletme profilindeki kapasite ihale için gereken kontenjanı karşılamıyor. Kapasite bilgilerinizi kontrol edin.',
       MISSING_AMENITIES: 'Zorunlu imkânlar eksik.',
       AMENITIES_MISSING: 'Zorunlu imkânlar eksik.',
       FACILITIES_MISSING: 'Zorunlu işletme imkanları eksik.',
       ACTIVE_PENALTY: 'Aktif ihale cezası nedeniyle teklif veremezsin.',
       ACTIVE_AUCTION_PENALTY: 'Aktif ihale cezası nedeniyle teklif veremezsin.',
-      AUCTION_NOT_IN_BID_WINDOW: 'Teklif penceresi açık değil.',
+      AUCTION_NOT_IN_BID_WINDOW:
+        'Şu anda teklif kabul edilmiyor. Aşağıdaki teklif başlangıç ve bitiş saatleri ile yönetici onay durumunu kontrol edin.',
       OUT_OF_SCOPE: 'İhale kapsamı dışındasın.',
       AUCTION_NOT_OPEN: 'İhale şu anda açık değil.',
     } as Record<string, string>,
+    unknownReason: 'Teklif koşulları değişmiş olabilir. Bilgileri yenileyip tekrar kontrol edin.',
   },
   en: {
     title: 'Auctions',
@@ -176,8 +188,8 @@ export const text = {
     scope: 'Scope',
     province: 'Province',
     district: 'District',
-    opensAt: 'Opens',
-    closesAt: 'Closes',
+    opensAt: 'Offer submission start date and time',
+    closesAt: 'Offer submission end date and time',
     amenitySlugs: 'Required amenities (comma separated)',
     save: 'Save',
     open: 'Open auction',
@@ -267,16 +279,28 @@ export const text = {
     } as Record<string, string>,
     reasons: {
       NO_BUSINESS_PROFILE: 'You have no active business profile.',
+      ORGANIZATION_NOT_BUSINESS:
+        'This organization is not registered as a business. A business profile is required to bid.',
+      ORGANIZATION_NOT_ACTIVE:
+        'The business and its profile must be active. Check your business status.',
+      MEMBERSHIP_ROLE_NOT_ALLOWED:
+        'You must be the business owner or an administrator to submit a bid for it.',
+      LOCATION_MISMATCH:
+        'The business is outside the province or district covered by this auction.',
+      EVENT_NOT_AVAILABLE:
+        'The related event is unpublished, cancelled or completed. Bids cannot be accepted.',
       CAPACITY_TOO_LOW: 'Your venue capacity is below the requirement.',
       MISSING_AMENITIES: 'Required amenities are missing.',
       AMENITIES_MISSING: 'Required amenities are missing.',
       FACILITIES_MISSING: 'Required venue facilities are missing.',
       ACTIVE_PENALTY: 'An active penalty blocks bidding.',
       ACTIVE_AUCTION_PENALTY: 'An active penalty blocks bidding.',
-      AUCTION_NOT_IN_BID_WINDOW: 'The auction is not in the bid window.',
+      AUCTION_NOT_IN_BID_WINDOW:
+        'Bids are not accepted right now. Check the submission start and end times and administrator approval status below.',
       OUT_OF_SCOPE: 'You are outside the auction scope.',
       AUCTION_NOT_OPEN: 'The auction is not open right now.',
     } as Record<string, string>,
+    unknownReason: 'Submission conditions may have changed. Refresh the details and check again.',
   },
   de: {
     title: 'Ausschreibungen',
@@ -314,8 +338,8 @@ export const text = {
     scope: 'Umfang',
     province: 'Provinz',
     district: 'Bezirk',
-    opensAt: 'Öffnet',
-    closesAt: 'Schließt',
+    opensAt: 'Beginn der Angebotsabgabe: Datum und Uhrzeit',
+    closesAt: 'Ende der Angebotsabgabe: Datum und Uhrzeit',
     amenitySlugs: 'Erforderliche Merkmale (Komma getrennt)',
     save: 'Speichern',
     open: 'Ausschreibung öffnen',
@@ -407,16 +431,29 @@ export const text = {
     } as Record<string, string>,
     reasons: {
       NO_BUSINESS_PROFILE: 'Du hast kein aktives Unternehmensprofil.',
+      ORGANIZATION_NOT_BUSINESS:
+        'Diese Organisation ist nicht als Unternehmen registriert. Für Angebote ist ein Unternehmensprofil erforderlich.',
+      ORGANIZATION_NOT_ACTIVE:
+        'Das Unternehmen und sein Profil müssen aktiv sein. Prüfen Sie den Unternehmensstatus.',
+      MEMBERSHIP_ROLE_NOT_ALLOWED:
+        'Für Angebote im Namen des Unternehmens sind Inhaber- oder Administratorrechte erforderlich.',
+      LOCATION_MISMATCH:
+        'Der Unternehmensstandort liegt außerhalb der vorgesehenen Provinz oder des Bezirks.',
+      EVENT_NOT_AVAILABLE:
+        'Die zugehörige Veranstaltung ist unveröffentlicht, abgesagt oder abgeschlossen. Angebote werden nicht angenommen.',
       CAPACITY_TOO_LOW: 'Deine Kapazität ist zu gering.',
       MISSING_AMENITIES: 'Erforderliche Merkmale fehlen.',
       AMENITIES_MISSING: 'Erforderliche Merkmale fehlen.',
       FACILITIES_MISSING: 'Erforderliche Ausstattung fehlt.',
       ACTIVE_PENALTY: 'Eine aktive Sanktion blockiert Angebote.',
       ACTIVE_AUCTION_PENALTY: 'Eine aktive Sanktion blockiert Angebote.',
-      AUCTION_NOT_IN_BID_WINDOW: 'Die Ausschreibung ist nicht im Angebotszeitraum.',
+      AUCTION_NOT_IN_BID_WINDOW:
+        'Angebote werden derzeit nicht angenommen. Prüfen Sie unten den Angebotszeitraum und die Administratorfreigabe.',
       OUT_OF_SCOPE: 'Du bist außerhalb des Ausschreibungsumfangs.',
       AUCTION_NOT_OPEN: 'Die Ausschreibung ist derzeit nicht offen.',
     } as Record<string, string>,
+    unknownReason:
+      'Die Angebotsbedingungen können sich geändert haben. Aktualisieren und prüfen Sie die Angaben.',
   },
 } as const;
 
@@ -429,7 +466,7 @@ export function adminCreatePath(locale: Locale): string {
 }
 
 export function reasonLabel(t: AuctionCopy, code: string): string {
-  return t.reasons[code] ?? code.replace(/_/g, ' ').toLowerCase();
+  return t.reasons[code] ?? t.unknownReason;
 }
 
 export const FACILITY_BOOLS: BusinessFacilityBooleanKey[] = [

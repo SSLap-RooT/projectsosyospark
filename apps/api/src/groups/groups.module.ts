@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { NotificationsModule } from '../notifications/notifications.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { LocationsModule } from '../locations/locations.module.js';
 import { PostsModule } from '../posts/posts.module.js';
@@ -17,6 +18,7 @@ import { GroupsService } from './groups.service.js';
 
 @Module({
   imports: [
+    NotificationsModule,
     AuthModule,
     LocationsModule,
     PostsModule,

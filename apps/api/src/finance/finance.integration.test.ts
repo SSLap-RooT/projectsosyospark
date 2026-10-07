@@ -11,7 +11,8 @@ import { directPurchaseFixture } from './test-direct-purchase.js';
 const ORIGIN = 'http://127.0.0.1:3000';
 const RUN_ID = `p13${randomUUID().slice(0, 8)}`;
 const OPEN_AT = '2000-01-01T00:00:00.000Z';
-const CLOSE_AT = '2099-01-01T00:00:00.000Z';
+const EVENT_START = Date.now() + 86_400_000;
+const CLOSE_AT = new Date(EVENT_START - 3_600_000).toISOString();
 const PAYTR_KEY = `paytr-key-${RUN_ID}`;
 const PAYTR_SALT = `paytr-salt-${RUN_ID}`;
 
@@ -48,9 +49,9 @@ function eventBody(overrides: Partial<Record<string, unknown>> = {}) {
     organizerType: 'user',
     scope: 'district',
     capacity: 100,
-    startsAt: '2099-05-01T10:00:00.000Z',
-    endsAt: '2099-05-01T12:00:00.000Z',
-    registrationDeadline: '2099-05-01T09:00:00.000Z',
+    startsAt: new Date(EVENT_START).toISOString(),
+    endsAt: new Date(EVENT_START + 7_200_000).toISOString(),
+    registrationDeadline: new Date(EVENT_START).toISOString(),
     venueName: `Finance Venue ${eventCounter}`,
     addressText: `Finance Address ${eventCounter}`,
     publicParticipantList: true,
@@ -210,10 +211,24 @@ describe('API finance integration technical acceptance', () => {
   }
 
   async function publishedEvent(owner: SignedInUser, admin: SignedInUser) {
+    const [group] = await created.db.sql<{ id: string; slug: string }[]>`
+      insert into groups (slug, name, description, category_id, creator_user_id,
+        province_id, district_id, scope, status)
+      select ${`finance-group-${randomUUID()}`}, 'Finance organizer group',
+        'Group for the finance acceptance fixture.', id, ${owner.userId},
+        ${antalyaProvinceId}, ${muratpasaDistrictId}, 'district', 'active'
+      from group_categories where active = true order by position, id limit 1
+      returning id, slug
+    `;
+    if (!group) throw new Error('FINANCE_TEST_GROUP_CATEGORY_REQUIRED');
+    await created.db.sql`
+      insert into group_memberships (group_id, user_id, role, status)
+      values (${group.id}, ${owner.userId}, 'owner', 'active')
+    `;
     const response = await owner.agent
       .post('/api/v1/events')
       .set('Origin', ORIGIN)
-      .send(eventBody());
+      .send(eventBody({ organizerType: 'group', groupSlug: group.slug }));
     expect(response.status).toBe(201);
     const submit = await owner.agent
       .post(`/api/v1/events/${response.body.event.slug}/submit`)
@@ -246,6 +261,30 @@ describe('API finance integration technical acceptance', () => {
       });
     expect(createdAuction.status).toBe(201);
     const auctionPublicId = createdAuction.body.auction.publicId as string;
+    const [round] = await created.db.sql<
+      { event_id: string; minimum_registration_count: number }[]
+    >`
+      select event_id, minimum_registration_count from event_auctions
+      where public_id = ${auctionPublicId}
+    `;
+    if (!round) throw new Error('FINANCE_TEST_ROUND_REQUIRED');
+    for (let i = 0; i < round.minimum_registration_count; i += 1) {
+      const email = `finance-attendee-${randomUUID()}@example.test`;
+      const [participant] = await created.db.sql<{ id: string }[]>`
+        insert into users (email, normalized_email, status)
+        values (${email}, ${email}, 'active') returning id
+      `;
+      if (!participant) throw new Error('FINANCE_TEST_PARTICIPANT_REQUIRED');
+      await created.db.sql`
+        insert into event_participations (event_id, user_id, status)
+        values (${round.event_id}, ${participant.id}, 'confirmed')
+      `;
+    }
+    const reviewed = await admin.agent
+      .post(`/api/v1/admin/event-hosting/rounds/${auctionPublicId}/review`)
+      .set('Origin', ORIGIN)
+      .send({ decision: 'approve' });
+    expect(reviewed.status).toBe(201);
     const opened = await admin.agent
       .post(`/api/v1/admin/auctions/${auctionPublicId}/open`)
       .set('Origin', ORIGIN);

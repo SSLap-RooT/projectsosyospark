@@ -8,9 +8,9 @@ import { createApiApp, type CreatedApi } from '../create-app.js';
 
 const ORIGIN = 'http://127.0.0.1:3000';
 const RUN_ID = `att${randomUUID().slice(0, 8)}`;
-const FUTURE_START = '2099-05-01T10:00:00.000Z';
-const FUTURE_END = '2099-05-01T12:00:00.000Z';
-const FUTURE_DEADLINE = '2099-05-01T09:00:00.000Z';
+const FUTURE_START = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+const FUTURE_END = new Date(new Date(FUTURE_START).getTime() + 2 * 60 * 60 * 1000).toISOString();
+const FUTURE_DEADLINE = FUTURE_START;
 
 type Agent = ReturnType<typeof request.agent>;
 
@@ -52,7 +52,7 @@ function eventBody(overrides: Partial<Record<string, unknown>> = {}) {
     categorySlug: 'community',
     organizerType: 'user',
     scope: 'district',
-    capacity: 10,
+    capacity: 4,
     startsAt: FUTURE_START,
     endsAt: FUTURE_END,
     registrationDeadline: FUTURE_DEADLINE,

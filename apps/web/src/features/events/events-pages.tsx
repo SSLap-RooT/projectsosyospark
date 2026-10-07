@@ -1,6 +1,15 @@
 'use client';
 
+import { UploadGuidance } from '../uploads/upload-guidance';
+
 import { FilterSelect } from '../../components/filter-select';
+import { SMALL_EVENT_MAX_CAPACITY } from '@sosyospark/contracts';
+import {
+  EventVenueFields,
+  SimpleEventSchedule,
+  memberSchedule,
+  memberEventCopy,
+} from './event-form-fields';
 
 import type {
   DmConversation,
@@ -791,6 +800,18 @@ function eventActionError(locale: Locale, caught: unknown, fallback: string): st
 }
 
 function eventFormError(locale: Locale, caught: unknown, fallback: string): string {
+  const codes =
+    caught instanceof EventsApiError
+      ? [caught.code, ...Object.values(caught.fieldErrors).flat()]
+      : typeof caught === 'object' && caught !== null && 'issues' in caught
+        ? (caught as { issues: { message: string }[] }).issues.map((issue) => issue.message)
+        : [];
+  if (codes.includes('EVENT_CAPACITY_MAX_FOUR')) return memberEventCopy[locale].capacity;
+  if (codes.includes('EVENT_MEMBER_START_OUT_OF_RANGE')) return memberEventCopy[locale].dateRange;
+  if (codes.includes('EVENT_HOSTING_EDIT_LOCKED')) return memberEventCopy[locale].locked;
+  if (codes.includes('EVENT_CAPACITY_BELOW_PARTICIPANTS'))
+    return memberEventCopy[locale].participantLimit;
+  if (codes.includes('EVENT_DEFAULT_COVER_REQUIRED')) return memberEventCopy[locale].defaultCover;
   const actionError = eventActionError(locale, caught, fallback);
   if (actionError !== fallback) return actionError;
   const messages = eventFormErrors[locale];
@@ -1740,7 +1761,11 @@ export function CreateEventPage({ locale }: { locale: Locale }) {
   const [organizerGroups, setOrganizerGroups] = useState<EventOrganizerGroup[]>([]);
   const [organizerType, setOrganizerType] = useState<'user' | 'group'>('user');
   const [hostingMode, setHostingMode] = useState<EventHostingMode>('direct_venue');
-  const [plannedCapacity, setPlannedCapacity] = useState(30);
+  const [plannedCapacity, setPlannedCapacity] = useState(4);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [ready, setReady] = useState(false);
+  const simpleMember = !isAdmin && organizerGroups.length === 0;
+  const capacityLimit = simpleMember || eventType === 'instant' ? SMALL_EVENT_MAX_CAPACITY : 100000;
   const [groupSlug, setGroupSlug] = useState('');
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState<string | null>(null);
@@ -1750,10 +1775,12 @@ export function CreateEventPage({ locale }: { locale: Locale }) {
 
   useEffect(() => {
     const fromQuery = new URLSearchParams(window.location.search).get('group') ?? '';
-    void Promise.all([fetchEventCategories(), fetchEventOrganizerGroups()])
-      .then(([categoryItems, groupItems]) => {
+    void Promise.all([fetchEventCategories(), fetchEventOrganizerGroups(), fetchClientSession()])
+      .then(([categoryItems, groupItems, session]) => {
         setCategories(categoryItems);
         setOrganizerGroups(groupItems);
+        setIsAdmin(session.authenticated && session.user.platformRole !== 'standard_user');
+        setReady(true);
         if (fromQuery && groupItems.some((group) => group.slug === fromQuery)) {
           setOrganizerType('group');
           setGroupSlug(fromQuery);
@@ -1761,6 +1788,16 @@ export function CreateEventPage({ locale }: { locale: Locale }) {
       })
       .catch(() => setError(t.error));
   }, [t.error]);
+
+  useEffect(() => {
+    setPlannedCapacity((value) => Math.min(value, capacityLimit));
+  }, [capacityLimit]);
+  useEffect(
+    () => () => {
+      if (coverPreview) URL.revokeObjectURL(coverPreview);
+    },
+    [coverPreview],
+  );
 
   function onCoverChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -1807,28 +1844,30 @@ export function CreateEventPage({ locale }: { locale: Locale }) {
       let newEvent = await createEvent(
         eventType === 'instant'
           ? { ...common, eventType: 'instant', durationMinutes }
-          : {
-              ...common,
-              eventType: 'scheduled',
-              startsAt: combineLocal(
-                String(form.get('startDate') ?? ''),
-                String(form.get('startTime') ?? ''),
-              ),
-              endsAt: combineLocal(
-                String(form.get('endDate') ?? ''),
-                String(form.get('endTime') ?? ''),
-              ),
-              registrationDeadline: combineLocal(
-                String(form.get('deadlineDate') ?? ''),
-                String(form.get('deadlineTime') ?? ''),
-              ),
-            },
+          : simpleMember
+            ? { ...common, eventType: 'scheduled', ...memberSchedule(form) }
+            : {
+                ...common,
+                eventType: 'scheduled',
+                startsAt: combineLocal(
+                  String(form.get('startDate') ?? ''),
+                  String(form.get('startTime') ?? ''),
+                ),
+                endsAt: combineLocal(
+                  String(form.get('endDate') ?? ''),
+                  String(form.get('endTime') ?? ''),
+                ),
+                registrationDeadline: combineLocal(
+                  String(form.get('deadlineDate') ?? ''),
+                  String(form.get('deadlineTime') ?? ''),
+                ),
+              },
       );
-      if (coverFile) {
+      if (coverFile && !simpleMember) {
         try {
           newEvent = await uploadEventCover(newEvent.slug, coverFile);
         } catch {
-          // creation succeeded, cover upload can be retried in manage
+          setError(memberEventCopy[locale].coverFailed);
         }
       }
       setCreated(newEvent);
@@ -1921,17 +1960,27 @@ export function CreateEventPage({ locale }: { locale: Locale }) {
               </fieldset>
               <fieldset className="ss-fieldset">
                 <legend>{t.basics}</legend>
-                <label className="ss-label">
-                  {t.coverImage}
-                  <span className="ss-label__hint">{t.coverImageHint}</span>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={onCoverChange}
-                    className="ss-input ss-input--file"
-                  />
-                </label>
-                {coverPreview ? (
+                {!simpleMember ? (
+                  <div>
+                    <label className="ss-label">
+                      {t.coverImage}
+                      <span className="ss-label__hint">
+                        {memberEventCopy[locale].optionalCover}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        aria-describedby="event-cover-guidance"
+                        onChange={onCoverChange}
+                        className="ss-input ss-input--file"
+                      />
+                    </label>
+                    <UploadGuidance id="event-cover-guidance" kind="event" locale={locale} />
+                  </div>
+                ) : (
+                  <Note>{memberEventCopy[locale].defaultCover}</Note>
+                )}
+                {coverPreview && !simpleMember ? (
                   <div className="event-cover-preview">
                     <img src={coverPreview} alt="" />
                     <button
@@ -2041,7 +2090,7 @@ export function CreateEventPage({ locale }: { locale: Locale }) {
               <fieldset className="ss-fieldset">
                 <legend>{t.content}</legend>
                 <label className="ss-label">
-                  {t.agendaLabel}
+                  {t.whatHappens}
                   <textarea name="agendaText" rows={4} maxLength={4000} suppressHydrationWarning />
                 </label>
                 <label className="ss-label">
@@ -2056,7 +2105,9 @@ export function CreateEventPage({ locale }: { locale: Locale }) {
               </fieldset>
               <fieldset className="ss-fieldset">
                 <legend>{t.when}</legend>
-                {eventType === 'scheduled' ? (
+                {eventType === 'scheduled' && simpleMember ? (
+                  <SimpleEventSchedule locale={locale} />
+                ) : eventType === 'scheduled' ? (
                   <div className="ss-form__grid">
                     <label className="ss-label">
                       {t.startDate}
@@ -2086,6 +2137,7 @@ export function CreateEventPage({ locale }: { locale: Locale }) {
                 ) : (
                   <label className="ss-label">
                     {t.durationQuestion}
+                    <span className="ss-label__hint">{memberEventCopy[locale].instantHint}</span>
                     <select
                       name="durationMinutes"
                       value={durationMinutes}
@@ -2132,21 +2184,7 @@ export function CreateEventPage({ locale }: { locale: Locale }) {
                   <Note>{hostingModeText(locale).sealedSuggestion}</Note>
                 ) : null}
                 {hostingMode === 'direct_venue' ? (
-                  <>
-                    <label className="ss-label">
-                      {t.venue}
-                      <input name="venueName" required maxLength={160} suppressHydrationWarning />
-                    </label>
-                    <label className="ss-label">
-                      {t.address}
-                      <textarea
-                        name="addressText"
-                        rows={2}
-                        maxLength={500}
-                        suppressHydrationWarning
-                      />
-                    </label>
-                  </>
+                  <EventVenueFields locale={locale} search={simpleMember} />
                 ) : null}
               </fieldset>
               <fieldset className="ss-fieldset">
@@ -2157,12 +2195,16 @@ export function CreateEventPage({ locale }: { locale: Locale }) {
                     name="capacity"
                     type="number"
                     min={1}
-                    defaultValue={30}
+                    max={capacityLimit}
+                    value={plannedCapacity}
                     required
                     suppressHydrationWarning
                     onChange={(event) => setPlannedCapacity(Number(event.target.value) || 0)}
                   />
                 </label>
+                {capacityLimit === 4 ? (
+                  <p className="ss-label__hint">{memberEventCopy[locale].capacity}</p>
+                ) : null}
                 <p className="ss-label__hint">
                   {t.free}. {t.paidSoon}
                 </p>
@@ -2199,7 +2241,11 @@ export function CreateEventPage({ locale }: { locale: Locale }) {
                 </div>
               </fieldset>
               <div className="ss-form__actions">
-                <button type="submit" className="ss-button ss-button--primary" disabled={busy}>
+                <button
+                  type="submit"
+                  className="ss-button ss-button--primary"
+                  disabled={busy || !ready}
+                >
                   {busy ? t.saving : t.save}
                 </button>
               </div>
@@ -2749,6 +2795,8 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
   const [busy, setBusy] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [forbidden, setForbidden] = useState(false);
+  const [editSchedule, setEditSchedule] = useState(false);
+  const [editHostingMode, setEditHostingMode] = useState<EventHostingMode>('direct_venue');
 
   async function load() {
     try {
@@ -2765,6 +2813,8 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
       ]);
       setForbidden(false);
       setEvent(next);
+      setEditHostingMode(next.hostingMode);
+      setEditSchedule(false);
       setParticipants(confirmed);
       setWaitlist(waiting);
     } catch {
@@ -2788,7 +2838,7 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
   }, [event?.publicId, event?.viewerCanManageParticipants, forbidden]);
 
   async function handleCoverUpload(file: File) {
-    if (!event?.viewerCanEdit || uploadingCover) return;
+    if (!event?.viewerCanUploadCover || uploadingCover) return;
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
       setError('JPG, PNG veya WebP seçin.');
       return;
@@ -2829,18 +2879,48 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
 
   async function save(formEvent: FormEvent<HTMLFormElement>) {
     formEvent.preventDefault();
-    if (!event?.viewerCanEdit) return;
+    if (!event?.viewerCanEdit || busy) return;
     const form = new FormData(formEvent.currentTarget);
+    setBusy(true);
+    setError(null);
     setSaved(false);
     try {
-      const hostingMode = String(
-        form.get('hostingMode') ?? event?.hostingMode ?? 'direct_venue',
-      ) as EventHostingMode;
+      const hostingMode = editHostingMode;
+      const schedule =
+        editSchedule && event.viewerCanEditSchedule
+          ? event.viewerUsesSimpleSchedule
+            ? memberSchedule(form)
+            : Object.fromEntries(
+                ['startsAt', 'endsAt', 'registrationDeadline'].map((key) => [
+                  key,
+                  new Date(`${String(form.get(key))}+03:00`).toISOString(),
+                ]),
+              )
+          : {};
+      const changedSchedule = Object.fromEntries(
+        Object.entries(schedule).filter(
+          ([key, value]) =>
+            new Date(value).getTime() !==
+            new Date(event[key as 'startsAt' | 'endsAt' | 'registrationDeadline']).getTime(),
+        ),
+      );
       await updateEvent(slug, {
         title: String(form.get('title') ?? ''),
         description: String(form.get('description') ?? ''),
+        summary: String(form.get('summary') || '') || null,
+        agendaText: String(form.get('agendaText') || '') || null,
+        participantNotes: String(form.get('participantNotes') || '') || null,
+        contactName: String(form.get('contactName') || '') || null,
+        contactPhone: String(form.get('contactPhone') || '') || null,
+        contactEmail: String(form.get('contactEmail') || '') || null,
+        contactUrl: String(form.get('contactUrl') || '') || null,
+        publicParticipantList: form.get('publicParticipantList') === 'on',
+        ...changedSchedule,
+        ...(event.viewerCanEditCapacity && Number(form.get('capacity')) !== event.capacity
+          ? { capacity: Number(form.get('capacity')) }
+          : {}),
         categorySlug: String(form.get('categorySlug') ?? ''),
-        hostingMode,
+        ...(hostingMode !== event.hostingMode ? { hostingMode } : {}),
         venueName: hostingMode === 'direct_venue' ? String(form.get('venueName') ?? '') : null,
         addressText:
           hostingMode === 'direct_venue' ? String(form.get('addressText') || '') || null : null,
@@ -2850,6 +2930,21 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
       setSaved(true);
     } catch (caught) {
       setError(eventFormError(locale, caught, t.error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resubmit() {
+    if (!event?.viewerCanSubmit || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setEvent(await submitEvent(slug));
+    } catch (caught) {
+      setError(eventFormError(locale, caught, t.error));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -2922,7 +3017,27 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
       </header>
 
       {error ? <InlineAlert>{error}</InlineAlert> : null}
-      {saved ? <InlineAlert tone="success">{messages.profile.saveSuccess}</InlineAlert> : null}
+      {saved ? (
+        <InlineAlert tone="success">
+          {locale === 'tr'
+            ? 'Etkinlik değişiklikleri kaydedildi.'
+            : locale === 'de'
+              ? 'Die Änderungen am Event wurden gespeichert.'
+              : 'Event changes saved.'}
+        </InlineAlert>
+      ) : null}
+      {event?.rejectionReason && ['rejected', 'changes_requested'].includes(event.status) ? (
+        <InlineAlert>
+          <strong>
+            {locale === 'tr'
+              ? 'Yönetim gerekçesi: '
+              : locale === 'de'
+                ? 'Begründung: '
+                : 'Review reason: '}
+          </strong>
+          {event.rejectionReason}
+        </InlineAlert>
+      ) : null}
 
       {event ? (
         <>
@@ -2948,38 +3063,52 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
               <EventHostingRoundSetup locale={locale} event={event} />
 
               <Panel>
-                <PanelHead title={t.coverImage} description={t.coverImageHint} />
+                <PanelHead
+                  title={t.coverImage}
+                  description={memberEventCopy[locale].optionalCover}
+                />
                 <PanelBody>
+                  {event.viewerCanUploadCover ? (
+                    <UploadGuidance kind="event" locale={locale} />
+                  ) : null}
                   <div className="event-manage-cover">
                     <div className="event-manage-cover__preview">
                       <img src={event.coverUrl || DEFAULT_EVENT_COVER} alt={event.title} />
                     </div>
-                    <div className="ss-btn-row" style={{ marginTop: '0.75rem' }}>
-                      <label className="ss-button ss-button--secondary ss-button--sm">
-                        {uploadingCover ? t.saving : event.coverUrl ? t.changeCover : t.uploadCover}
-                        <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp"
-                          style={{ display: 'none' }}
-                          disabled={uploadingCover}
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            if (file) void handleCoverUpload(file);
-                            e.target.value = '';
-                          }}
-                        />
-                      </label>
-                      {event.coverUrl ? (
-                        <button
-                          type="button"
-                          className="ss-button ss-button--ghost ss-button--sm"
-                          disabled={uploadingCover}
-                          onClick={() => void handleCoverRemove()}
-                        >
-                          {t.removeCover}
-                        </button>
-                      ) : null}
-                    </div>
+                    {event.viewerCanUploadCover ? (
+                      <div className="ss-btn-row" style={{ marginTop: '0.75rem' }}>
+                        <label className="ss-button ss-button--secondary ss-button--sm">
+                          {uploadingCover
+                            ? t.saving
+                            : event.coverUrl && event.coverUrl !== DEFAULT_EVENT_COVER
+                              ? t.changeCover
+                              : t.uploadCover}
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            style={{ display: 'none' }}
+                            disabled={uploadingCover}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) void handleCoverUpload(file);
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                        {event.coverUrl && event.coverUrl !== DEFAULT_EVENT_COVER ? (
+                          <button
+                            type="button"
+                            className="ss-button ss-button--ghost ss-button--sm"
+                            disabled={uploadingCover}
+                            onClick={() => void handleCoverRemove()}
+                          >
+                            {t.removeCover}
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <Note>{memberEventCopy[locale].defaultCover}</Note>
+                    )}
                   </div>
                 </PanelBody>
               </Panel>
@@ -2993,6 +3122,10 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
                       <input name="title" defaultValue={event.title} suppressHydrationWarning />
                     </label>
                     <label className="ss-label">
+                      {t.summary}
+                      <input name="summary" maxLength={280} defaultValue={event.summary ?? ''} />
+                    </label>
+                    <label className="ss-label">
                       {t.description}
                       <textarea
                         name="description"
@@ -3000,6 +3133,111 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
                         defaultValue={event.description}
                         suppressHydrationWarning
                       />
+                    </label>
+                    <label className="ss-label">
+                      {t.whatHappens}
+                      <textarea
+                        name="agendaText"
+                        rows={5}
+                        maxLength={4000}
+                        defaultValue={event.agendaText ?? ''}
+                      />
+                    </label>
+                    <label className="ss-label">
+                      {t.notes}
+                      <textarea
+                        name="participantNotes"
+                        rows={3}
+                        maxLength={2000}
+                        defaultValue={event.participantNotes ?? ''}
+                      />
+                    </label>
+                    <fieldset className="ss-fieldset">
+                      <legend>{t.when}</legend>
+                      <p>
+                        {formatDateTime(event.startsAt, locale)} –{' '}
+                        {formatDateTime(event.endsAt, locale)}
+                      </p>
+                      {event.viewerCanEditSchedule ? (
+                        <label className="ss-check">
+                          <input
+                            type="checkbox"
+                            checked={editSchedule}
+                            onChange={(e) => setEditSchedule(e.target.checked)}
+                          />
+                          {locale === 'tr'
+                            ? 'Tarih ve saati değiştir'
+                            : locale === 'de'
+                              ? 'Datum und Uhrzeit ändern'
+                              : 'Change the schedule'}
+                        </label>
+                      ) : null}
+                      {event.hasHostingCommitment && !event.viewerCanEditCapacity ? (
+                        <Note>{memberEventCopy[locale].locked}</Note>
+                      ) : null}
+                      {editSchedule && event.viewerCanEditSchedule ? (
+                        event.viewerUsesSimpleSchedule ? (
+                          <SimpleEventSchedule
+                            locale={locale}
+                            startsAt={event.startsAt}
+                            endsAt={event.endsAt}
+                          />
+                        ) : (
+                          <div className="ss-form__grid">
+                            {(['startsAt', 'endsAt', 'registrationDeadline'] as const).map(
+                              (key) => (
+                                <label className="ss-label" key={key}>
+                                  {key === 'startsAt'
+                                    ? t.startsAt
+                                    : key === 'endsAt'
+                                      ? t.endsAt
+                                      : t.deadline}
+                                  <input
+                                    name={key}
+                                    type="datetime-local"
+                                    required
+                                    defaultValue={new Date(
+                                      new Date(event[key]).getTime() + 3 * 3600000,
+                                    )
+                                      .toISOString()
+                                      .slice(0, 16)}
+                                  />
+                                </label>
+                              ),
+                            )}
+                            <p className="ss-label__hint">
+                              {locale === 'tr'
+                                ? 'Saatler Türkiye saatidir.'
+                                : locale === 'de'
+                                  ? 'Zeiten gelten für die Türkei.'
+                                  : 'Times are in Turkey time.'}
+                            </p>
+                          </div>
+                        )
+                      ) : null}
+                    </fieldset>
+                    <label className="ss-label">
+                      {t.capacity}
+                      <input
+                        name="capacity"
+                        type="number"
+                        min={Math.max(1, event.confirmedCount)}
+                        max={event.viewerCapacityLimit ?? 100000}
+                        defaultValue={event.capacity}
+                        disabled={!event.viewerCanEditCapacity}
+                        required
+                      />
+                    </label>
+                    {event.viewerCapacityLimit === 4 ? (
+                      <p className="ss-label__hint">{memberEventCopy[locale].capacity}</p>
+                    ) : null}
+                    <label className="ss-check">
+                      <input
+                        type="checkbox"
+                        name="publicParticipantList"
+                        defaultChecked={event.publicParticipantList}
+                      />
+                      {t.publicList}
                     </label>
                     <div className="ss-form__grid">
                       <label className="ss-label">
@@ -3028,7 +3266,9 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
                         {hostingModeText(locale).label}
                         <select
                           name="hostingMode"
-                          defaultValue={event.hostingMode}
+                          value={editHostingMode}
+                          onChange={(e) => setEditHostingMode(e.target.value as EventHostingMode)}
+                          disabled={event.status === 'published'}
                           suppressHydrationWarning
                         >
                           <option value="no_venue">{hostingModeText(locale).noVenue}</option>
@@ -3046,22 +3286,15 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
                         </select>
                         <span className="ss-label__hint">{hostingModeText(locale).choiceHint}</span>
                       </label>
-                      <label className="ss-label">
-                        {t.venue}
-                        <input
-                          name="venueName"
-                          defaultValue={event.venueName ?? ''}
-                          suppressHydrationWarning
+                      {editHostingMode === 'direct_venue' ? (
+                        <EventVenueFields
+                          key={`${event.publicId}:${event.venueName}:${event.addressText}`}
+                          locale={locale}
+                          initialVenue={event.venueName ?? ''}
+                          initialAddress={event.addressText ?? ''}
+                          search={event.viewerUsesSimpleSchedule}
                         />
-                      </label>
-                      <label className="ss-label">
-                        {t.address}
-                        <input
-                          name="addressText"
-                          defaultValue={event.addressText ?? ''}
-                          suppressHydrationWarning
-                        />
-                      </label>
+                      ) : null}
                     </div>
                     {event.organizer.type !== 'user' &&
                     event.confirmedCount >= 10 &&
@@ -3084,10 +3317,67 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
                         <option value="ticket">{t.attendanceModeTicket}</option>
                       </select>
                     </label>
+                    <fieldset className="ss-fieldset">
+                      <legend>{t.contact}</legend>
+                      <div className="ss-form__grid">
+                        <label className="ss-label">
+                          {t.contactName}
+                          <input
+                            name="contactName"
+                            maxLength={120}
+                            defaultValue={event.contactName ?? ''}
+                          />
+                        </label>
+                        <label className="ss-label">
+                          {t.contactPhone}
+                          <input
+                            name="contactPhone"
+                            maxLength={40}
+                            defaultValue={event.contactPhone ?? ''}
+                          />
+                        </label>
+                        <label className="ss-label">
+                          {t.contactEmail}
+                          <input
+                            name="contactEmail"
+                            type="email"
+                            maxLength={320}
+                            defaultValue={event.contactEmail ?? ''}
+                          />
+                        </label>
+                        <label className="ss-label">
+                          {t.contactWeb}
+                          <input
+                            name="contactUrl"
+                            type="url"
+                            maxLength={500}
+                            defaultValue={event.contactUrl ?? ''}
+                          />
+                        </label>
+                      </div>
+                    </fieldset>
                     <div className="ss-form__actions">
-                      <button type="submit" className="ss-button ss-button--primary">
-                        {t.save}
+                      <button
+                        type="submit"
+                        className="ss-button ss-button--primary"
+                        disabled={busy}
+                      >
+                        {busy ? t.saving : t.save}
                       </button>
+                      {event.viewerCanSubmit ? (
+                        <button
+                          type="button"
+                          className="ss-button ss-button--secondary"
+                          disabled={busy}
+                          onClick={() => void resubmit()}
+                        >
+                          {locale === 'tr'
+                            ? 'Kaydedilen düzeltmeleri onaya gönder'
+                            : locale === 'de'
+                              ? 'Gespeicherte Änderungen zur Prüfung senden'
+                              : 'Submit saved changes for review'}
+                        </button>
+                      ) : null}
                     </div>
                   </form>
                 </PanelBody>

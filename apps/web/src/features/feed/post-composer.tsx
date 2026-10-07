@@ -1,5 +1,7 @@
 'use client';
 
+import { UploadGuidance } from '../uploads/upload-guidance';
+
 import {
   POST_BUSINESS_TAG_MAX_ITEMS,
   POST_BODY_MAX_LENGTH,
@@ -31,7 +33,7 @@ import {
 } from '../../components/icons';
 import { InlineAlert, UserAvatar } from '../../components/ui';
 import { SOCIAL_EMOJIS } from '../../components/emoji-options';
-import type { Messages } from '../locale';
+import type { Locale, Messages } from '../locale';
 import {
   FeedApiError,
   fetchBusinessTagOptions,
@@ -60,6 +62,7 @@ type SelectedMedia = {
 };
 
 export interface PostComposerProps {
+  locale: Locale;
   messages: Messages;
   viewer: { displayName: string; avatarUrl: string | null };
   /** Media limit comes from the backend premium entitlement. */
@@ -79,6 +82,7 @@ export interface PostComposerProps {
 }
 
 export function PostComposer({
+  locale,
   messages,
   viewer,
   mediaLimit,
@@ -468,6 +472,7 @@ export function PostComposer({
 
       {extra}
 
+      <UploadGuidance kind="post" locale={locale} />
       <div className="composer__bar">
         <label
           className={`composer__tool${showToolLabels ? ' composer__tool--labeled' : ''}`}

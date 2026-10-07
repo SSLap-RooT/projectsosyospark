@@ -14,11 +14,15 @@ import {
   selectEventHostRequestSchema,
   submitEventHostingOfferRequestSchema,
   submitSealedHostingBidRequestSchema,
+  updateEventHostingRoundRequestSchema,
+  requestEventHostingRoundReopenSchema,
   type CreateEventHostingRoundRequest,
   type SelectEventHostRequest,
   type SubmitEventHostingOfferRequest,
   type SubmitSealedHostingBidRequest,
+  type UpdateEventHostingRoundRequest,
 } from '@sosyospark/contracts';
+import { hostingReviewRequestSchema } from '@sosyospark/contracts/auctions';
 
 export class EventHostingApiError extends Error {
   constructor(
@@ -93,11 +97,57 @@ export async function createHostingRound(input: CreateEventHostingRoundRequest) 
   ).round;
 }
 
-export async function openHostingRound(publicId: string, reason?: string, closesAt?: string) {
+export async function openHostingRound(publicId: string, reason?: string) {
   return eventHostingRoundResponseSchema.parse(
     await request(`/api/v1/event-hosting/rounds/${publicId}/open`, {
       method: 'POST',
-      body: JSON.stringify({ reason, adminOverride: false, closesAt }),
+      body: JSON.stringify({ reason, adminOverride: false }),
+    }),
+  ).round;
+}
+
+export async function requestHostingRoundReopen(
+  publicId: string,
+  reason: string,
+  closesAt: string,
+) {
+  return eventHostingRoundResponseSchema.parse(
+    await request(`/api/v1/event-hosting/rounds/${publicId}/request-reopen`, {
+      method: 'POST',
+      body: JSON.stringify(requestEventHostingRoundReopenSchema.parse({ reason, closesAt })),
+    }),
+  ).round;
+}
+
+export async function updateHostingRound(publicId: string, input: UpdateEventHostingRoundRequest) {
+  return eventHostingRoundResponseSchema.parse(
+    await request(`/api/v1/event-hosting/rounds/${publicId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updateEventHostingRoundRequestSchema.parse(input)),
+    }),
+  ).round;
+}
+
+export async function resubmitHostingRound(publicId: string) {
+  return eventHostingRoundResponseSchema.parse(
+    await request(`/api/v1/event-hosting/rounds/${publicId}/resubmit`, {
+      method: 'POST',
+      body: '{}',
+    }),
+  ).round;
+}
+
+export async function reviewHostingRound(
+  publicId: string,
+  decision: 'approve' | 'request-changes' | 'reject',
+  reason?: string,
+) {
+  return eventHostingRoundResponseSchema.parse(
+    await request(`/api/v1/admin/event-hosting/rounds/${publicId}/review`, {
+      method: 'POST',
+      body: JSON.stringify(
+        hostingReviewRequestSchema.parse({ decision, reason: reason?.trim() || undefined }),
+      ),
     }),
   ).round;
 }

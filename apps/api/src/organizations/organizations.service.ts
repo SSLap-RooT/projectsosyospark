@@ -1,3 +1,4 @@
+import { PROFILE_IMAGE_MAX_BYTES } from '@sosyospark/contracts';
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { ApiEnv } from '@sosyospark/config';
 import type {
@@ -26,7 +27,6 @@ import type { ViewerScope } from '../locations/viewer-scope.js';
 import { ModerationService } from '../moderation/moderation.service.js';
 import { validateAndCleanImage } from '../posts/image-safety.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
-import { SystemMessagesService } from '../system-messages/system-messages.service.js';
 import { API_ENV } from '../tokens.js';
 import { normalizeEmail } from '../auth/lib/normalize-email.js';
 import { validateOrganizationDocument } from './document-safety.js';
@@ -58,7 +58,6 @@ export class OrganizationsService {
     @Inject(ObjectStorageService) private readonly storage: ObjectStorageService,
     @Inject(API_ENV) private readonly env: ApiEnv,
     @Inject(ModerationService) private readonly moderation: ModerationService,
-    @Inject(SystemMessagesService) private readonly systemMessages: SystemMessagesService,
   ) {}
 
   async create(userId: string, input: CreateOrganizationRequest): Promise<OrganizationManage> {
@@ -424,29 +423,6 @@ export class OrganizationsService {
     action: 'approve' | 'reject' | 'request-changes' | 'suspend' | 'close',
     input: OrganizationDecisionRequest,
   ) {
-    const rows = await this.organizations.profilesForAdmin(publicId, scope.userId);
-    if (rows.length === 0 || !rows.every((row) => canAdminModerateOrganization(scope, row))) {
-      throw notFound();
-    }
-    const first = rows[0]!;
-    const org = await this.organizations.organizationType(publicId);
-    if (!org) throw notFound();
-    const expectedStatus: OrganizationStatus =
-      action === 'suspend' || action === 'close' ? 'active' : 'pending_approval';
-    if (
-      first.organizationStatus !== expectedStatus ||
-      !rows.every((row) => row.status === expectedStatus)
-    ) {
-      throw notFound();
-    }
-    if (action === 'approve') {
-      const ok = await this.organizations.requiredAcceptedDocumentExists(org.id, org.type);
-      if (!ok)
-        throw organizationError(
-          'ORGANIZATION_REQUIRED_DOCUMENT_NOT_ACCEPTED',
-          HttpStatus.BAD_REQUEST,
-        );
-    }
     const toStatus: OrganizationStatus =
       action === 'approve'
         ? 'active'
@@ -457,37 +433,7 @@ export class OrganizationsService {
             : action === 'suspend'
               ? 'suspended'
               : 'closed';
-    const orgTransition = {
-      organizationId: first.organizationId,
-      actorUserId: scope.userId,
-      toStatus,
-      now: new Date(),
-    };
-    if (input.reason) Object.assign(orgTransition, { reason: input.reason });
-    await this.organizations.transition(orgTransition);
-    for (const row of rows) {
-      const profileTransition = {
-        profileId: row.id,
-        actorUserId: scope.userId,
-        toStatus,
-        now: new Date(),
-      };
-      if (input.reason) Object.assign(profileTransition, { reason: input.reason });
-      await this.organizations.transition(profileTransition);
-    }
-    const message = organizationDecisionMessage(action, first.legalName, input.reason);
-    if (message) {
-      await this.systemMessages.create({
-        recipientUserId: org.ownerUserId,
-        templateKey: message.templateKey,
-        subject: message.subject,
-        body: message.body,
-        entityType: 'organization',
-        entityPublicId: publicId,
-        ctaLabel: 'Başvuruyu gör',
-        ctaPath: `/kuruluslarim/${publicId}/yonet`,
-      });
-    }
+    await this.organizations.adminDecision(scope, publicId, toStatus, input.reason?.trim() || null);
     return this.mustAdminManage(publicId, scope.userId);
   }
 
@@ -501,7 +447,7 @@ export class OrganizationsService {
     if (!doc || !canAdminModerateOrganization(scope, doc)) throw notFound();
     await this.organizations.reviewDocument(
       publicId,
-      scope.userId,
+      scope,
       action === 'accept' ? 'accepted' : 'rejected',
       input.reason ?? null,
       new Date(),
@@ -843,7 +789,7 @@ function toIso(value: Date | string | null): string | null {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }
 
-const ORGANIZATION_LOGO_MAX_BYTES = 5 * 1024 * 1024;
+const ORGANIZATION_LOGO_MAX_BYTES = PROFILE_IMAGE_MAX_BYTES;
 
 function normalizeOrgImageContentType(
   value: string | undefined,
@@ -861,33 +807,4 @@ function notFound() {
 
 function organizationError(code: string, status: HttpStatus) {
   return new HttpException({ code, message: code }, status);
-}
-
-function organizationDecisionMessage(
-  action: 'approve' | 'reject' | 'request-changes' | 'suspend' | 'close',
-  legalName: string,
-  reason?: string,
-) {
-  if (action === 'approve') {
-    return {
-      templateKey: 'organization_approved' as const,
-      subject: 'İşletme başvurunuz onaylandı',
-      body: `"${legalName}" başvurunuz incelendi ve onaylandı. Profiliniz artık konumunuzdaki üyeler tarafından görülebilir.`,
-    };
-  }
-  if (action === 'reject') {
-    return {
-      templateKey: 'organization_rejected' as const,
-      subject: 'İşletme başvurunuz reddedildi',
-      body: `"${legalName}" başvurunuz reddedildi.${reason ? ` Gerekçe: ${reason}` : ''} Gerekli belgelerle yeniden başvurabilirsiniz.`,
-    };
-  }
-  if (action === 'request-changes') {
-    return {
-      templateKey: 'organization_changes_requested' as const,
-      subject: 'Başvurunuz için ek belge gerekli',
-      body: `"${legalName}" başvurunuz için ek bilgi veya belge istendi.${reason ? ` Not: ${reason}` : ''} Lütfen işletme yönetiminden güncelleyin.`,
-    };
-  }
-  return null;
 }

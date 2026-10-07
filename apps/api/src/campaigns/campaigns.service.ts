@@ -14,7 +14,6 @@ import type { ViewerScope } from '../locations/viewer-scope.js';
 import { canAdminModerateOrganization } from '../organizations/organization-policy.js';
 import { CAMPAIGN_IMAGE_MAX_BYTES, createCampaignCoverImage } from '../posts/image-derivatives.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
-import { SystemMessagesService } from '../system-messages/system-messages.service.js';
 import { RateLimitService } from '../auth/rate-limit.service.js';
 import { BadgesService } from '../badges/badges.service.js';
 import { DATABASE_CLIENT } from '../tokens.js';
@@ -77,7 +76,6 @@ export class CampaignsService {
   constructor(
     @Inject(DATABASE_CLIENT) private readonly database: DatabaseClient,
     @Inject(ObjectStorageService) private readonly storage: ObjectStorageService,
-    @Inject(SystemMessagesService) private readonly systemMessages: SystemMessagesService,
     @Inject(RateLimitService) private readonly rateLimit: RateLimitService,
     @Inject(BadgesService) private readonly badges: BadgesService,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
@@ -299,6 +297,7 @@ export class CampaignsService {
     const campaign = await this.requireManageable(userId, publicId, [
       'draft',
       'rejected',
+      'changes_requested',
       'approved',
       'active',
       'paused',
@@ -321,7 +320,9 @@ export class CampaignsService {
     }
     const next = ['approved', 'active', 'paused', 'pending_approval'].includes(campaign.status)
       ? 'pending_approval'
-      : 'draft';
+      : campaign.status === 'changes_requested'
+        ? 'changes_requested'
+        : 'draft';
     await this.database.sql.begin(async (sql) => {
       const changed = await sql<{ id: string }[]>`
       update promo_campaigns set
@@ -337,7 +338,7 @@ export class CampaignsService {
         starts_at = coalesce(${input.startsAt ?? null}::timestamptz, starts_at),
         ends_at = coalesce(${input.endsAt ?? null}::timestamptz, ends_at),
         status = ${next},
-        rejection_reason = null,
+        rejection_reason = case when ${next} = 'changes_requested' then rejection_reason else null end,
         submitted_at = case when ${next} = 'pending_approval' then now() else submitted_at end,
         approved_at = null, approved_by_user_id = null, revision = revision + 1,
         updated_at = now()
@@ -355,7 +356,11 @@ export class CampaignsService {
   }
 
   async submit(userId: string, publicId: string) {
-    const campaign = await this.requireManageable(userId, publicId, ['draft', 'rejected']);
+    const campaign = await this.requireManageable(userId, publicId, [
+      'draft',
+      'rejected',
+      'changes_requested',
+    ]);
     await this.transition(campaign, 'pending_approval', userId, null, {
       submitted: true,
     });
@@ -384,6 +389,7 @@ export class CampaignsService {
     const campaign = await this.requireManageable(userId, publicId, [
       'draft',
       'rejected',
+      'changes_requested',
       'paused',
       'approved',
       'active',
@@ -401,6 +407,7 @@ export class CampaignsService {
     const campaign = await this.requireManageable(userId, publicId, [
       'draft',
       'rejected',
+      'changes_requested',
       'pending_approval',
       'approved',
       'paused',
@@ -427,12 +434,15 @@ export class CampaignsService {
       await this.database.sql.begin(async (sql) => {
         const next = ['active', 'approved', 'paused', 'pending_approval'].includes(campaign.status)
           ? 'pending_approval'
-          : 'draft';
+          : campaign.status === 'changes_requested'
+            ? 'changes_requested'
+            : 'draft';
         const changed = await sql<{ id: string }[]>`
           update promo_campaigns
           set image_storage_key = ${key}, status = ${next}, revision = revision + 1,
             submitted_at = case when ${next} = 'pending_approval' then now() else submitted_at end,
-            approved_at = null, approved_by_user_id = null, rejection_reason = null, updated_at = now()
+            approved_at = null, approved_by_user_id = null,
+            rejection_reason = case when ${next} = 'changes_requested' then rejection_reason else null end, updated_at = now()
           where id = ${campaign.id} and status = ${campaign.status} and revision = ${campaign.revision}
           returning id
         `;
@@ -593,60 +603,35 @@ export class CampaignsService {
       approvedBy: scope.userId,
     });
     await this.refreshStates();
-    const owner = (
-      await this.database.sql<{ user_id: string }[]>`
-        select om.user_id
-        from organization_memberships om
-        where om.organization_id = ${campaign.organization_id}
-          and om.role = 'owner' and om.status = 'active'
-        limit 1
-      `
-    )[0];
-    if (owner) {
-      await this.systemMessages.create({
-        recipientUserId: owner.user_id,
-        templateKey: 'campaign_approved',
-        subject: 'Kampanyanız onaylandı',
-        body: `"${campaign.title}" kampanyanız incelenerek onaylandı. Aktif tarih aralığında üyeler kampanyaya katılabilir.`,
-        entityType: 'promo_campaign',
-        entityPublicId: campaign.public_id,
-        ctaLabel: 'Kampanyayı gör',
-        ctaPath: `/kuruluslarim/${campaign.organization_public_id}/kampanyalar`,
-      });
-    }
     return this.byPublicId(publicId, scope.userId).then((row) => ({
       campaign: campaignDto(row!, scope.userId, true),
     }));
   }
 
   async reject(scope: ViewerScope, publicId: string, reason: string, revision: number) {
+    return this.requestReviewCorrection(scope, publicId, reason, revision, 'rejected');
+  }
+
+  async requestChanges(scope: ViewerScope, publicId: string, reason: string, revision: number) {
+    return this.requestReviewCorrection(scope, publicId, reason, revision, 'changes_requested');
+  }
+
+  private async requestReviewCorrection(
+    scope: ViewerScope,
+    publicId: string,
+    reason: string,
+    revision: number,
+    decision: 'rejected' | 'changes_requested',
+  ) {
+    const cleanReason = reason.trim();
+    if (cleanReason.length < 3)
+      throwCampaign('REASON_REQUIRED', 'Düzeltme veya ret gerekçesini yazın.', 400);
     const campaign = await this.requireReviewable(scope, publicId, ['pending_approval']);
     if (revision !== campaign.revision)
       throwCampaign('CAMPAIGN_CHANGED', 'Campaign changed; review the latest version', 409);
-    await this.transition(campaign, 'rejected', scope.userId, reason, {
-      rejectionReason: reason,
+    await this.transition(campaign, decision, scope.userId, cleanReason, {
+      rejectionReason: cleanReason,
     });
-    const owner = (
-      await this.database.sql<{ user_id: string }[]>`
-        select om.user_id
-        from organization_memberships om
-        where om.organization_id = ${campaign.organization_id}
-          and om.role = 'owner' and om.status = 'active'
-        limit 1
-      `
-    )[0];
-    if (owner) {
-      await this.systemMessages.create({
-        recipientUserId: owner.user_id,
-        templateKey: 'campaign_rejected',
-        subject: 'Kampanyanız reddedildi',
-        body: `"${campaign.title}" kampanyanız reddedildi. Gerekçe: ${reason}`,
-        entityType: 'promo_campaign',
-        entityPublicId: campaign.public_id,
-        ctaLabel: 'Kampanyayı düzenle',
-        ctaPath: `/kuruluslarim/${campaign.organization_public_id}/kampanyalar`,
-      });
-    }
     return this.byPublicId(publicId, scope.userId).then((row) => ({
       campaign: campaignDto(row!, scope.userId, true),
     }));
@@ -805,7 +790,7 @@ export class CampaignsService {
     reason: string | null,
     extra?: { submitted?: boolean; approvedBy?: string; rejectionReason?: string },
   ) {
-    await this.database.sql.begin(async (sql) => {
+    const notices = await this.database.sql.begin(async (sql) => {
       const changed = await sql<{ id: string }[]>`
       update promo_campaigns set
         status = ${to}, revision = revision + 1,
@@ -823,7 +808,65 @@ export class CampaignsService {
       insert into promo_campaign_status_history (campaign_id, from_status, to_status, actor_user_id, reason)
       values (${campaign.id}, ${campaign.status}, ${to}, ${actorUserId}, ${reason})
       `;
+      if (
+        campaign.status !== 'pending_approval' ||
+        !['approved', 'active', 'rejected', 'changes_requested'].includes(to)
+      )
+        return [];
+      const recipients = await sql<{ user_id: string }[]>`
+        select o.owner_user_id as user_id from organizations o where o.id = ${campaign.organization_id}
+        union select pc.created_by_user_id from promo_campaigns pc where pc.id = ${campaign.id}
+        union select om.user_id from organization_memberships om
+          where om.organization_id = ${campaign.organization_id} and om.status = 'active'
+            and om.role in ('owner', 'admin')
+            and (om.profile_id is null or om.profile_id = ${campaign.organization_profile_id})
+      `;
+      const decision = to === 'active' ? 'approved' : to;
+      const targetPath = `/kuruluslarim/${campaign.organization_public_id}/kampanyalar`;
+      const notices = await this.notifications.createDecisionInTransaction(sql, {
+        recipientUserIds: recipients.map((recipient) => recipient.user_id),
+        actorUserId,
+        type: 'organization_campaign',
+        entityType: 'promo_campaign',
+        entityPublicId: campaign.public_id,
+        decision,
+        reason,
+        title: campaign.title,
+        targetPath,
+        dedupeKey: `campaign.review:${campaign.public_id}:${campaign.revision}:${to}`,
+      });
+      // Keep the existing system inbox entry without producing a second notification.
+      // The decision and both user-visible records must commit together.
+      if (notices.length) {
+        const approved = decision === 'approved';
+        const subject = approved
+          ? 'Kampanyanız onaylandı'
+          : decision === 'changes_requested'
+            ? 'Kampanyanızda düzeltme istendi'
+            : 'Kampanyanız reddedildi';
+        const body = approved
+          ? `"${campaign.title}" kampanyanız incelenerek onaylandı. Aktif tarih aralığında üyeler kampanyaya katılabilir.`
+          : `"${campaign.title}" kampanyanız için yönetim kararı: ${subject}. Gerekçe: ${reason}`;
+        const templateKey = approved
+          ? 'campaign_approved'
+          : decision === 'changes_requested'
+            ? 'moderation_decision'
+            : 'campaign_rejected';
+        await sql`
+          insert into system_messages (
+            recipient_user_id, template_key, subject, body, sender_label,
+            entity_type, entity_public_id, cta_label, cta_path, metadata_json
+          )
+          select u.id, ${templateKey}, ${subject}, ${body}, 'SosyoSpark',
+            'promo_campaign', ${campaign.public_id},
+            ${approved ? 'Kampanyayı gör' : 'Kampanyayı düzenle'}, ${targetPath},
+            ${JSON.stringify({ reviewDecision: decision, reason })}::jsonb
+          from users u where u.id in ${sql(notices.map((notice) => notice.recipient_user_id))}
+        `;
+      }
+      return notices;
     });
+    this.notifications.announceCommitted(notices);
   }
 
   private async recordHistory(
