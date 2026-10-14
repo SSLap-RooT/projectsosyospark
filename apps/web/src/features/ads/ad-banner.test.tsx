@@ -144,4 +144,36 @@ describe('AdBanner', () => {
     expect(screen.getByText(item.body)).toBeInTheDocument();
     expect(recordAdImpression).not.toHaveBeenCalled();
   });
+
+  it('opens the management target URL in a new tab when the ad has no business', () => {
+    const external: SponsoredFeedItem = {
+      ...item,
+      organizationSlug: '',
+      ctaPath: '',
+      targetUrl: 'https://ornek.example/kampanya',
+    };
+    render(<AdBanner item={external} messages={getMessages('tr')} locale="tr" />);
+    const link = screen.getByRole('link');
+    expect(link).toHaveAttribute('href', 'https://ornek.example/kampanya');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link.getAttribute('rel')).toContain('noopener');
+  });
+
+  it('falls back to the internal business page when no target URL is set', () => {
+    render(<AdBanner item={item} messages={getMessages('tr')} locale="tr" />);
+    const link = screen.getByRole('link');
+    expect(link.getAttribute('href')).toContain('sahil-kahve');
+    expect(link).not.toHaveAttribute('target', '_blank');
+  });
+
+  it('renders no link for unsafe target URLs', () => {
+    const unsafe: SponsoredFeedItem = {
+      ...item,
+      organizationSlug: '',
+      ctaPath: '',
+      targetUrl: 'javascript:alert(1)',
+    };
+    render(<AdBanner item={unsafe} messages={getMessages('tr')} locale="tr" />);
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
 });

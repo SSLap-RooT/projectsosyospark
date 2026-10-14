@@ -19,7 +19,15 @@ function initials(name: string): string {
 export function Avatar({ name, src, size = 'md', alt, className, ...props }: AvatarProps) {
   return (
     <span className={cn('ss-avatar', `ss-avatar--${size}`, className)} {...props}>
-      {src ? <img src={src} alt={alt ?? name} /> : <span aria-hidden="true">{initials(name)}</span>}
+      {src ? (
+        <img
+          src={src}
+          alt={alt ?? name}
+          style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 'inherit' }}
+        />
+      ) : (
+        <span aria-hidden="true">{initials(name)}</span>
+      )}
     </span>
   );
 }

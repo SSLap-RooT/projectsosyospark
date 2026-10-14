@@ -4,10 +4,18 @@ import { getStoryResponseSchema, type Story } from '@sosyospark/contracts';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatRelative } from '../../components/format';
-import { IconClose, IconTrash } from '../../components/icons';
+import { IconBookmark, IconClose, IconHeart, IconSend, IconTrash } from '../../components/icons';
 import { UserAvatar } from '../../components/ui';
 import { publicUserPath, storyPath } from '../auth/routes';
-import { deleteStory, FeedApiError } from './feed-api';
+import {
+  deleteStory,
+  FeedApiError,
+  likeStory,
+  saveStory,
+  shareStoryDm,
+  unlikeStory,
+  unsaveStory,
+} from './feed-api';
 import { getMessages, type Locale } from '../locale';
 
 const copy = {
@@ -38,6 +46,11 @@ export function StoryPage({
   const [index, setIndex] = useState(0);
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareRecipient, setShareRecipient] = useState('');
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareError, setShareError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const touchStartX = useRef<number | null>(null);
 
   const story = items[index] ?? null;
@@ -141,6 +154,80 @@ export function StoryPage({
     }
   }
 
+  function patchStory(publicId: string, patch: Partial<Story>) {
+    setItems((current) =>
+      current.map((item) => (item.publicId === publicId ? { ...item, ...patch } : item)),
+    );
+  }
+
+  async function onToggleLike() {
+    if (!story || busy) return;
+    setActionError(null);
+    setBusy(true);
+    try {
+      const result = story.likedByViewer
+        ? await unlikeStory(story.publicId)
+        : await likeStory(story.publicId);
+      patchStory(story.publicId, {
+        likedByViewer: result.liked,
+        likeCount: result.likeCount,
+      });
+    } catch {
+      setActionError(messages.feed.storyLikeError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onToggleSave() {
+    if (!story || busy) return;
+    setActionError(null);
+    setBusy(true);
+    try {
+      const result = story.savedByViewer
+        ? await unsaveStory(story.publicId)
+        : await saveStory(story.publicId);
+      patchStory(story.publicId, { savedByViewer: result.saved });
+    } catch {
+      setActionError(messages.feed.storySaveError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onShareSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!story || shareBusy) return;
+    const recipient = shareRecipient.trim();
+    if (!recipient) return;
+    setShareBusy(true);
+    setShareError(null);
+    try {
+      const lookup = await fetch(`/api/v1/users/${encodeURIComponent(recipient)}`, {
+        headers: { Accept: 'application/json' },
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      if (!lookup.ok) {
+        setShareError(messages.feed.storyShareError);
+        return;
+      }
+      const parsed = (await lookup.json()) as { user?: { userId?: string } };
+      const recipientUserId = parsed.user?.userId;
+      if (!recipientUserId) {
+        setShareError(messages.feed.storyShareError);
+        return;
+      }
+      await shareStoryDm(story.publicId, recipientUserId);
+      setShareOpen(false);
+      setShareRecipient('');
+    } catch {
+      setShareError(messages.feed.storyShareError);
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
   return (
     <main className="storyview">
       <div className="storyview__frame">
@@ -225,13 +312,105 @@ export function StoryPage({
               {t.missing}
             </p>
           ) : story ? (
-            <img src={story.media.url} alt="" />
+            story.media.mimeType.startsWith('video/') ? (
+              <video
+                key={story.publicId}
+                className="storyview__video"
+                src={story.media.url}
+                autoPlay
+                playsInline
+                muted
+                loop
+                controls={false}
+              />
+            ) : (
+              <img src={story.media.url} alt="" />
+            )
           ) : (
             <p className="storyview__notice">{t.loading}</p>
           )}
         </div>
 
         {story?.text ? <p className="storyview__text">{story.text}</p> : null}
+
+        {story && !story.viewerCanDelete ? (
+          <footer className="storyview__actions">
+            <button
+              type="button"
+              className={`storyview__icon${story.likedByViewer ? ' is-on' : ''}`}
+              onClick={() => void onToggleLike()}
+              disabled={busy}
+              aria-label={story.likedByViewer ? messages.feed.storyUnlike : messages.feed.storyLike}
+              aria-pressed={story.likedByViewer}
+            >
+              <IconHeart size={20} />
+              {story.likeCount > 0 ? (
+                <span className="storyview__count">{story.likeCount}</span>
+              ) : null}
+            </button>
+            <button
+              type="button"
+              className={`storyview__icon${story.savedByViewer ? ' is-on' : ''}`}
+              onClick={() => void onToggleSave()}
+              disabled={busy}
+              aria-label={story.savedByViewer ? messages.feed.storyUnsave : messages.feed.storySave}
+              aria-pressed={story.savedByViewer}
+            >
+              <IconBookmark size={20} />
+            </button>
+            <button
+              type="button"
+              className="storyview__icon"
+              onClick={() => setShareOpen(true)}
+              disabled={busy}
+              aria-label={messages.feed.storyShare}
+            >
+              <IconSend size={20} />
+            </button>
+          </footer>
+        ) : null}
+
+        {actionError ? (
+          <p className="storyview__notice storyview__notice--error" role="alert">
+            {actionError}
+          </p>
+        ) : null}
+
+        {shareOpen ? (
+          <div className="storyview__share" role="dialog" aria-modal="true">
+            <form className="storyview__share-card" onSubmit={(event) => void onShareSubmit(event)}>
+              <h2>{messages.feed.storyShareTitle}</h2>
+              <label htmlFor="story-share-recipient">{messages.feed.storySharePrompt}</label>
+              <input
+                id="story-share-recipient"
+                value={shareRecipient}
+                onChange={(event) => setShareRecipient(event.target.value)}
+                autoComplete="off"
+                autoFocus
+              />
+              {shareError ? <p className="storyview__share-error">{shareError}</p> : null}
+              <div className="storyview__share-actions">
+                <button
+                  type="button"
+                  className="ss-btn ss-btn--ghost"
+                  onClick={() => {
+                    setShareOpen(false);
+                    setShareError(null);
+                  }}
+                >
+                  {messages.feed.storyShareCancel}
+                </button>
+                <button
+                  type="submit"
+                  className="ss-btn ss-btn--primary"
+                  disabled={shareBusy || shareRecipient.trim().length === 0}
+                >
+                  {messages.feed.storyShareSend}
+                </button>
+              </div>
+            </form>
+          </div>
+        ) : null}
       </div>
     </main>
   );

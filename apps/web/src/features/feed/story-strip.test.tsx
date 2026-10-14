@@ -54,6 +54,8 @@ const user: SessionUser = {
     standardPostMediaLimit: 4,
     premiumPostMediaLimit: 4,
     showcaseEnabled: false,
+    dailyStoryLimit: 2,
+    adFree: false,
   },
   accountKind: 'member',
   managedOrganization: null,
@@ -84,6 +86,9 @@ function story(publicId: string, authorUserId = user.id): Story {
     viewerCount: 0,
     viewedByViewer: true,
     viewerCanDelete: authorUserId === user.id,
+    likeCount: 0,
+    likedByViewer: false,
+    savedByViewer: false,
     createdAt: '2026-08-15T10:00:00.000Z',
     expiresAt: '2026-08-16T10:00:00.000Z',
   };

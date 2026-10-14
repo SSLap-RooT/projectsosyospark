@@ -21,6 +21,8 @@ export const premiumEntitlementSummarySchema = z.object({
   standardPostMediaLimit: z.number().int().nonnegative(),
   premiumPostMediaLimit: z.number().int().nonnegative(),
   showcaseEnabled: z.boolean().default(true),
+  dailyStoryLimit: z.number().int().positive().default(2),
+  adFree: z.boolean().default(false),
 });
 
 export const premiumStatusResponseSchema = z.object({

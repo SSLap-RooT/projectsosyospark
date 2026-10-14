@@ -4,17 +4,22 @@ import { UploadGuidance } from '../uploads/upload-guidance';
 
 import type {
   SessionUser,
+  Story,
   UserBadge,
   UserSummary,
   ShowcaseItemsResponse,
+  PublicUserProfile,
 } from '@sosyospark/contracts';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ChangeEvent } from 'react';
+import { formatRelative } from '../../components/format';
 import {
   IconCalendar,
+  IconClock,
   IconEdit,
   IconGroups,
+  IconHash,
   IconImage,
   IconSettings,
   IconShoppingBag,
@@ -26,9 +31,11 @@ import {
   Panel,
   PanelBody,
   PanelHead,
+  RowSkeleton,
   TabStrip,
 } from '../../components/ui';
 import { ProfilePosts } from '../feed/profile-posts';
+import { fetchStoryArchive } from '../feed/feed-api';
 import type { Locale, Messages } from '../locale';
 import {
   ProfileEventsPanel,
@@ -46,7 +53,7 @@ import {
 import { fetchPublicShowcase } from '../showcase/showcase-api';
 import { ShowcaseGrid } from '../showcase/showcase-grid';
 import { uploadAvatar, uploadCover } from './api';
-import { authPath, myShowcasePath } from './routes';
+import { authPath, myShowcasePath, storyPath } from './routes';
 
 export interface ProfileViewProps {
   locale: Locale;
@@ -61,11 +68,14 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
   // Own profile is never privacy-restricted, so an empty list is the right default.
   const [friends, setFriends] = useState<UserSummary[]>([]);
-  const [tab, setTab] = useState<'posts' | 'about' | 'friends' | 'events' | 'groups' | 'showcase'>(
-    'posts',
-  );
+  const [tab, setTab] = useState<
+    'posts' | 'about' | 'friends' | 'events' | 'groups' | 'showcase' | 'stories' | 'interests'
+  >('posts');
+  const [stories, setStories] = useState<Story[] | null>(null);
+  const [ownInterests, setOwnInterests] = useState<PublicUserProfile['interests'] | null>(null);
   const [groups, setGroups] = useState<{ slug: string; name: string; memberCount: number }[]>([]);
   const [events, setEvents] = useState<
     {
@@ -89,9 +99,11 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
     if (!file || uploading) return;
     setUploading(true);
     setUploadError(null);
+    setUploadSuccess(null);
     try {
       const updated = await uploadCover(file);
       setProfile(updated.profile);
+      setUploadSuccess(messages.profile.uploadSuccess);
       router.refresh();
     } catch {
       setUploadError(messages.feed.mediaError);
@@ -124,9 +136,19 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
       .catch(() => undefined);
     void fetchPublicProfile(user.profile.username)
       .then((loaded) => {
-        if (active) setBadges(loaded.badges);
+        if (active) {
+          setBadges(loaded.badges);
+          setOwnInterests(loaded.interests ?? []);
+        }
       })
       .catch(() => undefined);
+    void fetchStoryArchive(user.profile.username)
+      .then((res) => {
+        if (active) setStories(res.stories);
+      })
+      .catch(() => {
+        if (active) setStories([]);
+      });
     void fetchPublicShowcase(user.profile.username)
       .then((data) => {
         if (active) setShowcaseData(data);
@@ -158,6 +180,7 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
     event.target.value = '';
     if (!file || uploading) return;
     setUploadError(null);
+    setUploadSuccess(null);
     setPreviewUrl((current) => {
       if (current) URL.revokeObjectURL(current);
       return URL.createObjectURL(file);
@@ -170,6 +193,7 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
         if (current) URL.revokeObjectURL(current);
         return null;
       });
+      setUploadSuccess(messages.profile.uploadSuccess);
       router.refresh();
     } catch {
       setUploadError(messages.feed.mediaError);
@@ -212,6 +236,18 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
       label: messages.social.tabGroups,
       active: tab === 'groups',
       onSelect: () => setTab('groups'),
+    },
+    {
+      id: 'stories' as const,
+      label: messages.social.tabStories,
+      active: tab === 'stories',
+      onSelect: () => setTab('stories'),
+    },
+    {
+      id: 'interests' as const,
+      label: messages.social.tabInterests,
+      active: tab === 'interests',
+      onSelect: () => setTab('interests'),
     },
     ...(hasShowcase
       ? [
@@ -313,7 +349,8 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
           <UploadGuidance id="profile-cover-guidance" kind="cover" locale={locale} />
         </div>
       </div>
-      {uploadError ? <InlineAlert>{uploadError}</InlineAlert> : null}
+      {uploadError ? <InlineAlert tone="danger">{uploadError}</InlineAlert> : null}
+      {uploadSuccess ? <InlineAlert tone="success">{uploadSuccess}</InlineAlert> : null}
 
       {tab === 'about' ? (
         <Panel>
@@ -392,6 +429,71 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
             />
           )}
         </div>
+      ) : null}
+      {tab === 'stories' ? (
+        <Panel>
+          <PanelHead
+            title={messages.social.tabStories}
+            description={
+              stories && stories.length > 0
+                ? messages.feed.storyArchiveCount.replace('{count}', String(stories.length))
+                : undefined
+            }
+          />
+          <PanelBody>
+            {stories === null ? (
+              <RowSkeleton count={2} />
+            ) : stories.length === 0 ? (
+              <EmptyBlock
+                icon={<IconClock size={24} />}
+                title={messages.social.tabStories}
+                description={messages.social.emptyProfileStories}
+              />
+            ) : (
+              <ul className="profile-story-grid">
+                {stories.map((item) => (
+                  <li key={item.publicId}>
+                    <Link className="profile-story-card" href={storyPath(locale, item.publicId)}>
+                      {item.media.mimeType.startsWith('video/') ? (
+                        <video src={item.media.url} muted playsInline preload="metadata" />
+                      ) : (
+                        <img src={item.media.url} alt="" loading="lazy" />
+                      )}
+                      <span className="profile-story-card__time">
+                        {formatRelative(item.createdAt, locale)}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </PanelBody>
+        </Panel>
+      ) : null}
+      {tab === 'interests' ? (
+        <Panel>
+          <PanelHead title={messages.social.interestsTitle} />
+          <PanelBody>
+            {ownInterests === null ? (
+              <RowSkeleton count={1} />
+            ) : ownInterests.length === 0 ? (
+              <EmptyBlock
+                icon={<IconHash size={24} />}
+                title={messages.social.interestsTitle}
+                description={messages.social.emptyProfileInterests}
+              />
+            ) : (
+              <ul className="profile-interest-list">
+                {ownInterests.map((interest) => (
+                  <li key={interest.publicId} className="profile-interest-chip">
+                    <IconHash size={14} />
+                    {interest.name}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </PanelBody>
+        </Panel>
       ) : null}
       {tab === 'posts' ? (
         <div className="profile-timeline">

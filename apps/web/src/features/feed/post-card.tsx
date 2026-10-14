@@ -249,6 +249,9 @@ export function PostCard({
             ) : (
               <span className="post__handle">@{current.author.username}</span>
             )}
+            {current.boosted ? (
+              <span className="ss-tag ss-tag--sponsored">{messages.feed.boostedBadge}</span>
+            ) : null}
           </div>
           <div className="post__meta">
             <Link className="post__time" href={postPath(locale, current.publicId)}>
@@ -348,9 +351,20 @@ export function PostCard({
 
       {current.media.length > 0 ? (
         <div className={`post__media post__media--${Math.min(current.media.length, 4)}`}>
-          {current.media.map((item) => (
-            <img key={item.id} src={item.url} alt="" loading="lazy" />
-          ))}
+          {current.media.map((item) =>
+            item.mediaType === 'video' ? (
+              <video
+                key={item.id}
+                src={item.url}
+                controls
+                playsInline
+                preload="metadata"
+                className="post__video"
+              />
+            ) : (
+              <img key={item.id} src={item.url} alt="" loading="lazy" />
+            ),
+          )}
         </div>
       ) : null}
 
@@ -587,9 +601,22 @@ function QuotedPost({ post, locale }: { post: Post; locale: Locale }) {
       {post.body ? <p>{post.body}</p> : null}
       {post.media.length > 0 ? (
         <div className="post__quote-media">
-          {post.media.slice(0, 2).map((item) => (
-            <img key={item.id} src={item.url} alt="" loading="lazy" />
-          ))}
+          {post.media
+            .slice(0, 2)
+            .map((item) =>
+              item.mediaType === 'video' ? (
+                <video
+                  key={item.id}
+                  src={item.url}
+                  playsInline
+                  preload="metadata"
+                  muted
+                  className="post__quote-video"
+                />
+              ) : (
+                <img key={item.id} src={item.url} alt="" loading="lazy" />
+              ),
+            )}
         </div>
       ) : null}
     </div>

@@ -21,7 +21,11 @@ import {
   type PostFriendTag,
   postCommentsResponseSchema,
   storiesResponseSchema,
+  storyArchiveResponseSchema,
+  storyLikeResponseSchema,
   storyOkResponseSchema,
+  storySaveResponseSchema,
+  storyShareDmRequestSchema,
   unreadCountResponseSchema,
   unlikePostResponseSchema,
   updatePostCommentRequestSchema,
@@ -35,6 +39,9 @@ import {
   type PostCommentsResponse,
   type StoriesResponse,
   type Story,
+  type StoryArchiveResponse,
+  type StoryLikeResponse,
+  type StorySaveResponse,
   type UpdatePostCommentRequest,
   type UploadPostMediaResponse,
 } from '@sosyospark/contracts';
@@ -153,6 +160,69 @@ export async function deleteStory(publicId: string): Promise<void> {
   });
   if (!response.ok) throw await parseError(response);
   storyOkResponseSchema.parse(await response.json());
+}
+
+export async function likeStory(publicId: string): Promise<StoryLikeResponse> {
+  const response = await fetch(`/api/v1/stories/${publicId}/like`, {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+    credentials: 'include',
+  });
+  if (!response.ok) throw await parseError(response);
+  return storyLikeResponseSchema.parse(await response.json());
+}
+
+export async function unlikeStory(publicId: string): Promise<StoryLikeResponse> {
+  const response = await fetch(`/api/v1/stories/${publicId}/like`, {
+    method: 'DELETE',
+    headers: { Accept: 'application/json' },
+    credentials: 'include',
+  });
+  if (!response.ok) throw await parseError(response);
+  return storyLikeResponseSchema.parse(await response.json());
+}
+
+export async function saveStory(publicId: string): Promise<StorySaveResponse> {
+  const response = await fetch(`/api/v1/stories/${publicId}/save`, {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+    credentials: 'include',
+  });
+  if (!response.ok) throw await parseError(response);
+  return storySaveResponseSchema.parse(await response.json());
+}
+
+export async function unsaveStory(publicId: string): Promise<StorySaveResponse> {
+  const response = await fetch(`/api/v1/stories/${publicId}/save`, {
+    method: 'DELETE',
+    headers: { Accept: 'application/json' },
+    credentials: 'include',
+  });
+  if (!response.ok) throw await parseError(response);
+  return storySaveResponseSchema.parse(await response.json());
+}
+
+export async function shareStoryDm(publicId: string, recipientUserId: string): Promise<void> {
+  const body = storyShareDmRequestSchema.parse({ recipientUserId });
+  const response = await fetch(`/api/v1/stories/${publicId}/share-dm`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw await parseError(response);
+  storyOkResponseSchema.parse(await response.json());
+}
+
+export async function fetchStoryArchive(username: string): Promise<StoryArchiveResponse> {
+  const response = await fetch(`/api/v1/stories/users/${encodeURIComponent(username)}/archive`, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  if (!response.ok) throw await parseError(response);
+  return storyArchiveResponseSchema.parse(await response.json());
 }
 
 async function parseError(response: Response): Promise<FeedApiError> {

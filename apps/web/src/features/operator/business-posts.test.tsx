@@ -62,6 +62,7 @@ function post(index: number): Post {
     event: null,
     organization: null,
     showInFeed: true,
+    boosted: false,
   };
 }
 

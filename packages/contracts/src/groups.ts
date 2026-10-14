@@ -191,6 +191,26 @@ export const groupModerationReportSchema = z.object({
 });
 
 export const groupResponseSchema = z.object({ group: groupSchema });
+
+/** Girişsiz ziyaretçiler için salt-okunur grup önizlemesi (SEO). */
+export const publicGroupPreviewSchema = z.object({
+  publicId: z.string().uuid(),
+  slug: z.string(),
+  name: z.string(),
+  description: z.string(),
+  categorySlug: z.string(),
+  categoryNameKey: z.string(),
+  scope: groupScopeSchema,
+  memberCount: z.number().int().nonnegative(),
+  postCount: z.number().int().nonnegative(),
+  avatarUrl: z.string().nullable(),
+  coverUrl: z.string().nullable(),
+  createdAt: z.string().datetime(),
+});
+export const publicGroupPreviewResponseSchema = z.object({
+  group: publicGroupPreviewSchema,
+});
+export type PublicGroupPreview = z.infer<typeof publicGroupPreviewSchema>;
 export const groupsResponseSchema = z.object({
   groups: z.array(groupSchema),
   nextCursor: z.string().nullable(),

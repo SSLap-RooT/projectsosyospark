@@ -1,6 +1,6 @@
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import type { ApiEnv } from '@sosyospark/config';
-import type { ManualAdInput } from '@sosyospark/contracts';
+import { manualAdInputSchema, type ManualAdInput } from '@sosyospark/contracts';
 import type { DatabaseClient } from '@sosyospark/database';
 import { auditScopeColumns } from '../common/audit-scope.js';
 import { requireSuperAdmin } from '../common/require-super-admin.js';
@@ -8,6 +8,15 @@ import type { ViewerScope } from '../locations/viewer-scope.js';
 import { createAdBannerDerivatives } from '../posts/image-derivatives.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
 import { API_ENV, DATABASE_CLIENT } from '../tokens.js';
+
+function normalizeTargetProvinces(values: readonly string[] | undefined): string[] {
+  const seen = new Set<string>();
+  for (const raw of values ?? []) {
+    const value = raw.trim().slice(0, 120);
+    if (value) seen.add(value);
+  }
+  return [...seen].sort((a, b) => a.localeCompare(b, 'tr'));
+}
 
 @Injectable()
 export class ManualAdsService {
@@ -21,9 +30,10 @@ export class ManualAdsService {
     await requireSuperAdmin(this.database, userId);
     const rows = await this.database.sql`
       select a.public_id as "publicId", p.public_id as "organizationProfilePublicId",
-        p.display_name as "organizationName", a.title, a.body, a.target_scope as "targetScope",
-        a.active, a.image_storage_key
-      from manual_ads a join organization_profiles p on p.id = a.organization_profile_id
+        coalesce(p.display_name, a.title) as "organizationName", a.title, a.body,
+        a.target_scope as "targetScope", a.target_provinces as "targetProvinces",
+        a.target_url as "targetUrl", a.active, a.image_storage_key
+      from manual_ads a left join organization_profiles p on p.id = a.organization_profile_id
       order by a.updated_at desc
     `;
     return {
@@ -47,28 +57,38 @@ export class ManualAdsService {
     };
   }
 
-  async save(userId: string, input: ManualAdInput, publicId?: string) {
+  async save(userId: string, rawInput: ManualAdInput | object, publicId?: string) {
     await requireSuperAdmin(this.database, userId);
+    const input = manualAdInputSchema.parse(rawInput);
+    // Dışarıdan alınan reklamlar işletme seçilmeden de oluşturulabilir; bu
+    // durumda tıklama hedefi olarak targetUrl kullanılır.
+    const provinces = normalizeTargetProvinces(input.targetProvinces);
     return this.database.sql.begin(async (sql) => {
-      const [profile] = await sql`
-        select p.id from organization_profiles p join organizations o on o.id = p.organization_id
-        where p.public_id = ${input.organizationProfilePublicId} and p.status = 'active'
-          and o.status = 'active' and o.type = 'business' for update of p for share of o
-      `;
-      if (!profile) throw new HttpException({ code: 'BUSINESS_PROFILE_NOT_ACTIVE' }, 400);
-      // Serialize creation for the same advertiser; a business occupies at most one slot.
-      const [duplicate] =
-        await sql`select public_id from manual_ads where organization_profile_id = ${profile.id} and (${publicId ?? null}::uuid is null or public_id <> ${publicId ?? null}::uuid)`;
-      if (duplicate) throw new HttpException({ code: 'AD_BUSINESS_ALREADY_EXISTS' }, 409);
+      let profileId: string | null = null;
+      if (input.organizationProfilePublicId) {
+        const [profile] = await sql`
+          select p.id from organization_profiles p join organizations o on o.id = p.organization_id
+          where p.public_id = ${input.organizationProfilePublicId} and p.status = 'active'
+            and o.status = 'active' and o.type = 'business' for update of p for share of o
+        `;
+        if (!profile) throw new HttpException({ code: 'BUSINESS_PROFILE_NOT_ACTIVE' }, 400);
+        profileId = profile.id as string;
+        // Serialize creation for the same advertiser; a business occupies at most one slot.
+        const [duplicate] =
+          await sql`select public_id from manual_ads where organization_profile_id = ${profile.id} and (${publicId ?? null}::uuid is null or public_id <> ${publicId ?? null}::uuid)`;
+        if (duplicate) throw new HttpException({ code: 'AD_BUSINESS_ALREADY_EXISTS' }, 409);
+      }
       const [ad] = publicId
-        ? await sql`update manual_ads set organization_profile_id = ${profile.id}, title = ${input.title},
-            body = ${input.body}, target_scope = ${input.targetScope}, active = ${input.active}, updated_at = now()
+        ? await sql`update manual_ads set organization_profile_id = ${profileId}, title = ${input.title},
+            body = ${input.body}, target_scope = ${input.targetScope},
+            target_provinces = ${JSON.stringify(provinces)}::jsonb, target_url = ${input.targetUrl ?? null},
+            active = ${input.active}, updated_at = now()
             where public_id = ${publicId} returning public_id`
-        : await sql`insert into manual_ads(organization_profile_id, title, body, target_scope, active)
-            values (${profile.id}, ${input.title}, ${input.body}, ${input.targetScope}, ${input.active}) returning public_id`;
+        : await sql`insert into manual_ads(organization_profile_id, title, body, target_scope, target_provinces, target_url, active)
+            values (${profileId}, ${input.title}, ${input.body}, ${input.targetScope}, ${JSON.stringify(provinces)}::jsonb, ${input.targetUrl ?? null}, ${input.active}) returning public_id`;
       if (!ad) throw new HttpException({ code: 'AD_NOT_FOUND' }, 404);
       await sql`insert into admin_audit_events(actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
-        values (${userId}, 'manual_ad.save', 'manual_ad', ${ad.public_id}, ${JSON.stringify({ active: input.active })}::jsonb, ${auditScopeColumns(sql, userId)})`;
+        values (${userId}, 'manual_ad.save', 'manual_ad', ${ad.public_id}, ${JSON.stringify({ active: input.active, targetScope: input.targetScope })}::jsonb, ${auditScopeColumns(sql, userId)})`;
       return { publicId: ad.public_id as string };
     });
   }
@@ -139,14 +159,19 @@ export class ManualAdsService {
 
   async image(scope: ViewerScope, publicId: string, mobile: boolean) {
     const [ad] = await this.database.sql`
-      select a.image_storage_key, a.image_mobile_storage_key from manual_ads a
-      join organization_profiles p on p.id = a.organization_profile_id
-      join organizations o on o.id = p.organization_id
+      select a.image_storage_key, a.image_mobile_storage_key, a.target_scope,
+        p.province_id, p.district_id, p.status as profile_status,
+        o.status as organization_status, o.type as organization_type
+      from manual_ads a
+      left join organization_profiles p on p.id = a.organization_profile_id
+      left join organizations o on o.id = p.organization_id
       where a.public_id = ${publicId} and (
         ${scope.platformRole} = 'super_admin' or (
-          a.active and p.status = 'active' and o.status = 'active'
-          and p.province_id = ${scope.provinceId}
-          and (a.target_scope = 'province' or p.district_id = ${scope.districtId})
+          a.active and (p.id is null or (
+            p.status = 'active' and o.status = 'active'
+            and p.province_id = ${scope.provinceId}
+            and (a.target_scope = 'province' or p.district_id = ${scope.districtId})
+          ))
         )
       )
     `;

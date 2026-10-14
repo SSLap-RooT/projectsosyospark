@@ -299,21 +299,30 @@ export class AdsService {
         public_id: string;
         title: string;
         body: string;
-        target_scope: 'province' | 'district';
+        target_scope: 'province' | 'district' | 'custom';
+        target_provinces: string[] | null;
+        target_url: string | null;
         image_storage_key: string | null;
         image_mobile_storage_key: string | null;
-        organization_name: string;
-        organization_slug: string;
+        organization_name: string | null;
+        organization_slug: string | null;
       }[]
     >`
-      select ac.public_id, ac.title, ac.body, ac.target_scope, ac.image_storage_key,
-        ac.image_mobile_storage_key, op.display_name as organization_name, op.slug as organization_slug
+      select ac.public_id, ac.title, ac.body, ac.target_scope, ac.target_provinces, ac.target_url,
+        ac.image_storage_key, ac.image_mobile_storage_key,
+        op.display_name as organization_name, op.slug as organization_slug
       from manual_ads ac
-      join organization_profiles op on op.id = ac.organization_profile_id
-      join organizations o on o.id = op.organization_id
-      where ac.active and op.status = 'active' and o.status = 'active' and o.type = 'business'
-        and op.province_id = ${scope.provinceId}
-        and (ac.target_scope = 'province' or op.district_id = ${scope.districtId})
+      left join organization_profiles op on op.id = ac.organization_profile_id
+      left join organizations o on o.id = op.organization_id
+      where ac.active and (
+          (op.id is not null and ac.target_scope in ('province', 'district')
+            and op.status = 'active' and o.status = 'active' and o.type = 'business'
+            and op.province_id = ${scope.provinceId}
+            and (ac.target_scope = 'province' or op.district_id = ${scope.districtId}))
+          or (ac.target_scope = 'custom'
+            and ac.target_provinces::jsonb ? ${scope.provinceSlug}
+            and (op.id is null or (op.status = 'active' and o.status = 'active' and o.type = 'business')))
+        )
       order by random()
       limit ${Math.max(0, Math.min(2, limit))}
     `;
@@ -325,14 +334,16 @@ export class AdsService {
       body: row.body,
       labelKey: 'sponsored' as const,
       targetScope: row.target_scope,
+      targetUrl: row.target_url,
       imageUrl: row.image_storage_key ? `/api/v1/manual-ads/${row.public_id}/image` : null,
       imageMobileUrl: row.image_storage_key
         ? `/api/v1/manual-ads/${row.public_id}/image?variant=mobile`
         : null,
-      organizationName: row.organization_name,
-      organizationSlug: row.organization_slug,
+      organizationName: row.organization_name ?? row.title,
+      organizationSlug: row.organization_slug ?? '',
       ctaLabel: 'İncele',
-      ctaPath: `/isletmeler/${row.organization_slug}`,
+      ctaPath:
+        row.target_url ?? (row.organization_slug ? `/isletmeler/${row.organization_slug}` : ''),
     }));
   }
 

@@ -50,6 +50,8 @@ const member: SessionUser = {
     standardPostMediaLimit: 4,
     premiumPostMediaLimit: 4,
     showcaseEnabled: false,
+    dailyStoryLimit: 2,
+    adFree: false,
   },
 };
 

@@ -1,0 +1,590 @@
+import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
+import type { DatabaseClient } from '@sosyospark/database';
+import { DATABASE_CLIENT } from '../tokens.js';
+import { ObjectStorageService } from '../posts/object-storage.service.js';
+
+export interface PublicEventPreview {
+  publicId: string;
+  slug: string;
+  title: string;
+  description: string;
+  categorySlug: string;
+  categoryNameKey: string;
+  organizerType: string;
+  organizerDisplayName: string;
+  organizerGroupSlug: string | null;
+  organizerUsername: string | null;
+  scope: string;
+  eventType: string;
+  status: string;
+  provinceId: string;
+  districtId: string | null;
+  provinceName: string;
+  districtName: string | null;
+  provinceSlug: string;
+  districtSlug: string | null;
+  capacity: number;
+  confirmedCount: number;
+  waitlistCount: number;
+  remainingCapacity: number;
+  startsAt: string;
+  endsAt: string;
+  registrationDeadline: string;
+  venueName: string | null;
+  addressText: string | null;
+  mapsUrl: string | null;
+  summary: string | null;
+  agendaText: string | null;
+  contactName: string | null;
+  contactPhone: string | null;
+  contactEmail: string | null;
+  contactUrl: string | null;
+  coverUrl: string | null;
+  publishedAt: string | null;
+  createdAt: string;
+}
+
+export interface PublicGroupPreview {
+  publicId: string;
+  slug: string;
+  name: string;
+  description: string;
+  categorySlug: string;
+  categoryNameKey: string;
+  scope: string;
+  memberCount: number;
+  postCount: number;
+  avatarUrl: string | null;
+  coverUrl: string | null;
+  createdAt: string;
+}
+
+export interface PublicOrganizationPreview {
+  publicId: string;
+  organizationPublicId: string;
+  slug: string;
+  type: string;
+  displayName: string;
+  description: string | null;
+  addressText: string | null;
+  publicPhone: string | null;
+  publicEmail: string | null;
+  websiteUrl: string | null;
+  logoUrl: string | null;
+  coverUrl: string | null;
+  verified: boolean;
+  provinceName: string;
+  provinceSlug: string;
+  districtName: string;
+  districtSlug: string;
+  followerCount: number;
+}
+
+export interface PublicCampaignPreview {
+  publicId: string;
+  organizationSlug: string;
+  organizationName: string;
+  organizationLogoUrl: string | null;
+  title: string;
+  description: string;
+  benefitText: string;
+  termsText: string;
+  category: string;
+  imageUrl: string | null;
+  provinceName: string;
+  provinceSlug: string;
+  districtName: string | null;
+  districtSlug: string | null;
+  startsAt: string;
+  endsAt: string;
+  createdAt: string;
+}
+
+type EventPreviewRow = {
+  id: string;
+  publicId: string;
+  slug: string;
+  title: string;
+  description: string;
+  categorySlug: string;
+  categoryNameKey: string;
+  organizerType: string;
+  organizerUserId: string | null;
+  organizerFirstName: string | null;
+  organizerLastName: string | null;
+  organizerHideLastName: boolean | null;
+  organizerUsername: string | null;
+  organizerGroupSlug: string | null;
+  organizerGroupName: string | null;
+  scope: string;
+  eventType: string;
+  status: string;
+  provinceId: string;
+  districtId: string | null;
+  provinceName: string;
+  districtName: string | null;
+  provinceSlug: string;
+  districtSlug: string | null;
+  capacity: number;
+  confirmedCount: number;
+  waitlistCount: number;
+  startsAt: Date | string;
+  endsAt: Date | string;
+  registrationDeadline: Date | string;
+  venueName: string | null;
+  addressText: string | null;
+  mapsUrl: string | null;
+  summary: string | null;
+  agendaText: string | null;
+  contactName: string | null;
+  contactPhone: string | null;
+  contactEmail: string | null;
+  contactUrl: string | null;
+  coverKey: string | null;
+  publishedAt: Date | string | null;
+  createdAt: Date | string;
+};
+
+type GroupPreviewRow = {
+  publicId: string;
+  slug: string;
+  name: string;
+  description: string;
+  categorySlug: string;
+  categoryNameKey: string;
+  scope: string;
+  memberCount: number;
+  postCount: number;
+  avatarKey: string | null;
+  coverKey: string | null;
+  createdAt: Date | string;
+};
+
+type OrganizationPreviewRow = {
+  publicId: string;
+  organizationPublicId: string;
+  slug: string;
+  type: string;
+  displayName: string;
+  description: string | null;
+  addressText: string | null;
+  publicPhone: string | null;
+  publicEmail: string | null;
+  websiteUrl: string | null;
+  hasLogo: boolean;
+  hasCover: boolean;
+  verified: boolean;
+  provinceName: string;
+  provinceSlug: string;
+  districtName: string;
+  districtSlug: string;
+  followerCount: number;
+};
+
+type CampaignPreviewRow = {
+  public_id: string;
+  organization_slug: string;
+  organization_name: string;
+  organization_logo_key: string | null;
+  title: string;
+  description: string;
+  benefit_text: string;
+  terms_text: string;
+  category: string;
+  image_storage_key: string | null;
+  province_name: string;
+  province_slug: string;
+  district_name: string | null;
+  district_slug: string | null;
+  starts_at: Date | string;
+  ends_at: Date | string;
+  created_at: Date | string;
+};
+
+/**
+ * Giriş yapmamış ziyaretçiler (ve Google botları) için salt-okunur önizleme
+ * verileri. Hiçbir viewer-bağımlı alan (katılım durumu, arkadaş sayısı,
+ * düzenleme yetkisi, iletişim e-postası dışındaki kişisel veri) döndürülmez.
+ * Coğrafi kapsam filtresi uygulanmaz: published/active kayıtlar herkese açıktır.
+ */
+@Injectable()
+export class PublicService {
+  constructor(
+    @Inject(DATABASE_CLIENT) private readonly database: DatabaseClient,
+    @Inject(ObjectStorageService) private readonly storage: ObjectStorageService,
+  ) {}
+
+  async sitemap(): Promise<{
+    events: Array<{ slug: string; updatedAt: string }>;
+    groups: Array<{ slug: string; updatedAt: string }>;
+    organizations: Array<{ slug: string; updatedAt: string }>;
+    campaigns: Array<{ slug: string; updatedAt: string }>;
+  }> {
+    const [events, groups, organizations, campaigns] = await Promise.all([
+      this.database.sql<Array<{ slug: string; updatedAt: Date | string }>>`
+        select e.slug, greatest(e.updated_at, e.published_at) as "updatedAt"
+        from events e
+        where e.status in ('published', 'completed')
+        order by 2 desc
+        limit 5000
+      `,
+      this.database.sql<Array<{ slug: string; updatedAt: Date | string }>>`
+        select g.slug, g.updated_at as "updatedAt"
+        from groups g
+        where g.status = 'active'
+        order by g.updated_at desc
+        limit 5000
+      `,
+      this.database.sql<Array<{ slug: string; updatedAt: Date | string }>>`
+        select op.slug, op.updated_at as "updatedAt"
+        from organization_profiles op
+        join organizations o on o.id = op.organization_id
+        where op.status = 'active'
+          and o.status = 'active'
+        order by op.updated_at desc
+        limit 5000
+      `,
+      this.database.sql<Array<{ slug: string; updatedAt: Date | string }>>`
+        select pc.public_id as slug, pc.updated_at as "updatedAt"
+        from promo_campaigns pc
+        join organizations o on o.id = pc.organization_id
+        join organization_profiles op on op.id = pc.organization_profile_id
+        where pc.status = 'active'
+          and o.status = 'active'
+          and op.status = 'active'
+          and pc.starts_at <= now()
+          and pc.ends_at > now()
+        order by pc.updated_at desc
+        limit 5000
+      `,
+    ]);
+    const map = (rows: Array<{ slug: string; updatedAt: Date | string }>) =>
+      rows.map((row) => ({ slug: row.slug, updatedAt: iso(row.updatedAt) }));
+    return {
+      events: map(events),
+      groups: map(groups),
+      organizations: map(organizations),
+      campaigns: map(campaigns),
+    };
+  }
+
+  async eventPreview(slug: string): Promise<PublicEventPreview> {
+    const rows = await this.database.sql<EventPreviewRow[]>`
+      select
+        e.id,
+        e.public_id as "publicId",
+        e.slug,
+        e.title,
+        e.description,
+        ec.slug as "categorySlug",
+        ec.name_key as "categoryNameKey",
+        e.organizer_type as "organizerType",
+        e.organizer_user_id as "organizerUserId",
+        oup.first_name as "organizerFirstName",
+        oup.last_name as "organizerLastName",
+        oup.hide_last_name as "organizerHideLastName",
+        oup.username as "organizerUsername",
+        og.slug as "organizerGroupSlug",
+        og.name as "organizerGroupName",
+        e.scope,
+        e.event_type as "eventType",
+        e.status,
+        e.province_id as "provinceId",
+        e.district_id as "districtId",
+        pv.name as "provinceName",
+        dt.name as "districtName",
+        pv.slug as "provinceSlug",
+        dt.slug as "districtSlug",
+        e.capacity,
+        e.confirmed_count as "confirmedCount",
+        e.waitlist_count as "waitlistCount",
+        e.starts_at as "startsAt",
+        e.ends_at as "endsAt",
+        e.registration_deadline as "registrationDeadline",
+        e.venue_name as "venueName",
+        e.address_text as "addressText",
+        e.maps_url as "mapsUrl",
+        e.summary,
+        e.agenda_text as "agendaText",
+        e.contact_name as "contactName",
+        e.contact_phone as "contactPhone",
+        e.contact_email as "contactEmail",
+        e.contact_url as "contactUrl",
+        e.cover_key as "coverKey",
+        e.published_at as "publishedAt",
+        e.created_at as "createdAt"
+      from events e
+      join event_categories ec on ec.id = e.category_id
+      join provinces pv on pv.id = e.province_id
+      left join districts dt on dt.id = e.district_id
+      left join user_profiles oup on oup.user_id = e.organizer_user_id
+      left join groups og on og.id = e.organizer_group_id
+      where e.slug = ${slug}
+        and e.status in ('published', 'completed')
+      limit 1
+    `;
+    const row = rows[0];
+    if (!row) throw notFound('EVENT_NOT_FOUND');
+    const displayName =
+      row.organizerType === 'group'
+        ? (row.organizerGroupName ?? 'Grup')
+        : `${row.organizerFirstName ?? 'SosyoSpark'}${row.organizerHideLastName ? '' : ` ${row.organizerLastName ?? ''}`}`.trim();
+    return {
+      publicId: row.publicId,
+      slug: row.slug,
+      title: row.title,
+      description: row.description,
+      categorySlug: row.categorySlug,
+      categoryNameKey: row.categoryNameKey,
+      organizerType: row.organizerType,
+      organizerDisplayName: displayName,
+      organizerGroupSlug: row.organizerGroupSlug,
+      organizerUsername: row.organizerUsername,
+      scope: row.scope,
+      eventType: row.eventType,
+      status: row.status,
+      provinceId: row.provinceId,
+      districtId: row.districtId,
+      provinceName: row.provinceName,
+      districtName: row.districtName,
+      provinceSlug: row.provinceSlug,
+      districtSlug: row.districtSlug,
+      capacity: Number(row.capacity),
+      confirmedCount: Number(row.confirmedCount),
+      waitlistCount: Number(row.waitlistCount),
+      remainingCapacity: Math.max(Number(row.capacity) - Number(row.confirmedCount), 0),
+      startsAt: iso(row.startsAt),
+      endsAt: iso(row.endsAt),
+      registrationDeadline: iso(row.registrationDeadline),
+      venueName: row.venueName,
+      addressText: row.addressText,
+      mapsUrl: row.mapsUrl,
+      summary: row.summary,
+      agendaText: row.agendaText,
+      contactName: row.contactName,
+      contactPhone: row.contactPhone,
+      contactEmail: row.contactEmail,
+      contactUrl: row.contactUrl,
+      coverUrl: row.coverKey ? `/api/v1/public/events/${row.slug}/cover` : null,
+      publishedAt: row.publishedAt ? iso(row.publishedAt) : null,
+      createdAt: iso(row.createdAt),
+    };
+  }
+
+  async eventCover(slug: string) {
+    const rows = await this.database.sql<{ coverKey: string | null }[]>`
+      select e.cover_key as "coverKey"
+      from events e
+      where e.slug = ${slug}
+        and e.status in ('published', 'completed')
+      limit 1
+    `;
+    const key = rows[0]?.coverKey;
+    if (!key) throw notFound('EVENT_IMAGE_NOT_FOUND');
+    return this.storage.getObject(key);
+  }
+
+  async groupPreview(slug: string): Promise<PublicGroupPreview> {
+    const rows = await this.database.sql<GroupPreviewRow[]>`
+      select
+        g.public_id as "publicId",
+        g.slug,
+        g.name,
+        g.description,
+        gc.slug as "categorySlug",
+        gc.name_key as "categoryNameKey",
+        g.scope,
+        g.member_count as "memberCount",
+        g.post_count as "postCount",
+        g.avatar_key as "avatarKey",
+        g.cover_key as "coverKey",
+        g.created_at as "createdAt"
+      from groups g
+      join group_categories gc on gc.id = g.category_id
+      where g.slug = ${slug}
+        and g.status = 'active'
+      limit 1
+    `;
+    const row = rows[0];
+    if (!row) throw notFound('GROUP_NOT_FOUND');
+    return {
+      publicId: row.publicId,
+      slug: row.slug,
+      name: row.name,
+      description: row.description,
+      categorySlug: row.categorySlug,
+      categoryNameKey: row.categoryNameKey,
+      scope: row.scope,
+      memberCount: Number(row.memberCount),
+      postCount: Number(row.postCount),
+      avatarUrl: row.avatarKey ? `/api/v1/public/groups/${row.slug}/avatar` : null,
+      coverUrl: row.coverKey ? `/api/v1/public/groups/${row.slug}/cover` : null,
+      createdAt: iso(row.createdAt),
+    };
+  }
+
+  async groupImage(slug: string, kind: 'avatar' | 'cover') {
+    const rows = await this.database.sql<
+      {
+        avatarKey: string | null;
+        coverKey: string | null;
+      }[]
+    >`
+      select g.avatar_key as "avatarKey", g.cover_key as "coverKey"
+      from groups g
+      where g.slug = ${slug}
+        and g.status = 'active'
+      limit 1
+    `;
+    const key = kind === 'avatar' ? rows[0]?.avatarKey : rows[0]?.coverKey;
+    if (!key) throw notFound('GROUP_IMAGE_NOT_FOUND');
+    return this.storage.getObject(key);
+  }
+
+  async organizationPreview(slug: string): Promise<PublicOrganizationPreview> {
+    const rows = await this.database.sql<OrganizationPreviewRow[]>`
+      select
+        op.public_id as "publicId",
+        o.public_id as "organizationPublicId",
+        op.slug,
+        o.type,
+        op.display_name as "displayName",
+        op.description,
+        op.address_text as "addressText",
+        op.public_phone as "publicPhone",
+        op.public_email as "publicEmail",
+        op.website_url as "websiteUrl",
+        (op.logo_key is not null) as "hasLogo",
+        (op.cover_key is not null) as "hasCover",
+        op.verified,
+        p.name as "provinceName",
+        p.slug as "provinceSlug",
+        d.name as "districtName",
+        d.slug as "districtSlug",
+        op.follower_count as "followerCount"
+      from organization_profiles op
+      join organizations o on o.id = op.organization_id
+      join provinces p on p.id = op.province_id
+      join districts d on d.id = op.district_id
+      where op.slug = ${slug}
+        and op.status = 'active'
+        and o.status = 'active'
+      limit 1
+    `;
+    const row = rows[0];
+    if (!row) throw notFound('ORGANIZATION_NOT_FOUND');
+    return {
+      publicId: row.publicId,
+      organizationPublicId: row.organizationPublicId,
+      slug: row.slug,
+      type: row.type,
+      displayName: row.displayName,
+      description: row.description,
+      addressText: row.addressText,
+      publicPhone: row.publicPhone,
+      publicEmail: row.publicEmail,
+      websiteUrl: row.websiteUrl,
+      logoUrl: row.hasLogo ? `/api/v1/public/organizations/${row.slug}/media/logo` : null,
+      coverUrl: row.hasCover ? `/api/v1/public/organizations/${row.slug}/media/cover` : null,
+      verified: row.verified,
+      provinceName: row.provinceName,
+      provinceSlug: row.provinceSlug,
+      districtName: row.districtName,
+      districtSlug: row.districtSlug,
+      followerCount: Number(row.followerCount),
+    };
+  }
+
+  async organizationImage(slug: string, kind: 'logo' | 'cover') {
+    const rows = await this.database.sql<
+      {
+        logoKey: string | null;
+        coverKey: string | null;
+      }[]
+    >`
+      select op.logo_key as "logoKey", op.cover_key as "coverKey"
+      from organization_profiles op
+      join organizations o on o.id = op.organization_id
+      where op.slug = ${slug}
+        and op.status = 'active'
+        and o.status = 'active'
+      limit 1
+    `;
+    const key = kind === 'logo' ? rows[0]?.logoKey : rows[0]?.coverKey;
+    if (!key) throw notFound('ORGANIZATION_IMAGE_NOT_FOUND');
+    return this.storage.getObject(key);
+  }
+
+  async campaignPreview(publicId: string): Promise<PublicCampaignPreview> {
+    const rows = await this.database.sql<CampaignPreviewRow[]>`
+      select pc.public_id, op.slug as organization_slug, op.display_name as organization_name,
+        op.logo_key as organization_logo_key,
+        pc.title, pc.description, pc.benefit_text, pc.terms_text, pc.category,
+        pc.image_storage_key, pr.name as province_name, pr.slug as province_slug,
+        d.name as district_name, d.slug as district_slug,
+        pc.starts_at, pc.ends_at, pc.created_at
+      from promo_campaigns pc
+      join organization_profiles op on op.id = pc.organization_profile_id
+      join organizations o on o.id = pc.organization_id
+      join provinces pr on pr.id = pc.province_id
+      left join districts d on d.id = pc.district_id
+      where pc.public_id = ${publicId}
+        and pc.status = 'active'
+        and o.status = 'active'
+        and op.status = 'active'
+        and pc.starts_at <= now()
+        and pc.ends_at > now()
+      limit 1
+    `;
+    const row = rows[0];
+    if (!row) throw notFound('CAMPAIGN_NOT_FOUND');
+    return {
+      publicId: row.public_id,
+      organizationSlug: row.organization_slug,
+      organizationName: row.organization_name,
+      organizationLogoUrl: row.organization_logo_key
+        ? `/api/v1/public/organizations/${row.organization_slug}/media/logo`
+        : null,
+      title: row.title,
+      description: row.description,
+      benefitText: row.benefit_text,
+      termsText: row.terms_text,
+      category: row.category,
+      imageUrl: row.image_storage_key ? `/api/v1/public/campaigns/${row.public_id}/image` : null,
+      provinceName: row.province_name,
+      provinceSlug: row.province_slug,
+      districtName: row.district_name,
+      districtSlug: row.district_slug,
+      startsAt: iso(row.starts_at),
+      endsAt: iso(row.ends_at),
+      createdAt: iso(row.created_at),
+    };
+  }
+
+  async campaignImage(publicId: string) {
+    const rows = await this.database.sql<{ imageKey: string | null }[]>`
+      select pc.image_storage_key as "imageKey"
+      from promo_campaigns pc
+      join organizations o on o.id = pc.organization_id
+      join organization_profiles op on op.id = pc.organization_profile_id
+      where pc.public_id = ${publicId}
+        and pc.status = 'active'
+        and o.status = 'active'
+        and op.status = 'active'
+        and pc.starts_at <= now()
+        and pc.ends_at > now()
+      limit 1
+    `;
+    const key = rows[0]?.imageKey;
+    if (!key) throw notFound('CAMPAIGN_IMAGE_NOT_FOUND');
+    return this.storage.getObject(key);
+  }
+}
+
+function iso(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
+}
+
+function notFound(code: string): HttpException {
+  return new HttpException({ code, message: code }, HttpStatus.NOT_FOUND);
+}

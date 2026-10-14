@@ -28,10 +28,21 @@ export interface PrivateProfileDto {
   themePreference: 'light' | 'dark';
 }
 
+/**
+ * Soyadı gizliyse ilk harfi + yıldız maskesi üretir. Örn: "Şahin" -> "S****".
+ */
+export function maskLastName(lastName: string): string {
+  const trimmed = lastName.trim();
+  if (!trimmed) return '';
+  const firstChar = trimmed.charAt(0);
+  const stars = '*'.repeat(Math.max(1, trimmed.length - 1));
+  return `${firstChar}${stars}`;
+}
+
 export function toPrivateProfileDto(profile: ProfileRow, email: string): PrivateProfileDto {
   const lastName = profile.hideLastName ? null : profile.lastName;
   const displayName = profile.hideLastName
-    ? profile.firstName
+    ? `${profile.firstName} ${maskLastName(profile.lastName)}`.trim()
     : `${profile.firstName} ${profile.lastName}`.trim();
 
   return {

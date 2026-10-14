@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  boostedPosts,
   districts,
   eventCheckIns,
   eventParticipations,
@@ -8,6 +9,7 @@ import {
   friendships,
   groupMemberships,
   groups,
+  interests,
   organizationProfiles,
   organizations,
   postComments,
@@ -22,17 +24,19 @@ import {
   postMediaUploads,
   posts,
   provinces,
+  userInterests,
   userProfiles,
   userBlocks,
   users,
   type Database,
   type DatabaseClient,
 } from '@sosyospark/database';
-import { and, desc, eq, gte, inArray, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import {
   EVENT_FEED_QUOTA_LIMIT,
   EVENT_POST_QUOTA_LIMIT,
   EVENT_POSTING_WINDOW_MS,
+  INTEREST_POST_DAILY_LIMIT,
   postingClosesAt,
   remainingEventFeedPosts,
   remainingEventPosts,
@@ -97,7 +101,7 @@ export interface PostMediaRow {
   id: string;
   postId: string;
   storageKey: string;
-  mediaType: 'image';
+  mediaType: 'image' | 'video';
   mimeType: string;
   width: number | null;
   height: number | null;
@@ -175,7 +179,7 @@ export class PostsRepository {
   async createPendingUpload(params: {
     ownerUserId: string;
     storageKey: string;
-    mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+    mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'video/mp4' | 'video/webm';
     width: number | null;
     height: number | null;
     sizeBytes: number;
@@ -185,7 +189,7 @@ export class PostsRepository {
       .values({
         ownerUserId: params.ownerUserId,
         storageKey: params.storageKey,
-        mediaType: 'image',
+        mediaType: params.mimeType.startsWith('video/') ? 'video' : 'image',
         mimeType: params.mimeType,
         width: params.width,
         height: params.height,
@@ -229,6 +233,7 @@ export class PostsRepository {
     organizationId?: string;
     organizationLocation?: { provinceId: string; districtId: string };
     eventId?: string | null;
+    interestId?: string | null;
     showInFeed?: boolean;
     now: Date;
   }): Promise<{ id: string; publicId: string }> {
@@ -239,6 +244,7 @@ export class PostsRepository {
         groupId: params.groupId ?? null,
         organizationId: params.organizationId ?? null,
         eventId: params.eventId ?? null,
+        interestId: params.interestId ?? null,
         showInFeed: params.showInFeed ?? true,
         provinceId: params.organizationLocation?.provinceId ?? params.scope.provinceId,
         districtId:
@@ -672,6 +678,88 @@ export class PostsRepository {
     if (updated.length === 0) {
       throw new Error('Event post quota consume rejected');
     }
+  }
+
+  async checkInterestPostingQuota(
+    userId: string,
+    interestPublicId: string,
+  ): Promise<{ interestId: string; eligible: boolean }> {
+    // 1) İlgi alanının var, aktif ve kullanıcının seçili ilgi alanı olduğunu doğrula.
+    const interestRows = await this.database.db
+      .select({ id: interests.id })
+      .from(interests)
+      .innerJoin(userInterests, eq(userInterests.interestId, interests.id))
+      .where(
+        and(
+          eq(interests.publicId, interestPublicId),
+          eq(userInterests.userId, userId),
+          eq(interests.active, true),
+        ),
+      )
+      .limit(1);
+    const interest = interestRows[0];
+    if (!interest) {
+      return { interestId: '', eligible: false };
+    }
+
+    // 2) Bugün ilgi alanı kotasıyla yapılmış paylaşım var mı kontrol et (günlük limit: 1).
+    const dayStart = new Date();
+    dayStart.setHours(0, 0, 0, 0);
+    const todayRows = await this.database.db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(posts)
+      .where(
+        and(
+          eq(posts.authorUserId, userId),
+          isNotNull(posts.interestId),
+          gte(posts.createdAt, dayStart),
+          eq(posts.status, 'published'),
+        ),
+      );
+    const count = Number(todayRows[0]?.count ?? 0);
+    return { interestId: interest.id, eligible: count < INTEREST_POST_DAILY_LIMIT };
+  }
+
+  async listUserInterestOptions(
+    userId: string,
+  ): Promise<{ publicId: string; slug: string; name: string }[]> {
+    const rows = await this.database.db
+      .select({
+        publicId: interests.publicId,
+        slug: interests.slug,
+        name: interests.name,
+      })
+      .from(userInterests)
+      .innerJoin(interests, eq(interests.id, userInterests.interestId))
+      .where(and(eq(userInterests.userId, userId), eq(interests.active, true)))
+      .orderBy(interests.name);
+    return rows;
+  }
+
+  async countInterestPostsToday(userId: string): Promise<number> {
+    const dayStart = new Date();
+    dayStart.setHours(0, 0, 0, 0);
+    const rows = await this.database.db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(posts)
+      .where(
+        and(
+          eq(posts.authorUserId, userId),
+          isNotNull(posts.interestId),
+          gte(posts.createdAt, dayStart),
+          eq(posts.status, 'published'),
+        ),
+      );
+    return Number(rows[0]?.count ?? 0);
+  }
+
+  async listActiveBoostedPostIds(postIds: readonly string[]): Promise<Set<string>> {
+    if (postIds.length === 0) return new Set();
+    const rows = await this.database.db
+      .select({ postId: boostedPosts.postId })
+      .from(boostedPosts)
+      .where(and(inArray(boostedPosts.postId, [...postIds]), eq(boostedPosts.active, true)));
+    return new Set(rows.map((row) => row.postId));
   }
 
   async findEventIdBySlug(slug: string): Promise<string | null> {

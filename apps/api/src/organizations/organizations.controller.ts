@@ -60,6 +60,8 @@ import {
   updateOrganizationOpeningHoursRequestSchema,
   uploadPostMediaResponseSchema,
   updateOrganizationPostRequestSchema,
+  boostPostRequestSchema,
+  boostPostResponseSchema,
 } from '@sosyospark/contracts';
 import type { Request, Response } from 'express';
 import { OriginGuard } from '../auth/origin.guard.js';
@@ -69,6 +71,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { LocationsService } from '../locations/locations.service.js';
 import { AnnouncementsService } from './announcements.service.js';
 import { BusinessProfileService } from './business-profile.service.js';
+import { BoostsService } from './boosts.service.js';
 import { OrganizationsService } from './organizations.service.js';
 
 @Controller('organizations')
@@ -78,6 +81,7 @@ export class OrganizationsController {
     @Inject(AnnouncementsService) private readonly announcements: AnnouncementsService,
     @Inject(LocationsService) private readonly locations: LocationsService,
     @Inject(BusinessProfileService) private readonly business: BusinessProfileService,
+    @Inject(BoostsService) private readonly boosts: BoostsService,
   ) {}
 
   @Get('following')
@@ -542,6 +546,37 @@ export class OrganizationsController {
     setNoStore(res);
     await this.business.deletePost(publicId, auth.user.id, postPublicId);
     return deletePostResponseSchema.parse({ ok: true });
+  }
+
+  @Get(':publicId/posts/:postPublicId/boost')
+  @UseGuards(SessionGuard)
+  async businessPostBoostStatus(
+    @Param('publicId') publicId: string,
+    @Param('postPublicId') postPublicId: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    return boostPostResponseSchema.parse({
+      boost: await this.boosts.status(publicId, auth.user.id, postPublicId),
+    });
+  }
+
+  @Post(':publicId/posts/:postPublicId/boost')
+  @HttpCode(HttpStatus.CREATED)
+  @UseGuards(OriginGuard, SessionGuard)
+  async boostBusinessPost(
+    @Param('publicId') publicId: string,
+    @Param('postPublicId') postPublicId: string,
+    @Body(new ZodValidationPipe(boostPostRequestSchema)) body: unknown,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const input = boostPostRequestSchema.parse(body);
+    return boostPostResponseSchema.parse({
+      boost: await this.boosts.boost(publicId, auth.user.id, postPublicId, input.packageType),
+    });
   }
 
   @Get(':publicId/menu/manage')

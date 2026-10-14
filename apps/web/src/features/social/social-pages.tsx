@@ -5,6 +5,7 @@ import type {
   PublicUserProfile,
   UserSummary,
   ShowcaseItemsResponse,
+  Story,
 } from '@sosyospark/contracts';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -19,6 +20,7 @@ import {
   IconClock,
   IconEyeOff,
   IconGroups,
+  IconHash,
   IconMapPin,
   IconSearch,
   IconSettings,
@@ -47,8 +49,16 @@ import {
   ActionMenu,
   UserAvatar,
 } from '../../components/ui';
-import { authPath, eventPath, groupPath, myShowcasePath, publicUserPath } from '../auth/routes';
+import {
+  authPath,
+  eventPath,
+  groupPath,
+  myShowcasePath,
+  publicUserPath,
+  storyPath,
+} from '../auth/routes';
 import { fetchPublicShowcase } from '../showcase/showcase-api';
+import { fetchStoryArchive } from '../feed/feed-api';
 import { ShowcaseGrid } from '../showcase/showcase-grid';
 import { StartDmButton } from '../messages/start-dm-button';
 import { ProfilePosts } from '../feed/profile-posts';
@@ -271,6 +281,7 @@ export function PublicProfilePage({
   const [groups, setGroups] = useState<ProfileGroupItem[]>([]);
   const [events, setEvents] = useState<ProfileEventItem[]>([]);
   const [showcaseData, setShowcaseData] = useState<ShowcaseItemsResponse | null>(null);
+  const [stories, setStories] = useState<Story[] | null>(null);
   const searchParams = useSearchParams();
   const requestedTab = searchParams.get('tab');
   const initialTab =
@@ -278,12 +289,14 @@ export function PublicProfilePage({
     requestedTab === 'about' ||
     requestedTab === 'friends' ||
     requestedTab === 'events' ||
-    requestedTab === 'groups'
+    requestedTab === 'groups' ||
+    requestedTab === 'stories' ||
+    requestedTab === 'interests'
       ? requestedTab
       : 'posts';
-  const [tab, setTab] = useState<'posts' | 'about' | 'friends' | 'events' | 'groups' | 'showcase'>(
-    initialTab,
-  );
+  const [tab, setTab] = useState<
+    'posts' | 'about' | 'friends' | 'events' | 'groups' | 'showcase' | 'stories' | 'interests'
+  >(initialTab);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -316,6 +329,9 @@ export function PublicProfilePage({
     void fetchPublicShowcase(username)
       .then((res) => setShowcaseData(res))
       .catch(() => setShowcaseData(null));
+    void fetchStoryArchive(username)
+      .then((res) => setStories(res.stories))
+      .catch(() => setStories([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [username]);
 
@@ -408,6 +424,18 @@ export function PublicProfilePage({
       label: messages.social.tabGroups,
       active: tab === 'groups',
       onSelect: () => setTab('groups'),
+    },
+    {
+      id: 'stories' as const,
+      label: messages.social.tabStories,
+      active: tab === 'stories',
+      onSelect: () => setTab('stories'),
+    },
+    {
+      id: 'interests' as const,
+      label: messages.social.tabInterests,
+      active: tab === 'interests',
+      onSelect: () => setTab('interests'),
     },
     ...(hasShowcase
       ? [
@@ -553,6 +581,69 @@ export function PublicProfilePage({
             />
           )}
         </div>
+      ) : null}
+      {tab === 'stories' ? (
+        <Panel>
+          <PanelHead
+            title={messages.social.tabStories}
+            description={
+              stories && stories.length > 0
+                ? messages.feed.storyArchiveCount.replace('{count}', String(stories.length))
+                : undefined
+            }
+          />
+          <PanelBody>
+            {stories === null ? (
+              <RowSkeleton count={2} />
+            ) : stories.length === 0 ? (
+              <EmptyBlock
+                icon={<IconClock size={24} />}
+                title={messages.social.tabStories}
+                description={messages.social.emptyProfileStories}
+              />
+            ) : (
+              <ul className="profile-story-grid">
+                {stories.map((item) => (
+                  <li key={item.publicId}>
+                    <Link className="profile-story-card" href={storyPath(locale, item.publicId)}>
+                      {item.media.mimeType.startsWith('video/') ? (
+                        <video src={item.media.url} muted playsInline preload="metadata" />
+                      ) : (
+                        <img src={item.media.url} alt="" loading="lazy" />
+                      )}
+                      <span className="profile-story-card__time">
+                        {formatRelative(item.createdAt, locale)}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </PanelBody>
+        </Panel>
+      ) : null}
+      {tab === 'interests' ? (
+        <Panel>
+          <PanelHead title={messages.social.interestsTitle} />
+          <PanelBody>
+            {profile.interests.length === 0 ? (
+              <EmptyBlock
+                icon={<IconHash size={24} />}
+                title={messages.social.interestsTitle}
+                description={messages.social.emptyProfileInterests}
+              />
+            ) : (
+              <ul className="profile-interest-list">
+                {profile.interests.map((interest) => (
+                  <li key={interest.publicId} className="profile-interest-chip">
+                    <IconHash size={14} />
+                    {interest.name}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </PanelBody>
+        </Panel>
       ) : null}
       {tab === 'posts' ? (
         <div className="profile-timeline">

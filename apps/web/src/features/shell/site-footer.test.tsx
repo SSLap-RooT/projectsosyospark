@@ -18,7 +18,7 @@ describe('SiteFooter', () => {
     for (const [label, href] of expected) {
       expect(within(nav).getByRole('link', { name: label })).toHaveAttribute('href', href);
     }
-    expect(within(footer).getByText('Kartla ödeme')).toBeInTheDocument();
+    expect(within(footer).queryByText('Kartla ödeme')).not.toBeInTheDocument();
     expect(within(footer).getAllByRole('img')).toHaveLength(1);
     const logo = within(footer).getByRole('img', { name: 'Visa, MasterCard ve iyzico ile Öde' });
     expect(logo).toHaveProperty('src', new URL('/iyzico-ile-ode.svg', window.location.href).href);

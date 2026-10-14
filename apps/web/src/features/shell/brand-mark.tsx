@@ -1,21 +1,16 @@
-import type { HTMLAttributes } from 'react';
+import type { BrandMarkProps } from './brand-mark-props';
 
 /**
- * Temporary SosyoSpark monogram. Replace with the final logo asset later
- * without touching navigation layout.
+ * Official SosyoSpark brand logo (WebP, 1254×1254, transparent background).
  */
 export function BrandMark({
-  title = 'SosyoSpark brand mark',
+  title = 'SosyoSpark',
+  width = 28,
+  height = 28,
   ...props
-}: HTMLAttributes<SVGSVGElement> & { title?: string }) {
+}: BrandMarkProps) {
   return (
-    <svg width="28" height="28" viewBox="0 0 28 28" role="img" aria-label={title} {...props}>
-      <title>{title}</title>
-      <rect x="1" y="1" width="26" height="26" rx="8" fill="var(--ss-color-brand-600)" />
-      <path
-        d="M9 9.5h10v2.2H11.4v1.7H17.8v2.2H11.4v1.9H19V20H9V9.5Z"
-        fill="var(--ss-color-text-inverse)"
-      />
-    </svg>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src="/sosyospark-logo.webp" alt={title} width={width} height={height} {...props} />
   );
 }

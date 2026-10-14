@@ -10,6 +10,7 @@ import {
   type UploadPolicyResponse,
 } from '@sosyospark/contracts';
 import { useEffect, useState } from 'react';
+import { IconInfo } from '../../components/icons';
 import type { Locale } from '../locale';
 
 export type UploadKind =
@@ -71,6 +72,7 @@ const copy = {
     loading: 'Dosya boyutu sınırı yükleniyor…',
     unavailable: 'Dosya boyutu sınırı alınamadı.',
     retry: 'Tekrar dene',
+    trigger: 'Yükleme kurallarını gör',
     recommendation: 'Önerilen çözünürlük: {size} piksel.',
     crop: 'Görsel ekrana sığdırılırken kenarlardan kırpılabilir; önemli içerikleri ortada tutun.',
     circle: 'Profil görseli daire içinde gösterilir; yüzü veya logoyu ortalayın.',
@@ -88,6 +90,7 @@ const copy = {
     loading: 'Loading the file size limit…',
     unavailable: 'The file size limit could not be loaded.',
     retry: 'Retry',
+    trigger: 'View upload rules',
     recommendation: 'Recommended resolution: {size} pixels.',
     crop: 'Edges may be cropped to fit the display; keep important content in the center.',
     circle: 'Profile images appear in a circle; center the face or logo.',
@@ -105,6 +108,7 @@ const copy = {
     loading: 'Dateigrößenlimit wird geladen…',
     unavailable: 'Das Dateigrößenlimit konnte nicht geladen werden.',
     retry: 'Erneut versuchen',
+    trigger: 'Upload-Regeln anzeigen',
     recommendation: 'Empfohlene Auflösung: {size} Pixel.',
     crop: 'Die Ränder können für die Anzeige zugeschnitten werden; wichtige Inhalte mittig platzieren.',
     circle: 'Profilbilder werden kreisförmig angezeigt; Gesicht oder Logo mittig platzieren.',
@@ -118,7 +122,7 @@ const copy = {
 } as const;
 
 const recommendations: Partial<Record<UploadKind, string>> = {
-  avatar: '512 × 512',
+  avatar: '1024 × 1024',
   cover: '1600 × 600',
   event: '1600 × 900',
   businessCover: '1600 × 600',
@@ -142,14 +146,17 @@ export function UploadGuidance({
   kind,
   locale = 'tr',
   id,
+  mode = 'disclosure',
 }: {
   kind: UploadKind;
   locale?: Locale;
   id?: string;
+  mode?: 'static' | 'disclosure';
 }) {
   const [policy, setPolicy] = useState<UploadPolicyResponse | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     let active = true;
     setFailed(false);
@@ -190,18 +197,52 @@ export function UploadGuidance({
   else if (kind === 'ad') details.push(t.ad);
   else if (kind === 'document') details.push(t.document);
   else if (kind !== 'badge') details.push(t.crop);
+  const summary = details.join(' ');
+  if (mode === 'static') {
+    return (
+      <span id={id} className="ss-label__hint" style={{ display: 'block', fontWeight: 400 }}>
+        {summary}
+        {failed ? (
+          <button
+            type="button"
+            className="ss-button ss-button--ghost ss-button--sm"
+            style={{ minHeight: 44 }}
+            onClick={() => setAttempt((value) => value + 1)}
+          >
+            {t.retry}
+          </button>
+        ) : null}
+      </span>
+    );
+  }
   return (
-    <span id={id} className="ss-label__hint" style={{ display: 'block', fontWeight: 400 }}>
-      {details.join(' ')}
-      {failed ? (
-        <button
-          type="button"
-          className="ss-button ss-button--ghost ss-button--sm"
-          style={{ minHeight: 44 }}
-          onClick={() => setAttempt((value) => value + 1)}
-        >
-          {t.retry}
-        </button>
+    <span id={id} className="ss-upload-guidance">
+      {/* Kapalıyken de özet erişilebilir açıklamada bulunur: aria-describedby
+          boşa düşmemeli, ekran okuyucu dönüştürme bilgisini almalıdır. */}
+      <span className="ss-sr-only">{summary}</span>
+      <button
+        type="button"
+        className="ss-upload-guidance__trigger"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <IconInfo size={14} aria-hidden="true" />
+        <span>{t.trigger}</span>
+      </button>
+      {open ? (
+        <span className="ss-upload-guidance__body" role="note">
+          {summary}
+          {failed ? (
+            <button
+              type="button"
+              className="ss-button ss-button--ghost ss-button--sm"
+              style={{ minHeight: 44 }}
+              onClick={() => setAttempt((value) => value + 1)}
+            >
+              {t.retry}
+            </button>
+          ) : null}
+        </span>
       ) : null}
     </span>
   );

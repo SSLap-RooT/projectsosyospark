@@ -58,8 +58,13 @@ export function EventFeedComposer({
   onCreated: (post: Post) => Promise<void>;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedInterestId, setSelectedInterestId] = useState<string | null>(null);
   const [showInFeed, setShowInFeed] = useState(false);
   const selected = eligibility?.events.find((event) => event.publicId === selectedId) ?? null;
+  const selectedInterest =
+    eligibility?.interests.find((interest) => interest.publicId === selectedInterestId) ?? null;
+  const interestQuotaLeft =
+    (eligibility?.interestPostsDailyLimit ?? 0) - (eligibility?.interestPostsToday ?? 0);
 
   useEffect(() => {
     if (selectedId && eligibility && !selected) {
@@ -68,11 +73,78 @@ export function EventFeedComposer({
     }
   }, [eligibility, selected, selectedId]);
 
-  if (!loading && !error && eligibility?.events.length === 0) {
+  useEffect(() => {
+    if (selectedInterestId && eligibility && !selectedInterest) {
+      setSelectedInterestId(null);
+    }
+  }, [eligibility, selectedInterest, selectedInterestId]);
+
+  const hasEvents = (eligibility?.events.length ?? 0) > 0;
+  const hasInterests = (eligibility?.interests.length ?? 0) > 0;
+  if (!loading && !error && !hasEvents && !hasInterests) {
     return <PostingLockedCard messages={messages} eventsHref={authPath(locale, 'events')} />;
   }
 
   const feedAvailable = (selected?.remainingFeedPosts ?? 0) > 0;
+
+  if (selectedInterest) {
+    return (
+      <section
+        className="event-feed-composer"
+        id="composer"
+        aria-label={messages.feed.composeTitle}
+      >
+        <div className="event-feed-composer__selected-bar">
+          <button
+            type="button"
+            className="event-feed-composer__back"
+            onClick={() => setSelectedInterestId(null)}
+          >
+            {messages.feed.composeBack}
+          </button>
+          <span>
+            {quotaLabel(
+              messages.feed.composeRemainingInterestPosts,
+              Math.max(0, interestQuotaLeft),
+              eligibility?.interestPostsDailyLimit ?? 1,
+            )}
+          </span>
+        </div>
+        <PostComposer
+          locale={locale}
+          messages={messages}
+          viewer={{ displayName: user.profile.displayName, avatarUrl: user.profile.avatarUrl }}
+          mediaLimit={user.premium.postMediaLimit}
+          showAudience={false}
+          allowPoll={false}
+          allowEntityTags
+          showToolLabels
+          formId="event-feed-composer-form"
+          placeholder={messages.feed.composePlaceholder}
+          context={
+            <>
+              <strong>{user.profile.displayName}</strong>
+              <span>{selectedInterest.name}</span>
+            </>
+          }
+          onSubmit={async (input) => {
+            const post = await createPost({
+              scope: input.scope,
+              visibility: input.visibility,
+              body: input.body,
+              mediaTokens: input.mediaTokens,
+              friendTagUserIds: input.friendTagUserIds,
+              businessTagPublicIds: input.businessTagPublicIds,
+              interestPublicId: selectedInterest.publicId,
+              showInFeed: true,
+            });
+            setSelectedInterestId(null);
+            await onCreated(post);
+          }}
+        />
+      </section>
+    );
+  }
 
   return (
     <section className="event-feed-composer" id="composer" aria-label={messages.feed.composeTitle}>
@@ -189,6 +261,38 @@ export function EventFeedComposer({
                             messages.feed.composeRemainingPosts,
                             event.remainingPosts,
                             event.maxPosts,
+                          )}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {!loading && !error && eligibility && eligibility.interests.length > 0 ? (
+            <div className="event-feed-composer__events">
+              <p>{messages.feed.composeSelectInterest}</p>
+              <ul aria-label={messages.feed.composeSelectInterest}>
+                {eligibility.interests.map((interest) => (
+                  <li key={interest.publicId}>
+                    <button
+                      type="button"
+                      className="event-feed-composer__event"
+                      disabled={interestQuotaLeft <= 0}
+                      onClick={() => setSelectedInterestId(interest.publicId)}
+                    >
+                      <span className="event-feed-composer__interest-thumb">
+                        {interest.name.slice(0, 1).toUpperCase()}
+                      </span>
+                      <span className="event-feed-composer__event-copy">
+                        <strong>{interest.name}</strong>
+                        <span>
+                          {quotaLabel(
+                            messages.feed.composeRemainingInterestPosts,
+                            Math.max(0, interestQuotaLeft),
+                            eligibility.interestPostsDailyLimit,
                           )}
                         </span>
                       </span>

@@ -51,6 +51,8 @@ describe('manual ad management', () => {
           body: ad.body,
           active: false,
           targetScope: 'district',
+          targetProvinces: [],
+          targetUrl: null,
         },
         'PATCH',
       ),

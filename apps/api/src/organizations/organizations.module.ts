@@ -7,6 +7,7 @@ import { SystemMessagesModule } from '../system-messages/system-messages.module.
 import { NotificationsModule } from '../notifications/notifications.module.js';
 import { AnnouncementsService } from './announcements.service.js';
 import { BusinessProfileService } from './business-profile.service.js';
+import { BoostsService } from './boosts.service.js';
 import {
   AdminOrganizationDocumentsController,
   AdminOrganizationsController,
@@ -36,6 +37,7 @@ import { OrganizationsService } from './organizations.service.js';
     OrganizationsService,
     AnnouncementsService,
     BusinessProfileService,
+    BoostsService,
   ],
   exports: [OrganizationsRepository, OrganizationsService],
 })

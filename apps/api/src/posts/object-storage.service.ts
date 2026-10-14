@@ -26,7 +26,7 @@ export class ObjectStorageService {
     });
   }
 
-  createPostImageKey(userId: string, extension: 'jpg' | 'png' | 'webp'): string {
+  createPostImageKey(userId: string, extension: 'jpg' | 'png' | 'webp' | 'mp4' | 'webm'): string {
     return `posts/${userId}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
   }
 
@@ -67,8 +67,16 @@ export class ObjectStorageService {
     return `group-images/${groupPublicId}/${kind}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
   }
 
-  createStoryImageKey(userId: string, extension: 'jpg' | 'png' | 'webp'): string {
+  createStoryImageKey(userId: string, extension: 'jpg' | 'png' | 'webp' | 'mp4' | 'webm'): string {
     return `stories/${userId}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
+  }
+
+  createStoryVideoKey(userId: string, extension: 'mp4' | 'webm'): string {
+    return `stories/${userId}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
+  }
+
+  createPostVideoKey(userId: string, extension: 'mp4' | 'webm'): string {
+    return `posts/${userId}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
   }
 
   createBadgeImageKey(slug: string, extension: 'jpg' | 'png' | 'webp'): string {
@@ -99,6 +107,19 @@ export class ObjectStorageService {
 
   createEventCoverImageKey(eventPublicId: string, extension: 'jpg' | 'png' | 'webp'): string {
     return `events/${eventPublicId}/cover/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
+  }
+
+  /**
+   * Medya nesnesi için herkese açık URL üretir.
+   * CDN_BASE_URL tanımlıysa medya doğrudan CDN'den servis edilir; aksi halde
+   * API üzerinden stream edilir. CDN sunucu bilgileri geldiğinde tek bir env
+   * değişikliğiyle tüm medya CDN'e yönlendirilebilir.
+   */
+  getPublicUrl(key: string): string {
+    if (this.env.CDN_BASE_URL) {
+      return `${this.env.CDN_BASE_URL}/${key}`;
+    }
+    return `/api/v1/media/stream/${key}`;
   }
 
   async putObject(params: { key: string; body: Buffer; mimeType: string }): Promise<void> {

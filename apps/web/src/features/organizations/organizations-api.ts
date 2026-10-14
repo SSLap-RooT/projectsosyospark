@@ -36,6 +36,10 @@ import {
   deletePostResponseSchema,
   uploadPostMediaResponseSchema,
   updateOrganizationPostRequestSchema,
+  boostPostRequestSchema,
+  boostPostResponseSchema,
+  type BoostedPostStatus,
+  type BoostPackageType,
   type UpdateOrganizationPostRequest,
   type CreateGroupPostRequest,
   type CreateOrganizationInvitationRequest,
@@ -544,6 +548,29 @@ export async function deleteOrganizationPost(publicId: string, postPublicId: str
   deletePostResponseSchema.parse(
     await json(`/api/v1/organizations/${publicId}/posts/${postPublicId}`, { method: 'DELETE' }),
   );
+}
+
+export async function fetchBoostStatus(
+  publicId: string,
+  postPublicId: string,
+): Promise<BoostedPostStatus | null> {
+  return boostPostResponseSchema.parse(
+    await json(`/api/v1/organizations/${publicId}/posts/${postPublicId}/boost`),
+  ).boost;
+}
+
+export async function boostOrganizationPost(
+  publicId: string,
+  postPublicId: string,
+  packageType: BoostPackageType,
+): Promise<BoostedPostStatus | null> {
+  const body = boostPostRequestSchema.parse({ packageType });
+  return boostPostResponseSchema.parse(
+    await json(`/api/v1/organizations/${publicId}/posts/${postPublicId}/boost`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  ).boost;
 }
 
 export async function archiveOrganizationAnnouncement(

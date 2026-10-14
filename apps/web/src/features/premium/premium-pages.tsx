@@ -41,6 +41,9 @@ const copy = {
     benefits: 'Premium avantajları',
     groupLimit: 'Grup oluşturma limiti',
     mediaLimit: 'Gönderi medya limiti',
+    storyLimit: 'Günlük hikâye limiti',
+    adFree: 'Reklamsız deneyim',
+    showcase: 'Vitrin (ürün/hizmet satışı)',
     standardLimit: 'Standart',
     premiumLimit: 'Premium',
     history: 'Premium geçmişi',
@@ -72,6 +75,9 @@ const copy = {
     benefits: 'Premium benefits',
     groupLimit: 'Group creation limit',
     mediaLimit: 'Post media limit',
+    storyLimit: 'Daily story limit',
+    adFree: 'Ad-free experience',
+    showcase: 'Showcase (sell products/services)',
     standardLimit: 'Standard',
     premiumLimit: 'Premium',
     history: 'Premium history',
@@ -103,6 +109,9 @@ const copy = {
     benefits: 'Premium-Vorteile',
     groupLimit: 'Limit für Gruppenerstellung',
     mediaLimit: 'Medienlimit pro Beitrag',
+    storyLimit: 'Tägliches Story-Limit',
+    adFree: 'Werbefreies Erlebnis',
+    showcase: 'Vitrine (Produkte/Dienste verkaufen)',
     standardLimit: 'Standard',
     premiumLimit: 'Premium',
     history: 'Premium-Verlauf',
@@ -242,6 +251,20 @@ export function PremiumPage({ locale = 'tr' }: { locale?: Locale }) {
                   <span>
                     {t.groupLimit}: {status?.premiumGroupCreationLimit ?? '—'}
                   </span>
+                </li>
+                <li>
+                  <IconSparkle size={18} />
+                  <span>
+                    {t.storyLimit}: 5 / {t.standardLimit}: 2
+                  </span>
+                </li>
+                <li>
+                  <IconCheck size={18} />
+                  <span>{t.adFree}</span>
+                </li>
+                <li>
+                  <IconCheck size={18} />
+                  <span>{t.showcase}</span>
                 </li>
               </ul>
               <div className="plan__foot">

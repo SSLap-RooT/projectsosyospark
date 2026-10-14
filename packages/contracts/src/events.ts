@@ -575,6 +575,64 @@ export const eventAttendanceCodeResponseSchema = z.object({
 });
 
 export const eventResponseSchema = z.object({ event: eventSchema });
+
+/** Girişsiz ziyaretçiler için salt-okunur etkinlik önizlemesi (SEO). */
+export const publicEventPreviewSchema = z.object({
+  publicId: z.string().uuid(),
+  slug: z.string(),
+  title: z.string(),
+  description: z.string(),
+  categorySlug: z.string(),
+  categoryNameKey: z.string(),
+  organizerType: eventOrganizerTypeSchema,
+  organizerDisplayName: z.string(),
+  organizerGroupSlug: z.string().nullable(),
+  organizerUsername: z.string().nullable(),
+  scope: eventScopeSchema,
+  eventType: eventTypeSchema,
+  status: eventStatusSchema,
+  provinceId: z.string().uuid(),
+  districtId: z.string().uuid().nullable(),
+  provinceName: z.string(),
+  districtName: z.string().nullable(),
+  provinceSlug: z.string(),
+  districtSlug: z.string().nullable(),
+  capacity: z.number().int().positive(),
+  confirmedCount: z.number().int().nonnegative(),
+  waitlistCount: z.number().int().nonnegative(),
+  remainingCapacity: z.number().int().nonnegative(),
+  startsAt: z.string().datetime(),
+  endsAt: z.string().datetime(),
+  registrationDeadline: z.string().datetime(),
+  venueName: z.string().nullable(),
+  addressText: z.string().nullable(),
+  mapsUrl: z.string().nullable(),
+  summary: z.string().nullable(),
+  agendaText: z.string().nullable(),
+  contactName: z.string().nullable(),
+  contactPhone: z.string().nullable(),
+  contactEmail: z.string().nullable(),
+  contactUrl: z.string().nullable(),
+  coverUrl: z.string().nullable(),
+  publishedAt: z.string().datetime().nullable(),
+  createdAt: z.string().datetime(),
+});
+export const publicEventPreviewResponseSchema = z.object({
+  event: publicEventPreviewSchema,
+});
+export const publicSitemapEntrySchema = z.object({
+  slug: z.string(),
+  updatedAt: z.string().datetime(),
+});
+export const publicSitemapResponseSchema = z.object({
+  events: z.array(publicSitemapEntrySchema),
+  groups: z.array(publicSitemapEntrySchema),
+  organizations: z.array(publicSitemapEntrySchema),
+  campaigns: z.array(publicSitemapEntrySchema),
+});
+export type PublicSitemapEntry = z.infer<typeof publicSitemapEntrySchema>;
+export type PublicSitemapResponse = z.infer<typeof publicSitemapResponseSchema>;
+export type PublicEventPreview = z.infer<typeof publicEventPreviewSchema>;
 export const eventsResponseSchema = z.object({
   events: z.array(eventSchema),
   nextCursor: z.string().nullable(),

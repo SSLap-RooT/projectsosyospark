@@ -123,6 +123,26 @@ export const apiEnvSchema = commonEnvSchema
     IYZICO_API_KEY: nonEmpty.optional(),
     IYZICO_SECRET_KEY: nonEmpty.optional(),
     IYZICO_BASE_URL: z.string().url().optional(),
+    CDN_BASE_URL: z
+      .string()
+      .trim()
+      .url()
+      .optional()
+      .transform((value) => (value ? value.replace(/\/+$/, '') : undefined)),
+    STORY_VIDEO_MAX_BYTES: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(64 * 1024 * 1024)
+      .default(24 * 1024 * 1024),
+    POST_VIDEO_MAX_BYTES: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(128 * 1024 * 1024)
+      .default(64 * 1024 * 1024),
+    STORY_VIDEO_MAX_SECONDS: z.coerce.number().int().positive().default(15),
+    POST_VIDEO_MAX_SECONDS: z.coerce.number().int().positive().default(180),
   })
   .superRefine((env, ctx) => {
     if (env.SESSION_IDLE_TTL_SECONDS > env.SESSION_ABSOLUTE_TTL_SECONDS) {

@@ -4,8 +4,11 @@ import {
   groupStoriesIntoRings,
   type CreateStoryRequest,
   type Story,
+  type StoryArchiveResponse,
+  type StoryLikeResponse,
   type StoryQuota,
   type StoryRing,
+  type StorySaveResponse,
 } from '@sosyospark/contracts';
 import type { ApiEnv } from '@sosyospark/config';
 import type { DatabaseClient } from '@sosyospark/database';
@@ -13,7 +16,10 @@ import { API_ENV, DATABASE_CLIENT } from '../tokens.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { ModerationService } from '../moderation/moderation.service.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
+import { PremiumService } from '../premium/premium.service.js';
 import { validateAndCleanImage } from '../posts/image-safety.js';
+import { validateAndCleanVideo } from '../posts/video-safety.js';
+import { MediaAuditService } from '../posts/media-audit.service.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
 
 type StoryRow = {
@@ -34,6 +40,9 @@ type StoryRow = {
   size_bytes: number;
   viewer_count: number;
   viewed_by_viewer: boolean;
+  like_count: number;
+  liked_by_viewer: boolean;
+  saved_by_viewer: boolean;
   created_at: Date | string;
   expires_at: Date | string;
 };
@@ -46,9 +55,63 @@ export class StoriesService {
     @Inject(ObjectStorageService) private readonly storage: ObjectStorageService,
     @Inject(ModerationService) private readonly moderation: ModerationService,
     @Inject(RealtimeService) private readonly realtime: RealtimeService,
+    @Inject(MediaAuditService) private readonly mediaAudit: MediaAuditService,
+    @Inject(PremiumService) private readonly premium: PremiumService,
   ) {}
 
   async uploadMedia(userId: string, body: Buffer, declaredMimeType?: string) {
+    const declared = declaredMimeType?.toLowerCase();
+    const isVideo = declared === 'video/mp4' || declared === 'video/webm';
+    if (isVideo) {
+      const maxBytes = this.env.STORY_VIDEO_MAX_BYTES;
+      if (body.length > maxBytes) {
+        throw storyError('MEDIA_TOO_LARGE', HttpStatus.PAYLOAD_TOO_LARGE, 'Media is too large');
+      }
+      try {
+        const video = validateAndCleanVideo(body, 'story', {
+          maxSeconds: this.env.STORY_VIDEO_MAX_SECONDS,
+          maxBytes,
+        });
+        if (declared !== video.mimeType) {
+          throw new Error('MEDIA_MIME_MISMATCH');
+        }
+        const key = this.storage.createStoryVideoKey(
+          userId,
+          video.mimeType === 'video/mp4' ? 'mp4' : 'webm',
+        );
+        await this.storage.putObject({ key, body: video.buffer, mimeType: video.mimeType });
+        const [row] = await this.database.sql<{ id: string }[]>`
+          insert into post_media_uploads (
+            owner_user_id, storage_key, media_type, mime_type, width, height, size_bytes
+          )
+          values (
+            ${userId}, ${key}, 'video', ${video.mimeType}, ${video.width},
+            ${video.height}, ${video.buffer.length}
+          )
+          returning id
+        `;
+        return {
+          mediaToken: row?.id,
+          media: {
+            mediaType: 'video',
+            mimeType: video.mimeType,
+            width: video.width,
+            height: video.height,
+            sizeBytes: video.buffer.length,
+          },
+        };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : 'MEDIA_INVALID';
+        await this.mediaAudit.recordInvalidMedia({
+          userId,
+          surface: 'story',
+          reason,
+          declaredMimeType,
+          sizeBytes: body.length,
+        });
+        throw storyError(reason, HttpStatus.BAD_REQUEST, 'Unsupported or invalid video');
+      }
+    }
     if (body.length > this.env.POST_MEDIA_MAX_BYTES) {
       throw storyError('MEDIA_TOO_LARGE', HttpStatus.PAYLOAD_TOO_LARGE, 'Media is too large');
     }
@@ -56,13 +119,24 @@ export class StoriesService {
     try {
       cleaned = validateAndCleanImage(body);
     } catch (error) {
-      throw storyError(
-        error instanceof Error ? error.message : 'MEDIA_INVALID',
-        HttpStatus.BAD_REQUEST,
-        'Unsupported or invalid image',
-      );
+      const reason = error instanceof Error ? error.message : 'MEDIA_INVALID';
+      await this.mediaAudit.recordInvalidMedia({
+        userId,
+        surface: 'story',
+        reason,
+        declaredMimeType,
+        sizeBytes: body.length,
+      });
+      throw storyError(reason, HttpStatus.BAD_REQUEST, 'Unsupported or invalid image');
     }
     if (declaredMimeType?.toLowerCase() !== cleaned.mimeType) {
+      await this.mediaAudit.recordInvalidMedia({
+        userId,
+        surface: 'story',
+        reason: 'MEDIA_MIME_MISMATCH',
+        declaredMimeType,
+        sizeBytes: body.length,
+      });
       throw storyError('MEDIA_MIME_MISMATCH', HttpStatus.BAD_REQUEST, 'Mime mismatch');
     }
     const key = this.storage.createStoryImageKey(userId, extensionForMime(cleaned.mimeType));
@@ -93,6 +167,26 @@ export class StoriesService {
     await this.moderation.assertMutationAllowed(scope.userId, 'posting');
     const publicId = await this.database.sql.begin(async (sql) => {
       await sql`select pg_advisory_xact_lock(hashtext(${`story-quota:${scope.userId}`}))`;
+
+      // Günlük kota kontrolü: Standart 2, Premium 5.
+      const entitlements = await this.premium.entitlements(scope.userId);
+      const dailyLimit = entitlements.dailyStoryLimit;
+      const [dailyRow] = await sql<{ count: number }[]>`
+        select count(*)::int as count
+        from stories
+        where user_id = ${scope.userId}
+          and deleted_at is null
+          and created_at >= date_trunc('day', now())
+      `;
+      const dailyCount = dailyRow?.count ?? 0;
+      if (dailyCount >= dailyLimit) {
+        throw storyError(
+          'STORY_DAILY_LIMIT_EXCEEDED',
+          HttpStatus.FORBIDDEN,
+          'Daily story limit exceeded',
+        );
+      }
+
       const [row] = await sql<{ count: number }[]>`
         select count(*)::int as count
         from stories
@@ -143,10 +237,24 @@ export class StoriesService {
     const rows = await this.visibleRows(scope);
     const stories = rows.map((row) => toStory(row, scope.userId));
     const activeCount = await this.countActiveStories(scope.userId);
+    const entitlements = await this.premium.entitlements(scope.userId);
+    const [dailyRow] = await this.database.sql<{ count: number }[]>`
+      select count(*)::int as count
+      from stories
+      where user_id = ${scope.userId}
+        and deleted_at is null
+        and created_at >= date_trunc('day', now())
+    `;
+    const dailyCount = dailyRow?.count ?? 0;
     return {
       stories,
       rings: groupStoriesIntoRings(stories, scope.userId),
-      quota: { activeCount, maxActive: MAX_ACTIVE_STORIES },
+      quota: {
+        activeCount,
+        maxActive: MAX_ACTIVE_STORIES,
+        dailyCount,
+        dailyLimit: entitlements.dailyStoryLimit,
+      },
     };
   }
 
@@ -240,6 +348,191 @@ export class StoriesService {
     this.emitInvalidated(scope.provinceId);
   }
 
+  async like(scope: ViewerScope, publicId: string): Promise<StoryLikeResponse> {
+    const story = await this.requireStory(scope, publicId);
+    await this.database.sql.begin(async (sql) => {
+      await sql`select pg_advisory_xact_lock(hashtext(${`story-like:${story.id}`}))`;
+      await sql`
+        insert into story_likes (story_id, user_id)
+        values (${story.id}, ${scope.userId})
+        on conflict (story_id, user_id) do nothing
+      `;
+    });
+    const [row] = await this.database.sql<{ count: number }[]>`
+      select count(*)::int as count from story_likes where story_id = ${story.id}
+    `;
+    return { liked: true, likeCount: row?.count ?? 0 };
+  }
+
+  async unlike(scope: ViewerScope, publicId: string): Promise<StoryLikeResponse> {
+    const story = await this.requireStory(scope, publicId);
+    await this.database.sql`
+      delete from story_likes
+      where story_id = ${story.id} and user_id = ${scope.userId}
+    `;
+    const [row] = await this.database.sql<{ count: number }[]>`
+      select count(*)::int as count from story_likes where story_id = ${story.id}
+    `;
+    return { liked: false, likeCount: row?.count ?? 0 };
+  }
+
+  async save(scope: ViewerScope, publicId: string): Promise<StorySaveResponse> {
+    const story = await this.requireStory(scope, publicId);
+    await this.database.sql`
+      insert into saved_items (user_id, entity_type, entity_public_id)
+      values (${scope.userId}, 'story', ${story.public_id})
+      on conflict (user_id, entity_type, entity_public_id) do nothing
+    `;
+    return { saved: true };
+  }
+
+  async unsave(scope: ViewerScope, publicId: string): Promise<StorySaveResponse> {
+    const story = await this.requireStory(scope, publicId);
+    await this.database.sql`
+      delete from saved_items
+      where user_id = ${scope.userId}
+        and entity_type = 'story'
+        and entity_public_id = ${story.public_id}
+    `;
+    return { saved: false };
+  }
+
+  async shareDm(
+    scope: ViewerScope,
+    publicId: string,
+    recipientUserId: string,
+  ): Promise<{ ok: true }> {
+    const story = await this.requireStory(scope, publicId);
+    if (recipientUserId === scope.userId) {
+      throw storyError(
+        'STORY_SHARE_SELF',
+        HttpStatus.BAD_REQUEST,
+        'Cannot share a story with yourself',
+      );
+    }
+    const [recipient] = await this.database.sql<{ id: string }[]>`
+      select id from users where id = ${recipientUserId} and account_kind = 'member' and status = 'active'
+      limit 1
+    `;
+    if (!recipient) {
+      throw storyError(
+        'STORY_SHARE_RECIPIENT_NOT_FOUND',
+        HttpStatus.NOT_FOUND,
+        'Recipient not found',
+      );
+    }
+    const blocked = await this.database.sql<{ count: number }[]>`
+      select count(*)::int as count
+      from user_blocks
+      where (blocker_user_id = ${scope.userId} and blocked_user_id = ${recipientUserId})
+         or (blocker_user_id = ${recipientUserId} and blocked_user_id = ${scope.userId})
+    `;
+    if ((blocked[0]?.count ?? 0) > 0) {
+      throw storyError('STORY_SHARE_BLOCKED', HttpStatus.FORBIDDEN, 'Sharing is not allowed');
+    }
+    const conversation = await this.database.sql.begin(async (sql) => {
+      const [existing] = await sql<{ id: string }[]>`
+        select c.id
+        from dm_conversations c
+        join dm_participants me on me.conversation_id = c.id and me.user_id = ${scope.userId}
+        join dm_participants peer on peer.conversation_id = c.id and peer.user_id = ${recipientUserId}
+        where c.event_id is null
+        limit 1
+      `;
+      if (existing) return existing.id;
+      const [created] = await sql<{ id: string }[]>`
+        insert into dm_conversations (user_low_id, user_high_id)
+        values (
+          least(${scope.userId}::uuid, ${recipientUserId}::uuid),
+          greatest(${scope.userId}::uuid, ${recipientUserId}::uuid)
+        )
+        returning id
+      `;
+      if (!created) throw storyError('STORY_SHARE_FAILED', HttpStatus.CONFLICT, 'Share failed');
+      await sql`
+        insert into dm_participants (conversation_id, user_id)
+        values (${created.id}, ${scope.userId}), (${created.id}, ${recipientUserId})
+        on conflict do nothing
+      `;
+      return created.id;
+    });
+    const body = `Hikâyeyi paylaştım: /hikayeler/${story.public_id}`;
+    await this.database.sql`
+      insert into dm_messages (conversation_id, sender_user_id, body)
+      values (${conversation}, ${scope.userId}, ${body})
+    `;
+    await this.database.sql`
+      update dm_conversations
+      set last_message_at = now(), last_message_preview = ${body.slice(0, 140)}, updated_at = now()
+      where id = ${conversation}
+    `;
+    this.realtime.emit({
+      channel: 'message',
+      recipientUserId,
+      type: 'message.created',
+      payload: {},
+    });
+    return { ok: true };
+  }
+
+  async archive(scope: ViewerScope, username: string): Promise<StoryArchiveResponse> {
+    const rows = await this.database.sql<StoryRow[]>`
+      select s.id, s.public_id, s.user_id, up.username, up.first_name, up.last_name,
+        up.hide_last_name, up.avatar_key, s.visibility, s.text,
+        sm.id as media_id, sm.mime_type, sm.width, sm.height, sm.size_bytes,
+        (select count(*)::int from story_views sv where sv.story_id = s.id) as viewer_count,
+        exists(select 1 from story_views sv where sv.story_id = s.id and sv.viewer_user_id = ${scope.userId}) as viewed_by_viewer,
+        (select count(*)::int from story_likes sl where sl.story_id = s.id) as like_count,
+        exists(select 1 from story_likes sl where sl.story_id = s.id and sl.user_id = ${scope.userId}) as liked_by_viewer,
+        exists(select 1 from saved_items si where si.user_id = ${scope.userId} and si.entity_type = 'story' and si.entity_public_id = s.public_id) as saved_by_viewer,
+        s.created_at, s.expires_at
+      from stories s
+      join story_media sm on sm.story_id = s.id
+      join user_profiles up on up.user_id = s.user_id
+      where up.normalized_username = ${username.toLowerCase()}
+        and s.deleted_at is null
+        and s.expires_at <= now()
+        and (
+          s.user_id = ${scope.userId}
+          or s.visibility = 'public'
+          or (
+            s.visibility = 'friends'
+            and exists (
+              select 1 from friendships f
+              where (f.user_low_id = least(s.user_id, ${scope.userId}::uuid)
+                and f.user_high_id = greatest(s.user_id, ${scope.userId}::uuid))
+            )
+          )
+        )
+        and not exists (
+          select 1 from user_blocks ub
+          where (ub.blocker_user_id = ${scope.userId} and ub.blocked_user_id = s.user_id)
+             or (ub.blocker_user_id = s.user_id and ub.blocked_user_id = ${scope.userId})
+        )
+      order by s.created_at desc
+      limit 60
+    `;
+    const stories = rows.map((row) => toStory(row, scope.userId));
+    return { stories, total: stories.length };
+  }
+
+  private async requireStory(
+    scope: ViewerScope,
+    publicId: string,
+  ): Promise<{ id: string; public_id: string }> {
+    const [row] = await this.database.sql<{ id: string; public_id: string }[]>`
+      select s.id, s.public_id
+      from stories s
+      where s.public_id = ${publicId}
+        and ${visibleStoryWhere(this.database, scope)}
+      limit 1
+    `;
+    if (!row) {
+      throw storyError('STORY_NOT_FOUND', HttpStatus.NOT_FOUND, 'Story not found');
+    }
+    return row;
+  }
+
   private async countActiveStories(userId: string): Promise<number> {
     const [row] = await this.database.sql<{ count: number }[]>`
       select count(*)::int as count
@@ -273,6 +566,9 @@ export class StoriesService {
         sm.id as media_id, sm.mime_type, sm.width, sm.height, sm.size_bytes,
         (select count(*)::int from story_views sv where sv.story_id = s.id) as viewer_count,
         exists(select 1 from story_views sv where sv.story_id = s.id and sv.viewer_user_id = ${scope.userId}) as viewed_by_viewer,
+        (select count(*)::int from story_likes sl where sl.story_id = s.id) as like_count,
+        exists(select 1 from story_likes sl where sl.story_id = s.id and sl.user_id = ${scope.userId}) as liked_by_viewer,
+        exists(select 1 from saved_items si where si.user_id = ${scope.userId} and si.entity_type = 'story' and si.entity_public_id = s.public_id) as saved_by_viewer,
         s.created_at, s.expires_at
       from stories s
       join story_media sm on sm.story_id = s.id
@@ -335,6 +631,9 @@ function toStory(row: StoryRow, viewerUserId: string): Story {
     viewerCount: row.viewer_count,
     viewedByViewer: row.viewed_by_viewer || row.user_id === viewerUserId,
     viewerCanDelete: row.user_id === viewerUserId,
+    likeCount: row.like_count,
+    likedByViewer: row.liked_by_viewer,
+    savedByViewer: row.saved_by_viewer,
     createdAt: toIso(row.created_at),
     expiresAt: toIso(row.expires_at),
   };

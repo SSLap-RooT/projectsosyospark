@@ -1,6 +1,7 @@
 'use client';
 
 import { UploadGuidance } from '../uploads/upload-guidance';
+import { listProvinces } from '../auth/api';
 
 import {
   adBusinessesResponseSchema,
@@ -26,10 +27,12 @@ import { supportCopy } from '../support/support-copy';
 import styles from '../support/support.module.css';
 
 const empty: ManualAdInput = {
-  organizationProfilePublicId: '',
+  organizationProfilePublicId: null,
   title: '',
   body: '',
   targetScope: 'district',
+  targetProvinces: [],
+  targetUrl: null,
   active: false,
 };
 
@@ -43,6 +46,8 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
   const [input, setInput] = useState<ManualAdInput>(empty);
   const [editing, setEditing] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [provinces, setProvinces] = useState<Array<{ id: string; name: string; slug: string }>>([]);
+  const [provincesError, setProvincesError] = useState('');
   const [deleting, setDeleting] = useState<ManualAd | null>(null);
   const [deleteError, setDeleteError] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -79,6 +84,21 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
   useEffect(() => {
     void load();
   }, [load]);
+  useEffect(() => {
+    if (!formOpen) return;
+    let active = true;
+    setProvincesError('');
+    listProvinces()
+      .then((value) => {
+        if (active) setProvinces(value.provinces);
+      })
+      .catch(() => {
+        if (active) setProvincesError(t.provincesLoadError);
+      });
+    return () => {
+      active = false;
+    };
+  }, [formOpen, t.provincesLoadError]);
 
   function reset() {
     setInput(empty);
@@ -195,19 +215,22 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
               {t.business}
               <select
                 className="ss-control"
-                required
-                value={input.organizationProfilePublicId}
+                value={input.organizationProfilePublicId ?? ''}
                 onChange={(e) =>
-                  setInput({ ...input, organizationProfilePublicId: e.target.value })
+                  setInput({
+                    ...input,
+                    organizationProfilePublicId: e.target.value || null,
+                  })
                 }
               >
-                <option value="">{t.choose}</option>
+                <option value="">{t.noBusiness}</option>
                 {businesses.map((business) => (
                   <option key={business.publicId} value={business.publicId}>
                     {business.name} — {business.location}
                   </option>
                 ))}
               </select>
+              <span className="ss-label__hint">{t.businessHint}</span>
             </label>
             <label className="ss-label">
               {t.title}
@@ -246,7 +269,47 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
               >
                 <option value="district">{t.district}</option>
                 <option value="province">{t.province}</option>
+                <option value="custom">{t.customScope}</option>
               </select>
+            </label>
+            {input.targetScope === 'custom' ? (
+              <fieldset className="ss-label">
+                <legend>{t.provinces}</legend>
+                {provincesError ? <InlineAlert>{provincesError}</InlineAlert> : null}
+                <div className={styles.checkList}>
+                  {provinces.map((province) => (
+                    <label key={province.id} className={styles.check}>
+                      <input
+                        type="checkbox"
+                        checked={input.targetProvinces.includes(province.slug)}
+                        onChange={(e) =>
+                          setInput({
+                            ...input,
+                            targetProvinces: e.target.checked
+                              ? [...input.targetProvinces, province.slug]
+                              : input.targetProvinces.filter((slug) => slug !== province.slug),
+                          })
+                        }
+                      />
+                      {province.name}
+                    </label>
+                  ))}
+                </div>
+                <span className="ss-label__hint">{t.provincesHint}</span>
+              </fieldset>
+            ) : null}
+            <label className="ss-label">
+              {t.targetUrl}
+              <input
+                className="ss-control"
+                type="url"
+                inputMode="url"
+                placeholder="https://…"
+                maxLength={1000}
+                value={input.targetUrl ?? ''}
+                onChange={(e) => setInput({ ...input, targetUrl: e.target.value || null })}
+              />
+              <span className="ss-label__hint">{t.targetUrlHint}</span>
             </label>
             <label className="ss-label">
               {t.image}
@@ -314,8 +377,17 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
               ) : null}
               <h2 className="ss-row__title">{ad.title}</h2>
               <p className="ss-row__meta">
-                {ad.organizationName} · {ad.active ? t.active : t.inactive}
+                {ad.organizationProfilePublicId
+                  ? `${ad.organizationName} · ${ad.active ? t.active : t.inactive}`
+                  : `${t.noBusiness} · ${ad.active ? t.active : t.inactive}`}
               </p>
+              {ad.targetUrl ? (
+                <p className="ss-row__meta">
+                  <a href={ad.targetUrl} target="_blank" rel="noopener">
+                    {ad.targetUrl}
+                  </a>
+                </p>
+              ) : null}
               <p className={styles.body}>{ad.body}</p>
               <button
                 type="button"
@@ -324,10 +396,12 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
                 onClick={() => {
                   setEditing(ad.publicId);
                   setInput({
-                    organizationProfilePublicId: ad.organizationProfilePublicId,
+                    organizationProfilePublicId: ad.organizationProfilePublicId ?? null,
                     title: ad.title,
                     body: ad.body,
                     targetScope: ad.targetScope,
+                    targetProvinces: ad.targetProvinces ?? [],
+                    targetUrl: ad.targetUrl ?? null,
                     active: ad.active,
                   });
                   setFile(null);

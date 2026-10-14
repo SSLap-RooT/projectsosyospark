@@ -14,6 +14,7 @@ const ad: ManualAd = {
   body: 'Visit our local cafe',
   active: true,
   targetScope: 'district',
+  targetProvinces: [],
   imageUrl: null,
 };
 const businesses = {

@@ -30,6 +30,7 @@ import { RecommendationsModule } from './recommendations/recommendations.module.
 import { ChatSafetyModule } from './chat-safety/chat-safety.module.js';
 import { ShowcaseModule } from './showcase/showcase.module.js';
 import { EventHostingModule } from './event-hosting/event-hosting.module.js';
+import { PublicModule } from './public/public.module.js';
 
 @Module({
   imports: [
@@ -64,6 +65,7 @@ import { EventHostingModule } from './event-hosting/event-hosting.module.js';
     ChatSafetyModule,
     ShowcaseModule,
     EventHostingModule,
+    PublicModule,
   ],
 })
 export class AppModule {}
