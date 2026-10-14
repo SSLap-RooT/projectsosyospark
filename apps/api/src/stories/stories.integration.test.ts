@@ -1,6 +1,7 @@
 import { registerMember } from '../auth/test-register-member.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MAX_ACTIVE_STORIES } from '@sosyospark/contracts';
+import { STANDARD_DAILY_STORY_LIMIT } from '../premium/premium.service.js';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
 import request from 'supertest';
@@ -141,7 +142,12 @@ describe('API stories grouping quota and expiry', () => {
     expect(list.body.rings).toHaveLength(1);
     expect(list.body.rings[0].author.userId).toBe(author.userId);
     expect(list.body.rings[0].storyCount).toBe(4);
-    expect(list.body.quota).toEqual({ activeCount: 4, maxActive: MAX_ACTIVE_STORIES });
+    expect(list.body.quota).toEqual({
+      activeCount: 4,
+      maxActive: MAX_ACTIVE_STORIES,
+      dailyCount: 0,
+      dailyLimit: STANDARD_DAILY_STORY_LIMIT,
+    });
 
     const session = await author.agent.get(`/api/v1/stories/${first.body.story.publicId}`);
     expect(session.status).toBe(200);
