@@ -61,6 +61,7 @@ import { operatorPublicProfilePath } from './operator-routes';
 import { MenuItemForm } from './menu-item-form';
 import { CustomFacilities } from './custom-facilities';
 import { BusinessPostEdit } from './business-post-edit';
+import { BoostPostDialog } from './boost-post-dialog';
 import {
   BUSINESS_FACILITY_BOOLEAN_KEYS,
   businessFacilitiesCopy,
@@ -412,6 +413,7 @@ export function BusinessPostsPage({ locale, publicId }: { locale: Locale; public
   const [mediaLimit, setMediaLimit] = useState(4);
   const [error, setError] = useState<string | null>(null);
   const [editingPostId, setEditingPostId] = useState<string | null>(null);
+  const [boostingPostId, setBoostingPostId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const version = ++requestVersion.current;
@@ -449,6 +451,7 @@ export function BusinessPostsPage({ locale, publicId }: { locale: Locale; public
     setViewer(null);
     setSlug(null);
     setEditingPostId(null);
+    setBoostingPostId(null);
     void load();
     return () => {
       requestVersion.current += 1;
@@ -563,6 +566,12 @@ export function BusinessPostsPage({ locale, publicId }: { locale: Locale; public
                       onSelect: () => setEditingPostId(post.publicId),
                     },
                     {
+                      key: 'boost',
+                      label:
+                        locale === 'en' ? 'Boost' : locale === 'de' ? 'Hervorheben' : 'Öne Çıkar',
+                      onSelect: () => setBoostingPostId(post.publicId),
+                    },
+                    {
                       key: 'remove',
                       label: locale === 'en' ? 'Remove' : 'Kaldır',
                       danger: true,
@@ -615,6 +624,17 @@ export function BusinessPostsPage({ locale, publicId }: { locale: Locale; public
         </div>
       )}
       {moreError ? <InlineAlert>{moreError}</InlineAlert> : null}
+      {boostingPostId ? (
+        <BoostPostDialog
+          locale={locale}
+          publicId={publicId}
+          postPublicId={boostingPostId}
+          onClose={(boosted) => {
+            setBoostingPostId(null);
+            if (boosted) void load();
+          }}
+        />
+      ) : null}
       {nextCursor ? (
         <div className="ss-btn-row">
           <button
