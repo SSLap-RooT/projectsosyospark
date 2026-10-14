@@ -1,0 +1,124 @@
+import { Controller, Get, HttpStatus, Param, Res } from '@nestjs/common';
+import {
+  publicCampaignPreviewResponseSchema,
+  publicEventPreviewResponseSchema,
+  publicGroupPreviewResponseSchema,
+  publicOrganizationPreviewResponseSchema,
+  publicSitemapResponseSchema,
+} from '@sosyospark/contracts';
+import type { Response } from 'express';
+import type { PublicService } from './public.service.js';
+
+/**
+ * Giriş gerektirmeyen salt-okunur önizleme uçları (SEO/Google index).
+ * Yanıtlar herkese açık önbelleğe alınabilir; oturum çerezi okunmaz.
+ */
+@Controller('public')
+export class PublicController {
+  constructor(private readonly publicService: PublicService) {}
+
+  @Get('sitemap')
+  async sitemap(@Res({ passthrough: true }) res: Response) {
+    setPublicCache(res);
+    return publicSitemapResponseSchema.parse(await this.publicService.sitemap());
+  }
+
+  @Get('events/:slug')
+  async event(@Param('slug') slug: string, @Res({ passthrough: true }) res: Response) {
+    setPublicCache(res);
+    return publicEventPreviewResponseSchema.parse({
+      event: await this.publicService.eventPreview(slug),
+    });
+  }
+
+  @Get('events/:slug/cover')
+  async eventCover(@Param('slug') slug: string, @Res({ passthrough: true }) res: Response) {
+    setPublicCache(res);
+    const result = await this.publicService.eventCover(slug);
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.status(HttpStatus.OK);
+    return result.file;
+  }
+
+  @Get('groups/:slug')
+  async group(@Param('slug') slug: string, @Res({ passthrough: true }) res: Response) {
+    setPublicCache(res);
+    return publicGroupPreviewResponseSchema.parse({
+      group: await this.publicService.groupPreview(slug),
+    });
+  }
+
+  @Get('groups/:slug/avatar')
+  async groupAvatar(@Param('slug') slug: string, @Res({ passthrough: true }) res: Response) {
+    setPublicCache(res);
+    const result = await this.publicService.groupImage(slug, 'avatar');
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.status(HttpStatus.OK);
+    return result.file;
+  }
+
+  @Get('groups/:slug/cover')
+  async groupCover(@Param('slug') slug: string, @Res({ passthrough: true }) res: Response) {
+    setPublicCache(res);
+    const result = await this.publicService.groupImage(slug, 'cover');
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.status(HttpStatus.OK);
+    return result.file;
+  }
+
+  @Get('organizations/:slug')
+  async organization(@Param('slug') slug: string, @Res({ passthrough: true }) res: Response) {
+    setPublicCache(res);
+    return publicOrganizationPreviewResponseSchema.parse({
+      organization: await this.publicService.organizationPreview(slug),
+    });
+  }
+
+  @Get('organizations/:slug/media/logo')
+  async organizationLogo(@Param('slug') slug: string, @Res({ passthrough: true }) res: Response) {
+    setPublicCache(res);
+    const result = await this.publicService.organizationImage(slug, 'logo');
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.status(HttpStatus.OK);
+    return result.file;
+  }
+
+  @Get('organizations/:slug/media/cover')
+  async organizationCover(@Param('slug') slug: string, @Res({ passthrough: true }) res: Response) {
+    setPublicCache(res);
+    const result = await this.publicService.organizationImage(slug, 'cover');
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.status(HttpStatus.OK);
+    return result.file;
+  }
+
+  @Get('campaigns/:publicId')
+  async campaign(@Param('publicId') publicId: string, @Res({ passthrough: true }) res: Response) {
+    setPublicCache(res);
+    return publicCampaignPreviewResponseSchema.parse({
+      campaign: await this.publicService.campaignPreview(publicId),
+    });
+  }
+
+  @Get('campaigns/:publicId/image')
+  async campaignImage(
+    @Param('publicId') publicId: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setPublicCache(res);
+    const result = await this.publicService.campaignImage(publicId);
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.status(HttpStatus.OK);
+    return result.file;
+  }
+}
+
+function setPublicCache(res: Response): void {
+  res.setHeader('Cache-Control', 'public, max-age=300');
+}

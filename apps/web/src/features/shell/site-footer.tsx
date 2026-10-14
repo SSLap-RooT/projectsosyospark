@@ -25,7 +25,6 @@ export function SiteFooter() {
           </ul>
         </nav>
         <div className={styles.payment}>
-          <span>Kartla ödeme</span>
           <IyzicoPaymentBrand />
         </div>
       </div>

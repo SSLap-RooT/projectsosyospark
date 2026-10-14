@@ -66,6 +66,7 @@ export {
   communityApplicationStatusEnum,
   interestCategories,
   interests,
+  userInterests,
   surveyQuestions,
   surveyOptions,
   surveyOptionInterestWeights,
@@ -98,6 +99,7 @@ export {
   postStatusEnum,
   postVisibilityEnum,
   posts,
+  boostedPosts,
   passwordResetTokens,
   emailVerificationTokens,
   passwordChangeCodes,
@@ -161,6 +163,8 @@ export {
   type SeedLocationsResult,
 } from './seed-locations.js';
 export { dispatchEventReminders } from './event-reminders.js';
+export { archiveExpiredStories } from './story-expiry.js';
+export { deactivateExpiredBoosts } from './boost-expiry.js';
 export {
   notifyAnnouncementFollowers,
   dispatchCampaignPublications,

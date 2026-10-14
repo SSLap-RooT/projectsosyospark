@@ -2,6 +2,7 @@
 
 import {
   MAX_ACTIVE_STORIES,
+  STORY_VIDEO_MAX_SECONDS,
   type FeedResponse,
   type PostEligibilityResponse,
   type SessionUser,
@@ -19,6 +20,7 @@ import {
   RetryButton,
 } from '../../components/ui';
 import type { Locale, Messages } from '../locale';
+import { compressVideoForUpload } from '../uploads/compress-video';
 import {
   createStory,
   deletePost,
@@ -36,6 +38,28 @@ import { EventFeedComposer } from './event-feed-composer';
 import { StoryStrip } from './story-strip';
 
 type FeedItem = NonNullable<FeedResponse['items']>[number];
+
+/**
+ * Seçilen dosya bir videosa HTML5 video elementiyle süresini okur.
+ * Süre okunamazsa null döner; bu durumda sunucu doğrulamasına bırakılır.
+ */
+function readPickedVideoDuration(file: File): Promise<number | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement('video');
+    const finish = (duration: number | null) => {
+      URL.revokeObjectURL(url);
+      resolve(duration);
+    };
+    video.preload = 'metadata';
+    video.onloadedmetadata = () => {
+      const duration = Number.isFinite(video.duration) ? video.duration : null;
+      finish(duration);
+    };
+    video.onerror = () => finish(null);
+    video.src = url;
+  });
+}
 
 function toItems(feed: FeedResponse): FeedItem[] {
   const postItems: FeedItem[] = feed.posts.map((post) => ({ type: 'post' as const, post }));
@@ -67,6 +91,8 @@ export function FeedExperience({
   const [storyQuota, setStoryQuota] = useState<StoryQuota>({
     activeCount: 0,
     maxActive: MAX_ACTIVE_STORIES,
+    dailyCount: 0,
+    dailyLimit: 2,
   });
   const [storyUploading, setStoryUploading] = useState(false);
   const [storyError, setStoryError] = useState<string | null>(null);
@@ -79,9 +105,14 @@ export function FeedExperience({
     void loadFeed();
     void loadStories();
     void loadEligibility();
-    void fetchRailAds()
-      .then(setRailAds)
-      .catch(() => setRailAds([]));
+    // Premium üyelerde reklamsız deneyim: sponsorlu yerleşimleri hiç yükleme.
+    if (user.premium.isPremium) {
+      setRailAds([]);
+    } else {
+      void fetchRailAds()
+        .then(setRailAds)
+        .catch(() => setRailAds([]));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -167,10 +198,20 @@ export function FeedExperience({
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file || storyUploading || storyQuota.activeCount >= storyQuota.maxActive) return;
+    if (file.type.startsWith('video/')) {
+      const duration = await readPickedVideoDuration(file);
+      if (duration !== null && duration > STORY_VIDEO_MAX_SECONDS) {
+        setStoryError(messages.feed.storyVideoTooLong);
+        return;
+      }
+    }
     setStoryUploading(true);
     setStoryError(null);
     try {
-      const upload = await uploadStoryMedia(file);
+      const picked = file.type.startsWith('video/')
+        ? (await compressVideoForUpload(file, STORY_VIDEO_MAX_SECONDS)).file
+        : file;
+      const upload = await uploadStoryMedia(picked);
       await createStory(upload.mediaToken);
       await loadStories();
     } catch (error) {

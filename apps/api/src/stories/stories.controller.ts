@@ -18,7 +18,11 @@ import {
   createStoryResponseSchema,
   getStoryResponseSchema,
   storiesResponseSchema,
+  storyArchiveResponseSchema,
+  storyLikeResponseSchema,
   storyOkResponseSchema,
+  storySaveResponseSchema,
+  storyShareDmRequestSchema,
   storyViewersResponseSchema,
   uploadPostMediaResponseSchema,
 } from '@sosyospark/contracts';
@@ -137,6 +141,86 @@ export class StoriesController {
     const scope = await this.locations.buildViewerScope(auth.user.id);
     await this.stories.delete(scope, publicId);
     return storyOkResponseSchema.parse({ ok: true });
+  }
+
+  @Post(':publicId/like')
+  @HttpCode(200)
+  @UseGuards(OriginGuard, SessionGuard)
+  async like(
+    @Param('publicId') publicId: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    return storyLikeResponseSchema.parse(await this.stories.like(scope, publicId));
+  }
+
+  @Delete(':publicId/like')
+  @HttpCode(200)
+  @UseGuards(OriginGuard, SessionGuard)
+  async unlike(
+    @Param('publicId') publicId: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    return storyLikeResponseSchema.parse(await this.stories.unlike(scope, publicId));
+  }
+
+  @Post(':publicId/save')
+  @HttpCode(200)
+  @UseGuards(OriginGuard, SessionGuard)
+  async save(
+    @Param('publicId') publicId: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    return storySaveResponseSchema.parse(await this.stories.save(scope, publicId));
+  }
+
+  @Delete(':publicId/save')
+  @HttpCode(200)
+  @UseGuards(OriginGuard, SessionGuard)
+  async unsave(
+    @Param('publicId') publicId: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    return storySaveResponseSchema.parse(await this.stories.unsave(scope, publicId));
+  }
+
+  @Post(':publicId/share-dm')
+  @HttpCode(200)
+  @UseGuards(OriginGuard, SessionGuard)
+  async shareDm(
+    @Param('publicId') publicId: string,
+    @Body(new ZodValidationPipe(storyShareDmRequestSchema)) body: unknown,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const input = storyShareDmRequestSchema.parse(body);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    await this.stories.shareDm(scope, publicId, input.recipientUserId);
+    return storyOkResponseSchema.parse({ ok: true });
+  }
+
+  @Get('users/:username/archive')
+  @UseGuards(SessionGuard)
+  async archive(
+    @Param('username') username: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    return storyArchiveResponseSchema.parse(await this.stories.archive(scope, username));
   }
 }
 

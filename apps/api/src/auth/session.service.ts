@@ -24,6 +24,10 @@ import {
 } from './lib/session-expiry.js';
 import { toPrivateProfileDto } from './lib/profile-dto.js';
 import {
+  PREMIUM_DAILY_STORY_LIMIT,
+  STANDARD_DAILY_STORY_LIMIT,
+} from '../premium/premium.service.js';
+import {
   generateSessionToken,
   hashIp,
   hashSessionToken,
@@ -404,6 +408,8 @@ export class SessionService {
       standardPostMediaLimit: settings.standard_post_media_limit,
       premiumPostMediaLimit: settings.premium_post_media_limit,
       showcaseEnabled: isPremium ? (settings.showcase_enabled ?? true) : false,
+      dailyStoryLimit: isPremium ? PREMIUM_DAILY_STORY_LIMIT : STANDARD_DAILY_STORY_LIMIT,
+      adFree: isPremium,
     };
   }
 

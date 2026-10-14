@@ -1,6 +1,8 @@
 import { buildDatabaseUrl, loadDatabaseEnv, loadWorkerEnv } from '@sosyospark/config';
 import {
+  archiveExpiredStories,
   createDatabaseClient,
+  deactivateExpiredBoosts,
   dispatchEventReminders,
   dispatchCampaignPublications,
 } from '@sosyospark/database';
@@ -97,13 +99,17 @@ async function bootstrap(): Promise<void> {
       ),
       dispatchEventReminders(database.sql),
       dispatchCampaignPublications(database.sql),
+      archiveExpiredStories(database.sql),
+      deactivateExpiredBoosts(database.sql),
     ])
-      .then(([, , reminders, publications]) => {
-        if (reminders > 0 || publications.length > 0) {
+      .then(([, , reminders, publications, archivedStories, expiredBoosts]) => {
+        if (reminders > 0 || publications.length > 0 || archivedStories > 0 || expiredBoosts > 0) {
           logger.info({
             msg: 'worker_reconciliation_done',
             reminders,
             publications: publications.length,
+            archivedStories,
+            expiredBoosts,
           });
         }
       })

@@ -1,15 +1,33 @@
 import { z } from 'zod';
 
-export const manualAdInputSchema = z
-  .object({
-    organizationProfilePublicId: z.string().uuid(),
-    title: z.string().trim().min(3).max(120),
-    body: z.string().trim().min(3).max(500),
-    targetScope: z.enum(['province', 'district']),
-    active: z.boolean(),
+const manualAdTargetUrlSchema = z
+  .string()
+  .trim()
+  .max(1000)
+  .refine((value) => value === '' || /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(value), {
+    message: 'TARGET_URL_INVALID',
   })
-  .strict();
-export const manualAdSchema = manualAdInputSchema.extend({
+  .transform((value) => (value === '' ? null : value));
+
+const manualAdInputBaseSchema = z.object({
+  organizationProfilePublicId: z.string().uuid().nullable().optional(),
+  title: z.string().trim().min(3).max(120),
+  body: z.string().trim().min(3).max(500),
+  targetScope: z.enum(['province', 'district', 'custom']),
+  targetProvinces: z.array(z.string().trim().min(1).max(120)).max(81).default([]),
+  targetUrl: manualAdTargetUrlSchema.nullable().optional(),
+  active: z.boolean(),
+});
+
+export const manualAdInputSchema = manualAdInputBaseSchema.strict().superRefine((value, ctx) => {
+  if (value.targetScope === 'custom' && value.targetProvinces.length === 0) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'TARGET_PROVINCES_REQUIRED' });
+  }
+  if (!value.organizationProfilePublicId && !value.targetUrl) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'AD_DESTINATION_REQUIRED' });
+  }
+});
+export const manualAdSchema = manualAdInputBaseSchema.extend({
   publicId: z.string().uuid(),
   organizationName: z.string(),
   imageUrl: z.string().nullable(),

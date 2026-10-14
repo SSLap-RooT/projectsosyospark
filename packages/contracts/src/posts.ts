@@ -6,12 +6,14 @@ export const POST_MEDIA_MAX_ITEMS = 4;
 export const POST_COMMENT_BODY_MAX_LENGTH = 1000;
 export const POST_FRIEND_TAG_MAX_ITEMS = 10;
 export const POST_BUSINESS_TAG_MAX_ITEMS = 5;
+/** Etkinlik gönderilerine eklenen videolar için üst süre sınırı (saniye). */
+export const POST_VIDEO_MAX_SECONDS = 180;
 
 export const postScopeSchema = z.enum(['province', 'district']);
 export const postVisibilitySchema = z.enum(['public', 'same_city', 'friends']);
 export const createPostVisibilitySchema = z.enum(['same_city', 'friends']);
 export const postStatusSchema = z.enum(['published', 'deleted', 'hidden']);
-export const postMediaTypeSchema = z.enum(['image']);
+export const postMediaTypeSchema = z.enum(['image', 'video']);
 export const postKindSchema = z.enum(['standard', 'repost', 'poll']);
 
 export const postBodySchema = z
@@ -30,7 +32,7 @@ export const uploadPostMediaResponseSchema = z.object({
   mediaToken: z.string().uuid(),
   media: z.object({
     mediaType: postMediaTypeSchema,
-    mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+    mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm']),
     width: z.number().int().positive().nullable(),
     height: z.number().int().positive().nullable(),
     sizeBytes: z.number().int().positive(),
@@ -46,12 +48,15 @@ export const uploadPostMediaQuerySchema = z
 export const EVENT_POST_QUOTA = 3;
 export const EVENT_FEED_QUOTA = 2;
 export const EVENT_POSTING_WINDOW_DAYS = 3;
+/** Etkinlik kotası dışında, seçilen ilgi alanıyla günde yapılabilecek serbest gönderi sayısı. */
+export const INTEREST_POST_DAILY_LIMIT = 1;
 
 export const createPostRequestSchema = z
   .object({
     scope: postScopeSchema,
     visibility: createPostVisibilitySchema.default('same_city'),
-    eventPublicId: z.string().uuid(),
+    eventPublicId: z.string().uuid().optional(),
+    interestPublicId: z.string().uuid().optional(),
     showInFeed: z.boolean().default(false),
     body: z.string().trim().max(POST_BODY_MAX_LENGTH).nullable().optional(),
     mediaTokens: z.array(z.string().uuid()).max(POST_MEDIA_MAX_ITEMS).default([]),
@@ -82,6 +87,20 @@ export const createPostRequestSchema = z
         code: z.ZodIssueCode.custom,
         path: ['poll'],
         message: 'POST_REPOST_POLL_EXCLUSIVE',
+      });
+    }
+    if (value.eventPublicId && value.interestPublicId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['interestPublicId'],
+        message: 'POST_EVENT_AND_INTEREST_EXCLUSIVE',
+      });
+    }
+    if (!value.eventPublicId && !value.interestPublicId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['eventPublicId'],
+        message: 'POST_TARGET_REQUIRED',
       });
     }
     if (value.poll) {
@@ -213,6 +232,8 @@ export interface Post {
   businessTags: z.infer<typeof postBusinessTagSchema>[];
   event: z.infer<typeof postEventSchema> | null;
   showInFeed: boolean;
+  /** İşletme tarafından "Öne Çıkar" ile sponsorlanan gönderi. */
+  boosted: boolean;
 }
 
 export const postSchema: z.ZodType<Post> = z.lazy(() =>
@@ -260,6 +281,7 @@ export const postSchema: z.ZodType<Post> = z.lazy(() =>
     businessTags: z.array(postBusinessTagSchema).max(POST_BUSINESS_TAG_MAX_ITEMS),
     event: postEventSchema.nullable(),
     showInFeed: z.boolean(),
+    boosted: z.boolean(),
   }),
 );
 
@@ -293,6 +315,12 @@ export const eligibleEventSchema = z.object({
   maxFeedPosts: z.literal(EVENT_FEED_QUOTA),
 });
 
+export const interestOptionSchema = z.object({
+  publicId: z.string().uuid(),
+  slug: z.string(),
+  name: z.string(),
+});
+
 export const postEligibilityResponseSchema = z.object({
   canPost: z.boolean(),
   reason: z
@@ -307,6 +335,11 @@ export const postEligibilityResponseSchema = z.object({
   maxPostsPerEvent: z.literal(EVENT_POST_QUOTA).default(EVENT_POST_QUOTA),
   maxFeedPostsPerEvent: z.literal(EVENT_FEED_QUOTA).default(EVENT_FEED_QUOTA),
   events: z.array(eligibleEventSchema).default([]),
+  /** Kullanıcının seçtiği ilgi alanları (günlük serbest gönderi hakkı için). */
+  interests: z.array(interestOptionSchema).default([]),
+  /** Bugün ilgi alanı kotası ile yapılmış gönderi sayısı. */
+  interestPostsToday: z.number().int().nonnegative().default(0),
+  interestPostsDailyLimit: z.number().int().positive().default(INTEREST_POST_DAILY_LIMIT),
 });
 
 export const postTagSearchQuerySchema = z.object({
@@ -399,6 +432,7 @@ export type UpdatePostCommentRequest = z.infer<typeof updatePostCommentRequestSc
 export type PostCommentsResponse = z.infer<typeof postCommentsResponseSchema>;
 export type EligibleEvent = z.infer<typeof eligibleEventSchema>;
 export type PostEligibilityResponse = z.infer<typeof postEligibilityResponseSchema>;
+export type InterestOption = z.infer<typeof interestOptionSchema>;
 export type PostEvent = z.infer<typeof postEventSchema>;
 export type PostFriendTag = z.infer<typeof postFriendTagSchema>;
 export type PostBusinessTag = z.infer<typeof postBusinessTagSchema>;

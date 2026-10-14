@@ -132,7 +132,7 @@ describe('profile visibility dto', () => {
       'ada@example.com',
     );
     expect(dto.lastName).toBeNull();
-    expect(dto.displayName).toBe('Ada');
+    expect(dto.displayName).toBe('Ada L*******');
     expect(dto).not.toHaveProperty('birthDate');
     expect(dto.email).toBe('ada@example.com');
     expect(dto.themePreference).toBe('light');

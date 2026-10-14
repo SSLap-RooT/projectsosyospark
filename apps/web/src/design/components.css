@@ -1757,3 +1757,46 @@ select.ss-control {
   border-radius: var(--ss-radius-md);
   margin-block-end: var(--ss-space-4);
 }
+
+/* Yükleme kuralları: varsayılan olarak kapalı, kullanıcı istediğinde açılır. */
+.ss-upload-guidance {
+  display: block;
+  margin-block-start: 0.25rem;
+}
+
+.ss-upload-guidance__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: var(--ss-touch-min);
+  padding: 0 0.25rem;
+  border: 0;
+  background: none;
+  color: var(--ss-color-text-secondary);
+  font-size: var(--ss-font-size-sm);
+  cursor: pointer;
+  text-align: start;
+}
+
+.ss-upload-guidance__trigger:hover,
+.ss-upload-guidance__trigger:focus-visible {
+  color: var(--ss-color-text);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.ss-upload-guidance__trigger svg {
+  flex: 0 0 auto;
+}
+
+.ss-upload-guidance__body {
+  display: block;
+  margin-block-start: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--ss-radius-md);
+  background: var(--ss-color-bg-muted);
+  color: var(--ss-color-text-secondary);
+  font-size: var(--ss-font-size-sm);
+  font-weight: 400;
+  line-height: 1.5;
+}

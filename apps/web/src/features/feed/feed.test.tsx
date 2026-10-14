@@ -84,6 +84,8 @@ const user: SessionUser = {
     standardPostMediaLimit: 4,
     premiumPostMediaLimit: 4,
     showcaseEnabled: false,
+    dailyStoryLimit: 2,
+    adFree: false,
   },
   accountKind: 'member',
   managedOrganization: null,
@@ -126,6 +128,7 @@ function post(overrides: Partial<Post> = {}): Post {
     event: null,
     organization: null,
     showInFeed: true,
+    boosted: false,
     ...overrides,
   };
 }
@@ -170,7 +173,7 @@ describe('FeedExperience interactions', () => {
     vi.mocked(fetchStories).mockResolvedValue({
       stories: [],
       rings: [],
-      quota: { activeCount: 0, maxActive: 5 },
+      quota: { activeCount: 0, maxActive: 5, dailyCount: 0, dailyLimit: 2 },
     });
     vi.mocked(fetchNotificationPreview).mockResolvedValue([]);
     vi.mocked(fetchPostEligibility).mockResolvedValue({
@@ -180,6 +183,9 @@ describe('FeedExperience interactions', () => {
       maxPostsPerEvent: 3,
       maxFeedPostsPerEvent: 2,
       events: [],
+      interests: [],
+      interestPostsToday: 0,
+      interestPostsDailyLimit: 1,
     });
     vi.mocked(fetchUnreadCount).mockResolvedValue(0);
     vi.mocked(fetchFriendTagOptions).mockResolvedValue([]);
@@ -216,6 +222,9 @@ describe('FeedExperience interactions', () => {
       maxPostsPerEvent: 3,
       maxFeedPostsPerEvent: 2,
       events: [eligibleEvent],
+      interests: [],
+      interestPostsToday: 0,
+      interestPostsDailyLimit: 1,
     });
     vi.mocked(fetchFeed)
       .mockResolvedValueOnce({ posts: [], nextCursor: null })
@@ -288,6 +297,9 @@ describe('FeedExperience interactions', () => {
       maxPostsPerEvent: 3,
       maxFeedPostsPerEvent: 2,
       events: [eligibleEvent],
+      interests: [],
+      interestPostsToday: 0,
+      interestPostsDailyLimit: 1,
     });
     vi.mocked(fetchFriendTagOptions).mockResolvedValue([friend]);
     vi.mocked(fetchBusinessTagOptions).mockResolvedValue([business]);

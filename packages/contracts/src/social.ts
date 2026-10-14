@@ -60,6 +60,15 @@ export const publicUserProfileSchema = z.object({
   friendCount: z.number().int().nonnegative().nullable(),
   socialContext: personSocialContextSchema.nullable(),
   badges: z.array(userBadgeSchema),
+  interests: z
+    .array(
+      z.object({
+        publicId: z.string().uuid(),
+        name: z.string(),
+        slug: z.string(),
+      }),
+    )
+    .default([]),
 });
 
 export const userSummarySchema = z.object({

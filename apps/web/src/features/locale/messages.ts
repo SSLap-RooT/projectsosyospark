@@ -28,11 +28,13 @@ export interface Messages {
     visibilityFriends: string;
     friendsBadge: string;
     businessBadge: string;
+    boostedBadge: string;
     addImages: string;
     addPhoto: string;
     addVideo: string;
     addEmoji: string;
     videoUnavailable: string;
+    videoTooLong: string;
     tagFriend: string;
     tagBusiness: string;
     tagSearchPlaceholder: string;
@@ -99,7 +101,9 @@ export interface Messages {
     composerOpen: string;
     composeTitle: string;
     composeSelectEvent: string;
+    composeSelectInterest: string;
     composeRemainingPosts: string;
+    composeRemainingInterestPosts: string;
     composeRemainingFeed: string;
     composeShowInFeed: string;
     composeFeedQuotaUsed: string;
@@ -114,10 +118,27 @@ export interface Messages {
     storyUploading: string;
     storyQuota: string;
     storyLimitReached: string;
+    storyVideoTooLong: string;
     storyNext: string;
     storyPrevious: string;
     storyDelete: string;
     storyDeleteError: string;
+    storyLike: string;
+    storyUnlike: string;
+    storySave: string;
+    storyUnsave: string;
+    storyShare: string;
+    storyShareTitle: string;
+    storySharePrompt: string;
+    storyShareSend: string;
+    storyShareCancel: string;
+    storyShareSent: string;
+    storyShareError: string;
+    storyLikeError: string;
+    storySaveError: string;
+    storyArchiveTitle: string;
+    storyArchiveEmpty: string;
+    storyArchiveCount: string;
     postDetailTitle: string;
     postNotFound: string;
     postNotFoundLead: string;
@@ -250,6 +271,7 @@ export interface Messages {
     locationLink: string;
     saveSubmit: string;
     saveSuccess: string;
+    uploadSuccess: string;
     backToProfile: string;
     yes: string;
     no: string;
@@ -310,6 +332,11 @@ export interface Messages {
     tabFriends: string;
     tabEvents: string;
     tabGroups: string;
+    tabStories: string;
+    tabInterests: string;
+    emptyProfileStories: string;
+    emptyProfileInterests: string;
+    interestsTitle: string;
     badgesTitle: string;
     badgesEmpty: string;
     badgeEarned: string;
@@ -715,11 +742,13 @@ const tr: Messages = {
     visibilityFriends: 'Arkadaşlar',
     friendsBadge: 'Arkadaşlara özel',
     businessBadge: 'İşletme',
+    boostedBadge: 'Öne çıkan',
     addImages: 'Görsel ekle',
     addPhoto: 'Fotoğraf',
     addVideo: 'Video',
     addEmoji: 'Emoji',
     videoUnavailable: 'Video paylaşımı mevcut medya altyapısında henüz desteklenmiyor.',
+    videoTooLong: 'Video en fazla 3 dakika olabilir.',
     tagFriend: 'Arkadaş Etiketle',
     tagBusiness: 'İşletme Etiketle',
     tagSearchPlaceholder: 'Ara',
@@ -787,7 +816,9 @@ const tr: Messages = {
     composerOpen: 'Ne paylaşmak istersin?',
     composeTitle: 'Paylaşım Yap',
     composeSelectEvent: 'Paylaşım yapılacak etkinlik:',
+    composeSelectInterest: 'İlgi alanınla serbest paylaşım:',
     composeRemainingPosts: '{remaining} / {max} paylaşım hakkın kaldı',
+    composeRemainingInterestPosts: '{remaining} / {max} ilgi alanı paylaşım hakkın kaldı',
     composeRemainingFeed: '{remaining} / {max} Ana Akış hakkın kaldı',
     composeShowInFeed: 'Ana Akışta da göster',
     composeFeedQuotaUsed: 'Bu etkinlik için 2 Ana Akış paylaşım hakkını kullandın.',
@@ -804,10 +835,27 @@ const tr: Messages = {
     storyQuota: '{active} / {max} aktif hikâyen var',
     storyLimitReached:
       'En fazla 5 aktif hikâye paylaşabilirsin. Bir hikâyen sona erdiğinde yeniden paylaşabilirsin.',
+    storyVideoTooLong: 'Hikâye videosu en fazla 15 saniye olabilir.',
     storyNext: 'Sonraki hikâye',
     storyPrevious: 'Önceki hikâye',
     storyDelete: 'Hikâyeyi sil',
     storyDeleteError: 'Hikâye silinemedi.',
+    storyLike: 'Beğen',
+    storyUnlike: 'Beğeniyi kaldır',
+    storySave: 'Kaydet',
+    storyUnsave: 'Kaydedilenlerden çıkar',
+    storyShare: 'Mesaj olarak gönder',
+    storyShareTitle: 'Hikâyeyi Paylaş',
+    storySharePrompt: 'Göndermek istediğin kullanıcının adını gir:',
+    storyShareSend: 'Gönder',
+    storyShareCancel: 'İptal',
+    storyShareSent: 'Hikâye mesaj olarak gönderildi.',
+    storyShareError: 'Hikâye paylaşılamadı.',
+    storyLikeError: 'Beğeni işlemi başarısız oldu.',
+    storySaveError: 'Kaydetme işlemi başarısız oldu.',
+    storyArchiveTitle: 'Geçmiş Hikâyeler',
+    storyArchiveEmpty: 'Henüz arşivlenmiş hikâye yok.',
+    storyArchiveCount: '{count} hikâye',
     postDetailTitle: 'Gönderi',
     postNotFound: 'Gönderi bulunamadı',
     postNotFoundLead: 'Bu içerik silinmiş olabilir veya konum kapsamınız dışında.',
@@ -928,20 +976,21 @@ const tr: Messages = {
     editTitle: 'Profili düzenle',
     editLead: 'Görünen adınızı ve profil bilgilerinizi güncelleyin.',
     coverEyebrow: 'Sosyal profil',
-    bioEmpty: 'Henüz biyografi eklenmedi.',
+    bioEmpty: 'Henüz hakkımda eklenmedi.',
     profileSummary: 'Yerel topluluğunuzda görünen profil bilgileriniz.',
     accountDetailsTitle: 'Hesap bilgileri',
     quickActionsTitle: 'Profil işlemleri',
     emailLabel: 'E-posta',
     memberSinceLabel: 'Üyelik',
     hideLastNameLabel: 'Soyadı gizli',
-    bioLabel: 'Biyografi',
+    bioLabel: 'Hakkımda',
     bioHint: 'En fazla 500 karakter',
     editLink: 'Düzenle',
     securityLink: 'Güvenlik ayarları',
     locationLink: 'Konum ayarları',
     saveSubmit: 'Kaydet',
     saveSuccess: 'Profil güncellendi.',
+    uploadSuccess: 'Görsel yüklendi.',
     backToProfile: 'Profile dön',
     yes: 'Evet',
     no: 'Hayır',
@@ -1002,6 +1051,11 @@ const tr: Messages = {
     tabFriends: 'Arkadaşlar',
     tabEvents: 'Katıldığı etkinlikler',
     tabGroups: 'Bulunduğu gruplar',
+    tabStories: 'Hikâyeler',
+    tabInterests: 'İlgi Alanları',
+    emptyProfileStories: 'Henüz arşivlenmiş hikâye yok.',
+    emptyProfileInterests: 'Henüz ilgi alanı seçilmemiş.',
+    interestsTitle: 'İlgi Alanları',
     badgesTitle: 'Rozetler',
     badgesEmpty: 'Henüz rozet yok.',
     badgeEarned: 'Kazanıldı: {date}',
@@ -1548,11 +1602,13 @@ const en: Messages = {
     visibilityFriends: 'Friends',
     friendsBadge: 'Friends only',
     businessBadge: 'Business',
+    boostedBadge: 'Featured',
     addImages: 'Add images',
     addPhoto: 'Photo',
     addVideo: 'Video',
     addEmoji: 'Emoji',
     videoUnavailable: 'Video posts are not supported by the current media pipeline yet.',
+    videoTooLong: 'Video can be at most 3 minutes long.',
     tagFriend: 'Tag friends',
     tagBusiness: 'Tag a business',
     tagSearchPlaceholder: 'Search',
@@ -1620,7 +1676,9 @@ const en: Messages = {
     composerOpen: 'What would you like to share?',
     composeTitle: 'Create post',
     composeSelectEvent: 'Event to post about:',
+    composeSelectInterest: 'Free post with your interest:',
     composeRemainingPosts: '{remaining} / {max} posts left',
+    composeRemainingInterestPosts: '{remaining} / {max} interest posts left',
     composeRemainingFeed: '{remaining} / {max} Home Feed posts left',
     composeShowInFeed: 'Also show in Home Feed',
     composeFeedQuotaUsed: 'You have used both Home Feed posts for this event.',
@@ -1637,10 +1695,27 @@ const en: Messages = {
     storyQuota: '{active} / {max} active stories',
     storyLimitReached:
       'You can share at most 5 active stories. You can share again after one expires.',
+    storyVideoTooLong: 'Story videos can be at most 15 seconds long.',
     storyNext: 'Next story',
     storyPrevious: 'Previous story',
     storyDelete: 'Delete story',
     storyDeleteError: 'The story could not be deleted.',
+    storyLike: 'Like',
+    storyUnlike: 'Remove like',
+    storySave: 'Save',
+    storyUnsave: 'Remove from saved',
+    storyShare: 'Send as message',
+    storyShareTitle: 'Share Story',
+    storySharePrompt: 'Enter the username of the person you want to send it to:',
+    storyShareSend: 'Send',
+    storyShareCancel: 'Cancel',
+    storyShareSent: 'Story sent as a message.',
+    storyShareError: 'The story could not be shared.',
+    storyLikeError: 'The like action failed.',
+    storySaveError: 'The save action failed.',
+    storyArchiveTitle: 'Past Stories',
+    storyArchiveEmpty: 'No archived stories yet.',
+    storyArchiveCount: '{count} stories',
     postDetailTitle: 'Post',
     postNotFound: 'Post not found',
     postNotFoundLead: 'This content may have been deleted or is outside your location scope.',
@@ -1775,6 +1850,7 @@ const en: Messages = {
     locationLink: 'Location settings',
     saveSubmit: 'Save',
     saveSuccess: 'Profile updated.',
+    uploadSuccess: 'Image uploaded successfully.',
     backToProfile: 'Back to profile',
     yes: 'Yes',
     no: 'No',
@@ -1835,6 +1911,11 @@ const en: Messages = {
     tabFriends: 'Friends',
     tabEvents: 'Events joined',
     tabGroups: 'Groups',
+    tabStories: 'Stories',
+    tabInterests: 'Interests',
+    emptyProfileStories: 'No archived stories yet.',
+    emptyProfileInterests: 'No interests selected yet.',
+    interestsTitle: 'Interests',
     badgesTitle: 'Badges',
     badgesEmpty: 'No badges yet.',
     badgeEarned: 'Earned: {date}',
@@ -2377,12 +2458,14 @@ const de: Messages = {
     visibilityFriends: 'Freunde',
     friendsBadge: 'Nur Freunde',
     businessBadge: 'Unternehmen',
+    boostedBadge: 'Hervorgehoben',
     addImages: 'Bilder hinzufügen',
     addPhoto: 'Foto',
     addVideo: 'Video',
     addEmoji: 'Emoji',
     videoUnavailable:
       'Videobeiträge werden von der aktuellen Medien-Pipeline noch nicht unterstützt.',
+    videoTooLong: 'Das Video darf höchstens 3 Minuten lang sein.',
     tagFriend: 'Freunde markieren',
     tagBusiness: 'Unternehmen markieren',
     tagSearchPlaceholder: 'Suchen',
@@ -2450,7 +2533,9 @@ const de: Messages = {
     composerOpen: 'Was möchtest du teilen?',
     composeTitle: 'Beitrag erstellen',
     composeSelectEvent: 'Veranstaltung für den Beitrag:',
+    composeSelectInterest: 'Freier Beitrag mit deinem Interesse:',
     composeRemainingPosts: '{remaining} / {max} Beiträge übrig',
+    composeRemainingInterestPosts: '{remaining} / {max} Interessen-Beiträge übrig',
     composeRemainingFeed: '{remaining} / {max} Startseiten-Beiträge übrig',
     composeShowInFeed: 'Auch im Startseiten-Feed zeigen',
     composeFeedQuotaUsed: 'Du hast beide Startseiten-Beiträge für diese Veranstaltung genutzt.',
@@ -2467,10 +2552,27 @@ const de: Messages = {
     storyQuota: '{active} / {max} aktive Storys',
     storyLimitReached:
       'Du kannst höchstens 5 aktive Storys teilen. Wenn eine abläuft, kannst du wieder teilen.',
+    storyVideoTooLong: 'Story-Videos dürfen höchstens 15 Sekunden lang sein.',
     storyNext: 'Nächste Story',
     storyPrevious: 'Vorherige Story',
     storyDelete: 'Story löschen',
     storyDeleteError: 'Die Story konnte nicht gelöscht werden.',
+    storyLike: 'Gefällt mir',
+    storyUnlike: 'Gefällt mir entfernen',
+    storySave: 'Speichern',
+    storyUnsave: 'Aus Gespeichert entfernen',
+    storyShare: 'Als Nachricht senden',
+    storyShareTitle: 'Story teilen',
+    storySharePrompt: 'Benutzername des Empfängers eingeben:',
+    storyShareSend: 'Senden',
+    storyShareCancel: 'Abbrechen',
+    storyShareSent: 'Story als Nachricht gesendet.',
+    storyShareError: 'Story konnte nicht geteilt werden.',
+    storyLikeError: 'Aktion fehlgeschlagen.',
+    storySaveError: 'Speichern fehlgeschlagen.',
+    storyArchiveTitle: 'Vergangene Storys',
+    storyArchiveEmpty: 'Noch keine archivierten Storys.',
+    storyArchiveCount: '{count} Storys',
     postDetailTitle: 'Beitrag',
     postNotFound: 'Beitrag nicht gefunden',
     postNotFoundLead: 'Dieser Inhalt wurde gelöscht oder liegt außerhalb deines Standortbereichs.',
@@ -2608,6 +2710,7 @@ const de: Messages = {
     locationLink: 'Standorteinstellungen',
     saveSubmit: 'Speichern',
     saveSuccess: 'Profil aktualisiert.',
+    uploadSuccess: 'Bild erfolgreich hochgeladen.',
     backToProfile: 'Zurück zum Profil',
     yes: 'Ja',
     no: 'Nein',
@@ -2668,6 +2771,11 @@ const de: Messages = {
     tabFriends: 'Freunde',
     tabEvents: 'Teilgenommene Events',
     tabGroups: 'Gruppen',
+    tabStories: 'Storys',
+    tabInterests: 'Interessen',
+    emptyProfileStories: 'Noch keine archivierten Storys.',
+    emptyProfileInterests: 'Noch keine Interessen ausgewählt.',
+    interestsTitle: 'Interessen',
     badgesTitle: 'Abzeichen',
     badgesEmpty: 'Noch keine Abzeichen.',
     badgeEarned: 'Erhalten: {date}',

@@ -43,7 +43,7 @@ const copy = {
     saved: 'Ayarlar kaydedildi.',
     error: 'Ayarlar kaydedilemedi.',
     languageNote: 'Dil seçimi bağlantı adresini de değiştirir.',
-    privacyNote: 'Adın, kullanıcı adın ve biyografin yerel topluluğunda herkese görünür.',
+    privacyNote: 'Adın, kullanıcı adın ve hakkımda bölümün yerel topluluğunda herkese görünür.',
     labels: {
       friendRequestReceived: 'Arkadaşlık isteği aldığımda',
       friendRequestAccepted: 'Arkadaşlık isteğim kabul edildiğinde',

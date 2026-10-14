@@ -1,5 +1,7 @@
 import { coverUrl } from '../auth/cover-url.js';
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
+import type { DatabaseClient } from '@sosyospark/database';
+import { DATABASE_CLIENT } from '../tokens.js';
 import type {
   FriendRequest,
   FriendRequestsResponse,
@@ -32,6 +34,7 @@ export class SocialService {
     @Inject(SocialRepository) private readonly social: SocialRepository,
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
     @Inject(BadgesService) private readonly badges: BadgesService,
+    @Inject(DATABASE_CLIENT) private readonly database: DatabaseClient,
   ) {}
 
   async getPublicProfile(viewerUserId: string, username: string): Promise<PublicUserProfile> {
@@ -99,7 +102,23 @@ export class SocialService {
       friendCount,
       socialContext,
       badges: minimal ? [] : await this.badges.listForUser(user.userId),
+      interests: minimal ? [] : await this.listUserInterests(user.userId),
     };
+  }
+
+  private async listUserInterests(userId: string) {
+    const rows = await this.database.sql<{ public_id: string; name: string; slug: string }[]>`
+      select i.public_id, i.name, i.slug
+      from user_interests ui
+      join interests i on i.id = ui.interest_id
+      where ui.user_id = ${userId} and i.active = true
+      order by i.position asc, i.name asc
+    `;
+    return rows.map((row) => ({
+      publicId: row.public_id,
+      name: row.name,
+      slug: row.slug,
+    }));
   }
 
   async sendFriendRequest(viewerUserId: string, username: string): Promise<FriendRequest | null> {
@@ -428,7 +447,12 @@ function toPersonContext(
 }
 
 function displayName(user: Pick<UserRow, 'firstName' | 'lastName' | 'hideLastName'>): string {
-  return user.hideLastName ? user.firstName : `${user.firstName} ${user.lastName}`;
+  if (!user.hideLastName) return `${user.firstName} ${user.lastName}`;
+  const trimmed = user.lastName.trim();
+  const masked = trimmed
+    ? `${trimmed.charAt(0)}${'*'.repeat(Math.max(1, trimmed.length - 1))}`
+    : '';
+  return `${user.firstName} ${masked}`.trim();
 }
 
 function avatarFor(user: Pick<UserRow, 'userId' | 'firstName' | 'lastName' | 'avatarKey'>) {

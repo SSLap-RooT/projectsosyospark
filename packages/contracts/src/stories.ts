@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 export const MAX_ACTIVE_STORIES = 5;
 export const STORY_TTL_HOURS = 24;
+/** Hikaye videoları için üst süre sınırı (saniye). */
+export const STORY_VIDEO_MAX_SECONDS = 15;
 
 export const storyVisibilitySchema = z.enum(['public', 'friends']);
 
@@ -36,6 +38,9 @@ export const storySchema = z.object({
   viewerCount: z.number().int().nonnegative(),
   viewedByViewer: z.boolean(),
   viewerCanDelete: z.boolean(),
+  likeCount: z.number().int().nonnegative().default(0),
+  likedByViewer: z.boolean().default(false),
+  savedByViewer: z.boolean().default(false),
   createdAt: z.string().datetime(),
   expiresAt: z.string().datetime(),
 });
@@ -52,6 +57,28 @@ export const storyRingSchema = z.object({
 export const storyQuotaSchema = z.object({
   activeCount: z.number().int().nonnegative(),
   maxActive: z.number().int().positive(),
+  dailyCount: z.number().int().nonnegative().default(0),
+  dailyLimit: z.number().int().positive().default(2),
+});
+
+export const storyLikeResponseSchema = z.object({
+  liked: z.boolean(),
+  likeCount: z.number().int().nonnegative(),
+});
+
+export const storySaveResponseSchema = z.object({
+  saved: z.boolean(),
+});
+
+export const storyShareDmRequestSchema = z
+  .object({
+    recipientUserId: z.string().uuid(),
+  })
+  .strict();
+
+export const storyArchiveResponseSchema = z.object({
+  stories: z.array(storySchema),
+  total: z.number().int().nonnegative(),
 });
 
 export const storiesResponseSchema = z.object({
@@ -87,10 +114,15 @@ export const storyOkResponseSchema = z.object({
 
 export type StoryVisibility = z.infer<typeof storyVisibilitySchema>;
 export type CreateStoryRequest = z.infer<typeof createStoryRequestSchema>;
+export type StoryAuthor = z.infer<typeof storyAuthorSchema>;
 export type Story = z.infer<typeof storySchema>;
 export type StoryRing = z.infer<typeof storyRingSchema>;
 export type StoryQuota = z.infer<typeof storyQuotaSchema>;
 export type StoriesResponse = z.infer<typeof storiesResponseSchema>;
+export type StoryLikeResponse = z.infer<typeof storyLikeResponseSchema>;
+export type StorySaveResponse = z.infer<typeof storySaveResponseSchema>;
+export type StoryShareDmRequest = z.infer<typeof storyShareDmRequestSchema>;
+export type StoryArchiveResponse = z.infer<typeof storyArchiveResponseSchema>;
 
 /**
  * Strip item = one user. Playback order is chronological (oldest active first).

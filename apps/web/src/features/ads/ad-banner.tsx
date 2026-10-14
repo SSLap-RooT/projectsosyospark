@@ -23,7 +23,7 @@ export function AdBanner({
   surface?: 'rail' | 'feed';
 }) {
   const rootRef = useRef<HTMLElement>(null);
-  const href = sponsoredDestination(item, locale);
+  const destination = sponsoredDestination(item, locale);
 
   useEffect(() => {
     const node = rootRef.current;
@@ -81,16 +81,30 @@ export function AdBanner({
 
   return (
     <article ref={rootRef} className="ad-banner" aria-label={`${label}: ${item.organizationName}`}>
-      {href ? (
-        <Link
-          className="ad-banner__hit"
-          href={href}
-          onClick={() => {
-            if (!item.managed) recordAdClick(item.publicId);
-          }}
-        >
-          {body}
-        </Link>
+      {destination ? (
+        destination.external ? (
+          <a
+            className="ad-banner__hit"
+            href={destination.href}
+            target="_blank"
+            rel="sponsored noopener"
+            onClick={() => {
+              if (!item.managed) recordAdClick(item.publicId);
+            }}
+          >
+            {body}
+          </a>
+        ) : (
+          <Link
+            className="ad-banner__hit"
+            href={destination.href}
+            onClick={() => {
+              if (!item.managed) recordAdClick(item.publicId);
+            }}
+          >
+            {body}
+          </Link>
+        )
       ) : (
         <div className="ad-banner__hit">{body}</div>
       )}
@@ -98,9 +112,29 @@ export function AdBanner({
   );
 }
 
-function sponsoredDestination(item: SponsoredFeedItem, locale: Locale): string | null {
+function sponsoredDestination(
+  item: SponsoredFeedItem,
+  locale: Locale,
+): { href: string; external: boolean } | null {
+  // Yönetimde girilen harici hedef bağlantı önceliklidir; yeni sekmede açılır.
+  if (item.targetUrl && isSafeExternalUrl(item.targetUrl)) {
+    return { href: item.targetUrl, external: true };
+  }
+  if (item.ctaPath && /^https?:\/\//i.test(item.ctaPath) && isSafeExternalUrl(item.ctaPath)) {
+    return { href: item.ctaPath, external: true };
+  }
   if (!item.organizationSlug || !isSafeInternalPath(item.ctaPath)) return null;
-  return organizationPath(locale, item.organizationSlug);
+  return { href: organizationPath(locale, item.organizationSlug), external: false };
+}
+
+function isSafeExternalUrl(value: string): boolean {
+  if (value.length === 0 || value.length > 1000 || /\s/.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
 }
 
 export function AdSlotPreview({

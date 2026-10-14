@@ -71,7 +71,7 @@ export function StoryStrip({
           </span>
           <input
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
             disabled={uploading || atLimit}
             aria-label={messages.shell.addStory}
             aria-disabled={atLimit}

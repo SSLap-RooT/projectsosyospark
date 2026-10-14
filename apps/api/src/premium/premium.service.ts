@@ -15,6 +15,9 @@ import { DATABASE_CLIENT } from '../tokens.js';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Query = any;
 
+export const STANDARD_DAILY_STORY_LIMIT = 2;
+export const PREMIUM_DAILY_STORY_LIMIT = 5;
+
 @Injectable()
 export class PremiumService {
   constructor(
@@ -192,6 +195,8 @@ export class PremiumService {
       standardPostMediaLimit: settings.standard_post_media_limit,
       premiumPostMediaLimit: settings.premium_post_media_limit,
       showcaseEnabled: settings.showcase_enabled,
+      dailyStoryLimit: isPremium ? PREMIUM_DAILY_STORY_LIMIT : STANDARD_DAILY_STORY_LIMIT,
+      adFree: isPremium,
     };
   }
 

@@ -17,6 +17,7 @@ import {
   EVENT_FEED_QUOTA,
   EVENT_POST_QUOTA,
   EVENT_POSTING_WINDOW_DAYS,
+  INTEREST_POST_DAILY_LIMIT,
 } from '@sosyospark/contracts';
 import { evaluateEventPostCreation } from './event-posting-policy.js';
 import type { ApiEnv } from '@sosyospark/config';
@@ -30,6 +31,8 @@ import { PremiumService } from '../premium/premium.service.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 import { BadgesService } from '../badges/badges.service.js';
 import { validateAndCleanImage } from './image-safety.js';
+import { validateAndCleanVideo } from './video-safety.js';
+import { MediaAuditService } from './media-audit.service.js';
 import { ObjectStorageService } from './object-storage.service.js';
 import {
   PostsRepository,
@@ -58,6 +61,7 @@ export class PostsService {
     @Inject(NotificationsService) private readonly notifications: NotificationsService,
     @Inject(RealtimeService) private readonly realtime: RealtimeService,
     @Inject(BadgesService) private readonly badges: BadgesService,
+    @Inject(MediaAuditService) private readonly mediaAudit: MediaAuditService,
   ) {}
 
   async uploadMedia(
@@ -73,17 +77,85 @@ export class PostsService {
       throw postError('MEDIA_TOO_LARGE', HttpStatus.PAYLOAD_TOO_LARGE, 'Media is too large');
     }
 
+    const declared = declaredMimeType?.toLowerCase();
+    const isVideo = declared === 'video/mp4' || declared === 'video/webm';
+
+    if (isVideo) {
+      try {
+        const video = validateAndCleanVideo(body, 'post', {
+          maxSeconds: this.env.POST_VIDEO_MAX_SECONDS,
+          maxBytes: this.env.POST_MEDIA_MAX_BYTES,
+        });
+        if (declared !== video.mimeType) {
+          throw new Error('MEDIA_MIME_MISMATCH');
+        }
+        const key = this.storage.createPostVideoKey(
+          userId,
+          video.mimeType === 'video/mp4' ? 'mp4' : 'webm',
+        );
+        try {
+          await this.storage.putObject({
+            key,
+            body: video.buffer,
+            mimeType: video.mimeType,
+          });
+          const upload = await this.posts.createPendingUpload({
+            ownerUserId: userId,
+            storageKey: key,
+            mimeType: video.mimeType,
+            width: video.width,
+            height: video.height,
+            sizeBytes: video.buffer.length,
+          });
+          return {
+            mediaToken: upload.id,
+            media: {
+              mediaType: 'video',
+              mimeType: video.mimeType,
+              width: video.width,
+              height: video.height,
+              sizeBytes: video.buffer.length,
+            },
+          };
+        } catch (error) {
+          await this.deleteBestEffort(key);
+          throw error;
+        }
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : 'MEDIA_INVALID';
+        await this.mediaAudit.recordInvalidMedia({
+          userId,
+          surface: 'post',
+          reason,
+          declaredMimeType,
+          sizeBytes: body.length,
+        });
+        throw postError(reason, HttpStatus.BAD_REQUEST, 'Unsupported or invalid video');
+      }
+    }
+
     let cleaned: ReturnType<typeof validateAndCleanImage>;
     try {
       cleaned = validateAndCleanImage(body);
     } catch (error) {
-      throw postError(
-        error instanceof Error ? error.message : 'MEDIA_INVALID',
-        HttpStatus.BAD_REQUEST,
-        'Unsupported or invalid image',
-      );
+      const reason = error instanceof Error ? error.message : 'MEDIA_INVALID';
+      await this.mediaAudit.recordInvalidMedia({
+        userId,
+        surface: 'post',
+        reason,
+        declaredMimeType,
+        sizeBytes: body.length,
+      });
+      throw postError(reason, HttpStatus.BAD_REQUEST, 'Unsupported or invalid image');
     }
     if (declaredMimeType?.toLowerCase() !== cleaned.mimeType) {
+      await this.mediaAudit.recordInvalidMedia({
+        userId,
+        surface: 'post',
+        reason: 'MEDIA_MIME_MISMATCH',
+        declaredMimeType,
+        sizeBytes: body.length,
+      });
       throw postError(
         'MEDIA_MIME_MISMATCH',
         HttpStatus.BAD_REQUEST,
@@ -170,26 +242,52 @@ export class PostsService {
 
     try {
       publicId = await this.posts.transaction(async (tx) => {
-        const quota = await this.posts.lockEventPostingQuota(tx, {
-          userId: scope.userId,
-          eventPublicId: input.eventPublicId,
-          now,
-        });
-        const decision = evaluateEventPostCreation({
-          eventFound: Boolean(quota),
-          attendanceEligible: quota?.attendanceEligible ?? false,
-          endsAt: quota?.endsAt ?? null,
-          now,
-          consumedPosts: quota?.consumedPosts ?? 0,
-          consumedFeedPosts: quota?.consumedFeedPosts ?? 0,
-          showInFeed: input.showInFeed,
-        });
-        if (!decision.ok) {
-          throw postingDenial(decision.code);
+        let eventId: string | null = null;
+        let interestId: string | null = null;
+
+        if (input.interestPublicId) {
+          const quota = await this.posts.checkInterestPostingQuota(
+            scope.userId,
+            input.interestPublicId,
+          );
+          if (!quota.eligible || !quota.interestId) {
+            throw postError(
+              'INTEREST_POST_DAILY_LIMIT_EXCEEDED',
+              HttpStatus.FORBIDDEN,
+              'Daily free interest post limit exceeded (1 per day)',
+            );
+          }
+          interestId = quota.interestId;
+        } else if (input.eventPublicId) {
+          const quota = await this.posts.lockEventPostingQuota(tx, {
+            userId: scope.userId,
+            eventPublicId: input.eventPublicId,
+            now,
+          });
+          const decision = evaluateEventPostCreation({
+            eventFound: Boolean(quota),
+            attendanceEligible: quota?.attendanceEligible ?? false,
+            endsAt: quota?.endsAt ?? null,
+            now,
+            consumedPosts: quota?.consumedPosts ?? 0,
+            consumedFeedPosts: quota?.consumedFeedPosts ?? 0,
+            showInFeed: input.showInFeed,
+          });
+          if (!decision.ok) {
+            throw postingDenial(decision.code);
+          }
+          if (!quota) {
+            throw postingDenial('POSTING_EVENT_NOT_FOUND');
+          }
+          eventId = quota.eventId;
+        } else {
+          throw postError(
+            'POST_TARGET_REQUIRED',
+            HttpStatus.BAD_REQUEST,
+            'Event or interest is required',
+          );
         }
-        if (!quota) {
-          throw postingDenial('POSTING_EVENT_NOT_FOUND');
-        }
+
         const requestedFriendIds = [...new Set(input.friendTagUserIds)];
         friendTags = await this.posts.resolveEligibleFriendTags(
           tx,
@@ -233,16 +331,19 @@ export class PostsService {
           originalPostId: original?.id ?? null,
           body,
           uploads: sortUploadsByTokens(input.mediaTokens, uploads),
-          eventId: quota.eventId,
-          showInFeed: input.showInFeed,
+          eventId,
+          interestId,
+          showInFeed: interestId ? true : input.showInFeed,
           now,
         });
-        await this.posts.consumeEventPostQuota(tx, {
-          userId: scope.userId,
-          eventId: quota.eventId,
-          showInFeed: input.showInFeed,
-          now,
-        });
+        if (eventId) {
+          await this.posts.consumeEventPostQuota(tx, {
+            userId: scope.userId,
+            eventId,
+            showInFeed: input.showInFeed,
+            now,
+          });
+        }
         await this.posts.insertEntityTags({
           tx,
           postId: created.id,
@@ -542,6 +643,10 @@ export class PostsService {
       throw error;
     }
     const events = await this.posts.listEligiblePostingEvents(userId, new Date());
+    const [interests, interestPostsToday] = await Promise.all([
+      this.posts.listUserInterestOptions(userId),
+      this.posts.countInterestPostsToday(userId),
+    ]);
     return {
       canPost: events.length > 0,
       reason: events.length > 0 ? null : 'event_attendance_required',
@@ -561,6 +666,9 @@ export class PostsService {
         maxPosts: EVENT_POST_QUOTA,
         maxFeedPosts: EVENT_FEED_QUOTA,
       })),
+      interests,
+      interestPostsToday,
+      interestPostsDailyLimit: INTEREST_POST_DAILY_LIMIT,
     };
   }
 
@@ -886,7 +994,7 @@ export class PostsService {
     media: readonly PostMediaRow[],
   ): Promise<Post[]> {
     const rowIds = rows.map((row) => row.id);
-    const [polls, mentions, friendTags, businessTags, originals] = await Promise.all([
+    const [polls, mentions, friendTags, businessTags, originals, boostedIds] = await Promise.all([
       this.posts.listPollsForPosts(rowIds, scope.userId),
       this.posts.listMentions('post', rowIds),
       this.posts.listFriendTags(rowIds),
@@ -901,6 +1009,7 @@ export class PostsService {
           return hydrated[0] ?? null;
         }),
       ),
+      this.posts.listActiveBoostedPostIds(rowIds),
     ]);
     return rows.map((row, index) =>
       toPost(
@@ -912,6 +1021,7 @@ export class PostsService {
         friendTags.filter((tag) => tag.postId === row.id),
         businessTags.filter((tag) => tag.postId === row.id),
         originals[index] ?? null,
+        boostedIds.has(row.id),
       ),
     );
   }
@@ -966,6 +1076,9 @@ function emptyPostingEligibility(
     maxPostsPerEvent: EVENT_POST_QUOTA,
     maxFeedPostsPerEvent: EVENT_FEED_QUOTA,
     events: [],
+    interests: [],
+    interestPostsToday: 0,
+    interestPostsDailyLimit: INTEREST_POST_DAILY_LIMIT,
   };
 }
 
@@ -1024,6 +1137,7 @@ function toPost(
   friendTags: readonly FriendTagRow[],
   businessTags: readonly BusinessTagRow[],
   originalPost: Post | null,
+  boosted = false,
 ): Post {
   const displayName = row.hideLastName ? row.firstName : `${row.firstName} ${row.lastName}`;
   const organization =
@@ -1106,6 +1220,7 @@ function toPost(
           }
         : null,
     showInFeed: row.showInFeed,
+    boosted,
   };
 }
 
@@ -1231,14 +1346,22 @@ function injectSponsored(posts: Post[], sponsored: SponsoredFeedItem) {
   return [...items.slice(0, index), sponsored, ...items.slice(index)];
 }
 
-function extensionForMime(mime: 'image/jpeg' | 'image/png' | 'image/webp'): 'jpg' | 'png' | 'webp' {
+function extensionForMime(
+  mime: 'image/jpeg' | 'image/png' | 'image/webp' | 'video/mp4' | 'video/webm',
+): 'jpg' | 'png' | 'webp' | 'mp4' | 'webm' {
   if (mime === 'image/jpeg') {
     return 'jpg';
   }
   if (mime === 'image/png') {
     return 'png';
   }
-  return 'webp';
+  if (mime === 'image/webp') {
+    return 'webp';
+  }
+  if (mime === 'video/mp4') {
+    return 'mp4';
+  }
+  return 'webm';
 }
 
 function postingDenial(

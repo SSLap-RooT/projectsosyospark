@@ -54,16 +54,22 @@ export function RightRail({
       .catch(() => {
         if (active) setGroups([]);
       });
-    void fetchRailAds()
-      .then((result) => {
-        if (active) setAds(result);
-      })
-      .catch(() => {
-        if (active) setAds([]);
-      });
+    // Premium üyelerde reklamsız deneyim: sponsorlu yerleşimleri hiç yükleme.
+    if (premium?.isPremium) {
+      setAds([]);
+    } else {
+      void fetchRailAds()
+        .then((result) => {
+          if (active) setAds(result);
+        })
+        .catch(() => {
+          if (active) setAds([]);
+        });
+    }
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (

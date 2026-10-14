@@ -99,6 +99,7 @@ export const savedEntityTypeEnum = pgEnum('saved_entity_type', [
   'organization',
   'campaign',
   'showcase_item',
+  'story',
 ]);
 
 export const showcaseItemTypeEnum = pgEnum('showcase_item_type', [
@@ -174,7 +175,7 @@ export const organizationAnnouncementStatusEnum = pgEnum('organization_announcem
 
 export const postStatusEnum = pgEnum('post_status', ['published', 'deleted', 'hidden']);
 
-export const postMediaTypeEnum = pgEnum('post_media_type', ['image']);
+export const postMediaTypeEnum = pgEnum('post_media_type', ['image', 'video']);
 
 export const postCommentStatusEnum = pgEnum('post_comment_status', [
   'published',
@@ -231,7 +232,7 @@ export const contentMentionEntityTypeEnum = pgEnum('content_mention_entity_type'
 
 export const storyVisibilityEnum = pgEnum('story_visibility', ['public', 'friends']);
 
-export const storyMediaTypeEnum = pgEnum('story_media_type', ['image']);
+export const storyMediaTypeEnum = pgEnum('story_media_type', ['image', 'video']);
 
 export const platformRoleEnum = pgEnum('platform_role', [
   'super_admin',
@@ -1403,6 +1404,24 @@ export const interests = pgTable(
   ],
 );
 
+export const userInterests = pgTable(
+  'user_interests',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    interestId: uuid('interest_id')
+      .notNull()
+      .references(() => interests.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('user_interests_user_interest_uidx').on(table.userId, table.interestId),
+    index('user_interests_interest_idx').on(table.interestId),
+  ],
+);
+
 export const surveyQuestions = pgTable(
   'survey_questions',
   {
@@ -2245,6 +2264,7 @@ export const posts = pgTable(
       onDelete: 'set null',
     }),
     eventId: uuid('event_id').references(() => events.id, { onDelete: 'restrict' }),
+    interestId: uuid('interest_id').references(() => interests.id, { onDelete: 'set null' }),
     showInFeed: boolean('show_in_feed').notNull().default(true),
     provinceId: uuid('province_id')
       .notNull()
@@ -2319,6 +2339,42 @@ export const posts = pgTable(
       'posts_repost_consistency_chk',
       sql`(${table.kind} = 'repost' AND ${table.originalPostId} IS NOT NULL) OR (${table.kind} <> 'repost' AND ${table.originalPostId} IS NULL)`,
     ),
+    index('posts_interest_feed_idx').on(
+      table.interestId,
+      table.status,
+      table.publishedAt,
+      table.id,
+    ),
+  ],
+);
+
+export const boostedPosts = pgTable(
+  'boosted_posts',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    postId: uuid('post_id')
+      .notNull()
+      .references(() => posts.id, { onDelete: 'cascade' }),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    packageType: varchar('package_type', { length: 16 }).notNull(),
+    participationCost: integer('participation_cost').notNull(),
+    startsAt: timestamp('starts_at', { withTimezone: true }).notNull().defaultNow(),
+    endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+    active: boolean('active').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('boosted_posts_active_post_uidx')
+      .on(table.postId)
+      .where(sql`${table.active} = true`),
+    index('boosted_posts_active_window_idx').on(table.active, table.endsAt),
+    index('boosted_posts_organization_idx').on(table.organizationId, table.createdAt),
+    check('boosted_posts_package_chk', sql`${table.packageType} in ('1_day', '7_days')`),
+    check('boosted_posts_window_chk', sql`${table.endsAt} > ${table.startsAt}`),
+    check('boosted_posts_cost_chk', sql`${table.participationCost} > 0`),
   ],
 );
 
@@ -2536,7 +2592,7 @@ export const postMedia = pgTable(
     ),
     check(
       'post_media_image_mime_chk',
-      sql`${table.mimeType} IN ('image/jpeg', 'image/png', 'image/webp')`,
+      sql`${table.mimeType} IN ('image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm')`,
     ),
   ],
 );
@@ -2565,7 +2621,7 @@ export const postMediaUploads = pgTable(
     check('post_media_uploads_size_bytes_chk', sql`${table.sizeBytes} > 0`),
     check(
       'post_media_uploads_image_mime_chk',
-      sql`${table.mimeType} IN ('image/jpeg', 'image/png', 'image/webp')`,
+      sql`${table.mimeType} IN ('image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm')`,
     ),
   ],
 );
@@ -2679,6 +2735,7 @@ export const stories = pgTable(
     text: varchar('text', { length: 240 }),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -2688,6 +2745,9 @@ export const stories = pgTable(
       .on(table.provinceId, table.districtId, table.expiresAt, table.createdAt)
       .where(sql`${table.deletedAt} IS NULL`),
     index('stories_user_created_idx').on(table.userId, table.createdAt),
+    index('stories_archive_idx')
+      .on(table.userId, table.archivedAt, table.createdAt)
+      .where(sql`${table.deletedAt} IS NULL`),
     check('stories_expiry_chk', sql`${table.expiresAt} > ${table.createdAt}`),
   ],
 );
@@ -2713,7 +2773,7 @@ export const storyMedia = pgTable(
     check('story_media_size_bytes_chk', sql`${table.sizeBytes} > 0`),
     check(
       'story_media_image_mime_chk',
-      sql`${table.mimeType} IN ('image/jpeg', 'image/png', 'image/webp')`,
+      sql`${table.mimeType} IN ('image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm')`,
     ),
   ],
 );
@@ -2733,6 +2793,24 @@ export const storyViews = pgTable(
   (table) => [
     uniqueIndex('story_views_story_viewer_uidx').on(table.storyId, table.viewerUserId),
     index('story_views_story_created_idx').on(table.storyId, table.createdAt),
+  ],
+);
+
+export const storyLikes = pgTable(
+  'story_likes',
+  {
+    storyId: uuid('story_id')
+      .notNull()
+      .references(() => stories.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    // Composite primary key: bir kullanıcı bir hikayeyi yalnızca bir kez beğenebilir.
+    primaryKey({ columns: [table.storyId, table.userId] }),
+    index('story_likes_user_created_idx').on(table.userId, table.createdAt),
   ],
 );
 
@@ -3931,20 +4009,26 @@ export const manualAds = pgTable(
   'manual_ads',
   {
     publicId: uuid('public_id').defaultRandom().primaryKey(),
-    organizationProfileId: uuid('organization_profile_id')
-      .notNull()
-      .references(() => organizationProfiles.id, { onDelete: 'restrict' }),
+    organizationProfileId: uuid('organization_profile_id').references(
+      () => organizationProfiles.id,
+      { onDelete: 'set null' },
+    ),
     title: varchar('title', { length: 120 }).notNull(),
     body: varchar('body', { length: 500 }).notNull(),
     targetScope: varchar('target_scope', { length: 16 }).notNull(),
+    targetProvinces: jsonb('target_provinces').$type<string[]>().notNull().default([]),
+    targetUrl: varchar('target_url', { length: 1000 }),
     active: boolean('active').notNull().default(false),
     imageStorageKey: text('image_storage_key'),
     imageMobileStorageKey: text('image_mobile_storage_key'),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    uniqueIndex('manual_ads_business_unique').on(table.organizationProfileId),
-    check('manual_ads_target_scope_check', sql`${table.targetScope} in ('province', 'district')`),
+    index('manual_ads_business_idx').on(table.organizationProfileId),
+    check(
+      'manual_ads_target_scope_check',
+      sql`${table.targetScope} in ('province', 'district', 'custom')`,
+    ),
   ],
 );
 
@@ -4352,6 +4436,7 @@ export const schema = {
   communityRoleAssignments,
   interestCategories,
   interests,
+  userInterests,
   surveyQuestions,
   surveyOptions,
   surveyOptionInterestWeights,
@@ -4429,6 +4514,7 @@ export const schema = {
   showcaseMessages,
   showcaseConversationReads,
   posts,
+  boostedPosts,
   notifications,
   notificationPreferences,
   postLikes,
@@ -4444,6 +4530,7 @@ export const schema = {
   stories,
   storyMedia,
   storyViews,
+  storyLikes,
   friendRequests,
   friendships,
   userBlocks,

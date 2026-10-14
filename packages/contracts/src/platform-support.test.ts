@@ -47,4 +47,31 @@ describe('platform support contracts', () => {
         .success,
     ).toBe(false);
   });
+  it('allows external ads without a business when a target URL is set', () => {
+    const base = {
+      title: 'External ad',
+      body: 'Sourced externally',
+      active: true,
+    };
+    const withUrl = {
+      ...base,
+      targetScope: 'custom',
+      targetProvinces: ['antalya', 'istanbul'],
+      targetUrl: 'https://ornek.example/kampanya',
+    };
+    const parsed = manualAdInputSchema.safeParse(withUrl);
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.targetProvinces).toEqual(['antalya', 'istanbul']);
+      expect(parsed.data.targetUrl).toBe('https://ornek.example/kampanya');
+    }
+    // İşletme de yok hedef bağlantı da yoksa kayıt reddedilir.
+    expect(manualAdInputSchema.safeParse({ ...base, targetScope: 'province' }).success).toBe(false);
+    // Özel kapsam en az bir il ister.
+    expect(manualAdInputSchema.safeParse({ ...withUrl, targetProvinces: [] }).success).toBe(false);
+    // Güvensiz protokol reddedilir.
+    expect(
+      manualAdInputSchema.safeParse({ ...withUrl, targetUrl: 'javascript:alert(1)' }).success,
+    ).toBe(false);
+  });
 });

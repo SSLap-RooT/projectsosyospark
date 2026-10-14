@@ -139,6 +139,31 @@ export const rejectPromoCampaignSchema = reviewPromoCampaignSchema.extend({
 });
 
 export const promoCampaignResponseSchema = z.object({ campaign: promoCampaignSchema });
+
+/** Girişsiz ziyaretçiler için salt-okunur kampanya önizlemesi (SEO). */
+export const publicCampaignPreviewSchema = z.object({
+  publicId: z.string().uuid(),
+  organizationSlug: z.string(),
+  organizationName: z.string(),
+  organizationLogoUrl: z.string().nullable(),
+  title: z.string(),
+  description: z.string(),
+  benefitText: z.string(),
+  termsText: z.string(),
+  category: promoCampaignCategorySchema,
+  imageUrl: z.string().nullable(),
+  provinceName: z.string(),
+  provinceSlug: z.string(),
+  districtName: z.string().nullable(),
+  districtSlug: z.string().nullable(),
+  startsAt: z.string().datetime(),
+  endsAt: z.string().datetime(),
+  createdAt: z.string().datetime(),
+});
+export const publicCampaignPreviewResponseSchema = z.object({
+  campaign: publicCampaignPreviewSchema,
+});
+export type PublicCampaignPreview = z.infer<typeof publicCampaignPreviewSchema>;
 export const promoCampaignsResponseSchema = z.object({
   campaigns: z.array(promoCampaignSchema),
   nextCursor: z.string().uuid().nullable(),

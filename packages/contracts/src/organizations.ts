@@ -243,6 +243,32 @@ export const organizationProfileResponseSchema = z.object({
   organization: publicOrganizationProfileSchema,
 });
 
+/** Girişsiz ziyaretçiler için salt-okunur işletme/kuruluş önizlemesi (SEO). */
+export const publicOrganizationPreviewSchema = z.object({
+  publicId: z.string().uuid(),
+  organizationPublicId: z.string().uuid(),
+  slug: z.string(),
+  type: organizationTypeSchema,
+  displayName: z.string(),
+  description: z.string().nullable(),
+  addressText: z.string().nullable(),
+  publicPhone: z.string().nullable(),
+  publicEmail: z.string().nullable(),
+  websiteUrl: z.string().nullable(),
+  logoUrl: z.string().nullable(),
+  coverUrl: z.string().nullable(),
+  verified: z.boolean(),
+  provinceName: z.string(),
+  provinceSlug: z.string(),
+  districtName: z.string(),
+  districtSlug: z.string(),
+  followerCount: z.number().int().nonnegative(),
+});
+export const publicOrganizationPreviewResponseSchema = z.object({
+  organization: publicOrganizationPreviewSchema,
+});
+export type PublicOrganizationPreview = z.infer<typeof publicOrganizationPreviewSchema>;
+
 export const organizationManageResponseSchema = z.object({
   organization: organizationManageSchema,
 });

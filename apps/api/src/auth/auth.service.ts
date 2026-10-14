@@ -41,6 +41,7 @@ import { and, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { API_ENV, DATABASE_CLIENT } from '../tokens.js';
 import { validateAndCleanImage } from '../posts/image-safety.js';
+import { MediaAuditService } from '../posts/media-audit.service.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
 import { AuthHttpException } from './auth.errors.js';
 import { isAtLeastAge } from './lib/age.js';
@@ -73,6 +74,7 @@ export class AuthService {
     @Inject(SessionService) private readonly sessions: SessionService,
     @Inject(RateLimitService) private readonly rateLimits: RateLimitService,
     @Inject(ObjectStorageService) private readonly storage: ObjectStorageService,
+    @Inject(MediaAuditService) private readonly mediaAudit: MediaAuditService,
   ) {}
 
   async register(
@@ -1282,10 +1284,24 @@ export class AuthService {
     let safe;
     try {
       safe = validateAndCleanImage(body);
-    } catch {
+    } catch (error) {
+      await this.mediaAudit.recordInvalidMedia({
+        userId,
+        surface: 'avatar',
+        reason: error instanceof Error ? error.message : 'MEDIA_INVALID',
+        declaredMimeType: contentType,
+        sizeBytes: body.length,
+      });
       throw mediaError('AVATAR_INVALID_IMAGE', HttpStatus.BAD_REQUEST);
     }
     if (safe.mimeType !== declaredType) {
+      await this.mediaAudit.recordInvalidMedia({
+        userId,
+        surface: 'avatar',
+        reason: 'MEDIA_MIME_MISMATCH',
+        declaredMimeType: contentType,
+        sizeBytes: body.length,
+      });
       throw mediaError('AVATAR_CONTENT_TYPE_MISMATCH', HttpStatus.BAD_REQUEST);
     }
 
@@ -1345,10 +1361,24 @@ export class AuthService {
     let safe;
     try {
       safe = validateAndCleanImage(body);
-    } catch {
+    } catch (error) {
+      await this.mediaAudit.recordInvalidMedia({
+        userId,
+        surface: 'cover',
+        reason: error instanceof Error ? error.message : 'MEDIA_INVALID',
+        declaredMimeType: contentType,
+        sizeBytes: body.length,
+      });
       throw mediaError('COVER_INVALID_IMAGE', HttpStatus.BAD_REQUEST);
     }
     if (safe.mimeType !== declaredType) {
+      await this.mediaAudit.recordInvalidMedia({
+        userId,
+        surface: 'cover',
+        reason: 'MEDIA_MIME_MISMATCH',
+        declaredMimeType: contentType,
+        sizeBytes: body.length,
+      });
       throw mediaError('COVER_CONTENT_TYPE_MISMATCH', HttpStatus.BAD_REQUEST);
     }
 

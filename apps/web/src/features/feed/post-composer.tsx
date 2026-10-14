@@ -1,11 +1,13 @@
 'use client';
 
 import { UploadGuidance } from '../uploads/upload-guidance';
+import { compressVideoForUpload } from '../uploads/compress-video';
 
 import {
   POST_BUSINESS_TAG_MAX_ITEMS,
   POST_BODY_MAX_LENGTH,
   POST_FRIEND_TAG_MAX_ITEMS,
+  POST_VIDEO_MAX_SECONDS,
   type PostBusinessTag,
   type PostFriendTag,
   type PostScope,
@@ -51,6 +53,7 @@ export interface ComposerSubmit {
   scope: PostScope;
   visibility: ComposerVisibility;
   poll?: { question: string | null; options: string[] };
+  interestPublicId?: string;
 }
 
 type SelectedMedia = {
@@ -59,7 +62,30 @@ type SelectedMedia = {
   mediaToken?: string;
   error?: string;
   uploading: boolean;
+  file: File;
 };
+
+/**
+ * HTML5 video elementi ile dosyanın süresini okur. Süre okunamazsa null döner;
+ * bu durumda backend doğrulamasına bırakılır.
+ */
+function readVideoDuration(file: File): Promise<number | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement('video');
+    const finish = (duration: number | null) => {
+      URL.revokeObjectURL(url);
+      resolve(duration);
+    };
+    video.preload = 'metadata';
+    video.onloadedmetadata = () => {
+      const duration = Number.isFinite(video.duration) ? video.duration : null;
+      finish(duration);
+    };
+    video.onerror = () => finish(null);
+    video.src = url;
+  });
+}
 
 export interface PostComposerProps {
   locale: Locale;
@@ -161,19 +187,12 @@ export function PostComposer({
   async function onPickMedia(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []).slice(0, mediaLimit - media.length);
     event.target.value = '';
-    const selected = files.map((file) => {
+    const selected: SelectedMedia[] = files.map((file) => {
       const previewUrl = URL.createObjectURL(file);
       previewUrls.current.push(previewUrl);
       return { id: crypto.randomUUID(), previewUrl, uploading: true, file };
     });
-    setMedia((current) => [
-      ...current,
-      ...selected.map(({ id, previewUrl, uploading: busy }) => ({
-        id,
-        previewUrl,
-        uploading: busy,
-      })),
-    ]);
+    setMedia((current) => [...current, ...selected]);
 
     await Promise.all(
       selected.map(async (item) => {
@@ -201,6 +220,49 @@ export function PostComposer({
         }
       }),
     );
+  }
+
+  async function onPickVideo(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || media.length >= mediaLimit) return;
+    const duration = await readVideoDuration(file);
+    if (duration !== null && duration > POST_VIDEO_MAX_SECONDS) {
+      setError(messages.feed.videoTooLong);
+      return;
+    }
+    const previewUrl = URL.createObjectURL(file);
+    previewUrls.current.push(previewUrl);
+    const item: SelectedMedia = {
+      id: crypto.randomUUID(),
+      previewUrl,
+      uploading: true,
+      file,
+    };
+    setMedia((current) => [...current, item]);
+    try {
+      const picked = (await compressVideoForUpload(file, POST_VIDEO_MAX_SECONDS)).file;
+      const uploaded = await uploadMedia(picked);
+      setMedia((current) =>
+        current.map((candidate) =>
+          candidate.id === item.id
+            ? { ...candidate, mediaToken: uploaded.mediaToken, uploading: false }
+            : candidate,
+        ),
+      );
+    } catch (error) {
+      setMedia((current) =>
+        current.map((candidate) =>
+          candidate.id === item.id
+            ? {
+                ...candidate,
+                uploading: false,
+                error: error instanceof FeedApiError ? error.message : messages.feed.mediaError,
+              }
+            : candidate,
+        ),
+      );
+    }
   }
 
   function removeMedia(id: string) {
@@ -308,7 +370,11 @@ export function PostComposer({
         <div className="composer__media">
           {media.map((item) => (
             <div key={item.id} className="composer__thumb">
-              <img src={item.previewUrl} alt="" />
+              {item.file.type.startsWith('video/') ? (
+                <video src={item.previewUrl} playsInline preload="metadata" muted />
+              ) : (
+                <img src={item.previewUrl} alt="" />
+              )}
               <button
                 type="button"
                 className="composer__thumb-remove"
@@ -493,16 +559,17 @@ export function PostComposer({
         </label>
 
         {showToolLabels ? (
-          <button
-            type="button"
-            className="composer__tool composer__tool--labeled"
-            disabled
-            title={messages.feed.videoUnavailable}
-            aria-label={`${messages.feed.addVideo}: ${messages.feed.videoUnavailable}`}
-          >
+          <label className="composer__tool composer__tool--labeled">
             <IconVideo size={22} />
             <span>{messages.feed.addVideo}</span>
-          </button>
+            <input
+              type="file"
+              accept="video/mp4,video/webm"
+              disabled={media.length >= mediaLimit}
+              suppressHydrationWarning
+              onChange={(event) => void onPickVideo(event)}
+            />
+          </label>
         ) : null}
 
         {allowEntityTags ? (
