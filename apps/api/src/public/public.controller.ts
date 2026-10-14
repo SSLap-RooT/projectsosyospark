@@ -1,4 +1,4 @@
-import { Controller, Get, HttpStatus, Param, Res } from '@nestjs/common';
+import { Controller, Get, HttpStatus, Inject, Param, Res } from '@nestjs/common';
 import {
   publicCampaignPreviewResponseSchema,
   publicEventPreviewResponseSchema,
@@ -7,7 +7,7 @@ import {
   publicSitemapResponseSchema,
 } from '@sosyospark/contracts';
 import type { Response } from 'express';
-import type { PublicService } from './public.service.js';
+import { PublicService } from './public.service.js';
 
 /**
  * Giriş gerektirmeyen salt-okunur önizleme uçları (SEO/Google index).
@@ -15,7 +15,7 @@ import type { PublicService } from './public.service.js';
  */
 @Controller('public')
 export class PublicController {
-  constructor(private readonly publicService: PublicService) {}
+  constructor(@Inject(PublicService) private readonly publicService: PublicService) {}
 
   @Get('sitemap')
   async sitemap(@Res({ passthrough: true }) res: Response) {
