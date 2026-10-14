@@ -1176,6 +1176,7 @@ function PremiumAdminView({ locale }: { locale: Locale }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -1333,6 +1334,18 @@ function PremiumAdminView({ locale }: { locale: Locale }) {
                     </StatusTag>
                     <button
                       type="button"
+                      className="ss-button ss-button--ghost ss-button--sm"
+                      disabled={busy}
+                      onClick={() =>
+                        setEditingPlanId((current) =>
+                          current === plan.publicId ? null : plan.publicId,
+                        )
+                      }
+                    >
+                      {t.editPrice}
+                    </button>
+                    <button
+                      type="button"
                       className="ss-button ss-button--secondary ss-button--sm"
                       disabled={busy}
                       onClick={() => {
@@ -1347,6 +1360,70 @@ function PremiumAdminView({ locale }: { locale: Locale }) {
                     </button>
                   </div>
                 </div>
+                {editingPlanId === plan.publicId ? (
+                  <form
+                    className="ss-form ss-form--inline"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      const data = new FormData(event.currentTarget);
+                      const lira = String(data.get('priceLira') ?? '').trim();
+                      const match = lira.match(/^(\d+)(?:[.,](\d{1,2}))?$/);
+                      if (!match) {
+                        setError(t.invalidPrice);
+                        return;
+                      }
+                      const priceKurus = String(
+                        BigInt(match[1]!) * 100n + BigInt((match[2] ?? '0').padEnd(2, '0')),
+                      );
+                      if (!/^[1-9][0-9]*$/.test(priceKurus)) {
+                        setError(t.invalidPrice);
+                        return;
+                      }
+                      setBusy(true);
+                      setError(null);
+                      setNotice(null);
+                      void updateAdminPremiumPlan(plan.publicId, { priceKurus })
+                        .then((next) => {
+                          setPlans(next);
+                          setEditingPlanId(null);
+                          setNotice(t.saved);
+                        })
+                        .catch(() => setError(t.error))
+                        .finally(() => setBusy(false));
+                    }}
+                  >
+                    <label className="ss-label">
+                      {t.price} (₺)
+                      <input
+                        name="priceLira"
+                        type="text"
+                        inputMode="decimal"
+                        required
+                        disabled={busy}
+                        defaultValue={formatMoney(plan.priceKurus, locale)
+                          .replace(/[^\d.,]/g, '')
+                          .trim()}
+                      />
+                    </label>
+                    <div className="ss-btn-row">
+                      <button
+                        type="submit"
+                        className="ss-button ss-button--primary ss-button--sm"
+                        disabled={busy}
+                      >
+                        {t.save}
+                      </button>
+                      <button
+                        type="button"
+                        className="ss-button ss-button--ghost ss-button--sm"
+                        disabled={busy}
+                        onClick={() => setEditingPlanId(null)}
+                      >
+                        {t.dismiss}
+                      </button>
+                    </div>
+                  </form>
+                ) : null}
               </li>
             ))}
           </ul>
