@@ -99,8 +99,9 @@ CREATE INDEX boosted_posts_organization_idx
 ALTER TABLE manual_ads
   ALTER COLUMN organization_profile_id DROP NOT NULL;
 --> statement-breakpoint
+-- 0062 satır-içi REFERENCES ile oluştuğu için gerçek ad ..._fkey biçimindedir.
 ALTER TABLE manual_ads
-  DROP CONSTRAINT manual_ads_organization_profile_id_organization_profiles_id_fk;
+  DROP CONSTRAINT manual_ads_organization_profile_id_fkey;
 --> statement-breakpoint
 ALTER TABLE manual_ads
   ADD CONSTRAINT manual_ads_organization_profile_id_organization_profiles_id_fk
@@ -114,7 +115,9 @@ ALTER TABLE manual_ads
 ALTER TABLE manual_ads
   ADD COLUMN target_url varchar(1000);
 --> statement-breakpoint
-DROP INDEX manual_ads_business_unique;
+-- UNIQUE bir constraint'tir; DROP INDEX reddedilir, DROP CONSTRAINT gerekir.
+ALTER TABLE manual_ads
+  DROP CONSTRAINT manual_ads_business_unique;
 --> statement-breakpoint
 CREATE INDEX manual_ads_business_idx
   ON manual_ads (organization_profile_id);
