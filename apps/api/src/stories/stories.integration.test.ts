@@ -102,27 +102,37 @@ describe('API stories grouping quota and expiry', () => {
     return { agent, userId: register.body.user.id as string, username: body.username };
   }
 
-  async function createStory(user: SignedInUser, text = 'story') {
+  async function createStory(user: SignedInUser, text = 'story', backdate = false) {
     const upload = await user.agent
       .post('/api/v1/stories/media')
       .set('Origin', ORIGIN)
       .set('Content-Type', 'image/png')
       .send(pngImage());
     expect(upload.status).toBe(201);
-    return user.agent.post('/api/v1/stories').set('Origin', ORIGIN).send({
+    const response = await user.agent.post('/api/v1/stories').set('Origin', ORIGIN).send({
       mediaToken: upload.body.mediaToken,
       visibility: 'public',
       text,
     });
+    // Günlük kota (standart 2/gün) aktif-limit testlerini engellemesin diye
+    // dolgu hikayeleri önceki güne taşınır; expires_at korunur, hikaye aktif kalır.
+    if (backdate && response.status === 201) {
+      await created.db.sql`
+        update stories
+        set created_at = now() - interval '2 days'
+        where public_id = ${response.body.story.publicId}
+      `;
+    }
+    return response;
   }
 
   it('groups multiple active stories into one author ring', async () => {
     const author = await signedIn('grp');
-    const first = await createStory(author, 'one');
+    const first = await createStory(author, 'one', true);
     expect(first.status).toBe(201);
-    const second = await createStory(author, 'two');
-    const third = await createStory(author, 'three');
-    const fourth = await createStory(author, 'four');
+    const second = await createStory(author, 'two', true);
+    const third = await createStory(author, 'three', true);
+    const fourth = await createStory(author, 'four', true);
     expect([second.status, third.status, fourth.status]).toEqual([201, 201, 201]);
 
     const list = await author.agent.get('/api/v1/stories');
@@ -145,7 +155,7 @@ describe('API stories grouping quota and expiry', () => {
     const author = await signedIn('lim');
     const createdStories: { publicId: string }[] = [];
     for (let index = 0; index < MAX_ACTIVE_STORIES; index += 1) {
-      const response = await createStory(author, `slot-${index}`);
+      const response = await createStory(author, `slot-${index}`, true);
       expect(response.status).toBe(201);
       createdStories.push(response.body.story);
     }
@@ -182,7 +192,7 @@ describe('API stories grouping quota and expiry', () => {
   it('does not let concurrent creates exceed the active story limit', async () => {
     const author = await signedIn('con');
     for (let index = 0; index < 4; index += 1) {
-      expect((await createStory(author, `pre-${index}`)).status).toBe(201);
+      expect((await createStory(author, `pre-${index}`, true)).status).toBe(201);
     }
 
     const uploads = await Promise.all(
