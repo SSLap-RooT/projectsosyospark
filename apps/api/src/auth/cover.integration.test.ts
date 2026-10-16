@@ -142,4 +142,34 @@ describe('member cover photo', () => {
     expect(await coverKey()).toBe(previous);
     spy.mockRestore();
   });
+
+  it('serves a legacy cover as WebP without replacing its original or bypassing session checks', async () => {
+    const previous = await coverKey();
+    const storage = created.app.get(ObjectStorageService);
+    const key = storage.createCoverImageKey(userId, 'png');
+    await storage.putObject({ key, body: png, mimeType: 'image/png' });
+    await created.db.sql`update user_profiles set cover_key=${key} where user_id=${userId}`;
+    try {
+      const url = `/api/v1/profile/cover/${userId}`;
+      const first = await agent.get(url);
+      expect(first.status).toBe(200);
+      expect(first.headers['content-type']).toContain('image/webp');
+      expect(first.headers['cache-control']).toContain('private, max-age=300');
+      expect((await sharp(first.body).metadata()).format).toBe('webp');
+      expect((await agent.get(url)).body).toEqual(first.body);
+      const unauthorized = await request(created.app.getHttpServer()).get(url);
+      expect(unauthorized.status).toBe(401);
+      expect(unauthorized.headers['cache-control']).toContain('no-store');
+      expect(await coverKey()).toBe(key);
+      const original = await storage.getObject(key, { original: true });
+      const chunks: Buffer[] = [];
+      for await (const chunk of original.file.getStream())
+        chunks.push(Buffer.from(chunk as Uint8Array));
+      expect(Buffer.concat(chunks)).toEqual(png);
+      expect(original.contentType).toBe('image/png');
+    } finally {
+      await created.db.sql`update user_profiles set cover_key=${previous} where user_id=${userId}`;
+      await storage.deleteObject(key);
+    }
+  });
 });

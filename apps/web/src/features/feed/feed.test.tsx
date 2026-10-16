@@ -254,12 +254,21 @@ describe('FeedExperience interactions', () => {
     expect(fetchPostEligibility).toHaveBeenCalledTimes(2);
   });
 
-  it('shows the event attendance empty state when no event is eligible', async () => {
+  it('offers interest setup and the daily free allowance when no event is eligible', async () => {
     vi.mocked(fetchFeed).mockResolvedValue({ posts: [], nextCursor: null });
     render(<FeedExperience messages={messages} locale="en" user={user} />);
 
-    expect(await screen.findByText(messages.feed.lockedTitle)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: messages.feed.lockedCta })).toBeInTheDocument();
+    expect(await screen.findByText(messages.feed.composeInterestSetup)).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: messages.feed.composeManageInterests }),
+    ).toHaveAttribute('href', '/en/profile/edit');
+    expect(
+      screen.getByText(
+        messages.feed.composeRemainingInterestPosts
+          .replace('{remaining}', '1')
+          .replace('{max}', '1'),
+      ),
+    ).toBeInTheDocument();
   });
 
   it('submits selected friend and business tags as structured identifiers', async () => {

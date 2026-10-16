@@ -7,12 +7,13 @@ import type {
   SessionUser,
 } from '@sosyospark/contracts';
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { IconCalendar } from '../../components/icons';
 import { InlineAlert, RetryButton, UserAvatar } from '../../components/ui';
 import { authPath } from '../auth/routes';
 import type { Locale, Messages } from '../locale';
 import { createPost, uploadPostMedia } from './feed-api';
-import { PostComposer, PostingLockedCard } from './post-composer';
+import { PostComposer } from './post-composer';
 
 function quotaLabel(template: string, remaining: number, max: number) {
   return template.replace('{remaining}', String(remaining)).replace('{max}', String(max));
@@ -79,12 +80,6 @@ export function EventFeedComposer({
     }
   }, [eligibility, selectedInterest, selectedInterestId]);
 
-  const hasEvents = (eligibility?.events.length ?? 0) > 0;
-  const hasInterests = (eligibility?.interests.length ?? 0) > 0;
-  if (!loading && !error && !hasEvents && !hasInterests) {
-    return <PostingLockedCard messages={messages} eventsHref={authPath(locale, 'events')} />;
-  }
-
   const feedAvailable = (selected?.remainingFeedPosts ?? 0) > 0;
 
   if (selectedInterest) {
@@ -100,7 +95,7 @@ export function EventFeedComposer({
             className="event-feed-composer__back"
             onClick={() => setSelectedInterestId(null)}
           >
-            {messages.feed.composeBack}
+            {messages.feed.composeInterestBack}
           </button>
           <span>
             {quotaLabel(
@@ -120,7 +115,7 @@ export function EventFeedComposer({
           allowEntityTags
           showToolLabels
           formId="event-feed-composer-form"
-          placeholder={messages.feed.composePlaceholder}
+          placeholder={messages.feed.composeInterestPlaceholder}
           context={
             <>
               <strong>{user.profile.displayName}</strong>
@@ -235,6 +230,24 @@ export function EventFeedComposer({
             <div className="event-feed-composer__error">
               <InlineAlert>{error}</InlineAlert>
               <RetryButton label={messages.shell.retry} onClick={onRetry} />
+            </div>
+          ) : null}
+
+          {!loading && !error && eligibility ? (
+            <div className="event-feed-composer__events">
+              <p role="status">
+                {quotaLabel(
+                  messages.feed.composeRemainingInterestPosts,
+                  Math.max(0, interestQuotaLeft),
+                  eligibility.interestPostsDailyLimit,
+                )}
+              </p>
+              {eligibility.interests.length === 0 ? (
+                <p>{messages.feed.composeInterestSetup}</p>
+              ) : null}
+              <Link href={authPath(locale, 'profileEdit')}>
+                {messages.feed.composeManageInterests}
+              </Link>
             </div>
           ) : null}
 

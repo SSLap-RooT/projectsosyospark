@@ -102,6 +102,10 @@ export interface Messages {
     composeTitle: string;
     composeSelectEvent: string;
     composeSelectInterest: string;
+    composeInterestSetup: string;
+    composeManageInterests: string;
+    composeInterestBack: string;
+    composeInterestPlaceholder: string;
     composeRemainingPosts: string;
     composeRemainingInterestPosts: string;
     composeRemainingFeed: string;
@@ -822,6 +826,10 @@ const tr: Messages = {
     composeTitle: 'Paylaşım Yap',
     composeSelectEvent: 'Paylaşım yapılacak etkinlik:',
     composeSelectInterest: 'İlgi alanınla serbest paylaşım:',
+    composeInterestSetup: 'Serbest paylaşım yapmak için profilinden bir ilgi alanı seç.',
+    composeManageInterests: 'İlgi alanlarını düzenle',
+    composeInterestBack: 'İlgi alanını değiştir',
+    composeInterestPlaceholder: 'Bu ilgi alanıyla ilgili ne paylaşmak istiyorsun?',
     composeRemainingPosts: '{remaining} / {max} paylaşım hakkın kaldı',
     composeRemainingInterestPosts: '{remaining} / {max} ilgi alanı paylaşım hakkın kaldı',
     composeRemainingFeed: '{remaining} / {max} Ana Akış hakkın kaldı',
@@ -1688,6 +1696,10 @@ const en: Messages = {
     composeTitle: 'Create post',
     composeSelectEvent: 'Event to post about:',
     composeSelectInterest: 'Free post with your interest:',
+    composeInterestSetup: 'Select an interest in your profile to publish a free post.',
+    composeManageInterests: 'Manage interests',
+    composeInterestBack: 'Change interest',
+    composeInterestPlaceholder: 'What would you like to share about this interest?',
     composeRemainingPosts: '{remaining} / {max} posts left',
     composeRemainingInterestPosts: '{remaining} / {max} interest posts left',
     composeRemainingFeed: '{remaining} / {max} Home Feed posts left',
@@ -2550,6 +2562,10 @@ const de: Messages = {
     composeTitle: 'Beitrag erstellen',
     composeSelectEvent: 'Veranstaltung für den Beitrag:',
     composeSelectInterest: 'Freier Beitrag mit deinem Interesse:',
+    composeInterestSetup: 'Wähle in deinem Profil ein Interesse für einen freien Beitrag aus.',
+    composeManageInterests: 'Interessen bearbeiten',
+    composeInterestBack: 'Interesse ändern',
+    composeInterestPlaceholder: 'Was möchtest du zu diesem Interesse teilen?',
     composeRemainingPosts: '{remaining} / {max} Beiträge übrig',
     composeRemainingInterestPosts: '{remaining} / {max} Interessen-Beiträge übrig',
     composeRemainingFeed: '{remaining} / {max} Startseiten-Beiträge übrig',

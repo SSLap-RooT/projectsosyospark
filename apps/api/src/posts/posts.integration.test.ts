@@ -288,6 +288,79 @@ describe('API posts integration technical acceptance', () => {
     expect(post.media).toHaveLength(0);
   });
 
+  it('offers one daily interest post without an event, persists profile selection and enforces concurrent quota', async () => {
+    const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId, 'FreePost', false);
+    const suffix = unique().username.replaceAll('_', '-');
+    const [category] = await created.db.sql`
+      insert into interest_categories (slug, name) values (${`category-${suffix}`}, 'Quota test') returning id
+    `;
+    const rows = await created.db.sql`
+      insert into interests (category_id, slug, name) values
+      (${category!.id}, ${`hiking-${suffix}`}, 'Hiking'),
+      (${category!.id}, ${`music-${suffix}`}, 'Music') returning public_id
+    `;
+    const first = rows[0]!.public_id as string;
+    const second = rows[1]!.public_id as string;
+    const select = await user.agent
+      .put('/api/v1/survey/interests')
+      .set('Origin', ORIGIN)
+      .send({ interestPublicIds: [first, second] });
+    expect(select.status).toBe(200);
+    const replace = await user.agent
+      .put('/api/v1/survey/interests')
+      .set('Origin', ORIGIN)
+      .send({ interestPublicIds: [second] });
+    expect(replace.status).toBe(200);
+    const profileInterests = await user.agent.get('/api/v1/survey/interests');
+    expect(profileInterests.status).toBe(200);
+    expect(
+      profileInterests.body.interests.find(
+        (interest: { publicId: string }) => interest.publicId === first,
+      ).selected,
+    ).toBe(false);
+    expect(
+      profileInterests.body.interests.find(
+        (interest: { publicId: string }) => interest.publicId === second,
+      ).selected,
+    ).toBe(true);
+    const before = await user.agent.get('/api/v1/posts/eligibility');
+    expect(before.status).toBe(200);
+    expect(before.body).toMatchObject({
+      canPost: true,
+      events: [],
+      interestPostsToday: 0,
+      interestPostsDailyLimit: 1,
+    });
+    expect(
+      before.body.interests.map((interest: { publicId: string }) => interest.publicId),
+    ).toEqual([second]);
+    const responses = await Promise.all(
+      [1, 2].map((index) =>
+        user.agent
+          .post('/api/v1/posts')
+          .set('Origin', ORIGIN)
+          .send({
+            body: `Free interest post ${index}`,
+            scope: 'district',
+            visibility: 'same_city',
+            interestPublicId: second,
+            showInFeed: true,
+          }),
+      ),
+    );
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 403]);
+    expect(responses.find((response) => response.status === 403)?.body.code).toBe(
+      'INTEREST_POST_DAILY_LIMIT_EXCEEDED',
+    );
+    const after = await user.agent.get('/api/v1/posts/eligibility');
+    expect(after.status).toBe(200);
+    expect(after.body).toMatchObject({
+      canPost: false,
+      interestPostsToday: 1,
+      interestPostsDailyLimit: 1,
+    });
+  });
+
   it('1a. denies feed post creation without a verified event check-in', async () => {
     const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId, 'NoCheckin', false);
     const response = await user.agent.post('/api/v1/posts').set('Origin', ORIGIN).send({
