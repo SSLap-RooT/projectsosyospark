@@ -29,7 +29,7 @@ import { createOptimizedPlatformImage } from '../posts/image-derivatives.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
 import { API_ENV } from '../tokens.js';
 import { normalizeEmail } from '../auth/lib/normalize-email.js';
-import { validateOrganizationDocument } from './document-safety.js';
+import { prepareOrganizationDocument } from './document-safety.js';
 import {
   canAdminModerateOrganization,
   canAssignMemberRole,
@@ -332,9 +332,9 @@ export class OrganizationsService {
     const manage = await this.mustManage(publicId, userId);
     const role = manage.profiles[0]?.viewerRole ?? null;
     if (!canUploadDocuments(role)) throw notFound();
-    let safe: ReturnType<typeof validateOrganizationDocument>;
+    let safe: Awaited<ReturnType<typeof prepareOrganizationDocument>>;
     try {
-      safe = validateOrganizationDocument(
+      safe = await prepareOrganizationDocument(
         body,
         contentType.toLowerCase(),
         this.env.ORGANIZATION_DOCUMENT_MAX_BYTES,
@@ -345,8 +345,7 @@ export class OrganizationsService {
         HttpStatus.BAD_REQUEST,
       );
     }
-    const extension =
-      safe.mimeType === 'application/pdf' ? 'pdf' : safe.mimeType === 'image/png' ? 'png' : 'jpg';
+    const extension = safe.mimeType === 'application/pdf' ? 'pdf' : 'webp';
     const key = this.storage.createOrganizationDocumentKey(publicId, extension);
     try {
       await this.storage.putObject({ key, body: safe.buffer, mimeType: safe.mimeType });

@@ -1,8 +1,9 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { securityEvents } from '@sosyospark/database';
 import type { DatabaseClient } from '@sosyospark/database';
-import { DATABASE_CLIENT } from '../tokens.js';
+import type { AppLogger } from '../logging/logger.js';
+import { APP_LOGGER, DATABASE_CLIENT } from '../tokens.js';
 
 export interface InvalidMediaEvent {
   userId: string | null;
@@ -20,25 +21,35 @@ export interface InvalidMediaEvent {
  */
 @Injectable()
 export class MediaAuditService {
-  constructor(@Inject(DATABASE_CLIENT) private readonly database: DatabaseClient) {}
+  constructor(
+    @Inject(DATABASE_CLIENT) private readonly database: DatabaseClient,
+    @Inject(APP_LOGGER) private readonly logger: AppLogger,
+  ) {}
 
   async recordInvalidMedia(event: InvalidMediaEvent): Promise<void> {
+    const auditEvent = {
+      userId: event.userId,
+      eventType: 'media.invalid_format',
+      outcome: 'denied' as const,
+      correlationId: event.correlationId ?? randomUUID(),
+      metadata: {
+        surface: event.surface,
+        reason: event.reason,
+        declaredMimeType: event.declaredMimeType ?? null,
+        sizeBytes: event.sizeBytes ?? null,
+        filename: event.filename ?? null,
+      },
+    };
     try {
-      await this.database.db.insert(securityEvents).values({
-        userId: event.userId,
-        eventType: 'media.invalid_format',
-        outcome: 'denied',
-        correlationId: event.correlationId ?? randomUUID(),
-        metadata: {
-          surface: event.surface,
-          reason: event.reason,
-          declaredMimeType: event.declaredMimeType ?? null,
-          sizeBytes: event.sizeBytes ?? null,
-          filename: event.filename ?? null,
-        },
-      });
+      await this.database.db.insert(securityEvents).values(auditEvent);
     } catch {
-      // Audit kaydı yazılamazsa kullanıcı akışını bozmamak için sessizce geçilir.
+      // Preserve the denied attempt in operational logs if the audit database
+      // is unavailable; never silently report a successfully recorded attempt.
+      this.logger.error({ eventType: 'media.audit_persistence_failed', auditEvent });
+      throw new HttpException(
+        { code: 'UPLOAD_AUDIT_UNAVAILABLE', message: 'Upload audit is unavailable' },
+        HttpStatus.SERVICE_UNAVAILABLE,
+      );
     }
   }
 }

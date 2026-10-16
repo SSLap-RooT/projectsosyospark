@@ -40,7 +40,7 @@ const uploadPaths = [
 export type UploadKind = 'image' | 'pdf' | 'video' | 'audio';
 
 export function requestPath(req: { url?: string | undefined }): string {
-  return (req.url ?? '').split('?')[0] ?? '';
+  return ((req.url ?? '').split('?')[0] ?? '').replace(/\/+$/, '');
 }
 
 export function isUploadPath(path: string): boolean {

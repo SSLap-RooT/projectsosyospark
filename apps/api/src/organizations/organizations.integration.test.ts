@@ -4,14 +4,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
 import request from 'supertest';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { createApiApp, type CreatedApi } from '../create-app.js';
 
 const ORIGIN = 'http://127.0.0.1:3000';
 const RUN_ID = `p11${Date.now().toString(36)}`;
 const PDF = Buffer.from('%PDF-1.7\nphase 11 acceptance\n');
-const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9]);
 const HTML = Buffer.from('<html><body>x</body></html>');
 
 type Agent = ReturnType<typeof request.agent>;
@@ -689,8 +688,32 @@ describe('API organizations integration technical acceptance', () => {
       PDF,
       'application/pdf',
     );
-    await uploadDocument(owner, org.publicId, 'registration_document', JPG, 'image/jpeg');
-    await uploadDocument(owner, org.publicId, 'other', pngImage(), 'image/png');
+    const jpeg = await sharp(pngImage()).jpeg().toBuffer();
+    for (const [input, mimeType, documentType] of [
+      [jpeg, 'image/jpeg', 'registration_document'],
+      [pngImage(), 'image/png', 'other'],
+    ] as const) {
+      const imageDocument = await uploadDocument(
+        owner,
+        org.publicId,
+        documentType,
+        input,
+        mimeType,
+      );
+      expect(imageDocument.mimeType).toBe('image/webp');
+      const content = await owner.agent.get(
+        `/api/v1/organizations/${org.publicId}/documents/${imageDocument.publicId}`,
+      );
+      expect(content.status).toBe(200);
+      expect(content.headers['content-type']).toContain('image/webp');
+      expect(content.headers['cache-control']).toContain('no-store');
+      expect((await sharp(content.body as Buffer).metadata()).format).toBe('webp');
+      expect(imageDocument.sha256).toBe(
+        createHash('sha256')
+          .update(content.body as Buffer)
+          .digest('hex'),
+      );
+    }
     for (const [body, mime] of [
       [HTML, 'text/html'],
       [Buffer.from('<svg></svg>'), 'image/svg+xml'],
@@ -709,7 +732,7 @@ describe('API organizations integration technical acceptance', () => {
     const rows = await documentRows(org.publicId);
     expect(rows[0]?.storage_key).toMatch(
       new RegExp(
-        `^organization-documents/${org.publicId}/\\d{4}-\\d{2}-\\d{2}/[a-f0-9-]+\\.(pdf|jpg|png)$`,
+        `^organization-documents/${org.publicId}/\\d{4}-\\d{2}-\\d{2}/[a-f0-9-]+\\.(pdf|webp)$`,
       ),
     );
     expect(

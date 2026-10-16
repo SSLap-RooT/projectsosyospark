@@ -1,7 +1,47 @@
 import { describe, expect, it } from 'vitest';
-import { validateOrganizationDocument } from './document-safety.js';
+import { createHash } from 'node:crypto';
+import sharp from 'sharp';
+import { prepareOrganizationDocument, validateOrganizationDocument } from './document-safety.js';
 
 describe('organization document safety', () => {
+  it.each(['png', 'jpeg'] as const)(
+    'stores %s documents as bounded WebP with matching hash and size',
+    async (format) => {
+      const source = await sharp({
+        create: { width: 2400, height: 1200, channels: 3, background: '#eeeeee' },
+      })
+        [format]()
+        .toBuffer();
+      const safe = await prepareOrganizationDocument(source, `image/${format}`, source.length);
+      expect(safe.mimeType).toBe('image/webp');
+      expect(safe.sizeBytes).toBe(safe.buffer.length);
+      expect(safe.sha256).toBe(createHash('sha256').update(safe.buffer).digest('hex'));
+      expect(safe.sizeBytes).toBeLessThan(source.length);
+      const metadata = await sharp(safe.buffer).metadata();
+      expect(metadata.format).toBe('webp');
+      expect(metadata.width).toBe(2048);
+      expect(metadata.height).toBe(1024);
+    },
+  );
+
+  it('preserves PDF bytes and refuses corrupt or disallowed images before storage', async () => {
+    const pdf = Buffer.from('%PDF-1.7\nbody');
+    const safe = await prepareOrganizationDocument(pdf, 'application/pdf', 1024);
+    expect(safe.buffer).toBe(pdf);
+    expect(safe.mimeType).toBe('application/pdf');
+    await expect(
+      prepareOrganizationDocument(Buffer.from([0xff, 0xd8, 0xff, 0xd9]), 'image/jpeg', 1024),
+    ).rejects.toThrow();
+    const webp = await sharp({
+      create: { width: 4, height: 4, channels: 3, background: '#eeeeee' },
+    })
+      .webp()
+      .toBuffer();
+    await expect(prepareOrganizationDocument(webp, 'image/webp', 1024)).rejects.toThrow(
+      'ORGANIZATION_DOCUMENT_INVALID_SIGNATURE',
+    );
+  });
+
   it('accepts PDF/JPEG/PNG signatures with matching MIME', () => {
     const pdf = Buffer.from('%PDF-1.7\nbody', 'ascii');
     const jpeg = Buffer.from([0xff, 0xd8, 0x00, 0x01, 0xff, 0xd9]);

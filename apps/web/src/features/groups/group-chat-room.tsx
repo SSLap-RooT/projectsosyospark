@@ -560,6 +560,7 @@ export function GroupChatRoomPage({
   const [createOpen, setCreateOpen] = useState(false);
   const [topicOpen, setTopicOpen] = useState(false);
   const [replyingTo, setReplyingTo] = useState<GroupChatMessage | null>(null);
+  const [messageActionsId, setMessageActionsId] = useState<string | null>(null);
 
   useKeyboardInset(roomRef);
 
@@ -593,6 +594,7 @@ export function GroupChatRoomPage({
 
   useEffect(() => {
     setReplyingTo(null);
+    setMessageActionsId(null);
     void loadRoom();
     void loadMessages();
   }, [loadMessages, loadRoom]);
@@ -827,14 +829,41 @@ export function GroupChatRoomPage({
                           @{item.senderUsername}
                         </Link>
                       )}
-                      <span className="irc__body">{item.deleted ? t.deleted : item.body}</span>
+                      {item.deleted ? (
+                        <span className="irc__body">{t.deleted}</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="irc__body irc__body--interactive"
+                          aria-expanded={messageActionsId === item.publicId}
+                          aria-controls={
+                            messageActionsId === item.publicId
+                              ? `group-message-actions-${item.publicId}`
+                              : undefined
+                          }
+                          onClick={() =>
+                            setMessageActionsId((current) =>
+                              current === item.publicId ? null : item.publicId,
+                            )
+                          }
+                          onKeyDown={(event) => {
+                            if (event.key === 'Escape') setMessageActionsId(null);
+                          }}
+                        >
+                          {item.body}
+                        </button>
+                      )}
                     </p>
-                    {!item.deleted ? (
+                    {!item.deleted && messageActionsId === item.publicId ? (
                       <button
+                        id={`group-message-actions-${item.publicId}`}
                         type="button"
-                        className="irc__reply-action"
+                        className="irc__reply-action is-visible"
                         aria-label={`${t.reply}: @${item.senderUsername}`}
-                        onClick={() => setReplyingTo(item)}
+                        onClick={() => {
+                          setReplyingTo(item);
+                          setMessageActionsId(null);
+                        }}
                       >
                         {t.reply}
                       </button>

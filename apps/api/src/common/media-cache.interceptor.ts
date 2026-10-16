@@ -17,6 +17,7 @@ const CACHEABLE_MEDIA_PATHS = [
   /^\/api\/v1\/campaigns\/[^/]+\/image$/,
   /^\/api\/v1\/showcase\/items\/[^/]+\/images\/[^/]+$/,
   /^\/api\/v1\/(?:ads|manual-ads)\/[^/]+\/image$/,
+  /^\/api\/v1\/badges\/[^/]+\/icon$/,
 ];
 
 @Injectable()
@@ -30,7 +31,7 @@ export class MediaCacheInterceptor implements NestInterceptor {
         if (
           request.method !== 'GET' ||
           response.headersSent ||
-          !CACHEABLE_MEDIA_PATHS.some((pattern) => pattern.test(request.path))
+          !CACHEABLE_MEDIA_PATHS.some((pattern) => pattern.test(request.path.replace(/\/+$/, '')))
         ) {
           return;
         }

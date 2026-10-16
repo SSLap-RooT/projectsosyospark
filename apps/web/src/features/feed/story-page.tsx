@@ -70,6 +70,8 @@ export function StoryPage({
   const touchStartX = useRef<number | null>(null);
 
   const story = items[index] ?? null;
+  const nextMediaUrl = items[index + 1]?.media.url;
+  const nextMediaMimeType = items[index + 1]?.media.mimeType;
 
   useEffect(() => {
     let active = true;
@@ -95,27 +97,24 @@ export function StoryPage({
   }, [publicId]);
 
   useEffect(() => {
-    const videos: HTMLVideoElement[] = [];
-    for (const item of items) {
-      if (item.media.mimeType.startsWith('video/')) {
-        const video = document.createElement('video');
-        video.preload = 'auto';
-        video.src = item.media.url;
-        video.load();
-        videos.push(video);
-      } else {
-        const image = new Image();
-        image.decoding = 'async';
-        image.src = item.media.url;
-      }
+    if (!nextMediaUrl || !nextMediaMimeType) return;
+    // The visible item loads at high priority. Only warm its immediate successor
+    // so multiple videos cannot compete for bandwidth during the first paint.
+    if (!nextMediaMimeType.startsWith('video/')) {
+      const image = new Image();
+      image.decoding = 'async';
+      image.src = nextMediaUrl;
+      return;
     }
+    const video = document.createElement('video');
+    video.preload = 'auto';
+    video.src = nextMediaUrl;
+    video.load();
     return () => {
-      for (const video of videos) {
-        video.removeAttribute('src');
-        video.load();
-      }
+      video.removeAttribute('src');
+      video.load();
     };
-  }, [items]);
+  }, [nextMediaUrl, nextMediaMimeType]);
 
   const goTo = useCallback(
     (nextIndex: number) => {

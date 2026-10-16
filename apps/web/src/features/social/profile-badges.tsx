@@ -1,7 +1,7 @@
 'use client';
 
 import type { UserBadge } from '@sosyospark/contracts';
-import { useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { formatDate } from '../../components/format';
 import { IconCalendar, IconCheck, IconGroups, IconTag, IconUsers } from '../../components/icons';
@@ -44,20 +44,37 @@ function BadgeIconButton({
   const tipId = useId();
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const tipRef = useRef<HTMLSpanElement>(null);
   const [tipPosition, setTipPosition] = useState({ top: 0, left: 0 });
 
-  function showTip() {
-    setOpen(true);
-    const button = buttonRef.current;
-    if (!button) return;
-    const rect = button.getBoundingClientRect();
-    const width = Math.min(256, window.innerWidth - 16);
-    const centered = rect.left + rect.width / 2 - width / 2;
-    setTipPosition({
-      top: rect.bottom + 8,
-      left: Math.max(8, Math.min(centered, window.innerWidth - width - 8)),
-    });
-  }
+  useLayoutEffect(() => {
+    if (!open) return;
+    function positionTip() {
+      const button = buttonRef.current;
+      const tip = tipRef.current;
+      if (!button || !tip) return;
+      const rect = button.getBoundingClientRect();
+      const { width, height } = tip.getBoundingClientRect();
+      const below = rect.bottom + 8;
+      const top = below + height <= window.innerHeight - 8 ? below : rect.top - height - 8;
+      setTipPosition({
+        top: Math.max(8, Math.min(top, window.innerHeight - height - 8)),
+        left: Math.max(
+          8,
+          Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 8),
+        ),
+      });
+    }
+    positionTip();
+    window.addEventListener('resize', positionTip);
+    window.addEventListener('scroll', positionTip, true);
+    return () => {
+      window.removeEventListener('resize', positionTip);
+      window.removeEventListener('scroll', positionTip, true);
+    };
+  }, [open]);
+
+  const showTip = () => setOpen(true);
 
   return (
     <span className="profile-badge-icon">
@@ -71,7 +88,10 @@ function BadgeIconButton({
         onMouseLeave={() => setOpen(false)}
         onFocus={showTip}
         onBlur={() => setOpen(false)}
-        onClick={() => (open ? setOpen(false) : showTip())}
+        onClick={showTip}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') setOpen(false);
+        }}
       >
         {badge.iconUrl ? (
           <img src={badge.iconUrl} alt="" width={36} height={36} />
@@ -85,6 +105,7 @@ function BadgeIconButton({
       {open
         ? createPortal(
             <span
+              ref={tipRef}
               id={tipId}
               role="tooltip"
               className="profile-badge-icon__tip"

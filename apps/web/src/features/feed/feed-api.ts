@@ -45,7 +45,11 @@ import {
   type UpdatePostCommentRequest,
   type UploadPostMediaResponse,
 } from '@sosyospark/contracts';
-import { cachedRequest, primeRequestCache } from '../auth/client-request-cache';
+import {
+  cachedRequest,
+  invalidateRequestCache,
+  primeRequestCache,
+} from '../auth/client-request-cache';
 
 const NOTIFICATION_UNREAD_CACHE_KEY = 'unread:notifications';
 const UNREAD_MAX_AGE_MS = 30_000;
@@ -120,6 +124,7 @@ export async function markAllNotificationsRead(): Promise<void> {
 }
 
 export async function fetchStories(options: { force?: boolean } = {}): Promise<StoriesResponse> {
+  if (options.force) invalidateRequestCache('story:session:');
   return cachedRequest(
     'stories:active',
     30_000,
@@ -156,7 +161,9 @@ export async function createStory(mediaToken: string, text?: string): Promise<St
     body: JSON.stringify({ mediaToken, visibility: 'public', text: text || null }),
   });
   if (!response.ok) throw await parseError(response);
-  return createStoryResponseSchema.parse(await response.json()).story;
+  const story = createStoryResponseSchema.parse(await response.json()).story;
+  invalidateStoryCache();
+  return story;
 }
 
 export async function deleteStory(publicId: string): Promise<void> {
@@ -167,6 +174,7 @@ export async function deleteStory(publicId: string): Promise<void> {
   });
   if (!response.ok) throw await parseError(response);
   storyOkResponseSchema.parse(await response.json());
+  invalidateStoryCache();
 }
 
 export async function likeStory(publicId: string): Promise<StoryLikeResponse> {
@@ -176,7 +184,9 @@ export async function likeStory(publicId: string): Promise<StoryLikeResponse> {
     credentials: 'include',
   });
   if (!response.ok) throw await parseError(response);
-  return storyLikeResponseSchema.parse(await response.json());
+  const result = storyLikeResponseSchema.parse(await response.json());
+  invalidateStoryCache();
+  return result;
 }
 
 export async function unlikeStory(publicId: string): Promise<StoryLikeResponse> {
@@ -186,7 +196,9 @@ export async function unlikeStory(publicId: string): Promise<StoryLikeResponse> 
     credentials: 'include',
   });
   if (!response.ok) throw await parseError(response);
-  return storyLikeResponseSchema.parse(await response.json());
+  const result = storyLikeResponseSchema.parse(await response.json());
+  invalidateStoryCache();
+  return result;
 }
 
 export async function saveStory(publicId: string): Promise<StorySaveResponse> {
@@ -196,7 +208,9 @@ export async function saveStory(publicId: string): Promise<StorySaveResponse> {
     credentials: 'include',
   });
   if (!response.ok) throw await parseError(response);
-  return storySaveResponseSchema.parse(await response.json());
+  const result = storySaveResponseSchema.parse(await response.json());
+  invalidateStoryCache();
+  return result;
 }
 
 export async function unsaveStory(publicId: string): Promise<StorySaveResponse> {
@@ -206,7 +220,14 @@ export async function unsaveStory(publicId: string): Promise<StorySaveResponse> 
     credentials: 'include',
   });
   if (!response.ok) throw await parseError(response);
-  return storySaveResponseSchema.parse(await response.json());
+  const result = storySaveResponseSchema.parse(await response.json());
+  invalidateStoryCache();
+  return result;
+}
+
+function invalidateStoryCache(): void {
+  invalidateRequestCache('stories:');
+  invalidateRequestCache('story:session:');
 }
 
 export async function shareStoryDm(publicId: string, recipientUserId: string): Promise<void> {
@@ -394,6 +415,7 @@ export async function createPost(input: CreatePostRequest): Promise<Post> {
     throw await parseError(response);
   }
   const parsed = createPostResponseSchema.parse(await response.json());
+  invalidateRequestCache('feed:first:');
   return parsed.post;
 }
 
@@ -407,6 +429,7 @@ export async function deletePost(publicId: string): Promise<void> {
     throw await parseError(response);
   }
   deletePostResponseSchema.parse(await response.json());
+  invalidateRequestCache('feed:first:');
 }
 
 export async function likePost(publicId: string): Promise<Post> {
@@ -418,7 +441,9 @@ export async function likePost(publicId: string): Promise<Post> {
   if (!response.ok) {
     throw await parseError(response);
   }
-  return likePostResponseSchema.parse(await response.json()).post;
+  const post = likePostResponseSchema.parse(await response.json()).post;
+  invalidateRequestCache('feed:first:');
+  return post;
 }
 
 export async function unlikePost(publicId: string): Promise<Post> {
@@ -430,7 +455,9 @@ export async function unlikePost(publicId: string): Promise<Post> {
   if (!response.ok) {
     throw await parseError(response);
   }
-  return unlikePostResponseSchema.parse(await response.json()).post;
+  const post = unlikePostResponseSchema.parse(await response.json()).post;
+  invalidateRequestCache('feed:first:');
+  return post;
 }
 
 export async function votePoll(publicId: string, optionPublicId: string): Promise<Post> {
@@ -441,7 +468,9 @@ export async function votePoll(publicId: string, optionPublicId: string): Promis
     body: JSON.stringify({ optionPublicId }),
   });
   if (!response.ok) throw await parseError(response);
-  return pollVoteResponseSchema.parse(await response.json()).post;
+  const post = pollVoteResponseSchema.parse(await response.json()).post;
+  invalidateRequestCache('feed:first:');
+  return post;
 }
 
 export async function fetchPostComments(
@@ -479,7 +508,9 @@ export async function createPostComment(
   if (!response.ok) {
     throw await parseError(response);
   }
-  return createPostCommentResponseSchema.parse(await response.json());
+  const result = createPostCommentResponseSchema.parse(await response.json());
+  invalidateRequestCache('feed:first:');
+  return result;
 }
 
 export async function updatePostComment(
@@ -509,5 +540,7 @@ export async function deletePostComment(publicId: string, commentPublicId: strin
   if (!response.ok) {
     throw await parseError(response);
   }
-  return deletePostCommentResponseSchema.parse(await response.json()).post;
+  const result = deletePostCommentResponseSchema.parse(await response.json());
+  invalidateRequestCache('feed:first:');
+  return result.post;
 }

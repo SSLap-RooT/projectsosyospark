@@ -52,7 +52,7 @@ export function cachedRequest<T>(
 
   const pending = load()
     .then((value) => {
-      if (generation === requestGeneration) {
+      if (generation === requestGeneration && entries.get(key)?.pending === pending) {
         const expiresAt = Date.now() + maxAgeMs;
         entries.set(key, { value, expiresAt });
         if (options.session && typeof sessionStorage !== 'undefined') {

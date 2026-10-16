@@ -43,6 +43,11 @@ describe('MediaCacheInterceptor', () => {
     expect(headers.has('Vary')).toBe(false);
   });
 
+  it('caches badge icons, including requests with a trailing slash', async () => {
+    const headers = await run('/api/v1/badges/community/icon/', 'image/webp');
+    expect(headers.get('Cache-Control')).toContain('private, max-age=300');
+  });
+
   it('does not cache administrative, nested private, or document routes', async () => {
     const admin = await run('/api/v1/admin/organizations/org-id/logo', 'image/webp');
     const nestedPrivate = await run(
