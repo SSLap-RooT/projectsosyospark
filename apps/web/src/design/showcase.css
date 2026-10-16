@@ -7,6 +7,8 @@
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 1.25rem;
   margin-top: 1rem;
+  width: 100%;
+  min-width: 0;
 }
 
 @media (max-width: 640px) {
@@ -31,6 +33,8 @@
     transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
     box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1),
     border-color 0.2s ease;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .showcase-card:hover {
@@ -668,6 +672,24 @@
     gap: 0.75rem;
   }
 
+  .showcase-detail,
+  .showcase-gallery,
+  .showcase-info-panel,
+  .showcase-manage-header,
+  .showcase-manage-list,
+  .showcase-manage-item {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .showcase-card__meta,
+  .showcase-manage-item__meta {
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
   .showcase-card__body {
     padding: 0.65rem;
   }
@@ -760,5 +782,11 @@
   .showcase-manage-item__actions .ss-ibtn {
     min-width: var(--ss-touch-min, 44px);
     min-height: var(--ss-touch-min, 44px);
+  }
+}
+
+@media (max-width: 420px) {
+  .showcase-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

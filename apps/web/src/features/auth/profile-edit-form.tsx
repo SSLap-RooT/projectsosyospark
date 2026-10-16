@@ -1,13 +1,14 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Avatar, Button, Checkbox, Input, LinkButton, Textarea } from '@sosyospark/ui';
-import { isReservedUsername, type SessionUser } from '@sosyospark/contracts';
+import { isReservedUsername, type MemberInterest, type SessionUser } from '@sosyospark/contracts';
 import type { Locale, Messages } from '../locale';
 import { AuthApiError, updateProfile } from './api';
 import { mapAuthError, mapAuthFieldError } from './auth-errors';
 import { authPath } from './routes';
+import { fetchMemberInterests, updateMemberInterests } from '../survey/survey-api';
 
 export interface ProfileEditFormProps {
   locale: Locale;
@@ -27,10 +28,62 @@ export function ProfileEditForm({ locale, messages, user, cancelHref }: ProfileE
   const [username, setUsername] = useState(profile.username);
   const [hideLastName, setHideLastName] = useState(profile.hideLastName);
   const [bio, setBio] = useState(profile.bio ?? '');
+  const [interests, setInterests] = useState<MemberInterest[] | null>(
+    user.accountKind === 'member' ? null : [],
+  );
+  const [selectedInterests, setSelectedInterests] = useState<Set<string>>(new Set());
+  const [interestsLoading, setInterestsLoading] = useState(user.accountKind === 'member');
+  const [interestsError, setInterestsError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const loadInterests = useCallback(async () => {
+    if (user.accountKind !== 'member') return;
+    setInterestsLoading(true);
+    setInterestsError(null);
+    try {
+      const catalog = await fetchMemberInterests();
+      setInterests(catalog);
+      setSelectedInterests(
+        new Set(
+          catalog.filter((interest) => interest.selected).map((interest) => interest.publicId),
+        ),
+      );
+    } catch {
+      setInterestsError(m.interestsLoadError);
+    } finally {
+      setInterestsLoading(false);
+    }
+  }, [m.interestsLoadError, user.accountKind]);
+
+  useEffect(() => {
+    void loadInterests();
+  }, [loadInterests]);
+
+  const interestGroups = useMemo(() => {
+    const groups = new Map<string, { name: string; interests: MemberInterest[] }>();
+    for (const interest of interests ?? []) {
+      const group = groups.get(interest.categoryPublicId) ?? {
+        name: interest.categoryName,
+        interests: [],
+      };
+      group.interests.push(interest);
+      groups.set(interest.categoryPublicId, group);
+    }
+    return [...groups.entries()];
+  }, [interests]);
+
+  function toggleInterest(publicId: string) {
+    setSelectedInterests((current) => {
+      const next = new Set(current);
+      if (next.has(publicId)) next.delete(publicId);
+      else if (next.size < 12) next.add(publicId);
+      return next;
+    });
+    setFieldErrors((current) => ({ ...current, interests: '' }));
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -47,7 +100,17 @@ export function ProfileEditForm({ locale, messages, user, cancelHref }: ProfileE
       return;
     }
 
+    if (user.accountKind === 'member' && selectedInterests.size === 0) {
+      setFieldErrors({ interests: m.interestsRequired });
+      setLoading(false);
+      return;
+    }
+
     try {
+      if (user.accountKind === 'member') {
+        if (!interests) throw new Error('Interests are unavailable');
+        await updateMemberInterests([...selectedInterests]);
+      }
       await updateProfile({
         firstName: firstName.trim(),
         lastName: lastName.trim(),
@@ -144,6 +207,48 @@ export function ProfileEditForm({ locale, messages, user, cancelHref }: ProfileE
         disabled={loading}
       />
 
+      {user.accountKind === 'member' ? (
+        <fieldset className="profile-interest-picker" disabled={loading || interestsLoading}>
+          <legend>{m.interestsLabel}</legend>
+          <p className="profile-interest-picker__hint">{m.interestsHint}</p>
+          {interestsLoading ? (
+            <p className="profile-interest-picker__status">{m.interestsLoading}</p>
+          ) : null}
+          {interestsError ? (
+            <div className="profile-interest-picker__error" role="alert">
+              <span>{interestsError}</span>
+              <Button type="button" variant="secondary" onClick={() => void loadInterests()}>
+                {messages.shell.retry}
+              </Button>
+            </div>
+          ) : null}
+          {!interestsLoading && !interestsError
+            ? interestGroups.map(([categoryId, group]) => (
+                <div className="profile-interest-picker__group" key={categoryId}>
+                  <strong>{group.name}</strong>
+                  <div className="profile-interest-picker__options">
+                    {group.interests.map((interest) => (
+                      <label className="profile-interest-picker__option" key={interest.publicId}>
+                        <input
+                          type="checkbox"
+                          checked={selectedInterests.has(interest.publicId)}
+                          onChange={() => toggleInterest(interest.publicId)}
+                        />
+                        <span>{interest.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              ))
+            : null}
+          {fieldErrors.interests ? (
+            <p className="auth-form__field-error" role="alert">
+              {fieldErrors.interests}
+            </p>
+          ) : null}
+        </fieldset>
+      ) : null}
+
       <Checkbox
         name="hideLastName"
         label={m.hideLastNameLabel}
@@ -153,7 +258,11 @@ export function ProfileEditForm({ locale, messages, user, cancelHref }: ProfileE
       />
 
       <div className="auth-form__actions">
-        <Button type="submit" loading={loading} disabled={loading}>
+        <Button
+          type="submit"
+          loading={loading}
+          disabled={loading || (user.accountKind === 'member' && (interestsLoading || !interests))}
+        >
           {m.saveSubmit}
         </Button>
         {cancelHref === null ? null : (

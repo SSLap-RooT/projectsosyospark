@@ -15,9 +15,11 @@ import {
   adminSurveyQuestionPatchRequestSchema,
   adminSurveyQuestionsResponseSchema,
   hideRecommendationRequestSchema,
+  memberInterestsResponseSchema,
   recommendationsResponseSchema,
   surveyQuestionsResponseSchema,
   surveySubmitResponseSchema,
+  updateMemberInterestsRequestSchema,
   type AdminInterestCategoryRequest,
   type AdminInterestRequest,
   type AdminInterestPatchRequest,
@@ -28,6 +30,7 @@ import {
   type AdminSurveyQuestionPatchRequest,
   type RecommendationItem,
   type RecommendationSurface,
+  type MemberInterest,
   type SubmitSurveyAnswersRequest,
   type SurveyQuestion,
 } from '@sosyospark/contracts';
@@ -77,6 +80,22 @@ export async function submitSurveyAnswers(input: SubmitSurveyAnswersRequest) {
   return surveySubmitResponseSchema.parse(
     await json('/api/v1/survey/answers', { method: 'POST', body: JSON.stringify(input) }),
   );
+}
+
+export async function fetchMemberInterests(): Promise<MemberInterest[]> {
+  return memberInterestsResponseSchema.parse(await json('/api/v1/survey/interests')).interests;
+}
+
+export async function updateMemberInterests(
+  interestPublicIds: string[],
+): Promise<MemberInterest[]> {
+  const input = updateMemberInterestsRequestSchema.parse({ interestPublicIds });
+  return memberInterestsResponseSchema.parse(
+    await json('/api/v1/survey/interests', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    }),
+  ).interests;
 }
 
 export async function fetchRecommendations(surface: RecommendationSurface, limit = 8) {

@@ -84,8 +84,12 @@ export async function sendGroupChatMessage(
   slug: string,
   channelSlug: string,
   body: string,
+  replyToPublicId?: string | null,
 ): Promise<GroupChatMessage> {
-  const payload = sendGroupChatMessageSchema.parse({ body });
+  const payload = sendGroupChatMessageSchema.parse({
+    body,
+    replyToPublicId: replyToPublicId ?? null,
+  });
   return groupChatMessageResponseSchema.parse(
     await json(`/api/v1/groups/${slug}/channels/${channelSlug}/messages`, {
       method: 'POST',

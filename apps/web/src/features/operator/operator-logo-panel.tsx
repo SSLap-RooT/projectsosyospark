@@ -60,7 +60,7 @@ export function OperatorLogoPanel({ locale, publicId }: { locale: Locale; public
         >
           <label className="ss-label">
             Logo
-            <input type="file" name="logo" accept="image/jpeg,image/png,image/webp" required />
+            <input type="file" name="logo" accept="image/jpeg,image/png,.jpg,.jpeg,.png" required />
           </label>
           <UploadGuidance kind="avatar" locale={locale} />
           <button

@@ -25,7 +25,7 @@ import { avatarUrl } from '../auth/avatar-url.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { PostsService } from '../posts/posts.service.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
-import { validateAndCleanImage } from '../posts/image-safety.js';
+import { createOptimizedPlatformImage } from '../posts/image-derivatives.js';
 import { PremiumService } from '../premium/premium.service.js';
 import { ModerationService } from '../moderation/moderation.service.js';
 import { SocialRepository } from '../social/social.repository.js';
@@ -615,24 +615,24 @@ export class GroupsService {
     if (body.length > GROUP_IMAGE_MAX_BYTES) {
       throw groupError('GROUP_IMAGE_TOO_LARGE', HttpStatus.PAYLOAD_TOO_LARGE, 'Image is too large');
     }
-    let safe: ReturnType<typeof validateAndCleanImage>;
+    let optimized: Awaited<ReturnType<typeof createOptimizedPlatformImage>>;
     try {
-      safe = validateAndCleanImage(body);
+      optimized = await createOptimizedPlatformImage(body, {
+        maxEdge: kind === 'avatar' ? 512 : 1920,
+      });
     } catch {
       throw groupError('GROUP_IMAGE_INVALID', HttpStatus.BAD_REQUEST, 'Invalid image');
     }
-    if (safe.mimeType !== declared) {
+    if (optimized.source.mimeType !== declared) {
       throw groupError(
         'GROUP_IMAGE_CONTENT_TYPE_MISMATCH',
         HttpStatus.BAD_REQUEST,
         'Content type mismatch',
       );
     }
-    const extension =
-      safe.mimeType === 'image/png' ? 'png' : safe.mimeType === 'image/webp' ? 'webp' : 'jpg';
-    const key = this.storage.createGroupImageKey(group.publicId, kind, extension);
+    const key = this.storage.createGroupImageKey(group.publicId, kind, 'webp');
     const previous = kind === 'avatar' ? group.avatarKey : group.coverKey;
-    await this.storage.putObject({ key, body: safe.buffer, mimeType: safe.mimeType });
+    await this.storage.putObject({ key, body: optimized.webp, mimeType: 'image/webp' });
     await this.groups.updateAppearance(
       slug,
       kind === 'avatar' ? { avatarKey: key } : { coverKey: key },

@@ -78,6 +78,34 @@ export const interestScoresResponseSchema = z.object({
   scores: z.array(userInterestScoreSchema),
 });
 
+export const memberInterestSchema = z.object({
+  publicId: z.string().uuid(),
+  slug: z.string(),
+  name: z.string(),
+  categoryPublicId: z.string().uuid(),
+  categoryName: z.string(),
+  selected: z.boolean(),
+});
+
+export const memberInterestsResponseSchema = z.object({
+  interests: z.array(memberInterestSchema),
+});
+
+export const updateMemberInterestsRequestSchema = z
+  .object({
+    interestPublicIds: z.array(z.string().uuid()).min(1).max(12),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (new Set(value.interestPublicIds).size !== value.interestPublicIds.length) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['interestPublicIds'],
+        message: 'DUPLICATE_INTEREST',
+      });
+    }
+  });
+
 export const adminInterestCategoryRequestSchema = z
   .object({
     slug: z
@@ -192,6 +220,8 @@ export type SurveyQuestionKind = z.infer<typeof surveyQuestionKindSchema>;
 export type SurveyQuestion = z.infer<typeof surveyQuestionSchema>;
 export type SubmitSurveyAnswersRequest = z.infer<typeof submitSurveyAnswersRequestSchema>;
 export type UserInterestScore = z.infer<typeof userInterestScoreSchema>;
+export type MemberInterest = z.infer<typeof memberInterestSchema>;
+export type UpdateMemberInterestsRequest = z.infer<typeof updateMemberInterestsRequestSchema>;
 export type InterestCategory = z.infer<typeof interestCategorySchema>;
 export type Interest = z.infer<typeof interestSchema>;
 export type AdminInterestCategoryRequest = z.infer<typeof adminInterestCategoryRequestSchema>;

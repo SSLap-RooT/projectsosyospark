@@ -70,17 +70,10 @@ function registerBody(prefix: string) {
 }
 
 function pngImage(): Buffer {
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    pngChunk('IHDR', Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0])),
-    pngChunk('IEND', Buffer.alloc(0)),
-  ]);
-}
-
-function pngChunk(type: string, data: Buffer): Buffer {
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(data.length, 0);
-  return Buffer.concat([length, Buffer.from(type, 'ascii'), data, Buffer.alloc(4)]);
+  return Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWPgEpHjEpFjgFAABk4A8YCCZIUAAAAASUVORK5CYII=',
+    'base64',
+  );
 }
 
 describe('API organizations integration technical acceptance', () => {
@@ -710,7 +703,7 @@ describe('API organizations integration technical acceptance', () => {
         .set('Origin', ORIGIN)
         .set('Content-Type', mime)
         .send(body);
-      expect([400, 413]).toContain(rejected.status);
+      expect([400, 413, 415]).toContain(rejected.status);
     }
 
     const rows = await documentRows(org.publicId);
@@ -1322,7 +1315,12 @@ describe('API organizations integration technical acceptance', () => {
     for (const url of urls) {
       const visible = await viewer.agent.get(url);
       expect(visible.status, url).toBe(200);
-      expect(visible.headers['cache-control'], url).toContain('no-store');
+      if (String(visible.headers['content-type']).startsWith('image/')) {
+        expect(visible.headers['cache-control'], url).toContain('private, max-age=300');
+        expect(visible.headers.vary, url).toContain('Cookie');
+      } else {
+        expect(visible.headers['cache-control'], url).toContain('no-store');
+      }
       for (const actor of [otherDistrict, otherProvince]) {
         expect((await actor.agent.get(url)).status, url).toBe(404);
       }

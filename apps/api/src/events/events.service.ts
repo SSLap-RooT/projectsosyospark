@@ -31,7 +31,7 @@ import { ModerationService } from '../moderation/moderation.service.js';
 import { SocialRepository } from '../social/social.repository.js';
 import { BadgesService } from '../badges/badges.service.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
-import { validateAndCleanImage } from '../posts/image-safety.js';
+import { createOptimizedPlatformImage } from '../posts/image-derivatives.js';
 import {
   assertEventTransitionAllowed,
   canAdminModerateEvent,
@@ -975,24 +975,22 @@ export class EventsService {
     if (body.length > EVENT_IMAGE_MAX_BYTES) {
       throw eventError('EVENT_IMAGE_TOO_LARGE', HttpStatus.PAYLOAD_TOO_LARGE, 'Image is too large');
     }
-    let safe: ReturnType<typeof validateAndCleanImage>;
+    let optimized: Awaited<ReturnType<typeof createOptimizedPlatformImage>>;
     try {
-      safe = validateAndCleanImage(body);
+      optimized = await createOptimizedPlatformImage(body, { maxEdge: 1920 });
     } catch {
       throw eventError('EVENT_IMAGE_INVALID', HttpStatus.BAD_REQUEST, 'Invalid image');
     }
-    if (safe.mimeType !== declared) {
+    if (optimized.source.mimeType !== declared) {
       throw eventError(
         'EVENT_IMAGE_CONTENT_TYPE_MISMATCH',
         HttpStatus.BAD_REQUEST,
         'Content type mismatch',
       );
     }
-    const extension =
-      safe.mimeType === 'image/png' ? 'png' : safe.mimeType === 'image/webp' ? 'webp' : 'jpg';
-    const key = this.storage.createEventCoverImageKey(row.publicId, extension);
+    const key = this.storage.createEventCoverImageKey(row.publicId, 'webp');
     const previous = row.coverKey;
-    await this.storage.putObject({ key, body: safe.buffer, mimeType: safe.mimeType });
+    await this.storage.putObject({ key, body: optimized.webp, mimeType: 'image/webp' });
     if (!(await this.events.updateCoverKey(slug, key, new Date()))) {
       await this.storage.deleteObject(key).catch(() => undefined);
       throw endedEventError();

@@ -142,7 +142,17 @@ export function formatUploadSize(bytes: number, locale: Locale): string {
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(bytes / divisor)} ${unit}`;
 }
 
-export function UploadGuidance({
+export function UploadGuidance(_props: {
+  kind: UploadKind;
+  locale?: Locale;
+  id?: string;
+  mode?: 'static' | 'disclosure';
+}) {
+  return null;
+}
+
+/** @deprecated Kept only as a reference for the removed upload-rules UI. */
+export function LegacyUploadGuidance({
   kind,
   locale = 'tr',
   id,

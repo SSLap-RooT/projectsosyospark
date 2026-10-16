@@ -2158,7 +2158,7 @@ export function OrganizationManagePage({
             >
               <label className="ss-label">
                 Cover
-                <input name="cover" type="file" accept="image/jpeg,image/png,image/webp" />
+                <input name="cover" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" />
               </label>
               <UploadGuidance kind="businessCover" locale={locale} />
               <button type="submit" className="ss-button ss-button--secondary" disabled={busy}>
@@ -2370,7 +2370,7 @@ export function OrganizationManagePage({
               <input
                 name="image"
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/jpeg,image/png,.jpg,.jpeg,.png"
                 aria-label={t.upload}
               />
               <UploadGuidance kind="gallery" locale={locale} />

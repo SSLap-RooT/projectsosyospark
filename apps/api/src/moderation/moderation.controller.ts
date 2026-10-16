@@ -33,6 +33,8 @@ import {
   removeReportedMessageSchema,
   reviewModerationAppealSchema,
   revokeModerationSanctionSchema,
+  suspiciousUploadsQuerySchema,
+  suspiciousUploadsResponseSchema,
 } from '@sosyospark/contracts';
 import { z } from 'zod';
 import type { Response } from 'express';
@@ -222,6 +224,20 @@ export class AdminController {
     const scope = await this.locations.buildViewerScope(auth.user.id);
     return adminAuditLogResponseSchema.parse(
       await this.moderation.auditEvents(scope, auditLogQuerySchema.parse(query)),
+    );
+  }
+
+  @Get('suspicious-uploads')
+  @UseGuards(SessionGuard)
+  async suspiciousUploads(
+    @Query(new ZodValidationPipe(suspiciousUploadsQuerySchema)) query: unknown,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    return suspiciousUploadsResponseSchema.parse(
+      await this.moderation.suspiciousUploads(scope, suspiciousUploadsQuerySchema.parse(query)),
     );
   }
 }

@@ -93,8 +93,7 @@ export function MenuItemForm({
     const image = file instanceof File && file.size > 0 ? file : null;
     if (
       image &&
-      (image.size > 5 * 1024 * 1024 ||
-        !['image/jpeg', 'image/png', 'image/webp'].includes(image.type))
+      (image.size > 5 * 1024 * 1024 || !['image/jpeg', 'image/png'].includes(image.type))
     ) {
       setError(t.invalidImage);
       return;
@@ -168,7 +167,12 @@ export function MenuItemForm({
       </label>
       <label className="ss-label">
         {t.image}
-        <input name="image" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} />
+        <input
+          name="image"
+          type="file"
+          accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+          disabled={busy}
+        />
       </label>
       <UploadGuidance kind="menu" locale={locale} />
       <div className="ss-btn-row">

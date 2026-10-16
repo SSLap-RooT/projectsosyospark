@@ -52,6 +52,7 @@ export type AdminNavKey =
   | 'sanctions'
   | 'appeals'
   | 'audit'
+  | 'suspicious'
   | 'chatRules';
 
 export interface AdminNavItem {
@@ -166,6 +167,12 @@ export const ADMIN_NAV_GROUPS: {
       { key: 'appeals', route: 'adminAppeals', icon: <IconList /> },
       { key: 'chatRules', route: 'adminChatRules', icon: <IconShield /> },
       { key: 'audit', route: 'adminAudit', icon: <IconChart /> },
+      {
+        key: 'suspicious',
+        route: 'adminSuspicious',
+        icon: <IconShield />,
+        superAdminOnly: true,
+      },
     ],
   },
 ];
@@ -231,6 +238,7 @@ const LABELS: Record<Locale, AdminLabels> = {
       appeals: 'İtirazlar',
       chatRules: 'Sohbet Kuralları',
       audit: 'Denetim Kaydı',
+      suspicious: 'Şüpheli İşlemler',
     },
   },
   en: {
@@ -279,6 +287,7 @@ const LABELS: Record<Locale, AdminLabels> = {
       appeals: 'Appeals',
       chatRules: 'Chat rules',
       audit: 'Audit',
+      suspicious: 'Suspicious Activity',
     },
   },
   de: {
@@ -327,6 +336,7 @@ const LABELS: Record<Locale, AdminLabels> = {
       appeals: 'Einsprüche',
       chatRules: 'Chat-Regeln',
       audit: 'Audit',
+      suspicious: 'Verdächtige Vorgänge',
     },
   },
 };

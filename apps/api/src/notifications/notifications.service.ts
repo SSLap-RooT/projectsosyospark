@@ -7,6 +7,7 @@ import type {
 import type { DatabaseClient, PublicationNotification, TransactionSql } from '@sosyospark/database';
 import { DATABASE_CLIENT } from '../tokens.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
+import { avatarUrl } from '../auth/avatar-url.js';
 
 type NotificationRow = {
   public_id: string;
@@ -291,7 +292,7 @@ function toNotification(row: NotificationRow): Notification {
           displayName: row.actor_hide_last_name
             ? row.actor_first_name
             : `${row.actor_first_name} ${row.actor_last_name}`,
-          avatarKey: null,
+          avatarKey: avatarUrl(row.actor_user_id, row.actor_avatar_key),
         }
       : null;
   return {

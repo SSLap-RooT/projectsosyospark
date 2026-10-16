@@ -266,6 +266,11 @@ export interface Messages {
     hideLastNameLabel: string;
     bioLabel: string;
     bioHint: string;
+    interestsLabel: string;
+    interestsHint: string;
+    interestsLoading: string;
+    interestsRequired: string;
+    interestsLoadError: string;
     editLink: string;
     securityLink: string;
     locationLink: string;
@@ -985,6 +990,12 @@ const tr: Messages = {
     hideLastNameLabel: 'Soyadı gizli',
     bioLabel: 'Hakkımda',
     bioHint: 'En fazla 500 karakter',
+    interestsLabel: 'İlgi alanlarım',
+    interestsHint:
+      'Akışını ve günlük serbest paylaşım seçeneklerini kişiselleştirmek için 1–12 ilgi alanı seç.',
+    interestsLoading: 'İlgi alanları yükleniyor…',
+    interestsRequired: 'En az bir ilgi alanı seçmelisin.',
+    interestsLoadError: 'İlgi alanları yüklenemedi. Lütfen tekrar dene.',
     editLink: 'Düzenle',
     securityLink: 'Güvenlik ayarları',
     locationLink: 'Konum ayarları',
@@ -1845,6 +1856,11 @@ const en: Messages = {
     hideLastNameLabel: 'Last name hidden',
     bioLabel: 'Bio',
     bioHint: 'Up to 500 characters',
+    interestsLabel: 'My interests',
+    interestsHint: 'Choose 1–12 interests to personalize your feed and daily free-post options.',
+    interestsLoading: 'Loading interests…',
+    interestsRequired: 'Select at least one interest.',
+    interestsLoadError: 'Interests could not be loaded. Please try again.',
     editLink: 'Edit',
     securityLink: 'Security settings',
     locationLink: 'Location settings',
@@ -2705,6 +2721,12 @@ const de: Messages = {
     hideLastNameLabel: 'Nachname ausgeblendet',
     bioLabel: 'Bio',
     bioHint: 'Maximal 500 Zeichen',
+    interestsLabel: 'Meine Interessen',
+    interestsHint:
+      'Wählen Sie 1–12 Interessen für Ihren Feed und die tägliche freie Veröffentlichung.',
+    interestsLoading: 'Interessen werden geladen…',
+    interestsRequired: 'Wählen Sie mindestens ein Interesse aus.',
+    interestsLoadError: 'Interessen konnten nicht geladen werden. Bitte erneut versuchen.',
     editLink: 'Bearbeiten',
     securityLink: 'Sicherheitseinstellungen',
     locationLink: 'Standorteinstellungen',

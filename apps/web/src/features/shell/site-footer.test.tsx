@@ -12,6 +12,7 @@ describe('SiteFooter', () => {
       ['Hakkımızda', '/hakkimizda'],
       ['Teslimat ve İade Şartları', '/teslimat-ve-iade'],
       ['Gizlilik', '/gizlilik'],
+      ['Çerez Politikası', '/cerez-politikasi'],
       ['Mesafeli Satış Sözleşmesi', '/mesafeli-satis-sozlesmesi'],
     ] as const;
     expect(within(nav).getAllByRole('link')).toHaveLength(expected.length);

@@ -150,6 +150,7 @@ export async function uploadShowcaseImage(
     credentials: 'include',
     headers: {
       'Content-Type': file.type || 'image/jpeg',
+      'X-Upload-Filename': encodeURIComponent(file.name),
       Accept: 'application/json',
     },
     body: file,

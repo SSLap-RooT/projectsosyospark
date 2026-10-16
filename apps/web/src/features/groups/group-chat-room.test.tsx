@@ -88,6 +88,7 @@ const messages: GroupChatMessage[] = [
     body: 'Akşam etkinliğe kim geliyor?',
     deleted: false,
     mine: false,
+    replyTo: null,
     createdAt: '2026-08-14T18:04:00.000Z',
   },
   {
@@ -96,6 +97,7 @@ const messages: GroupChatMessage[] = [
     body: 'Ben geliyorum',
     deleted: false,
     mine: true,
+    replyTo: null,
     createdAt: '2026-08-14T18:05:00.000Z',
   },
   {
@@ -104,6 +106,7 @@ const messages: GroupChatMessage[] = [
     body: '+1',
     deleted: false,
     mine: true,
+    replyTo: null,
     createdAt: '2026-08-14T18:06:00.000Z',
   },
 ];
@@ -124,6 +127,7 @@ describe('GroupChatRoomPage', () => {
         body,
         deleted: false,
         mine: true,
+        replyTo: null,
         createdAt: `2026-08-14T18:0${6 + sent}:00.000Z`,
       };
     });

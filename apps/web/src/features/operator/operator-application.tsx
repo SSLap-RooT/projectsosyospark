@@ -156,7 +156,7 @@ export function OperatorApplicationPage({
       !(file instanceof File) ||
       !file.size ||
       file.size > 5 * 1024 * 1024 ||
-      !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)
+      !['image/jpeg', 'image/png'].includes(file.type)
     ) {
       setError(t.invalidLogo);
       return;
@@ -303,7 +303,7 @@ export function OperatorApplicationPage({
                   <input
                     type="file"
                     name="logo"
-                    accept="image/jpeg,image/png,image/webp"
+                    accept="image/jpeg,image/png,.jpg,.jpeg,.png"
                     required
                     disabled={busy}
                   />

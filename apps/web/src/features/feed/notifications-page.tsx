@@ -191,7 +191,7 @@ export function NotificationItem({
     <>
       <span className="notif__icon">
         {item.actor ? (
-          <UserAvatar name={item.actor.displayName} size="sm" />
+          <UserAvatar name={item.actor.displayName} src={item.actor.avatarKey} size="sm" />
         ) : (
           <UserAvatar name="S" size="sm" />
         )}

@@ -543,6 +543,93 @@
   margin-top: 0.25rem;
 }
 
+@media (max-width: 767px) {
+  .storyview {
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    display: block;
+    width: 100vw;
+    height: 100dvh;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .storyview__frame {
+    display: block;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+  }
+
+  .storyview__progress {
+    position: absolute;
+    z-index: 4;
+    top: calc(var(--ss-safe-top) + 0.5rem);
+    right: calc(var(--ss-safe-right) + 0.5rem);
+    left: calc(var(--ss-safe-left) + 0.5rem);
+  }
+
+  .storyview__bar {
+    position: absolute;
+    z-index: 4;
+    top: calc(var(--ss-safe-top) + 0.9rem);
+    right: calc(var(--ss-safe-right) + 0.5rem);
+    left: calc(var(--ss-safe-left) + 0.5rem);
+    padding-top: 0.5rem;
+  }
+
+  .storyview__stage {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    aspect-ratio: auto;
+    border-radius: 0;
+  }
+
+  .storyview__stage img,
+  .storyview__stage video {
+    object-fit: contain;
+  }
+
+  .storyview__text {
+    position: absolute;
+    z-index: 3;
+    right: calc(var(--ss-safe-right) + 4.75rem);
+    bottom: calc(var(--ss-safe-bottom) + 1rem);
+    left: calc(var(--ss-safe-left) + 0.75rem);
+    margin: 0;
+    background: rgba(0, 0, 0, 0.42);
+  }
+
+  .storyview__actions {
+    position: absolute;
+    z-index: 4;
+    right: calc(var(--ss-safe-right) + 0.5rem);
+    bottom: calc(var(--ss-safe-bottom) + 0.75rem);
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0;
+  }
+
+  .storyview__icon {
+    justify-content: center;
+    width: 3rem;
+    min-width: 3rem;
+    height: 3rem;
+    padding: 0;
+    background: rgba(0, 0, 0, 0.42);
+  }
+
+  .storyview__share {
+    position: fixed;
+    inset: 0;
+  }
+}
+
 /* --------------------------------------------------------------- composer */
 
 .composer {
@@ -2229,21 +2316,19 @@
 }
 
 .profile-badge-icon__tip {
-  position: absolute;
-  left: 50%;
-  top: calc(100% + 0.4rem);
-  z-index: 4;
+  position: fixed;
+  z-index: 1400;
   display: grid;
   gap: 0.2rem;
   min-width: 12rem;
   max-width: min(16rem, calc(100vw - 2rem));
+  width: min(16rem, calc(100vw - 1rem));
   padding: 0.65rem 0.75rem;
   border-radius: var(--ss-radius-md);
   background: var(--ss-color-bg-surface);
   box-shadow: var(--ss-shadow-md);
   color: var(--ss-color-text);
   font-size: var(--ss-font-size-sm);
-  transform: translateX(-50%);
 }
 
 /* Ekranın sol kenarına yakın rozetlerde tooltip sola yaslanır. */
@@ -3451,7 +3536,7 @@
 
 .irc__lines li {
   display: grid;
-  grid-template-columns: 1.25rem 2.55rem minmax(0, 1fr) auto;
+  grid-template-columns: 1.25rem 2.55rem minmax(0, 1fr) auto auto;
   gap: 0.4rem;
   align-items: start;
   padding: 0.12rem 0.2rem;
@@ -3517,6 +3602,40 @@
   white-space: pre-wrap;
 }
 
+.irc__reply-quote {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  gap: 0.1rem;
+  margin: 0 0 0.25rem;
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  border-left: 3px solid var(--ss-color-brand-400);
+  border-radius: var(--ss-radius-xs);
+  background: color-mix(in srgb, var(--ss-color-brand-100) 45%, transparent);
+  color: var(--ss-color-text-secondary);
+  text-align: left;
+}
+
+.irc__reply-quote strong,
+.irc__reply-quote span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.irc__reply-action {
+  opacity: 0;
+  min-height: 2rem;
+  padding: 0 0.45rem;
+  border: 0;
+  border-radius: var(--ss-radius-sm);
+  background: transparent;
+  color: var(--ss-color-brand-600);
+  font-size: var(--ss-font-size-xs);
+  font-weight: var(--ss-font-weight-semibold);
+}
+
 .irc__lines li.is-deleted .irc__body {
   color: var(--ss-color-text-muted);
   font-style: italic;
@@ -3533,7 +3652,9 @@
 }
 
 .irc__lines li:hover .irc__mod,
-.irc__mod:focus-visible {
+.irc__mod:focus-visible,
+.irc__lines li:hover .irc__reply-action,
+.irc__reply-action:focus-visible {
   opacity: 1;
 }
 
@@ -3560,6 +3681,42 @@
   padding: 0.45rem 0.6rem;
   border-top: 1px solid var(--ss-color-border-subtle);
   background: var(--ss-color-bg-surface);
+}
+
+.irc__reply-compose {
+  grid-column: 1 / -1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.4rem 0.55rem;
+  border-left: 3px solid var(--ss-color-brand-400);
+  border-radius: var(--ss-radius-sm);
+  background: var(--ss-color-bg-muted);
+}
+
+.irc__reply-compose > div {
+  min-width: 0;
+  display: grid;
+  gap: 0.1rem;
+}
+
+.irc__reply-compose strong,
+.irc__reply-compose span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.irc__reply-compose strong {
+  color: var(--ss-color-brand-600);
+  font-size: var(--ss-font-size-xs);
+}
+
+.irc__reply-compose span {
+  color: var(--ss-color-text-secondary);
+  font-size: var(--ss-font-size-sm);
 }
 
 .irc__composer-tools {
@@ -3880,7 +4037,7 @@
   }
 
   .irc__lines li {
-    grid-template-columns: 2.45rem minmax(0, 1fr) auto;
+    grid-template-columns: 2.45rem minmax(0, 1fr) auto auto;
   }
 
   .irc__lines .ss-av-2xs,
@@ -3889,6 +4046,10 @@
   }
 
   .irc__mod {
+    opacity: 1;
+  }
+
+  .irc__reply-action {
     opacity: 1;
   }
 }

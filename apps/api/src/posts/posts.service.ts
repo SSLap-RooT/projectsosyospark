@@ -30,8 +30,8 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { PremiumService } from '../premium/premium.service.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 import { BadgesService } from '../badges/badges.service.js';
-import { validateAndCleanImage } from './image-safety.js';
-import { validateAndCleanVideo } from './video-safety.js';
+import { createOptimizedPlatformImage } from './image-derivatives.js';
+import { optimizeVideo, VIDEO_UPLOAD_MIME_TYPES } from './video-optimizer.js';
 import { MediaAuditService } from './media-audit.service.js';
 import { ObjectStorageService } from './object-storage.service.js';
 import {
@@ -78,21 +78,19 @@ export class PostsService {
     }
 
     const declared = declaredMimeType?.toLowerCase();
-    const isVideo = declared === 'video/mp4' || declared === 'video/webm';
+    const isVideo = VIDEO_UPLOAD_MIME_TYPES.some((mime) => mime === declared);
 
     if (isVideo) {
       try {
-        const video = validateAndCleanVideo(body, 'post', {
-          maxSeconds: this.env.POST_VIDEO_MAX_SECONDS,
-          maxBytes: this.env.POST_MEDIA_MAX_BYTES,
-        });
-        if (declared !== video.mimeType) {
-          throw new Error('MEDIA_MIME_MISMATCH');
-        }
-        const key = this.storage.createPostVideoKey(
-          userId,
-          video.mimeType === 'video/mp4' ? 'mp4' : 'webm',
+        const video = await optimizeVideo(
+          body,
+          {
+            maxSeconds: this.env.POST_VIDEO_MAX_SECONDS,
+            maxBytes: this.env.POST_MEDIA_MAX_BYTES,
+          },
+          declared!,
         );
+        const key = this.storage.createPostVideoKey(userId, 'mp4');
         try {
           await this.storage.putObject({
             key,
@@ -134,9 +132,9 @@ export class PostsService {
       }
     }
 
-    let cleaned: ReturnType<typeof validateAndCleanImage>;
+    let optimized: Awaited<ReturnType<typeof createOptimizedPlatformImage>>;
     try {
-      cleaned = validateAndCleanImage(body);
+      optimized = await createOptimizedPlatformImage(body);
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'MEDIA_INVALID';
       await this.mediaAudit.recordInvalidMedia({
@@ -148,7 +146,7 @@ export class PostsService {
       });
       throw postError(reason, HttpStatus.BAD_REQUEST, 'Unsupported or invalid image');
     }
-    if (declaredMimeType?.toLowerCase() !== cleaned.mimeType) {
+    if (declaredMimeType?.toLowerCase() !== optimized.source.mimeType) {
       await this.mediaAudit.recordInvalidMedia({
         userId,
         surface: 'post',
@@ -163,30 +161,30 @@ export class PostsService {
       );
     }
 
-    const key = this.storage.createPostImageKey(userId, extensionForMime(cleaned.mimeType));
+    const key = this.storage.createPostImageKey(userId, 'webp');
     try {
       await this.storage.putObject({
         key,
-        body: cleaned.buffer,
-        mimeType: cleaned.mimeType,
+        body: optimized.webp,
+        mimeType: 'image/webp',
       });
       const upload = await this.posts.createPendingUpload({
         ownerUserId: userId,
         storageKey: key,
-        mimeType: cleaned.mimeType,
-        width: cleaned.width,
-        height: cleaned.height,
-        sizeBytes: cleaned.buffer.length,
+        mimeType: 'image/webp',
+        width: optimized.width,
+        height: optimized.height,
+        sizeBytes: optimized.webp.length,
       });
 
       return {
         mediaToken: upload.id,
         media: {
           mediaType: 'image',
-          mimeType: cleaned.mimeType,
-          width: cleaned.width,
-          height: cleaned.height,
-          sizeBytes: cleaned.buffer.length,
+          mimeType: 'image/webp',
+          width: optimized.width,
+          height: optimized.height,
+          sizeBytes: optimized.webp.length,
         },
       };
     } catch (error) {
@@ -246,9 +244,11 @@ export class PostsService {
         let interestId: string | null = null;
 
         if (input.interestPublicId) {
-          const quota = await this.posts.checkInterestPostingQuota(
+          const quota = await this.posts.lockInterestPostingQuota(
+            tx,
             scope.userId,
             input.interestPublicId,
+            now,
           );
           if (!quota.eligible || !quota.interestId) {
             throw postError(
@@ -647,9 +647,11 @@ export class PostsService {
       this.posts.listUserInterestOptions(userId),
       this.posts.countInterestPostsToday(userId),
     ]);
+    const canUseInterestAllowance =
+      interests.length > 0 && interestPostsToday < INTEREST_POST_DAILY_LIMIT;
     return {
-      canPost: events.length > 0,
-      reason: events.length > 0 ? null : 'event_attendance_required',
+      canPost: events.length > 0 || canUseInterestAllowance,
+      reason: events.length > 0 || canUseInterestAllowance ? null : 'event_attendance_required',
       postingWindowDays: EVENT_POSTING_WINDOW_DAYS,
       maxPostsPerEvent: EVENT_POST_QUOTA,
       maxFeedPostsPerEvent: EVENT_FEED_QUOTA,
@@ -993,25 +995,25 @@ export class PostsService {
     rows: readonly PostRow[],
     media: readonly PostMediaRow[],
   ): Promise<Post[]> {
+    if (rows.length === 0) return [];
     const rowIds = rows.map((row) => row.id);
+    const originalIds = [
+      ...new Set(rows.flatMap((row) => (row.originalPostId ? [row.originalPostId] : []))),
+    ];
     const [polls, mentions, friendTags, businessTags, originals, boostedIds] = await Promise.all([
       this.posts.listPollsForPosts(rowIds, scope.userId),
       this.posts.listMentions('post', rowIds),
       this.posts.listFriendTags(rowIds),
       this.posts.listBusinessTags(rowIds),
-      Promise.all(
-        rows.map(async (row) => {
-          if (!row.originalPostId) return null;
-          const original = await this.posts.findVisiblePostById(scope, row.originalPostId);
-          if (!original || original.status !== 'published') return null;
-          const originalMedia = await this.posts.listMediaForPosts([original.id]);
-          const hydrated = await this.hydratePosts(scope, [original], originalMedia);
-          return hydrated[0] ?? null;
-        }),
-      ),
+      this.posts.findVisiblePostsByIds(scope, originalIds),
       this.posts.listActiveBoostedPostIds(rowIds),
     ]);
-    return rows.map((row, index) =>
+    const originalMedia = await this.posts.listMediaForPosts(originals.map((row) => row.id));
+    const hydratedOriginals = await this.hydratePosts(scope, originals, originalMedia);
+    const originalsById = new Map(
+      originals.map((row, index) => [row.id, hydratedOriginals[index] ?? null] as const),
+    );
+    return rows.map((row) =>
       toPost(
         row,
         media.filter((item) => item.postId === row.id),
@@ -1020,7 +1022,7 @@ export class PostsService {
         mentions.filter((mention) => mention.entityId === row.id),
         friendTags.filter((tag) => tag.postId === row.id),
         businessTags.filter((tag) => tag.postId === row.id),
-        originals[index] ?? null,
+        row.originalPostId ? (originalsById.get(row.originalPostId) ?? null) : null,
         boostedIds.has(row.id),
       ),
     );
@@ -1344,24 +1346,6 @@ function injectSponsored(posts: Post[], sponsored: SponsoredFeedItem) {
   const items = posts.map((post) => ({ type: 'post' as const, post }));
   const index = Math.min(3, items.length);
   return [...items.slice(0, index), sponsored, ...items.slice(index)];
-}
-
-function extensionForMime(
-  mime: 'image/jpeg' | 'image/png' | 'image/webp' | 'video/mp4' | 'video/webm',
-): 'jpg' | 'png' | 'webp' | 'mp4' | 'webm' {
-  if (mime === 'image/jpeg') {
-    return 'jpg';
-  }
-  if (mime === 'image/png') {
-    return 'png';
-  }
-  if (mime === 'image/webp') {
-    return 'webp';
-  }
-  if (mime === 'video/mp4') {
-    return 'mp4';
-  }
-  return 'webm';
 }
 
 function postingDenial(

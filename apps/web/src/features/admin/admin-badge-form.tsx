@@ -70,8 +70,7 @@ export function AdminBadgeForm({
     if (!badge && !name.trim()) nextErrors.name = t.requiredName;
     if (!badge && !description.trim()) nextErrors.description = t.requiredDescription;
     if (!validCount) nextErrors.threshold = t.invalidThreshold;
-    if (icon && !['image/jpeg', 'image/png', 'image/webp'].includes(icon.type))
-      nextErrors.icon = t.invalidImage;
+    if (icon && !['image/jpeg', 'image/png'].includes(icon.type)) nextErrors.icon = t.invalidImage;
     if (icon && icon.size > 512 * 1024) nextErrors.icon = t.largeImage;
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) {
@@ -173,7 +172,7 @@ export function AdminBadgeForm({
           <input
             name="icon"
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept="image/jpeg,image/png,.jpg,.jpeg,.png"
             aria-invalid={Boolean(errors.icon)}
             onChange={(event) => setIcon(event.target.files?.[0] ?? null)}
           />
@@ -299,7 +298,7 @@ export function AdminBadgeIconForm({
           setError(t.chooseImage);
           return;
         }
-        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+        if (!['image/jpeg', 'image/png'].includes(file.type)) {
           setError(t.invalidImage);
           return;
         }
@@ -319,7 +318,7 @@ export function AdminBadgeIconForm({
         hidden
         name="icon"
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept="image/jpeg,image/png,.jpg,.jpeg,.png"
         disabled={busy}
         onChange={(event) => {
           setFileName(event.target.files?.[0]?.name ?? '');

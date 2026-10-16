@@ -550,7 +550,7 @@ export function PostComposer({
           </span>
           <input
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept="image/jpeg,image/png,.jpg,.jpeg,.png"
             multiple
             disabled={media.length >= mediaLimit}
             suppressHydrationWarning
@@ -564,7 +564,7 @@ export function PostComposer({
             <span>{messages.feed.addVideo}</span>
             <input
               type="file"
-              accept="video/mp4,video/webm"
+              accept="video/mp4,video/quicktime,video/x-flv,.mp4,.mov,.flv"
               disabled={media.length >= mediaLimit}
               suppressHydrationWarning
               onChange={(event) => void onPickVideo(event)}

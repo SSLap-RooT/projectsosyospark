@@ -1802,7 +1802,7 @@ export function CreateEventPage({ locale }: { locale: Locale }) {
   function onCoverChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    if (!['image/jpeg', 'image/png'].includes(file.type)) {
       setError('JPG, PNG veya WebP seçin.');
       return;
     }
@@ -1969,7 +1969,7 @@ export function CreateEventPage({ locale }: { locale: Locale }) {
                       </span>
                       <input
                         type="file"
-                        accept="image/jpeg,image/png,image/webp"
+                        accept="image/jpeg,image/png,.jpg,.jpeg,.png"
                         aria-describedby="event-cover-guidance"
                         onChange={onCoverChange}
                         className="ss-input ss-input--file"
@@ -2839,7 +2839,7 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
 
   async function handleCoverUpload(file: File) {
     if (!event?.viewerCanUploadCover || uploadingCover) return;
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    if (!['image/jpeg', 'image/png'].includes(file.type)) {
       setError('JPG, PNG veya WebP seçin.');
       return;
     }
@@ -3085,7 +3085,7 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
                               : t.uploadCover}
                           <input
                             type="file"
-                            accept="image/jpeg,image/png,image/webp"
+                            accept="image/jpeg,image/png,.jpg,.jpeg,.png"
                             style={{ display: 'none' }}
                             disabled={uploadingCover}
                             onChange={(e) => {

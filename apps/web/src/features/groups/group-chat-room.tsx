@@ -17,6 +17,7 @@ import {
 } from 'react';
 import {
   IconArrowLeft,
+  IconClose,
   IconEdit,
   IconHash,
   IconPlus,
@@ -71,6 +72,9 @@ const copy = {
     empty: 'Bu kanal henüz sessiz. İlk mesajı sen yaz.',
     deleted: 'mesaj silindi',
     deleteMessage: 'Mesajı sil',
+    reply: 'Yanıtla',
+    replyingTo: 'Yanıtlanan mesaj',
+    cancelReply: 'Yanıtlamayı iptal et',
     forbidden: 'Bu grubun sohbetine erişemezsiniz.',
     error: 'Sohbet yüklenemedi.',
     present: 'çevrimiçi',
@@ -98,6 +102,9 @@ const copy = {
     empty: 'This channel is quiet. Write the first message.',
     deleted: 'message deleted',
     deleteMessage: 'Delete message',
+    reply: 'Reply',
+    replyingTo: 'Replying to',
+    cancelReply: 'Cancel reply',
     forbidden: 'You cannot access this group chat.',
     error: 'Chat could not be loaded.',
     present: 'online',
@@ -125,6 +132,9 @@ const copy = {
     empty: 'Dieser Kanal ist still. Schreib die erste Nachricht.',
     deleted: 'Nachricht gelöscht',
     deleteMessage: 'Nachricht löschen',
+    reply: 'Antworten',
+    replyingTo: 'Antwort auf',
+    cancelReply: 'Antwort abbrechen',
     forbidden: 'Du kannst diesen Gruppenchat nicht öffnen.',
     error: 'Chat konnte nicht geladen werden.',
     present: 'online',
@@ -317,6 +327,11 @@ const ChatComposer = memo(function ChatComposer({
   placeholder,
   sendLabel,
   emojiLabel,
+  reply,
+  replyLabel,
+  cancelReplyLabel,
+  deletedLabel,
+  onCancelReply,
   onSend,
 }: {
   locale: Locale;
@@ -324,7 +339,12 @@ const ChatComposer = memo(function ChatComposer({
   placeholder: string;
   sendLabel: string;
   emojiLabel: string;
-  onSend: (body: string) => Promise<void>;
+  reply: GroupChatMessage | null;
+  replyLabel: string;
+  cancelReplyLabel: string;
+  deletedLabel: string;
+  onCancelReply: () => void;
+  onSend: (body: string, replyToPublicId?: string) => Promise<void>;
 }) {
   const formId = useId();
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -365,7 +385,7 @@ const ChatComposer = memo(function ChatComposer({
     sendingRef.current = true;
     setNotice(null);
     try {
-      await onSend(text);
+      await onSend(text, reply?.publicId);
       setValue('');
       setEmojiOpen(false);
       startCooldown(CHAT_COOLDOWN_SECONDS);
@@ -382,7 +402,7 @@ const ChatComposer = memo(function ChatComposer({
       sendingRef.current = false;
       focusComposer(inputRef.current);
     }
-  }, [locale, onSend, startCooldown]);
+  }, [locale, onSend, reply?.publicId, startCooldown]);
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === 'Enter' && !event.shiftKey) {
@@ -405,6 +425,24 @@ const ChatComposer = memo(function ChatComposer({
         event.preventDefault();
       }}
     >
+      {reply ? (
+        <div className="irc__reply-compose">
+          <div>
+            <strong>
+              {replyLabel} · @{reply.senderUsername}
+            </strong>
+            <span>{reply.deleted ? deletedLabel : reply.body}</span>
+          </div>
+          <button
+            type="button"
+            className="irc-iconbtn"
+            aria-label={cancelReplyLabel}
+            onClick={onCancelReply}
+          >
+            <IconClose size={16} />
+          </button>
+        </div>
+      ) : null}
       <div className="irc__composer-tools">
         <button
           type="button"
@@ -521,6 +559,7 @@ export function GroupChatRoomPage({
   const [memberOpen, setMemberOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [topicOpen, setTopicOpen] = useState(false);
+  const [replyingTo, setReplyingTo] = useState<GroupChatMessage | null>(null);
 
   useKeyboardInset(roomRef);
 
@@ -553,6 +592,7 @@ export function GroupChatRoomPage({
   }, [channelSlug, slug, t.error]);
 
   useEffect(() => {
+    setReplyingTo(null);
     void loadRoom();
     void loadMessages();
   }, [loadMessages, loadRoom]);
@@ -594,16 +634,19 @@ export function GroupChatRoomPage({
   }, [channelSlug, loadMessages, slug]);
 
   const sendMessage = useCallback(
-    async (text: string) => {
+    async (text: string, replyToPublicId?: string) => {
       setError(null);
       try {
-        const message = await sendGroupChatMessage(slug, channelSlug, text);
+        const message = replyToPublicId
+          ? await sendGroupChatMessage(slug, channelSlug, text, replyToPublicId)
+          : await sendGroupChatMessage(slug, channelSlug, text);
         startClientChatCooldown(CHAT_COOLDOWN_SECONDS);
         setItems((current) =>
           current.some((item) => item.publicId === message.publicId)
             ? current
             : [...current, message],
         );
+        setReplyingTo(null);
       } catch (error) {
         if (error instanceof ChatApiError) throw error;
         setError(t.error);
@@ -746,6 +789,7 @@ export function GroupChatRoomPage({
                 return (
                   <li
                     key={item.publicId}
+                    id={`group-message-${item.publicId}`}
                     className={[
                       continued ? 'is-cont' : '',
                       item.deleted ? 'is-deleted' : '',
@@ -761,6 +805,20 @@ export function GroupChatRoomPage({
                     )}
                     <time dateTime={item.createdAt}>{formatTime(locale, item.createdAt)}</time>
                     <p>
+                      {item.replyTo ? (
+                        <button
+                          type="button"
+                          className="irc__reply-quote"
+                          onClick={() =>
+                            document
+                              .getElementById(`group-message-${item.replyTo!.publicId}`)
+                              ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                          }
+                        >
+                          <strong>@{item.replyTo.senderUsername}</strong>
+                          <span>{item.replyTo.deleted ? t.deleted : item.replyTo.body}</span>
+                        </button>
+                      ) : null}
                       {continued ? null : (
                         <Link
                           className={`irc__nick irc__nick--${nickTone(item.senderUsername)}`}
@@ -771,6 +829,16 @@ export function GroupChatRoomPage({
                       )}
                       <span className="irc__body">{item.deleted ? t.deleted : item.body}</span>
                     </p>
+                    {!item.deleted ? (
+                      <button
+                        type="button"
+                        className="irc__reply-action"
+                        aria-label={`${t.reply}: @${item.senderUsername}`}
+                        onClick={() => setReplyingTo(item)}
+                      >
+                        {t.reply}
+                      </button>
+                    ) : null}
                     {canModerate && !item.deleted ? (
                       <button
                         type="button"
@@ -804,6 +872,11 @@ export function GroupChatRoomPage({
           placeholder={t.placeholder}
           sendLabel={t.send}
           emojiLabel={t.emoji}
+          reply={replyingTo}
+          replyLabel={t.replyingTo}
+          cancelReplyLabel={t.cancelReply}
+          deletedLabel={t.deleted}
+          onCancelReply={() => setReplyingTo(null)}
           onSend={sendMessage}
         />
       </section>

@@ -680,12 +680,18 @@ export class PostsRepository {
     }
   }
 
-  async checkInterestPostingQuota(
+  async lockInterestPostingQuota(
+    tx: Tx,
     userId: string,
     interestPublicId: string,
+    now: Date,
   ): Promise<{ interestId: string; eligible: boolean }> {
-    // 1) İlgi alanının var, aktif ve kullanıcının seçili ilgi alanı olduğunu doğrula.
-    const interestRows = await this.database.db
+    // Serialize the daily check and insert for this member. Without this lock,
+    // two simultaneous requests could both observe an unused allowance.
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`${userId}:interest-post`}, 0))`,
+    );
+    const interestRows = await tx
       .select({ id: interests.id })
       .from(interests)
       .innerJoin(userInterests, eq(userInterests.interestId, interests.id))
@@ -702,10 +708,8 @@ export class PostsRepository {
       return { interestId: '', eligible: false };
     }
 
-    // 2) Bugün ilgi alanı kotasıyla yapılmış paylaşım var mı kontrol et (günlük limit: 1).
-    const dayStart = new Date();
-    dayStart.setHours(0, 0, 0, 0);
-    const todayRows = await this.database.db
+    const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const todayRows = await tx
       .select({ count: sql<number>`count(*)::int` })
       .from(posts)
       .where(
@@ -875,6 +879,14 @@ export class PostsRepository {
       .where(and(eq(posts.id, postId), this.visibleWhere(scope, 'read')))
       .limit(1);
     return (rows[0] as PostRow | undefined) ?? null;
+  }
+
+  async findVisiblePostsByIds(scope: ViewerScope, postIds: readonly string[]): Promise<PostRow[]> {
+    if (postIds.length === 0) return [];
+    const rows = await this.baseVisibleQuery(scope.userId).where(
+      and(inArray(posts.id, [...postIds]), this.visibleWhere(scope, 'read')),
+    );
+    return rows as PostRow[];
   }
 
   async listVisibleFeed(params: {

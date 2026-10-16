@@ -15,7 +15,7 @@ jobs:
     env:
       SS_RELEASE_CONTRACT: portable-release-v1
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
 
     steps:
       - name: Checkout

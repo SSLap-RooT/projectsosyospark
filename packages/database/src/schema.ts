@@ -1238,6 +1238,7 @@ export const groupChannelMessages = pgTable(
     senderUserId: uuid('sender_user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
+    replyToMessageId: uuid('reply_to_message_id'),
     body: varchar('body', { length: 2000 }).notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
@@ -1252,6 +1253,12 @@ export const groupChannelMessages = pgTable(
       table.createdAt,
       table.id,
     ),
+    index('group_channel_messages_reply_idx').on(table.replyToMessageId),
+    foreignKey({
+      columns: [table.replyToMessageId],
+      foreignColumns: [table.id],
+      name: 'group_channel_messages_reply_to_message_id_fk',
+    }).onDelete('set null'),
     check('group_channel_messages_body_not_blank_chk', sql`length(trim(${table.body})) > 0`),
   ],
 );

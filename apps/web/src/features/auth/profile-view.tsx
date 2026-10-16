@@ -280,7 +280,7 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
             <input
               className="ss-sr-only"
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept="image/jpeg,image/png,.jpg,.jpeg,.png"
               disabled={uploading}
               onChange={(event) => void onCoverFile(event)}
               aria-describedby="profile-cover-guidance"
@@ -299,7 +299,7 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
             <span className="ss-sr-only">{uploading ? messages.feed.uploading : m.editLink}</span>
             <input
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept="image/jpeg,image/png,.jpg,.jpeg,.png"
               disabled={uploading}
               onChange={(event) => void onAvatarFile(event)}
               aria-describedby="profile-avatar-guidance"

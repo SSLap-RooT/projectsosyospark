@@ -188,7 +188,10 @@ export async function uploadOrganizationDocument(params: {
   const response = await fetch(target, {
     method: 'POST',
     credentials: 'include',
-    headers: { 'Content-Type': params.file.type },
+    headers: {
+      'Content-Type': params.file.type,
+      'X-Upload-Filename': encodeURIComponent(params.file.name),
+    },
     body: params.file,
   });
   if (!response.ok) throw await parseError(response);
@@ -199,7 +202,7 @@ export async function uploadOrganizationLogo(publicId: string, file: File) {
   const response = await fetch(`/api/v1/organizations/${publicId}/logo`, {
     method: 'POST',
     credentials: 'include',
-    headers: { 'Content-Type': file.type },
+    headers: { 'Content-Type': file.type, 'X-Upload-Filename': encodeURIComponent(file.name) },
     body: file,
   });
   if (!response.ok) throw await parseError(response);
@@ -447,7 +450,7 @@ export async function uploadOrganizationCover(publicId: string, file: File) {
   const response = await fetch(`/api/v1/organizations/${publicId}/cover`, {
     method: 'POST',
     credentials: 'include',
-    headers: { 'Content-Type': file.type },
+    headers: { 'Content-Type': file.type, 'X-Upload-Filename': encodeURIComponent(file.name) },
     body: file,
   });
   if (!response.ok) throw await parseError(response);
@@ -458,7 +461,7 @@ export async function uploadOrganizationGalleryImage(publicId: string, file: Fil
   const response = await fetch(`/api/v1/organizations/${publicId}/gallery`, {
     method: 'POST',
     credentials: 'include',
-    headers: { 'Content-Type': file.type },
+    headers: { 'Content-Type': file.type, 'X-Upload-Filename': encodeURIComponent(file.name) },
     body: file,
   });
   if (!response.ok) throw await parseError(response);
@@ -523,7 +526,11 @@ export async function uploadOrganizationPostMedia(publicId: string, file: File) 
   const response = await fetch(`/api/v1/organizations/${publicId}/posts/media`, {
     method: 'POST',
     credentials: 'include',
-    headers: { Accept: 'application/json', 'Content-Type': file.type },
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': file.type,
+      'X-Upload-Filename': encodeURIComponent(file.name),
+    },
     body: file,
   });
   if (!response.ok) throw await parseError(response);
@@ -536,7 +543,10 @@ export async function uploadMenuItemImage(publicId: string, itemPublicId: string
     {
       method: 'POST',
       credentials: 'include',
-      headers: { 'Content-Type': file.type },
+      headers: {
+        'Content-Type': file.type,
+        'X-Upload-Filename': encodeURIComponent(file.name),
+      },
       body: file,
     },
   );

@@ -397,7 +397,7 @@ export function ShowcaseItemFormModal({
                     <span>Ekle</span>
                     <input
                       type="file"
-                      accept="image/jpeg,image/png,image/webp"
+                      accept="image/jpeg,image/png,.jpg,.jpeg,.png"
                       multiple
                       onChange={handleFileSelect}
                       style={{ display: 'none' }}

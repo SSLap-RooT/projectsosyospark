@@ -129,7 +129,7 @@ export class ObjectStorageService {
         Key: params.key,
         Body: params.body,
         ContentType: params.mimeType,
-        CacheControl: 'no-store',
+        CacheControl: 'public, max-age=31536000, immutable',
       }),
     );
   }

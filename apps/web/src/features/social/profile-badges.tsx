@@ -1,7 +1,8 @@
 'use client';
 
 import type { UserBadge } from '@sosyospark/contracts';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { formatDate } from '../../components/format';
 import { IconCalendar, IconCheck, IconGroups, IconTag, IconUsers } from '../../components/icons';
 import type { Locale, Messages } from '../locale';
@@ -43,18 +44,20 @@ function BadgeIconButton({
   const tipId = useId();
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const [tipPosition, setTipPosition] = useState<'left' | 'right' | 'center'>('center');
+  const [tipPosition, setTipPosition] = useState({ top: 0, left: 0 });
 
-  useEffect(() => {
-    if (!open || !buttonRef.current) return;
-    const rect = buttonRef.current.getBoundingClientRect();
-    const tipWidth = 280; // min-width 12rem (192px), max-width 16rem (256px) — use midpoint estimate
-    const halfTip = tipWidth / 2;
-    const center = rect.left + rect.width / 2;
-    if (center - halfTip < 8) setTipPosition('left');
-    else if (center + halfTip > window.innerWidth - 8) setTipPosition('right');
-    else setTipPosition('center');
-  }, [open]);
+  function showTip() {
+    setOpen(true);
+    const button = buttonRef.current;
+    if (!button) return;
+    const rect = button.getBoundingClientRect();
+    const width = Math.min(256, window.innerWidth - 16);
+    const centered = rect.left + rect.width / 2 - width / 2;
+    setTipPosition({
+      top: rect.bottom + 8,
+      left: Math.max(8, Math.min(centered, window.innerWidth - width - 8)),
+    });
+  }
 
   return (
     <span className="profile-badge-icon">
@@ -64,14 +67,13 @@ function BadgeIconButton({
         className="profile-badge-icon__button"
         aria-describedby={open ? tipId : undefined}
         aria-expanded={open}
-        onMouseEnter={() => setOpen(true)}
+        onMouseEnter={showTip}
         onMouseLeave={() => setOpen(false)}
-        onFocus={() => setOpen(true)}
+        onFocus={showTip}
         onBlur={() => setOpen(false)}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => (open ? setOpen(false) : showTip())}
       >
         {badge.iconUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
           <img src={badge.iconUrl} alt="" width={36} height={36} />
         ) : (
           <span className="profile-badge-icon__fallback" aria-hidden="true">
@@ -80,19 +82,23 @@ function BadgeIconButton({
         )}
         <span className="ss-sr-only">{badge.name[locale]}</span>
       </button>
-      {open ? (
-        <span
-          id={tipId}
-          role="tooltip"
-          className={`profile-badge-icon__tip profile-badge-icon__tip--${tipPosition}`}
-        >
-          <strong>{badge.name[locale]}</strong>
-          <span>{badge.description[locale]}</span>
-          <span>
-            {messages.social.badgeEarned.replace('{date}', formatDate(badge.earnedAt, locale))}
-          </span>
-        </span>
-      ) : null}
+      {open
+        ? createPortal(
+            <span
+              id={tipId}
+              role="tooltip"
+              className="profile-badge-icon__tip"
+              style={{ top: tipPosition.top, left: tipPosition.left }}
+            >
+              <strong>{badge.name[locale]}</strong>
+              <span>{badge.description[locale]}</span>
+              <span>
+                {messages.social.badgeEarned.replace('{date}', formatDate(badge.earnedAt, locale))}
+              </span>
+            </span>,
+            document.body,
+          )
+        : null}
     </span>
   );
 }

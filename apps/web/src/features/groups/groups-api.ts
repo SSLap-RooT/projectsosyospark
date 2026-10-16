@@ -219,7 +219,11 @@ export async function fetchGroupModeration(slug: string) {
 export async function uploadGroupImage(slug: string, kind: 'avatar' | 'cover', file: File) {
   const response = await fetch(`/api/v1/groups/${slug}/${kind}`, {
     method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': file.type },
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': file.type,
+      'X-Upload-Filename': encodeURIComponent(file.name),
+    },
     credentials: 'include',
     body: file,
   });

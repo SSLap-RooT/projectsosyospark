@@ -15,6 +15,8 @@ export const adminPageGuidance: Record<Locale, Record<View, string>> = {
     appeals:
       'Üyelerin yaptırımlara yaptığı itirazları değerlendirin ve kararınızı gerekçesiyle bildirin.',
     audit: 'Yönetim işlemlerini tarih sırasıyla izleyin.',
+    suspicious:
+      'İzin verilmeyen dosya yükleme girişimlerini kullanıcı ve istek ayrıntılarıyla inceleyin.',
     organizations: 'Kuruluş başvurularını değerlendirin; aktif kuruluşların durumunu yönetin.',
     businesses: 'İşletme başvurularını inceleyin; aktif işletmeleri bulun ve durumlarını yönetin.',
     institutions: 'Kurum başvurularını inceleyin; aktif kurumları bulun ve durumlarını yönetin.',
@@ -51,6 +53,7 @@ export const adminPageGuidance: Record<Locale, Record<View, string>> = {
     sanctions: 'Review active sanctions and revoke them with a reason when appropriate.',
     appeals: 'Review member appeals against sanctions and explain your decision.',
     audit: 'Review administrative actions in chronological order.',
+    suspicious: 'Review blocked file uploads with member and request details.',
     organizations: 'Review organization applications and manage active organizations.',
     businesses: 'Review business applications and manage active businesses.',
     institutions: 'Review institution applications and manage active institutions.',
@@ -83,6 +86,7 @@ export const adminPageGuidance: Record<Locale, Record<View, string>> = {
     sanctions: 'Aktive Sanktionen prüfen und bei Bedarf mit Begründung aufheben.',
     appeals: 'Einsprüche gegen Sanktionen prüfen und die Entscheidung begründen.',
     audit: 'Verwaltungsaktionen in zeitlicher Reihenfolge prüfen.',
+    suspicious: 'Blockierte Datei-Uploads mit Benutzer- und Anfragedaten prüfen.',
     organizations: 'Organisationsanträge prüfen und aktive Organisationen verwalten.',
     businesses: 'Unternehmensanträge prüfen und aktive Unternehmen verwalten.',
     institutions: 'Institutionsanträge prüfen und aktive Institutionen verwalten.',

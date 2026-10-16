@@ -17,8 +17,8 @@ import type { ViewerScope } from '../locations/viewer-scope.js';
 import { ModerationService } from '../moderation/moderation.service.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 import { PremiumService } from '../premium/premium.service.js';
-import { validateAndCleanImage } from '../posts/image-safety.js';
-import { validateAndCleanVideo } from '../posts/video-safety.js';
+import { createOptimizedPlatformImage } from '../posts/image-derivatives.js';
+import { optimizeVideo, VIDEO_UPLOAD_MIME_TYPES } from '../posts/video-optimizer.js';
 import { MediaAuditService } from '../posts/media-audit.service.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
 
@@ -61,24 +61,22 @@ export class StoriesService {
 
   async uploadMedia(userId: string, body: Buffer, declaredMimeType?: string) {
     const declared = declaredMimeType?.toLowerCase();
-    const isVideo = declared === 'video/mp4' || declared === 'video/webm';
+    const isVideo = VIDEO_UPLOAD_MIME_TYPES.some((mime) => mime === declared);
     if (isVideo) {
       const maxBytes = this.env.STORY_VIDEO_MAX_BYTES;
       if (body.length > maxBytes) {
         throw storyError('MEDIA_TOO_LARGE', HttpStatus.PAYLOAD_TOO_LARGE, 'Media is too large');
       }
       try {
-        const video = validateAndCleanVideo(body, 'story', {
-          maxSeconds: this.env.STORY_VIDEO_MAX_SECONDS,
-          maxBytes,
-        });
-        if (declared !== video.mimeType) {
-          throw new Error('MEDIA_MIME_MISMATCH');
-        }
-        const key = this.storage.createStoryVideoKey(
-          userId,
-          video.mimeType === 'video/mp4' ? 'mp4' : 'webm',
+        const video = await optimizeVideo(
+          body,
+          {
+            maxSeconds: this.env.STORY_VIDEO_MAX_SECONDS,
+            maxBytes,
+          },
+          declared!,
         );
+        const key = this.storage.createStoryVideoKey(userId, 'mp4');
         await this.storage.putObject({ key, body: video.buffer, mimeType: video.mimeType });
         const [row] = await this.database.sql<{ id: string }[]>`
           insert into post_media_uploads (
@@ -115,9 +113,9 @@ export class StoriesService {
     if (body.length > this.env.POST_MEDIA_MAX_BYTES) {
       throw storyError('MEDIA_TOO_LARGE', HttpStatus.PAYLOAD_TOO_LARGE, 'Media is too large');
     }
-    let cleaned: ReturnType<typeof validateAndCleanImage>;
+    let optimized: Awaited<ReturnType<typeof createOptimizedPlatformImage>>;
     try {
-      cleaned = validateAndCleanImage(body);
+      optimized = await createOptimizedPlatformImage(body);
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'MEDIA_INVALID';
       await this.mediaAudit.recordInvalidMedia({
@@ -129,7 +127,7 @@ export class StoriesService {
       });
       throw storyError(reason, HttpStatus.BAD_REQUEST, 'Unsupported or invalid image');
     }
-    if (declaredMimeType?.toLowerCase() !== cleaned.mimeType) {
+    if (declaredMimeType?.toLowerCase() !== optimized.source.mimeType) {
       await this.mediaAudit.recordInvalidMedia({
         userId,
         surface: 'story',
@@ -139,15 +137,15 @@ export class StoriesService {
       });
       throw storyError('MEDIA_MIME_MISMATCH', HttpStatus.BAD_REQUEST, 'Mime mismatch');
     }
-    const key = this.storage.createStoryImageKey(userId, extensionForMime(cleaned.mimeType));
-    await this.storage.putObject({ key, body: cleaned.buffer, mimeType: cleaned.mimeType });
+    const key = this.storage.createStoryImageKey(userId, 'webp');
+    await this.storage.putObject({ key, body: optimized.webp, mimeType: 'image/webp' });
     const [row] = await this.database.sql<{ id: string }[]>`
       insert into post_media_uploads (
         owner_user_id, storage_key, media_type, mime_type, width, height, size_bytes
       )
       values (
-        ${userId}, ${key}, 'image', ${cleaned.mimeType}, ${cleaned.width},
-        ${cleaned.height}, ${cleaned.buffer.length}
+        ${userId}, ${key}, 'image', 'image/webp', ${optimized.width},
+        ${optimized.height}, ${optimized.webp.length}
       )
       returning id
     `;
@@ -155,10 +153,10 @@ export class StoriesService {
       mediaToken: row?.id,
       media: {
         mediaType: 'image',
-        mimeType: cleaned.mimeType,
-        width: cleaned.width,
-        height: cleaned.height,
-        sizeBytes: cleaned.buffer.length,
+        mimeType: 'image/webp',
+        width: optimized.width,
+        height: optimized.height,
+        sizeBytes: optimized.webp.length,
       },
     };
   }
@@ -234,18 +232,20 @@ export class StoriesService {
   async list(
     scope: ViewerScope,
   ): Promise<{ stories: Story[]; rings: StoryRing[]; quota: StoryQuota }> {
-    const rows = await this.visibleRows(scope);
+    const [rows, activeCount, entitlements, dailyRows] = await Promise.all([
+      this.visibleRows(scope),
+      this.countActiveStories(scope.userId),
+      this.premium.entitlements(scope.userId),
+      this.database.sql<{ count: number }[]>`
+        select count(*)::int as count
+        from stories
+        where user_id = ${scope.userId}
+          and deleted_at is null
+          and created_at >= date_trunc('day', now())
+      `,
+    ]);
     const stories = rows.map((row) => toStory(row, scope.userId));
-    const activeCount = await this.countActiveStories(scope.userId);
-    const entitlements = await this.premium.entitlements(scope.userId);
-    const [dailyRow] = await this.database.sql<{ count: number }[]>`
-      select count(*)::int as count
-      from stories
-      where user_id = ${scope.userId}
-        and deleted_at is null
-        and created_at >= date_trunc('day', now())
-    `;
-    const dailyCount = dailyRow?.count ?? 0;
+    const dailyCount = dailyRows[0]?.count ?? 0;
     return {
       stories,
       rings: groupStoriesIntoRings(stories, scope.userId),
@@ -277,14 +277,26 @@ export class StoriesService {
     publicId: string,
     markViewed = true,
   ): Promise<{ story: Story; items: Story[] } | null> {
-    const story = await this.get(scope, publicId, markViewed);
-    if (!story) return null;
-    const rows = await this.visibleRows(scope, {
-      authorUserId: story.author.userId,
-      oldestFirst: true,
-    });
+    const targetRows = await this.visibleRows(scope, { publicId });
+    const target = targetRows[0];
+    if (!target) return null;
+    const markViewedRequest =
+      markViewed && target.user_id !== scope.userId
+        ? this.database.sql`
+            insert into story_views (story_id, viewer_user_id)
+            values (${target.id}, ${scope.userId})
+            on conflict (story_id, viewer_user_id) do nothing
+          `
+        : Promise.resolve();
+    const [rows] = await Promise.all([
+      this.visibleRows(scope, {
+        authorUserId: target.user_id,
+        oldestFirst: true,
+      }),
+      markViewedRequest,
+    ]);
     return {
-      story,
+      story: toStory(target, scope.userId),
       items: rows.map((row) => toStory(row, scope.userId)),
     };
   }
@@ -646,12 +658,6 @@ function toIso(value: Date | string): string {
 function normalizeText(text: string | null | undefined): string | null {
   const trimmed = typeof text === 'string' ? text.trim() : '';
   return trimmed.length > 0 ? trimmed : null;
-}
-
-function extensionForMime(mime: 'image/jpeg' | 'image/png' | 'image/webp'): 'jpg' | 'png' | 'webp' {
-  if (mime === 'image/jpeg') return 'jpg';
-  if (mime === 'image/png') return 'png';
-  return 'webp';
 }
 
 function storyError(code: string, status: HttpStatus, message: string): HttpException {

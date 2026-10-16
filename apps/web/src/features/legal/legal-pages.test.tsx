@@ -8,6 +8,7 @@ import AboutPage from '../../app/hakkimizda/page';
 import DeliveryPage from '../../app/teslimat-ve-iade/page';
 import PrivacyPage from '../../app/gizlilik/page';
 import AgreementPage from '../../app/mesafeli-satis-sozlesmesi/page';
+import CookiePolicyPage from '../../app/cerez-politikasi/page';
 import { PurchaseSummary } from './purchase-summary';
 import { CheckoutLegal } from './checkout-legal';
 
@@ -25,14 +26,11 @@ vi.mock('next/navigation', () => ({
 
 function expectBusinessDetails(container: HTMLElement) {
   const details = within(container);
-  for (const value of [
-    'Samet Lap',
-    '6080227067',
-    'Amasya Vergi Dairesi',
-    'Şeyhcui Mahallesi Kanuni Caddesi No: 11, Amasya',
-  ]) {
+  for (const value of ['Samet Lap', 'Şeyhcui Mahallesi Kanuni Caddesi No: 11, Amasya']) {
     expect(details.getByText(value)).toBeInTheDocument();
   }
+  expect(details.queryByText('6080227067')).not.toBeInTheDocument();
+  expect(details.queryByText('Amasya Vergi Dairesi')).not.toBeInTheDocument();
   expect(details.getByText('+90 540 267 35 27').closest('a')).toHaveAttribute(
     'href',
     'tel:+905402673527',
@@ -54,6 +52,7 @@ describe('Public legal pages', () => {
     ['Hakkımızda', AboutPage, '/hakkimizda'],
     ['Teslimat ve İade Şartları', DeliveryPage, '/teslimat-ve-iade'],
     ['Gizlilik', PrivacyPage, '/gizlilik'],
+    ['Çerez Politikası', CookiePolicyPage, '/cerez-politikasi'],
     ['Mesafeli Satış Sözleşmesi', AgreementPage, '/mesafeli-satis-sozlesmesi'],
   ] as const)(
     'renders %s independently of session state without redirecting and includes operator contact details',

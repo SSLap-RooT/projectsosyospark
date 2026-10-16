@@ -439,7 +439,8 @@ describe('API campaigns and system messages', () => {
       .set('Origin', ORIGIN)
       .set('Content-Type', 'image/png')
       .send(Buffer.from('not-an-image'));
-    expect(invalidImage.status).toBe(400);
+    expect(invalidImage.status).toBe(415);
+    expect(invalidImage.body.code).toBe('UPLOAD_FILE_TYPE_FORBIDDEN');
 
     const submitCampaign = await owner.agent
       .post(`/api/v1/campaigns/${campaignPublicId}/submit`)
