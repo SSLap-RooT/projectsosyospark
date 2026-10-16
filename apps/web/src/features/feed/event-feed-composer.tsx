@@ -100,7 +100,7 @@ export function EventFeedComposer({
             {quotaLabel(
               messages.feed.composeRemainingInterestPosts,
               Math.max(0, interestQuotaLeft),
-              eligibility?.interestPostsDailyLimit ?? 1,
+              eligibility?.interestPostsDailyLimit ?? 0,
             )}
           </span>
         </div>

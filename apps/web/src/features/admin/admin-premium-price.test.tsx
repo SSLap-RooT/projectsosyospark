@@ -3,13 +3,19 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as adminApi from './admin-api';
 import { AdminPage } from './admin-pages';
-import { fetchAdminPremiumPlans, fetchPremiumSettings, updateAdminPremiumPlan } from './admin-api';
+import {
+  fetchAdminPremiumPlans,
+  fetchPremiumSettings,
+  updateAdminPremiumPlan,
+  updatePremiumSettings,
+} from './admin-api';
 
 vi.mock('./admin-api', async (original) => ({
   ...(await original<typeof adminApi>()),
   fetchAdminPremiumPlans: vi.fn(),
   fetchPremiumSettings: vi.fn(),
   updateAdminPremiumPlan: vi.fn(),
+  updatePremiumSettings: vi.fn(),
 }));
 
 const plan = {
@@ -30,10 +36,38 @@ beforeEach(() => {
     showcaseEnabled: true,
     dailyStoryLimit: 2,
     adFree: false,
+    standardInterestPostDailyLimit: 3,
+    premiumInterestPostDailyLimit: 6,
   });
 });
 
 describe('AdminPage premium fiyat düzenleme', () => {
+  it('standart ve premium günlük serbest paylaşım haklarını düzenler', async () => {
+    vi.mocked(fetchAdminPremiumPlans).mockResolvedValue([plan]);
+    vi.mocked(updatePremiumSettings).mockResolvedValue({
+      ...(await fetchPremiumSettings()),
+      standardInterestPostDailyLimit: 4,
+      premiumInterestPostDailyLimit: 8,
+    });
+    const user = userEvent.setup();
+    render(<AdminPage locale="tr" view="premium" />);
+    const standard = await screen.findByLabelText('Standart günlük serbest paylaşım hakkı');
+    const premium = screen.getByLabelText('Premium günlük serbest paylaşım hakkı');
+    expect(standard).toHaveValue(3);
+    expect(premium).toHaveValue(6);
+    await user.clear(standard);
+    await user.type(standard, '4');
+    await user.clear(premium);
+    await user.type(premium, '8');
+    await user.click(within(standard.closest('form')!).getByRole('button', { name: 'Kaydet' }));
+    expect(updatePremiumSettings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        standardInterestPostDailyLimit: 4,
+        premiumInterestPostDailyLimit: 8,
+      }),
+    );
+    expect(await screen.findByText('Kaydedildi.')).toBeInTheDocument();
+  });
   it('fiyatı lira olarak düzenleyip kuruşa çevirerek kaydeder', async () => {
     vi.mocked(fetchAdminPremiumPlans).mockResolvedValue([plan]);
     vi.mocked(updateAdminPremiumPlan).mockResolvedValue([{ ...plan, priceKurus: '24999' }]);

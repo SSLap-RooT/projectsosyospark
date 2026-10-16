@@ -49,7 +49,7 @@ export const EVENT_POST_QUOTA = 3;
 export const EVENT_FEED_QUOTA = 2;
 export const EVENT_POSTING_WINDOW_DAYS = 3;
 /** Etkinlik kotası dışında, seçilen ilgi alanıyla günde yapılabilecek serbest gönderi sayısı. */
-export const INTEREST_POST_DAILY_LIMIT = 1;
+export const INTEREST_POST_DAILY_LIMIT = 3;
 
 export const createPostRequestSchema = z
   .object({
@@ -231,6 +231,7 @@ export interface Post {
   friendTags: z.infer<typeof postFriendTagSchema>[];
   businessTags: z.infer<typeof postBusinessTagSchema>[];
   event: z.infer<typeof postEventSchema> | null;
+  interest?: { publicId: string; slug: string; name: string } | null | undefined;
   showInFeed: boolean;
   /** İşletme tarafından "Öne Çıkar" ile sponsorlanan gönderi. */
   boosted: boolean;
@@ -280,6 +281,10 @@ export const postSchema: z.ZodType<Post> = z.lazy(() =>
     friendTags: z.array(postFriendTagSchema).max(POST_FRIEND_TAG_MAX_ITEMS),
     businessTags: z.array(postBusinessTagSchema).max(POST_BUSINESS_TAG_MAX_ITEMS),
     event: postEventSchema.nullable(),
+    interest: z
+      .object({ publicId: z.string().uuid(), slug: z.string(), name: z.string() })
+      .nullable()
+      .optional(),
     showInFeed: z.boolean(),
     boosted: z.boolean(),
   }),
@@ -339,7 +344,7 @@ export const postEligibilityResponseSchema = z.object({
   interests: z.array(interestOptionSchema).default([]),
   /** Bugün ilgi alanı kotası ile yapılmış gönderi sayısı. */
   interestPostsToday: z.number().int().nonnegative().default(0),
-  interestPostsDailyLimit: z.number().int().positive().default(INTEREST_POST_DAILY_LIMIT),
+  interestPostsDailyLimit: z.number().int().nonnegative().default(INTEREST_POST_DAILY_LIMIT),
 });
 
 export const postTagSearchQuerySchema = z.object({

@@ -533,6 +533,13 @@
       "when": 1792108800000,
       "tag": "0076_organization_document_webp",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1792180800000,
+      "tag": "0077_interest_post_limits",
+      "breakpoints": true
     }
   ]
 }

@@ -417,4 +417,46 @@ describe('FeedExperience interactions', () => {
     expect(screen.getByText('Special coffee discount today')).toBeInTheDocument();
     expect(screen.getByText(messages.feed.businessBadge)).toBeInTheDocument();
   });
+
+  it('shows the selected interest on a post card', async () => {
+    vi.mocked(fetchFeed).mockResolvedValue({
+      posts: [
+        post({
+          interest: {
+            publicId: '00000000-0000-4000-8000-000000000099',
+            slug: 'hiking',
+            name: 'Hiking',
+          },
+        }),
+      ],
+      nextCursor: null,
+    });
+    render(<FeedExperience messages={messages} locale="en" user={user} />);
+    expect(await screen.findByText('Hiking')).toBeInTheDocument();
+  });
+
+  it.each([3, 6, 8])('shows the authoritative daily allowance %i', async (limit) => {
+    vi.mocked(fetchFeed).mockResolvedValue({ posts: [], nextCursor: null });
+    vi.mocked(fetchPostEligibility).mockResolvedValue({
+      canPost: true,
+      reason: null,
+      postingWindowDays: 3,
+      maxPostsPerEvent: 3,
+      maxFeedPostsPerEvent: 2,
+      events: [],
+      interests: [
+        { publicId: '00000000-0000-4000-8000-000000000099', slug: 'hiking', name: 'Hiking' },
+      ],
+      interestPostsToday: 1,
+      interestPostsDailyLimit: limit,
+    });
+    render(<FeedExperience messages={messages} locale="en" user={user} />);
+    expect(
+      await screen.findByText(
+        messages.feed.composeRemainingInterestPosts
+          .replace('{remaining}', String(limit - 1))
+          .replace('{max}', String(limit)),
+      ),
+    ).toBeInTheDocument();
+  });
 });

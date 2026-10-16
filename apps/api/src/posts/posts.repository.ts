@@ -36,7 +36,6 @@ import {
   EVENT_FEED_QUOTA_LIMIT,
   EVENT_POST_QUOTA_LIMIT,
   EVENT_POSTING_WINDOW_MS,
-  INTEREST_POST_DAILY_LIMIT,
   postingClosesAt,
   remainingEventFeedPosts,
   remainingEventPosts,
@@ -74,6 +73,9 @@ export interface PostRow {
   eventPublicId: string | null;
   eventSlug: string | null;
   eventTitle: string | null;
+  interestPublicId: string | null;
+  interestSlug: string | null;
+  interestName: string | null;
   showInFeed: boolean;
   username: string;
   firstName: string;
@@ -721,7 +723,24 @@ export class PostsRepository {
         ),
       );
     const count = Number(todayRows[0]?.count ?? 0);
-    return { interestId: interest.id, eligible: count < INTEREST_POST_DAILY_LIMIT };
+    const dailyLimit = await this.interestPostingDailyLimit(userId, tx);
+    return { interestId: interest.id, eligible: count < dailyLimit };
+  }
+
+  async interestPostingDailyLimit(
+    userId: string,
+    tx: Tx | DatabaseClient['db'] = this.database.db,
+  ) {
+    const rows = await tx.execute(sql`
+      select case when exists (
+        select 1 from user_premium_subscriptions ups
+        where ups.user_id = ${userId}::uuid and ups.status = 'active'
+          and ups.starts_at <= now() and ups.expires_at > now()
+      ) then premium_interest_post_daily_limit else standard_interest_post_daily_limit end as daily_limit
+      from premium_entitlement_settings where id = true
+    `);
+    if (!rows[0]) throw new Error('Interest posting settings unavailable');
+    return Number(rows[0].daily_limit);
   }
 
   async listUserInterestOptions(
@@ -742,7 +761,7 @@ export class PostsRepository {
 
   async countInterestPostsToday(userId: string): Promise<number> {
     const dayStart = new Date();
-    dayStart.setHours(0, 0, 0, 0);
+    dayStart.setUTCHours(0, 0, 0, 0);
     const rows = await this.database.db
       .select({ count: sql<number>`count(*)::int` })
       .from(posts)
@@ -1687,6 +1706,9 @@ export class PostsRepository {
         eventPublicId: events.publicId,
         eventSlug: events.slug,
         eventTitle: events.title,
+        interestPublicId: interests.publicId,
+        interestSlug: interests.slug,
+        interestName: interests.name,
         showInFeed: posts.showInFeed,
         username: userProfiles.username,
         firstName: userProfiles.firstName,
@@ -1718,6 +1740,7 @@ export class PostsRepository {
       .innerJoin(provinces, eq(provinces.id, posts.provinceId))
       .leftJoin(districts, eq(districts.id, posts.districtId))
       .leftJoin(events, eq(events.id, posts.eventId))
+      .leftJoin(interests, eq(interests.id, posts.interestId))
       .leftJoin(
         organizationProfiles,
         eq(organizationProfiles.organizationId, posts.organizationId),
@@ -1761,6 +1784,17 @@ export class PostsRepository {
   }
 
   private visibleWhere(scope: ViewerScope, mode: 'feed' | 'read' | 'group_read' | 'interact') {
+    const interestAudience = or(
+      isNull(posts.interestId),
+      eq(posts.authorUserId, scope.userId),
+      sql`EXISTS (
+        SELECT 1 FROM ${userInterests}
+        INNER JOIN ${interests} ON ${interests.id} = ${userInterests.interestId}
+        WHERE ${userInterests.userId} = ${scope.userId}::uuid
+          AND ${userInterests.interestId} = ${posts.interestId}
+          AND ${interests.active} = true
+      )`,
+    );
     const notBlocked = sql`NOT EXISTS (
       SELECT 1 FROM user_blocks ub
       WHERE (ub.blocker_user_id = ${scope.userId}::uuid AND ub.blocked_user_id = posts.author_user_id)
@@ -1772,6 +1806,7 @@ export class PostsRepository {
         eq(posts.status, 'published'),
         lte(posts.publishedAt, new Date()),
         notBlocked,
+        interestAudience,
         or(
           // 1. Eligible Member posts in the viewer's province (all districts)
           and(
@@ -1818,12 +1853,18 @@ export class PostsRepository {
     }
 
     if (mode === 'group_read') {
-      return and(eq(posts.status, 'published'), sql`${posts.groupId} IS NOT NULL`, notBlocked);
+      return and(
+        eq(posts.status, 'published'),
+        sql`${posts.groupId} IS NOT NULL`,
+        notBlocked,
+        interestAudience,
+      );
     }
 
     return and(
       eq(posts.status, 'published'),
       notBlocked,
+      interestAudience,
       or(
         isNull(posts.groupId),
         mode === 'interact'

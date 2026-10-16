@@ -288,7 +288,7 @@ describe('API posts integration technical acceptance', () => {
     expect(post.media).toHaveLength(0);
   });
 
-  it('offers one daily interest post without an event, persists profile selection and enforces concurrent quota', async () => {
+  it('offers three daily interest posts, persists profile selection and enforces concurrent quota and audience', async () => {
     const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId, 'FreePost', false);
     const suffix = unique().username.replaceAll('_', '-');
     const [category] = await created.db.sql`
@@ -329,26 +329,52 @@ describe('API posts integration technical acceptance', () => {
       canPost: true,
       events: [],
       interestPostsToday: 0,
-      interestPostsDailyLimit: 1,
+      interestPostsDailyLimit: 3,
     });
     expect(
       before.body.interests.map((interest: { publicId: string }) => interest.publicId),
     ).toEqual([second]);
-    const responses = await Promise.all(
-      [1, 2].map((index) =>
-        user.agent
-          .post('/api/v1/posts')
-          .set('Origin', ORIGIN)
-          .send({
-            body: `Free interest post ${index}`,
-            scope: 'district',
-            visibility: 'same_city',
-            interestPublicId: second,
-            showInFeed: true,
-          }),
-      ),
-    );
-    expect(responses.map((response) => response.status).sort()).toEqual([201, 403]);
+    expect(
+      (
+        await user.agent.post('/api/v1/posts').set('Origin', ORIGIN).send({
+          body: 'Unselected interest',
+          scope: 'district',
+          visibility: 'same_city',
+          interestPublicId: first,
+        })
+      ).status,
+    ).toBe(403);
+    const mediaToken = await uploadImage(user.agent);
+    const firstResponse = await user.agent
+      .post('/api/v1/posts')
+      .set('Origin', ORIGIN)
+      .send({
+        body: 'Interest media post',
+        scope: 'district',
+        visibility: 'same_city',
+        interestPublicId: second,
+        mediaTokens: [mediaToken],
+        showInFeed: true,
+      });
+    expect(firstResponse.status).toBe(201);
+    const responses = [
+      firstResponse,
+      ...(await Promise.all(
+        [2, 3, 4].map((index) =>
+          user.agent
+            .post('/api/v1/posts')
+            .set('Origin', ORIGIN)
+            .send({
+              body: `Free interest post ${index}`,
+              scope: 'district',
+              visibility: 'same_city',
+              interestPublicId: second,
+              showInFeed: true,
+            }),
+        ),
+      )),
+    ];
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 201, 201, 403]);
     expect(responses.find((response) => response.status === 403)?.body.code).toBe(
       'INTEREST_POST_DAILY_LIMIT_EXCEEDED',
     );
@@ -356,9 +382,213 @@ describe('API posts integration technical acceptance', () => {
     expect(after.status).toBe(200);
     expect(after.body).toMatchObject({
       canPost: false,
-      interestPostsToday: 1,
-      interestPostsDailyLimit: 1,
+      interestPostsToday: 3,
+      interestPostsDailyLimit: 3,
     });
+    const post = responses.find((response) => response.status === 201)!.body.post;
+    expect(post.interest).toMatchObject({ publicId: second, name: 'Music' });
+    const [authorProfile] = await created.db
+      .sql`select username from user_profiles where user_id=${user.userId}`;
+    const reader = await signedInAt(
+      antalyaProvinceId,
+      muratpasaDistrictId,
+      'InterestReader',
+      false,
+    );
+    expect((await user.agent.get(`/api/v1/posts/${post.publicId}`)).status).toBe(200);
+    expect((await reader.agent.get(`/api/v1/posts/${post.publicId}`)).status).toBe(404);
+    expect((await reader.agent.get(post.media[0].url)).status).toBe(404);
+    const hiddenProfile = await reader.agent.get(
+      `/api/v1/posts/profile/${authorProfile!.username}`,
+    );
+    expect(hiddenProfile.status).toBe(200);
+    expect(hiddenProfile.body.posts.map((item: PostResponse) => item.publicId)).not.toContain(
+      post.publicId,
+    );
+    const deniedLike = await reader.agent
+      .post(`/api/v1/posts/${post.publicId}/like`)
+      .set('Origin', ORIGIN);
+    expect(deniedLike.status).toBe(404);
+    const deniedComments = await reader.agent.get(`/api/v1/posts/${post.publicId}/comments`);
+    expect(deniedComments.status).toBe(404);
+    const hiddenFeed = await reader.agent.get('/api/v1/feed?limit=30');
+    expect(hiddenFeed.status).toBe(200);
+    expect(hiddenFeed.body.posts.map((item: PostResponse) => item.publicId)).not.toContain(
+      post.publicId,
+    );
+    expect(
+      (
+        await reader.agent
+          .put('/api/v1/survey/interests')
+          .set('Origin', ORIGIN)
+          .send({ interestPublicIds: [first] })
+      ).status,
+    ).toBe(200);
+    expect((await reader.agent.get(`/api/v1/posts/${post.publicId}`)).status).toBe(404);
+    expect(
+      (
+        await reader.agent
+          .put('/api/v1/survey/interests')
+          .set('Origin', ORIGIN)
+          .send({ interestPublicIds: [second] })
+      ).status,
+    ).toBe(200);
+    expect((await reader.agent.get(`/api/v1/posts/${post.publicId}`)).status).toBe(200);
+    const visibleFeed = await reader.agent.get('/api/v1/feed?limit=30');
+    expect(visibleFeed.status).toBe(200);
+    expect(visibleFeed.body.posts.map((item: PostResponse) => item.publicId)).toContain(
+      post.publicId,
+    );
+    expect((await reader.agent.get(post.media[0].url)).status).toBe(200);
+    const visibleProfile = await reader.agent.get(
+      `/api/v1/posts/profile/${authorProfile!.username}`,
+    );
+    expect(visibleProfile.status).toBe(200);
+    expect(visibleProfile.body.posts.map((item: PostResponse) => item.publicId)).toContain(
+      post.publicId,
+    );
+    expect(
+      (
+        await reader.agent
+          .put('/api/v1/survey/interests')
+          .set('Origin', ORIGIN)
+          .send({ interestPublicIds: [first] })
+      ).status,
+    ).toBe(200);
+    expect((await reader.agent.get(`/api/v1/posts/${post.publicId}`)).status).toBe(404);
+    await user.agent
+      .put('/api/v1/survey/interests')
+      .set('Origin', ORIGIN)
+      .send({ interestPublicIds: [first, second] });
+    expect(
+      (
+        await user.agent.post('/api/v1/posts').set('Origin', ORIGIN).send({
+          body: 'Different interest, same daily quota',
+          scope: 'district',
+          visibility: 'same_city',
+          interestPublicId: first,
+        })
+      ).status,
+    ).toBe(403);
+    await created.db
+      .sql`update posts set created_at=date_trunc('day',now() at time zone 'UTC') at time zone 'UTC' - interval '1 second' where author_user_id=${user.userId}`;
+    const nextDay = await user.agent.get('/api/v1/posts/eligibility');
+    expect(nextDay.body).toMatchObject({
+      canPost: true,
+      interestPostsToday: 0,
+      interestPostsDailyLimit: 3,
+    });
+  });
+
+  it('applies premium and super-admin configured daily interest allowances immediately', async () => {
+    const standard = await signedInAt(
+      antalyaProvinceId,
+      muratpasaDistrictId,
+      'StandardQuota',
+      false,
+    );
+    const premium = await signedInAt(antalyaProvinceId, muratpasaDistrictId, 'PremiumQuota', false);
+    const admin = await signedInAt(antalyaProvinceId, muratpasaDistrictId, 'QuotaAdmin', false);
+    await grantAdminRole(admin.userId, 'super_admin');
+    const [plan] = await created.db.sql`select id from premium_plans limit 1`;
+    await created.db.sql`insert into user_premium_subscriptions
+      (user_id,plan_id,status,starts_at,expires_at,grant_source,granted_by_user_id,grant_reason)
+      values (${premium.userId},${plan!.id},'active',now()-interval '2 days',now()+interval '1 day','admin',${admin.userId},'Quota test fixture')`;
+    const settings = await admin.agent.get('/api/v1/admin/premium/settings');
+    expect(settings.status).toBe(200);
+    expect(settings.body.settings).toMatchObject({
+      standardInterestPostDailyLimit: 3,
+      premiumInterestPostDailyLimit: 6,
+    });
+    expect(
+      (await standard.agent.get('/api/v1/posts/eligibility')).body.interestPostsDailyLimit,
+    ).toBe(3);
+    expect(
+      (await premium.agent.get('/api/v1/posts/eligibility')).body.interestPostsDailyLimit,
+    ).toBe(6);
+    const [premiumInterest] = await created.db
+      .sql`select id,public_id from interests where active=true limit 1`;
+    await created.db
+      .sql`insert into user_interests (user_id,interest_id) values (${premium.userId},${premiumInterest!.id}) on conflict do nothing`;
+    const premiumResponses = await Promise.all(
+      Array.from({ length: 7 }, (_, index) =>
+        premium.agent
+          .post('/api/v1/posts')
+          .set('Origin', ORIGIN)
+          .send({
+            body: `Premium interest post ${index}`,
+            scope: 'district',
+            visibility: 'same_city',
+            interestPublicId: premiumInterest!.public_id,
+          }),
+      ),
+    );
+    expect(premiumResponses.map((response) => response.status).sort()).toEqual([
+      201, 201, 201, 201, 201, 201, 403,
+    ]);
+    await created.db
+      .sql`update posts set created_at=date_trunc('day',now() at time zone 'UTC') at time zone 'UTC' - interval '1 second' where author_user_id=${premium.userId}`;
+    const payload = { standardInterestPostDailyLimit: 0, premiumInterestPostDailyLimit: 2 };
+    expect(
+      (
+        await standard.agent
+          .patch('/api/v1/admin/premium/settings')
+          .set('Origin', ORIGIN)
+          .send(payload)
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await admin.agent
+          .patch('/api/v1/admin/premium/settings')
+          .set('Origin', ORIGIN)
+          .send({ standardInterestPostDailyLimit: -1 })
+      ).status,
+    ).toBe(400);
+    try {
+      const updated = await admin.agent
+        .patch('/api/v1/admin/premium/settings')
+        .set('Origin', ORIGIN)
+        .send(payload);
+      expect(updated.status).toBe(200);
+      expect(updated.body.settings).toMatchObject(payload);
+      const [interest] = await created.db
+        .sql`select id,public_id from interests where active=true limit 1`;
+      for (const member of [standard, premium]) {
+        await created.db
+          .sql`insert into user_interests (user_id,interest_id) values (${member.userId},${interest!.id}) on conflict do nothing`;
+      }
+      const standardEligibility = await standard.agent.get('/api/v1/posts/eligibility');
+      expect(standardEligibility.body).toMatchObject({
+        canPost: false,
+        interestPostsDailyLimit: 0,
+      });
+      expect(
+        (await premium.agent.get('/api/v1/posts/eligibility')).body.interestPostsDailyLimit,
+      ).toBe(2);
+      const create = (member: SignedInUser) =>
+        member.agent.post('/api/v1/posts').set('Origin', ORIGIN).send({
+          body: 'Configured quota',
+          scope: 'district',
+          visibility: 'same_city',
+          interestPublicId: interest!.public_id,
+        });
+      expect((await create(standard)).status).toBe(403);
+      expect((await create(premium)).status).toBe(201);
+      expect((await create(premium)).status).toBe(201);
+      expect((await create(premium)).status).toBe(403);
+      await created.db
+        .sql`update user_premium_subscriptions set expires_at=now()-interval '1 day' where user_id=${premium.userId}`;
+      expect(
+        (await premium.agent.get('/api/v1/posts/eligibility')).body.interestPostsDailyLimit,
+      ).toBe(0);
+      const audit = await created.db
+        .sql`select id from admin_audit_events where actor_user_id=${admin.userId} and action='premium.settings.update'`;
+      expect(audit.length).toBeGreaterThan(0);
+    } finally {
+      await created.db
+        .sql`update premium_entitlement_settings set standard_interest_post_daily_limit=3,premium_interest_post_daily_limit=6 where id=true`;
+    }
   });
 
   it('1a. denies feed post creation without a verified event check-in', async () => {

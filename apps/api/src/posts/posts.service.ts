@@ -254,7 +254,7 @@ export class PostsService {
             throw postError(
               'INTEREST_POST_DAILY_LIMIT_EXCEEDED',
               HttpStatus.FORBIDDEN,
-              'Daily free interest post limit exceeded (1 per day)',
+              'Daily free interest post allowance unavailable or exhausted',
             );
           }
           interestId = quota.interestId;
@@ -643,12 +643,13 @@ export class PostsService {
       throw error;
     }
     const events = await this.posts.listEligiblePostingEvents(userId, new Date());
-    const [interests, interestPostsToday] = await Promise.all([
+    const [interests, interestPostsToday, interestPostsDailyLimit] = await Promise.all([
       this.posts.listUserInterestOptions(userId),
       this.posts.countInterestPostsToday(userId),
+      this.posts.interestPostingDailyLimit(userId),
     ]);
     const canUseInterestAllowance =
-      interests.length > 0 && interestPostsToday < INTEREST_POST_DAILY_LIMIT;
+      interests.length > 0 && interestPostsToday < interestPostsDailyLimit;
     return {
       canPost: events.length > 0 || canUseInterestAllowance,
       reason: events.length > 0 || canUseInterestAllowance ? null : 'event_attendance_required',
@@ -670,7 +671,7 @@ export class PostsService {
       })),
       interests,
       interestPostsToday,
-      interestPostsDailyLimit: INTEREST_POST_DAILY_LIMIT,
+      interestPostsDailyLimit,
     };
   }
 
@@ -1220,6 +1221,10 @@ function toPost(
             slug: row.eventSlug,
             title: row.eventTitle,
           }
+        : null,
+    interest:
+      row.interestPublicId && row.interestSlug && row.interestName
+        ? { publicId: row.interestPublicId, slug: row.interestSlug, name: row.interestName }
         : null,
     showInFeed: row.showInFeed,
     boosted,

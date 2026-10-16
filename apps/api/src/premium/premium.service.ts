@@ -265,22 +265,36 @@ export class PremiumService {
       standardPostMediaLimit: settings.standard_post_media_limit,
       premiumPostMediaLimit: settings.premium_post_media_limit,
       showcaseEnabled: settings.showcase_enabled,
+      standardInterestPostDailyLimit: settings.standard_interest_post_daily_limit,
+      premiumInterestPostDailyLimit: settings.premium_interest_post_daily_limit,
     };
   }
 
   async updateSettings(actorUserId: string, input: UpdatePremiumSettings) {
     await this.assertSuperAdmin(actorUserId);
-    await this.database.sql`
+    await this.database.sql.begin(async (sql) => {
+      const [before] =
+        await sql`select * from premium_entitlement_settings where id = true for update`;
+      await sql`
       update premium_entitlement_settings set
         standard_group_creation_limit = coalesce(${input.standardGroupCreationLimit ?? null}, standard_group_creation_limit),
         premium_group_creation_limit = coalesce(${input.premiumGroupCreationLimit ?? null}, premium_group_creation_limit),
         standard_post_media_limit = coalesce(${input.standardPostMediaLimit ?? null}, standard_post_media_limit),
         premium_post_media_limit = coalesce(${input.premiumPostMediaLimit ?? null}, premium_post_media_limit),
         showcase_enabled = coalesce(${input.showcaseEnabled ?? null}, showcase_enabled),
+        standard_interest_post_daily_limit = coalesce(${input.standardInterestPostDailyLimit ?? null}, standard_interest_post_daily_limit),
+        premium_interest_post_daily_limit = coalesce(${input.premiumInterestPostDailyLimit ?? null}, premium_interest_post_daily_limit),
         updated_by_user_id = ${actorUserId},
         updated_at = now()
       where id = true
     `;
+      await sql`
+        insert into admin_audit_events (actor_user_id, action, target_type, metadata, province_id, district_id)
+        values (${actorUserId}, 'premium.settings.update', 'premium_settings',
+          ${JSON.stringify({ before, changes: input })}::jsonb,
+          ${auditScopeColumns(sql, actorUserId)})
+      `;
+    });
     return this.settings();
   }
 
@@ -336,11 +350,13 @@ export class PremiumService {
           standard_post_media_limit: number;
           premium_post_media_limit: number;
           showcase_enabled: boolean;
+          standard_interest_post_daily_limit: number;
+          premium_interest_post_daily_limit: number;
         }[]
       >`
         select standard_group_creation_limit, premium_group_creation_limit,
           standard_post_media_limit, premium_post_media_limit,
-          showcase_enabled
+          showcase_enabled, standard_interest_post_daily_limit, premium_interest_post_daily_limit
         from premium_entitlement_settings where id = true
       `
     )[0]!;
