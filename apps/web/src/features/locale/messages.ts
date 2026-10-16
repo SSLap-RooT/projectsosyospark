@@ -102,6 +102,8 @@ export interface Messages {
     composeTitle: string;
     composeSelectEvent: string;
     composeSelectInterest: string;
+    composeScrollPrevious: string;
+    composeScrollNext: string;
     composeInterestSetup: string;
     composeManageInterests: string;
     composeInterestBack: string;
@@ -825,13 +827,15 @@ const tr: Messages = {
     composerOpen: 'Ne paylaşmak istersin?',
     composeTitle: 'Paylaşım Yap',
     composeSelectEvent: 'Paylaşım yapılacak etkinlik:',
-    composeSelectInterest: 'İlgi alanınla serbest paylaşım:',
+    composeSelectInterest: 'Serbest paylaşım',
+    composeScrollPrevious: 'Önceki ilgi alanları',
+    composeScrollNext: 'Sonraki ilgi alanları',
     composeInterestSetup: 'Serbest paylaşım yapmak için profilinden bir ilgi alanı seç.',
-    composeManageInterests: 'İlgi alanlarını düzenle',
+    composeManageInterests: 'İlgi alanlarım',
     composeInterestBack: 'İlgi alanını değiştir',
     composeInterestPlaceholder: 'Bu ilgi alanıyla ilgili ne paylaşmak istiyorsun?',
     composeRemainingPosts: '{remaining} / {max} paylaşım hakkın kaldı',
-    composeRemainingInterestPosts: '{remaining} / {max} ilgi alanı paylaşım hakkın kaldı',
+    composeRemainingInterestPosts: '{remaining} / {max} günlük hakkın kaldı',
     composeRemainingFeed: '{remaining} / {max} Ana Akış hakkın kaldı',
     composeShowInFeed: 'Ana Akışta da göster',
     composeFeedQuotaUsed: 'Bu etkinlik için 2 Ana Akış paylaşım hakkını kullandın.',
@@ -1695,7 +1699,9 @@ const en: Messages = {
     composerOpen: 'What would you like to share?',
     composeTitle: 'Create post',
     composeSelectEvent: 'Event to post about:',
-    composeSelectInterest: 'Free post with your interest:',
+    composeSelectInterest: 'Free post',
+    composeScrollPrevious: 'Previous interests',
+    composeScrollNext: 'Next interests',
     composeInterestSetup: 'Select an interest in your profile to publish a free post.',
     composeManageInterests: 'Manage interests',
     composeInterestBack: 'Change interest',
@@ -2561,7 +2567,9 @@ const de: Messages = {
     composerOpen: 'Was möchtest du teilen?',
     composeTitle: 'Beitrag erstellen',
     composeSelectEvent: 'Veranstaltung für den Beitrag:',
-    composeSelectInterest: 'Freier Beitrag mit deinem Interesse:',
+    composeSelectInterest: 'Freier Beitrag',
+    composeScrollPrevious: 'Vorherige Interessen',
+    composeScrollNext: 'Nächste Interessen',
     composeInterestSetup: 'Wähle in deinem Profil ein Interesse für einen freien Beitrag aus.',
     composeManageInterests: 'Interessen bearbeiten',
     composeInterestBack: 'Interesse ändern',

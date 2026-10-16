@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ComponentProps } from 'react';
 import type { SessionUser } from '@sosyospark/contracts';
 import { postEligibilityResponseSchema } from '@sosyospark/contracts';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -9,13 +9,16 @@ import { updateProfile } from '../auth/api';
 import type * as AuthApi from '../auth/api';
 import { fetchMemberInterests, updateMemberInterests } from '../survey/survey-api';
 import type { PostComposerProps } from './post-composer';
-import { createPost } from './feed-api';
+import { createPost, fetchPostEligibility } from './feed-api';
 import { EventFeedComposer } from './event-feed-composer';
+import { ComposeProvider, useCompose } from './compose-sheet';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('next/link', () => ({
-  default: ({ href, children }: { href: string; children: ReactNode }) => (
-    <a href={href}>{children}</a>
+  default: ({ href, children, ...props }: ComponentProps<'a'>) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
   ),
 }));
 vi.mock('../survey/survey-api', () => ({
@@ -26,7 +29,11 @@ vi.mock('../auth/api', async (original) => ({
   ...(await original<typeof AuthApi>()),
   updateProfile: vi.fn(),
 }));
-vi.mock('./feed-api', () => ({ createPost: vi.fn(), uploadPostMedia: vi.fn() }));
+vi.mock('./feed-api', () => ({
+  createPost: vi.fn(),
+  uploadPostMedia: vi.fn(),
+  fetchPostEligibility: vi.fn(),
+}));
 vi.mock('./post-composer', () => ({
   PostComposer: ({ placeholder, onSubmit }: PostComposerProps) => (
     <button
@@ -130,6 +137,24 @@ beforeEach(() => {
 });
 
 describe('daily free posting entry point', () => {
+  it('shows one quota for all interests and scrolls the list in both directions', () => {
+    composer(eligibility([hiking, music]));
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+    const list = screen.getByRole('list', { name: messages.feed.composeSelectInterest });
+    const scrollBy = vi.fn();
+    Object.defineProperty(list, 'scrollBy', { value: scrollBy });
+    const media = vi
+      .spyOn(window, 'matchMedia')
+      .mockReturnValue({ matches: false } as MediaQueryList);
+    fireEvent.click(screen.getByRole('button', { name: messages.feed.composeScrollNext }));
+    expect(scrollBy).toHaveBeenLastCalledWith({ left: 160, behavior: 'smooth' });
+    fireEvent.click(screen.getByRole('button', { name: messages.feed.composeScrollPrevious }));
+    expect(scrollBy).toHaveBeenLastCalledWith({ left: -160, behavior: 'smooth' });
+    media.mockReturnValue({ matches: true } as MediaQueryList);
+    fireEvent.click(screen.getByRole('button', { name: messages.feed.composeScrollNext }));
+    expect(scrollBy).toHaveBeenLastCalledWith({ left: 160, behavior: 'instant' });
+    media.mockRestore();
+  });
   it('shows the daily allowance and profile setup even with no event or selected interest', () => {
     composer(eligibility([]));
     expect(screen.getByRole('status')).toHaveTextContent('1 / 1');
@@ -157,6 +182,55 @@ describe('daily free posting entry point', () => {
     composer(eligibility([hiking], 1));
     expect(screen.getByRole('status')).toHaveTextContent('0 / 1');
     expect(screen.getByRole('button', { name: /Doğa yürüyüşü/ })).toBeDisabled();
+  });
+});
+
+function OpenMobileComposer() {
+  const compose = useCompose();
+  return <button onClick={() => compose?.openCompose()}>Open mobile composer</button>;
+}
+
+describe('mobile free posting', () => {
+  function openMobile(value = eligibility()) {
+    vi.mocked(fetchPostEligibility).mockResolvedValue(value);
+    render(
+      <ComposeProvider messages={messages} locale="tr" user={user}>
+        <OpenMobileComposer />
+      </ComposeProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open mobile composer' }));
+  }
+  it('offers interests without events and submits a free post from the mobile sheet', async () => {
+    openMobile();
+    fireEvent.click(await screen.findByRole('button', { name: hiking.name }));
+    expect(screen.queryByText(messages.feed.composeEmptyTitle)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: messages.feed.composeInterestPlaceholder }));
+    await waitFor(() =>
+      expect(createPost).toHaveBeenCalledWith(
+        expect.objectContaining({ interestPublicId: hiking.publicId, showInFeed: true }),
+      ),
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+  it('disables exhausted interests in the mobile sheet too', async () => {
+    openMobile(eligibility([hiking], 1));
+    expect(await screen.findByRole('button', { name: hiking.name })).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('0 / 1');
+  });
+  it('returns from an interest composer to the list', async () => {
+    openMobile();
+    fireEvent.click(await screen.findByRole('button', { name: hiking.name }));
+    fireEvent.click(screen.getByRole('button', { name: messages.feed.composeBack }));
+    expect(screen.getByRole('button', { name: hiking.name })).toBeInTheDocument();
+  });
+  it('closes the sheet when navigating to interest management', async () => {
+    openMobile();
+    const link = await screen.findByRole('link', { name: messages.feed.composeManageInterests });
+    expect(link).toHaveAttribute('href', '/profil/duzenle');
+    // Avoid jsdom navigation; the click handler should still close the modal.
+    link.addEventListener('click', (event) => event.preventDefault());
+    fireEvent.click(link);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
 
