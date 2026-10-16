@@ -168,7 +168,7 @@ describe('API natural attendance', () => {
     `;
   }
 
-  it('registered member can mark present inside the attendance window', async () => {
+  it('registered member can mark present inside the attendance window without unlocking event posting', async () => {
     const owner = await signedInAt('own');
     const admin = await signedInAt('adm');
     await makeSuperAdmin(admin.userId);
@@ -191,7 +191,16 @@ describe('API natural attendance', () => {
     expect(await attendanceRows(event.publicId)).toHaveLength(1);
 
     const eligibility = await member.agent.get('/api/v1/posts/eligibility');
-    expect(eligibility.body.canPost).toBe(true);
+    expect(eligibility.status).toBe(200);
+    expect(eligibility.body.canPost).toBe(false);
+    expect(eligibility.body.events).toEqual([]);
+
+    const post = await member.agent
+      .post('/api/v1/posts')
+      .set('Origin', ORIGIN)
+      .send({ scope: 'district', eventPublicId: event.publicId, body: 'Not verified yet' });
+    expect(post.status).toBe(403);
+    expect(post.body.code).toBe('POSTING_EVENT_ATTENDANCE_REQUIRED');
   });
 
   it('forbids present before the window, after close, without registration, and when cancelled', async () => {
@@ -268,6 +277,13 @@ describe('API natural attendance', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.attendance_level).toBe('verified');
     expect(['event_code', 'event_qr']).toContain(rows[0]?.verification_source);
+
+    const eligibility = await member.agent.get('/api/v1/posts/eligibility');
+    expect(eligibility.status).toBe(200);
+    expect(eligibility.body.canPost).toBe(true);
+    expect(eligibility.body.events).toEqual(
+      expect.arrayContaining([expect.objectContaining({ publicId: event.publicId })]),
+    );
   });
 
   it('lets the organizer confirm own participants and forbids another organizer', async () => {
