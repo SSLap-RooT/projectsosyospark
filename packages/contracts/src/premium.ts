@@ -69,17 +69,24 @@ export const updatePremiumSettingsSchema = z
     premiumGroupCreationLimit: z.number().int().min(0).optional(),
     standardPostMediaLimit: z.number().int().min(0).max(4).optional(),
     premiumPostMediaLimit: z.number().int().min(0).max(4).optional(),
+    standardInterestPostDailyLimit: z.number().int().min(0).max(1000).optional(),
+    premiumInterestPostDailyLimit: z.number().int().min(0).max(1000).optional(),
     showcaseEnabled: z.boolean().optional(),
   })
   .strict();
 
 export const premiumSettingsResponseSchema = z.object({
-  settings: premiumEntitlementSummarySchema.omit({
-    isPremium: true,
-    premiumExpiresAt: true,
-    groupCreationLimit: true,
-    postMediaLimit: true,
-  }),
+  settings: premiumEntitlementSummarySchema
+    .omit({
+      isPremium: true,
+      premiumExpiresAt: true,
+      groupCreationLimit: true,
+      postMediaLimit: true,
+    })
+    .extend({
+      standardInterestPostDailyLimit: z.number().int().nonnegative(),
+      premiumInterestPostDailyLimit: z.number().int().nonnegative(),
+    }),
 });
 
 export const updatePremiumPlanSchema = z

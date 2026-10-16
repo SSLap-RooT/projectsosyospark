@@ -1768,6 +1768,19 @@
   flex: 0 0 auto;
 }
 
+.post__interest-tag {
+  min-width: 0;
+  max-width: 100%;
+  padding-block: 0.25rem;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.post__interest-tag::before {
+  flex-shrink: 0;
+}
+
 .post__entity-tags {
   display: flex;
   flex-wrap: wrap;

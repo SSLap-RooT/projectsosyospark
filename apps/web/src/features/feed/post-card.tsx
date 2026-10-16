@@ -236,6 +236,11 @@ export function PostCard({
           <Link href={eventPath(locale, current.event.slug)}>{current.event.title}</Link>
         </div>
       ) : null}
+      {current.interest ? (
+        <div className="post__context">
+          <span className="ss-tag post__interest-tag">{current.interest.name}</span>
+        </div>
+      ) : null}
 
       <header className="post__head">
         <UserAvatar name={authorName} src={authorAvatar} size="md" href={authorHref} />

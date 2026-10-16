@@ -1369,6 +1369,8 @@ function PremiumAdminView({ locale }: { locale: Locale }) {
           premiumGroupCreationLimit: Number(form.get('premiumGroupCreationLimit')),
           standardPostMediaLimit: Number(form.get('standardPostMediaLimit')),
           premiumPostMediaLimit: Number(form.get('premiumPostMediaLimit')),
+          standardInterestPostDailyLimit: Number(form.get('standardInterestPostDailyLimit')),
+          premiumInterestPostDailyLimit: Number(form.get('premiumInterestPostDailyLimit')),
         }),
       );
       setNotice(t.saved);
@@ -1444,6 +1446,28 @@ function PremiumAdminView({ locale }: { locale: Locale }) {
                     max={4}
                     defaultValue={settings.premiumPostMediaLimit}
                     suppressHydrationWarning
+                  />
+                </label>
+                <label className="ss-label">
+                  {t.standardInterestPosts}
+                  <input
+                    name="standardInterestPostDailyLimit"
+                    type="number"
+                    min={0}
+                    max={1000}
+                    required
+                    defaultValue={settings.standardInterestPostDailyLimit}
+                  />
+                </label>
+                <label className="ss-label">
+                  {t.premiumInterestPosts}
+                  <input
+                    name="premiumInterestPostDailyLimit"
+                    type="number"
+                    min={0}
+                    max={1000}
+                    required
+                    defaultValue={settings.premiumInterestPostDailyLimit}
                   />
                 </label>
               </div>
