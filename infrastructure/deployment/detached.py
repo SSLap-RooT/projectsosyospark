@@ -431,7 +431,9 @@ class FirstProduction(deploy.Production):
         self.result_log = None
 
     def release_policy(self, old):
-        return self.phase('release_classification', self._release_policy, old)
+        policy = self.phase('release_classification', self._release_policy, old)
+        self.selected_services = policy['services']
+        return policy
 
     def _provenance(self, path, label):
         """Read one immutable {source_manifest, source_fingerprint} record."""
@@ -607,10 +609,13 @@ class FirstProduction(deploy.Production):
                 if not preflight_only:
                     raise
 
-        self.deployment_snapshot = gate('seal_inventory_identity_snapshot', snapshot.capture, BASE, old)
+        self.runtime_releases = gate('runtime_layout', snapshot.runtime_layout, BASE, old)
+        self.deployment_snapshot = gate('seal_inventory_identity_snapshot', snapshot.capture,
+                                        BASE, old, self.runtime_releases)
         gate('resource_gate', resource_gate, self.event)
         for kind in deploy.SERVICES:
-            gate('preflight_' + kind, strict_health, kind, old)
+            gate('preflight_' + kind, strict_health, kind,
+                 (self.runtime_releases or {}).get(kind, old))
         gate('rollback_current_immutable', validate_candidate, old)
         gate('rollback_live_environment', self.capture_rollback_evidence, old)
         gate('shared_env_validation', deploy.env_check)
@@ -640,7 +645,7 @@ class FirstProduction(deploy.Production):
         if not hasattr(self, 'deployment_snapshot'):
             return
         try:
-            if snapshot.capture(BASE, self.old_current) != self.deployment_snapshot:
+            if snapshot.capture(BASE, self.old_current, self.runtime_releases) != self.deployment_snapshot:
                 raise ValueError('Concurrent/manual state change')
         except Exception:
             if hasattr(self, 'deployment_state'):
@@ -649,8 +654,9 @@ class FirstProduction(deploy.Production):
             raise ValueError('CONCURRENT_STATE_CHANGE: HARD STOP') from None
 
     def capture_rollback_evidence(self, old):
-        samples = {kind: deploy.worker_sample(old) if kind == 'worker' else
-                   runtime_sample(kind, old) for kind in deploy.SERVICES}
+        layout = getattr(self, 'runtime_releases', {kind: old for kind in deploy.SERVICES})
+        samples = {kind: deploy.worker_sample(app) if kind == 'worker' else
+                   runtime_sample(kind, app) for kind, app in layout.items()}
         environment = runtime_environment(old, samples)
         seal = hashlib.sha256((old.parent / 'validated.json').read_bytes()).digest()
         self.rollback_evidence = (old, seal, environment, samples)
@@ -734,10 +740,11 @@ class FirstProduction(deploy.Production):
             if old != self.old_current or (BASE / 'current').resolve() != old:
                 raise ValueError('OLD_CURRENT changed before cutover')
             self.rollback_validate(old)
-            for kind in deploy.SERVICES:
-                strict_health(kind, old)
-            samples = {kind: deploy.worker_sample(old) if kind == 'worker' else
-                       runtime_sample(kind, old) for kind in deploy.SERVICES}
+            layout = self.runtime_releases
+            for kind, runtime in layout.items():
+                strict_health(kind, runtime)
+            samples = {kind: deploy.worker_sample(runtime) if kind == 'worker' else
+                       runtime_sample(kind, runtime) for kind, runtime in layout.items()}
             if samples != self.rollback_evidence[3]:
                 raise ValueError('OLD_CURRENT service identity changed before cutover')
             self.assert_snapshot()
@@ -780,12 +787,33 @@ class FirstProduction(deploy.Production):
         def verify():
             observed = outcome.observe(BASE, deploy.run, deploy.SERVICES)
             self.outcome['runtime'] = observed
+            selected = set(getattr(self, 'selected_services', deploy.SERVICES))
+            retained = set(deploy.SERVICES) - selected
+            layout = getattr(self, 'runtime_releases', {})
+            expected = {kind: str(app) if kind in selected else str(layout.get(kind))
+                        for kind in deploy.SERVICES}
             if (not observed['stable_current'] or observed['current'] != str(app)
+                    or not selected <= set(deploy.SERVICES)
+                    or not retained <= set(layout)
                     or set(observed['services']) != set(deploy.SERVICES)
                     or any(item['state'] != 'active' or item['observation'] != 'OBSERVED'
-                           or item['releases'] != [str(app)]
-                           for item in observed['services'].values())):
+                           or item['releases'] != [expected[kind]]
+                           for kind, item in observed['services'].items())):
                 raise deploy.validation_error(RuntimeError('Son runtime kimliği doğrulanamadı'),
+                                              'runtime_identity_mismatch')
+            # Unchanged services must be the very same verified invocation/process,
+            # not just another process with the same release working directory.
+            for kind in retained:
+                validate_candidate(layout[kind])
+                strict_health(kind, layout[kind])
+                sample = (deploy.worker_sample(layout[kind]) if kind == 'worker' else
+                          runtime_sample(kind, layout[kind]))
+                if (not hasattr(self, 'rollback_evidence') or
+                        sample != self.rollback_evidence[3].get(kind)):
+                    raise deploy.validation_error(RuntimeError('Retained runtime identity changed'),
+                                                  'runtime_identity_mismatch')
+            if outcome.observe(BASE, deploy.run, deploy.SERVICES) != observed:
+                raise deploy.validation_error(RuntimeError('Runtime changed during final verification'),
                                               'runtime_identity_mismatch')
         self.phase('final_runtime', verify)
 
