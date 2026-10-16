@@ -48,7 +48,9 @@ export function ProfileEditForm({ locale, messages, user, cancelHref }: ProfileE
       setInterests(catalog);
       setSelectedInterests(
         new Set(
-          catalog.filter((interest) => interest.selected).map((interest) => interest.publicId),
+          catalog
+            .filter((interest) => interest.selected && !interest.mandatory)
+            .map((interest) => interest.publicId),
         ),
       );
     } catch {
@@ -96,12 +98,6 @@ export function ProfileEditForm({ locale, messages, user, cancelHref }: ProfileE
 
     if (isReservedUsername(username)) {
       setFieldErrors({ username: a.errorUsernameReserved });
-      setLoading(false);
-      return;
-    }
-
-    if (user.accountKind === 'member' && selectedInterests.size === 0) {
-      setFieldErrors({ interests: m.interestsRequired });
       setLoading(false);
       return;
     }
@@ -231,10 +227,20 @@ export function ProfileEditForm({ locale, messages, user, cancelHref }: ProfileE
                       <label className="profile-interest-picker__option" key={interest.publicId}>
                         <input
                           type="checkbox"
-                          checked={selectedInterests.has(interest.publicId)}
+                          checked={interest.mandatory || selectedInterests.has(interest.publicId)}
+                          disabled={
+                            interest.mandatory ||
+                            (!selectedInterests.has(interest.publicId) &&
+                              selectedInterests.size >= 12)
+                          }
                           onChange={() => toggleInterest(interest.publicId)}
                         />
-                        <span>{interest.name}</span>
+                        <span>
+                          {interest.name}
+                          {interest.mandatory
+                            ? ` · ${locale === 'tr' ? 'Zorunlu' : locale === 'de' ? 'Pflicht' : 'Required'}`
+                            : ''}
+                        </span>
                       </label>
                     ))}
                   </div>

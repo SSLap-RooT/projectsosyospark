@@ -1344,6 +1344,16 @@
   scroll-snap-align: start;
 }
 
+.interest-picker--compact-list .interest-picker__list {
+  display: grid;
+  overflow: visible;
+  scroll-snap-type: none;
+}
+
+.interest-picker--compact-list .interest-picker__option {
+  min-height: 44px;
+}
+
 .interest-picker__option {
   display: grid;
   grid-template-columns: 2rem minmax(0, 1fr) 1rem;

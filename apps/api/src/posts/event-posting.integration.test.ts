@@ -156,7 +156,7 @@ describe('event-based social posting', () => {
     return rows[0]!.public_id;
   }
 
-  it('REGISTERED cannot post, SELF_PRESENT and VERIFIED can', async () => {
+  it('only verified attendance permits event posting, including direct API requests', async () => {
     const registeredUser = await signedIn('reg');
     const presentUser = await signedIn('pre');
     const verifiedUser = await signedIn('ver');
@@ -192,7 +192,7 @@ describe('event-based social posting', () => {
       presentEligibility.body.events.some(
         (item: { publicId: string }) => item.publicId === present.eventPublicId,
       ),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       verifiedEligibility.body.events.some(
         (item: { publicId: string }) => item.publicId === verified.eventPublicId,
@@ -205,7 +205,8 @@ describe('event-based social posting', () => {
 
     expect(blocked.status).toBe(403);
     expect(blocked.body.code).toBe('POSTING_EVENT_ATTENDANCE_REQUIRED');
-    expect(presentPost.status).toBe(201);
+    expect(presentPost.status).toBe(403);
+    expect(presentPost.body.code).toBe('POSTING_EVENT_ATTENDANCE_REQUIRED');
     expect(verifiedPost.status).toBe(201);
   });
 

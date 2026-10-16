@@ -1399,6 +1399,7 @@ export const interests = pgTable(
     slug: varchar('slug', { length: 80 }).notNull(),
     name: varchar('name', { length: 120 }).notNull(),
     active: boolean('active').notNull().default(true),
+    mandatory: boolean('mandatory').notNull().default(false),
     position: integer('position').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -1406,6 +1407,7 @@ export const interests = pgTable(
   (table) => [
     uniqueIndex('interests_public_id_uidx').on(table.publicId),
     uniqueIndex('interests_slug_uidx').on(table.slug),
+    check('interests_mandatory_active_chk', sql`not ${table.mandatory} or ${table.active}`),
     index('interests_category_position_idx').on(table.categoryId, table.active, table.position),
     check('interests_slug_chk', sql`${table.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
   ],

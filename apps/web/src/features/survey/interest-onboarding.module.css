@@ -1,0 +1,81 @@
+.container {
+  width: 100%;
+  max-width: 640px;
+  margin-inline: auto;
+}
+.note {
+  color: var(--ss-color-text-secondary);
+  font-size: 0.875rem;
+  margin: 0 0 16px;
+}
+.fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.progress {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--ss-color-text-secondary);
+}
+.heading {
+  font-size: 1.1rem;
+  margin: 12px 0;
+}
+.list {
+  display: grid;
+  gap: 6px;
+}
+.option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--ss-color-border-subtle);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.option:has(input:checked) {
+  border-color: var(--ss-color-primary);
+  background: var(--ss-color-primary-soft);
+}
+.option input {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ss-color-primary);
+}
+.option span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.option small {
+  color: var(--ss-color-text-secondary);
+  font-size: 0.75rem;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.actions button,
+.skipAll {
+  min-height: 44px;
+}
+.skipAll {
+  display: block;
+  margin: 8px auto 0;
+  background: none;
+  border: 0;
+  color: var(--ss-color-text-secondary);
+  text-decoration: underline;
+  padding: 8px 16px;
+  cursor: pointer;
+}

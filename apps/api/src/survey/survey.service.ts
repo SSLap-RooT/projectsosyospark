@@ -14,170 +14,23 @@ import type { DatabaseClient } from '@sosyospark/database';
 import { DATABASE_CLIENT } from '../tokens.js';
 import { auditScopeColumns } from '../common/audit-scope.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
-import {
-  aggregateInterestScores,
-  isSensitiveSlug,
-  millisToScore,
-} from '../recommendations/scoring.js';
-
-type QuestionRow = {
-  public_id: string;
-  slug: string;
-  version: number;
-  prompt: string;
-  help_text: string | null;
-  kind: 'single_select' | 'multi_select';
-  required: boolean;
-  active: boolean;
-  position: number;
-};
-
-type OptionRow = {
-  public_id: string;
-  question_public_id: string;
-  label: string;
-  position: number;
-  active: boolean;
-};
+import { isSensitiveSlug } from '../recommendations/scoring.js';
 
 @Injectable()
 export class SurveyService {
   constructor(@Inject(DATABASE_CLIENT) private readonly database: DatabaseClient) {}
 
+  // Compatibility reads remain empty. The question/answer system is retired.
   async memberQuestions(userId: string) {
-    const completed = await this.isCompleted(userId);
-    const questions = await this.database.sql<QuestionRow[]>`
-      select public_id, slug, version, prompt, help_text, kind, required, active, position
-      from survey_questions
-      where active = true
-      order by position asc, created_at asc, public_id asc
-    `;
-    const options = await this.database.sql<OptionRow[]>`
-      select o.public_id, q.public_id as question_public_id, o.label, o.position, o.active
-      from survey_options o
-      join survey_questions q on q.id = o.question_id
-      where q.active = true and o.active = true
-      order by o.position asc, o.created_at asc, o.public_id asc
-    `;
-    return {
-      completed,
-      questions: questions.map((question) => ({
-        publicId: question.public_id,
-        slug: question.slug,
-        version: question.version,
-        prompt: question.prompt,
-        helpText: question.help_text,
-        kind: question.kind,
-        required: question.required,
-        position: question.position,
-        options: options
-          .filter((option) => option.question_public_id === question.public_id)
-          .map((option) => ({
-            publicId: option.public_id,
-            label: option.label,
-            position: option.position,
-          })),
-      })),
-    };
+    return { completed: await this.isCompleted(userId), questions: [] };
   }
 
-  async submit(userId: string, accountKind: string, input: SubmitSurveyAnswersRequest) {
-    if (accountKind !== 'member') {
-      throw surveyError('ACCOUNT_KIND_FORBIDDEN', HttpStatus.FORBIDDEN, 'Survey is member-only');
-    }
-    const catalog = await this.memberQuestions(userId);
-    const byQuestion = new Map(catalog.questions.map((item) => [item.publicId, item]));
-    if (new Set(input.answers.map((item) => item.questionPublicId)).size !== input.answers.length) {
-      throw surveyError(
-        'SURVEY_DUPLICATE_QUESTION',
-        HttpStatus.BAD_REQUEST,
-        'Each question can only be submitted once',
-      );
-    }
-    for (const question of catalog.questions) {
-      if (!question.required) continue;
-      const answer = input.answers.find((item) => item.questionPublicId === question.publicId);
-      if (!answer || answer.optionPublicIds.length === 0) {
-        throw surveyError(
-          'SURVEY_REQUIRED_QUESTION',
-          HttpStatus.BAD_REQUEST,
-          'Required question unanswered',
-        );
-      }
-    }
-    for (const answer of input.answers) {
-      const question = byQuestion.get(answer.questionPublicId);
-      if (!question) {
-        throw surveyError('SURVEY_QUESTION_UNKNOWN', HttpStatus.BAD_REQUEST, 'Unknown question');
-      }
-      const allowed = new Set(question.options.map((item) => item.publicId));
-      if (answer.optionPublicIds.some((id) => !allowed.has(id))) {
-        throw surveyError('SURVEY_OPTION_UNKNOWN', HttpStatus.BAD_REQUEST, 'Unknown option');
-      }
-      if (new Set(answer.optionPublicIds).size !== answer.optionPublicIds.length) {
-        throw surveyError(
-          'SURVEY_DUPLICATE_OPTION',
-          HttpStatus.BAD_REQUEST,
-          'An option can only be selected once',
-        );
-      }
-      if (question.kind === 'single_select' && answer.optionPublicIds.length !== 1) {
-        throw surveyError('SURVEY_SINGLE_SELECT', HttpStatus.BAD_REQUEST, 'Single select required');
-      }
-    }
-
-    await this.database.sql.begin(async (sql) => {
-      await sql`delete from user_survey_answers where user_id = ${userId}`;
-      for (const answer of input.answers) {
-        for (const optionPublicId of answer.optionPublicIds) {
-          const inserted = await sql<{ option_id: string }[]>`
-            insert into user_survey_answers (user_id, question_id, option_id)
-            select ${userId}, q.id, o.id
-            from survey_questions q
-            join survey_options o on o.question_id = q.id
-            where q.public_id = ${answer.questionPublicId}
-              and o.public_id = ${optionPublicId}
-              and q.active = true
-              and o.active = true
-            on conflict (user_id, question_id, option_id) do nothing
-            returning option_id
-          `;
-          if (inserted.length !== 1) {
-            throw surveyError(
-              'SURVEY_OPTION_UNAVAILABLE',
-              HttpStatus.BAD_REQUEST,
-              'Question or option is no longer available',
-            );
-          }
-        }
-      }
-    });
-
-    const scores = await this.recomputeScores(userId);
-    await this.ensureUserInterestsFromScores(userId);
-    await this.database.sql`
-      update user_profiles
-      set interest_survey_completed_at = coalesce(interest_survey_completed_at, now()),
-          interest_survey_required = false,
-          updated_at = now()
-      where user_id = ${userId}
-    `;
-    return { completed: true as const, scores };
+  async submit(_userId: string, _accountKind: string, _input: SubmitSurveyAnswersRequest) {
+    throw surveyError('SURVEY_RETIRED', HttpStatus.GONE, 'Use interest selection');
   }
 
-  async scores(userId: string) {
-    const rows = await this.database.sql<{ slug: string; name: string; score_millis: number }[]>`
-      select i.slug, i.name, uis.score_millis
-      from user_interest_scores uis
-      join interests i on i.id = uis.interest_id
-      where uis.user_id = ${userId}
-      order by uis.score_millis desc, i.name asc
-    `;
-    return rows.map((row) => ({
-      slug: row.slug,
-      name: row.name,
-      score: millisToScore(row.score_millis),
-    }));
+  async scores(_userId: string) {
+    return [];
   }
 
   async memberInterests(userId: string) {
@@ -189,6 +42,7 @@ export class SurveyService {
         category_public_id: string;
         category_name: string;
         selected: boolean;
+        mandatory: boolean;
       }[]
     >`
       select
@@ -197,7 +51,8 @@ export class SurveyService {
         i.name,
         c.public_id as category_public_id,
         c.name as category_name,
-        (ui.user_id is not null) as selected
+        (ui.user_id is not null or i.mandatory) as selected,
+        i.mandatory
       from interests i
       join interest_categories c on c.id = i.category_id
       left join user_interests ui on ui.interest_id = i.id and ui.user_id = ${userId}
@@ -212,20 +67,24 @@ export class SurveyService {
         categoryPublicId: row.category_public_id,
         categoryName: row.category_name,
         selected: row.selected,
+        mandatory: row.mandatory,
       })),
     };
   }
 
-  async updateMemberInterests(userId: string, input: UpdateMemberInterestsRequest) {
+  async updateMemberInterests(
+    userId: string,
+    input: UpdateMemberInterestsRequest,
+    complete = false,
+  ) {
     await this.database.sql.begin(async (sql) => {
+      // Same order as catalog writes and registration: serialize mandatory-policy changes.
+      await sql`select pg_advisory_xact_lock(hashtextextended('interest-catalog', 0))`;
       await sql`select pg_advisory_xact_lock(hashtextextended(${`${userId}:member-interests`}, 0))`;
-      const available = await sql<{ id: string }[]>`
-        select i.id
-        from interests i
+      const available = await sql<{ id: string; mandatory: boolean }[]>`
+        select i.id, i.mandatory from interests i
         join interest_categories c on c.id = i.category_id
-        where i.public_id = any(${input.interestPublicIds}::uuid[])
-          and i.active = true
-          and c.active = true
+        where i.public_id = any(${input.interestPublicIds}::uuid[]) and i.active and c.active
       `;
       if (available.length !== input.interestPublicIds.length) {
         throw surveyError(
@@ -234,79 +93,43 @@ export class SurveyService {
           'One or more interests are unavailable',
         );
       }
-      await sql`delete from user_interests where user_id = ${userId}`;
+      if (available.filter((interest) => !interest.mandatory).length > 12) {
+        throw surveyError(
+          'INTEREST_OPTIONAL_LIMIT',
+          HttpStatus.BAD_REQUEST,
+          'At most 12 optional interests',
+        );
+      }
+      await sql`delete from user_interests ui using interests i
+        where ui.user_id = ${userId} and i.id = ui.interest_id and not i.mandatory`;
       await sql`
         insert into user_interests (user_id, interest_id)
-        select ${userId}, i.id
-        from interests i
-        where i.public_id = any(${input.interestPublicIds}::uuid[])
+        select ${userId}, i.id from interests i join interest_categories c on c.id = i.category_id
+        where i.active and c.active and (i.mandatory or i.public_id = any(${input.interestPublicIds}::uuid[]))
         on conflict (user_id, interest_id) do nothing
       `;
+      if (complete) {
+        await sql`update user_profiles set interest_survey_completed_at = coalesce(interest_survey_completed_at, now()),
+          interest_survey_required = false, updated_at = now() where user_id = ${userId}`;
+      }
     });
     return this.memberInterests(userId);
   }
 
-  private async ensureUserInterestsFromScores(userId: string) {
-    await this.database.sql`
-      insert into user_interests (user_id, interest_id)
-      select ${userId}, ranked.interest_id
-      from (
-        select uis.interest_id
-        from user_interest_scores uis
-        join interests i on i.id = uis.interest_id and i.active = true
-        join interest_categories c on c.id = i.category_id and c.active = true
-        where uis.user_id = ${userId} and uis.score_millis > 0
-        order by uis.score_millis desc, i.position asc, i.name asc
-        limit 12
-      ) ranked
-      where not exists (select 1 from user_interests where user_id = ${userId})
-      on conflict (user_id, interest_id) do nothing
+  async scoreMap(_userId: string): Promise<Map<string, number>> {
+    // Binary explicit-follow matching only; question/answer scores are never read.
+    const rows = await this.database.sql<{ slug: string }[]>`
+      select i.slug from user_interests ui join interests i on i.id = ui.interest_id
+      join interest_categories c on c.id = i.category_id
+      where ui.user_id = ${_userId} and i.active and c.active
     `;
+    // Existing recommendation overlap expects a 0..1000 normalized signal.
+    // This is a binary follow, not a persisted/question-derived member score.
+    return new Map(rows.map((row) => [row.slug, 1000]));
   }
 
-  async scoreMap(userId: string): Promise<Map<string, number>> {
-    const rows = await this.database.sql<{ slug: string; score_millis: number }[]>`
-      select i.slug, uis.score_millis
-      from user_interest_scores uis
-      join interests i on i.id = uis.interest_id
-      where uis.user_id = ${userId}
-    `;
-    return new Map(rows.map((row) => [row.slug, row.score_millis]));
-  }
-
-  async recomputeScores(userId: string) {
-    const weights = await this.database.sql<{ interest_id: string; weight_millis: number }[]>`
-      select
-        w.interest_id,
-        round(greatest(0, w.weight_millis)::numeric / selected.selected_count)::int
-          as weight_millis
-      from user_survey_answers a
-      join survey_option_interest_weights w on w.option_id = a.option_id
-      join (
-        select question_id, count(*)::numeric as selected_count
-        from user_survey_answers
-        where user_id = ${userId}
-        group by question_id
-      ) selected on selected.question_id = a.question_id
-      where a.user_id = ${userId}
-        and w.weight_millis > 0
-    `;
-    const totals = aggregateInterestScores(
-      weights.map((row) => ({
-        interestId: row.interest_id,
-        weightMillis: row.weight_millis,
-      })),
-    );
-    await this.database.sql.begin(async (sql) => {
-      await sql`delete from user_interest_scores where user_id = ${userId}`;
-      for (const [interestId, scoreMillis] of totals) {
-        await sql`
-          insert into user_interest_scores (user_id, interest_id, score_millis)
-          values (${userId}, ${interestId}, ${scoreMillis})
-        `;
-      }
-    });
-    return this.scores(userId);
+  async recomputeScores(_userId: string) {
+    return [];
   }
 
   async adminCategories(scope: ViewerScope) {
@@ -352,15 +175,29 @@ export class SurveyService {
     input: Partial<{ name: string; description: string | null; active: boolean; position: number }>,
   ) {
     this.assertAdmin(scope);
-    await this.database.sql`
-      update interest_categories
-      set name = coalesce(${input.name ?? null}, name),
-          description = coalesce(${input.description ?? null}, description),
-          active = coalesce(${input.active ?? null}, active),
-          position = coalesce(${input.position ?? null}, position),
-          updated_at = now()
-      where public_id = ${publicId}
-    `;
+    await this.database.sql.begin(async (sql) => {
+      await sql`select pg_advisory_xact_lock(hashtextextended('interest-catalog', 0))`;
+      if (input.active === false) {
+        const [used] = await sql<{ found: boolean }[]>`
+          select exists(select 1 from interests i join interest_categories c on c.id = i.category_id
+            where c.public_id = ${publicId} and i.mandatory) as found`;
+        if (used?.found)
+          throw surveyError(
+            'MANDATORY_INTEREST_LOCKED',
+            HttpStatus.CONFLICT,
+            'A category with mandatory interests cannot be deactivated',
+          );
+      }
+      await sql`
+        update interest_categories
+        set name = coalesce(${input.name ?? null}, name),
+            description = coalesce(${input.description ?? null}, description),
+            active = coalesce(${input.active ?? null}, active),
+            position = coalesce(${input.position ?? null}, position),
+            updated_at = now()
+        where public_id = ${publicId}
+      `;
+    });
     return this.adminCategories(scope);
   }
 
@@ -374,12 +211,13 @@ export class SurveyService {
         category_public_id: string;
         active: boolean;
         position: number;
+        mandatory: boolean;
         survey_options: number;
         user_scores: number;
         recommendation_links: number;
       }[]
     >`
-      select i.public_id, i.slug, i.name, c.public_id as category_public_id, i.active, i.position,
+      select i.public_id, i.slug, i.name, c.public_id as category_public_id, i.active, i.mandatory, i.position,
         (select count(*)::int from survey_option_interest_weights where interest_id = i.id) as survey_options,
         (select count(*)::int from user_interest_scores where interest_id = i.id) as user_scores,
         (select count(*)::int from recommendation_interest_links where interest_id = i.id) as recommendation_links
@@ -394,6 +232,7 @@ export class SurveyService {
         name: row.name,
         categoryPublicId: row.category_public_id,
         active: row.active,
+        mandatory: row.mandatory,
         position: row.position,
         usage: {
           surveyOptions: row.survey_options,
@@ -407,11 +246,25 @@ export class SurveyService {
   async adminCreateInterest(scope: ViewerScope, input: AdminInterestRequest) {
     this.assertAdmin(scope);
     this.assertNotSensitive(input.slug);
+    if (input.mandatory && scope.platformRole !== 'super_admin')
+      throw surveyError('ADMIN_FORBIDDEN', HttpStatus.FORBIDDEN, 'Super admin required');
     try {
       await this.database.sql.begin(async (sql) => {
+        await sql`select pg_advisory_xact_lock(hashtextextended('interest-catalog', 0))`;
+        if (input.mandatory) {
+          const [category] = await sql<
+            { active: boolean }[]
+          >`select active from interest_categories where public_id = ${input.categoryPublicId}`;
+          if (!category?.active || input.active === false)
+            throw surveyError(
+              'MANDATORY_INTEREST_INACTIVE',
+              HttpStatus.CONFLICT,
+              'Mandatory interests must be active',
+            );
+        }
         const [row] = await sql<{ public_id: string }[]>`
-          insert into interests (category_id, slug, name, active, position)
-          select c.id, ${input.slug}, ${input.name}, ${input.active ?? true}, ${input.position ?? 0}
+          insert into interests (category_id, slug, name, active, mandatory, position)
+          select c.id, ${input.slug}, ${input.name}, ${input.active ?? true}, ${input.mandatory ?? false}, ${input.position ?? 0}
           from interest_categories c where c.public_id = ${input.categoryPublicId}
           returning public_id
         `;
@@ -438,11 +291,32 @@ export class SurveyService {
 
   async adminPatchInterest(scope: ViewerScope, publicId: string, input: AdminInterestPatchRequest) {
     this.assertAdmin(scope);
+    if (input.mandatory !== undefined && scope.platformRole !== 'super_admin')
+      throw surveyError('ADMIN_FORBIDDEN', HttpStatus.FORBIDDEN, 'Super admin required');
     await this.database.sql.begin(async (sql) => {
+      await sql`select pg_advisory_xact_lock(hashtextextended('interest-catalog', 0))`;
+      const [current] = await sql<
+        { mandatory: boolean; active: boolean; category_active: boolean }[]
+      >`
+        select i.mandatory, i.active, c.active as category_active from interests i
+        join interest_categories c on c.id = i.category_id where i.public_id = ${publicId} for update of i`;
+      if (current?.mandatory && scope.platformRole !== 'super_admin')
+        throw surveyError('ADMIN_FORBIDDEN', HttpStatus.FORBIDDEN, 'Super admin required');
+      if (
+        (input.mandatory ?? current?.mandatory) &&
+        (!(input.active ?? current?.active) || !current?.category_active)
+      ) {
+        throw surveyError(
+          'MANDATORY_INTEREST_INACTIVE',
+          HttpStatus.CONFLICT,
+          'Mandatory interests must be active',
+        );
+      }
       const [row] = await sql<{ public_id: string }[]>`
         update interests
         set name = coalesce(${input.name ?? null}, name),
             active = coalesce(${input.active ?? null}, active),
+            mandatory = coalesce(${input.mandatory ?? null}, mandatory),
             position = coalesce(${input.position ?? null}, position),
             updated_at = now()
         where public_id = ${publicId}
@@ -461,6 +335,16 @@ export class SurveyService {
   async adminDeleteInterest(scope: ViewerScope, publicId: string) {
     this.assertAdmin(scope);
     await this.database.sql.begin(async (sql) => {
+      await sql`select pg_advisory_xact_lock(hashtextextended('interest-catalog', 0))`;
+      const [mandatory] = await sql<
+        { mandatory: boolean }[]
+      >`select mandatory from interests where public_id = ${publicId}`;
+      if (mandatory?.mandatory)
+        throw surveyError(
+          'MANDATORY_INTEREST_LOCKED',
+          HttpStatus.CONFLICT,
+          'Remove mandatory status before deleting',
+        );
       // All three referencing FKs use CASCADE. Lock the parent before checking
       // usage: FK inserts take KEY SHARE and must not race this deletion.
       const [interest] = await sql<{ id: string; name: string; slug: string }[]>`
@@ -473,7 +357,9 @@ export class SurveyService {
         select
           exists(select 1 from survey_option_interest_weights where interest_id = ${interest.id})
           or exists(select 1 from user_interest_scores where interest_id = ${interest.id})
-          or exists(select 1 from recommendation_interest_links where interest_id = ${interest.id}) as used
+          or exists(select 1 from recommendation_interest_links where interest_id = ${interest.id})
+          or exists(select 1 from user_interests where interest_id = ${interest.id})
+          or exists(select 1 from posts where interest_id = ${interest.id}) as used
       `;
       if (!usage || usage.used) {
         throw surveyError(
@@ -495,222 +381,69 @@ export class SurveyService {
 
   async adminQuestions(scope: ViewerScope) {
     this.assertAdmin(scope);
-    const rows = await this.database.sql<QuestionRow[]>`
-      select public_id, slug, version, prompt, help_text, kind, required, active, position
-      from survey_questions
-      order by position, created_at, public_id
-    `;
-    const options = await this.database.sql<OptionRow[]>`
-      select o.public_id, q.public_id as question_public_id, o.label, o.position, o.active
-      from survey_options o
-      join survey_questions q on q.id = o.question_id
-      order by o.position, o.created_at, o.public_id
-    `;
-    return {
-      questions: rows.map((row) => ({
-        publicId: row.public_id,
-        slug: row.slug,
-        version: row.version,
-        prompt: row.prompt,
-        helpText: row.help_text,
-        kind: row.kind,
-        required: row.required,
-        active: row.active,
-        position: row.position,
-        options: options
-          .filter((option) => option.question_public_id === row.public_id)
-          .map((option) => ({
-            publicId: option.public_id,
-            label: option.label,
-            position: option.position,
-          })),
-      })),
-    };
+    return { questions: [] };
   }
 
-  async adminCreateQuestion(scope: ViewerScope, input: AdminSurveyQuestionRequest) {
+  async adminCreateQuestion(scope: ViewerScope, _input: AdminSurveyQuestionRequest) {
     this.assertAdmin(scope);
-    const [created] = await this.database.sql<{ public_id: string }[]>`
-      insert into survey_questions (slug, prompt, help_text, kind, required, active, position)
-      values (
-        ${input.slug},
-        ${input.prompt},
-        ${input.helpText ?? null},
-        ${input.kind ?? 'multi_select'},
-        ${input.required ?? true},
-        ${input.active ?? true},
-        ${input.position ?? 0}
-      )
-      on conflict (slug, version) do nothing
-      returning public_id
-    `;
-    if (!created) {
-      throw surveyError('SURVEY_QUESTION_EXISTS', HttpStatus.CONFLICT, 'Question already exists');
-    }
-    return this.adminQuestions(scope);
+    throw surveyError(
+      'SURVEY_RETIRED',
+      HttpStatus.GONE,
+      'Question and answer management is retired',
+    );
   }
 
   async adminPatchQuestion(
     scope: ViewerScope,
-    publicId: string,
-    input: AdminSurveyQuestionPatchRequest,
+    _publicId: string,
+    _input: AdminSurveyQuestionPatchRequest,
   ) {
     this.assertAdmin(scope);
-    await this.database.sql`
-      update survey_questions
-      set prompt = coalesce(${input.prompt ?? null}, prompt),
-          help_text = case
-            when ${input.helpText !== undefined} then ${input.helpText ?? null}
-            else help_text
-          end,
-          kind = coalesce(${input.kind ?? null}, kind),
-          required = coalesce(${input.required ?? null}, required),
-          active = coalesce(${input.active ?? null}, active),
-          position = coalesce(${input.position ?? null}, position),
-          updated_at = now()
-      where public_id = ${publicId}
-    `;
-    return this.adminQuestions(scope);
+    throw surveyError(
+      'SURVEY_RETIRED',
+      HttpStatus.GONE,
+      'Question and answer management is retired',
+    );
   }
 
   async adminOptions(scope: ViewerScope) {
     this.assertAdmin(scope);
-    const rows = await this.database.sql<
-      {
-        public_id: string;
-        question_public_id: string;
-        label: string;
-        position: number;
-        active: boolean;
-        interest_public_id: string | null;
-        interest_name: string | null;
-        weight_millis: number | null;
-      }[]
-    >`
-      select o.public_id, q.public_id as question_public_id, o.label, o.position, o.active,
-        i.public_id as interest_public_id, i.name as interest_name, w.weight_millis
-      from survey_options o
-      join survey_questions q on q.id = o.question_id
-      left join survey_option_interest_weights w on w.option_id = o.id
-      left join interests i on i.id = w.interest_id
-      order by q.position, o.position, i.name
-    `;
-    const map = new Map<
-      string,
-      {
-        publicId: string;
-        questionPublicId: string;
-        label: string;
-        position: number;
-        active: boolean;
-        weights: { interestPublicId: string; interestName: string; weight: number }[];
-      }
-    >();
-    for (const row of rows) {
-      const current = map.get(row.public_id) ?? {
-        publicId: row.public_id,
-        questionPublicId: row.question_public_id,
-        label: row.label,
-        position: row.position,
-        active: row.active,
-        weights: [],
-      };
-      if (
-        row.interest_public_id &&
-        row.interest_name != null &&
-        row.weight_millis != null &&
-        row.weight_millis > 0
-      ) {
-        current.weights.push({
-          interestPublicId: row.interest_public_id,
-          interestName: row.interest_name,
-          weight: Math.max(1, Math.min(5, Math.round(row.weight_millis / 200))),
-        });
-      }
-      map.set(row.public_id, current);
-    }
-    return { options: [...map.values()] };
+    return { options: [] };
   }
 
-  async adminCreateOption(scope: ViewerScope, input: AdminSurveyOptionRequest) {
+  async adminCreateOption(scope: ViewerScope, _input: AdminSurveyOptionRequest) {
     this.assertAdmin(scope);
-    await this.database.sql`
-      insert into survey_options (question_id, label, active, position)
-      select q.id, ${input.label}, ${input.active ?? true}, ${input.position ?? 0}
-      from survey_questions q where q.public_id = ${input.questionPublicId}
-    `;
-    return this.adminOptions(scope);
+    throw surveyError(
+      'SURVEY_RETIRED',
+      HttpStatus.GONE,
+      'Question and answer management is retired',
+    );
   }
 
   async adminPatchOption(
     scope: ViewerScope,
-    publicId: string,
-    input: AdminSurveyOptionPatchRequest,
+    _publicId: string,
+    _input: AdminSurveyOptionPatchRequest,
   ) {
     this.assertAdmin(scope);
-    await this.database.sql`
-      update survey_options
-      set label = coalesce(${input.label ?? null}, label),
-          active = coalesce(${input.active ?? null}, active),
-          position = coalesce(${input.position ?? null}, position),
-          updated_at = now()
-      where public_id = ${publicId}
-    `;
-    return this.adminOptions(scope);
+    throw surveyError(
+      'SURVEY_RETIRED',
+      HttpStatus.GONE,
+      'Question and answer management is retired',
+    );
   }
 
   async adminSetWeights(
     scope: ViewerScope,
-    optionPublicId: string,
-    weights: { interestPublicId: string; weight: number }[],
+    _optionPublicId: string,
+    _weights: { interestPublicId: string; weight: number }[],
   ) {
     this.assertAdmin(scope);
-    if (new Set(weights.map((item) => item.interestPublicId)).size !== weights.length) {
-      throw surveyError(
-        'SURVEY_DUPLICATE_INTEREST_WEIGHT',
-        HttpStatus.BAD_REQUEST,
-        'Duplicate interest mapping',
-      );
-    }
-    const [option] = await this.database.sql<{ public_id: string }[]>`
-      select public_id from survey_options where public_id = ${optionPublicId}
-    `;
-    if (!option) {
-      throw surveyError('SURVEY_OPTION_UNKNOWN', HttpStatus.NOT_FOUND, 'Unknown option');
-    }
-    const affectedUsers = await this.database.sql<{ user_id: string }[]>`
-      select distinct a.user_id
-      from user_survey_answers a
-      join survey_options o on o.id = a.option_id
-      where o.public_id = ${optionPublicId}
-    `;
-    await this.database.sql.begin(async (sql) => {
-      await sql`
-        delete from survey_option_interest_weights w
-        using survey_options o
-        where w.option_id = o.id and o.public_id = ${optionPublicId}
-      `;
-      for (const item of weights) {
-        const inserted = await sql<{ option_id: string }[]>`
-          insert into survey_option_interest_weights (option_id, interest_id, weight_millis)
-          select o.id, i.id, ${item.weight * 200}
-          from survey_options o, interests i
-          where o.public_id = ${optionPublicId}
-            and i.public_id = ${item.interestPublicId}
-            and i.active = true
-          returning option_id
-        `;
-        if (inserted.length !== 1) {
-          throw surveyError(
-            'SURVEY_INTEREST_UNKNOWN',
-            HttpStatus.BAD_REQUEST,
-            'Unknown or inactive interest',
-          );
-        }
-      }
-    });
-    for (const user of affectedUsers) await this.recomputeScores(user.user_id);
-    return this.adminOptions(scope);
+    throw surveyError(
+      'SURVEY_RETIRED',
+      HttpStatus.GONE,
+      'Question and answer management is retired',
+    );
   }
 
   private async isCompleted(userId: string) {

@@ -86,6 +86,15 @@ export async function fetchMemberInterests(): Promise<MemberInterest[]> {
   return memberInterestsResponseSchema.parse(await json('/api/v1/survey/interests')).interests;
 }
 
+export async function completeInterestSelection(
+  interestPublicIds: string[],
+): Promise<MemberInterest[]> {
+  const input = updateMemberInterestsRequestSchema.parse({ interestPublicIds });
+  return memberInterestsResponseSchema.parse(
+    await json('/api/v1/survey/selection', { method: 'POST', body: JSON.stringify(input) }),
+  ).interests;
+}
+
 export async function updateMemberInterests(
   interestPublicIds: string[],
 ): Promise<MemberInterest[]> {

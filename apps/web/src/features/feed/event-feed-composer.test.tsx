@@ -105,6 +105,7 @@ const catalog = [hiking, music].map((interest, index) => ({
   categoryPublicId: '00000000-0000-4000-8000-000000000004',
   categoryName: 'Hobiler',
   selected: index === 0,
+  mandatory: false,
 }));
 function eligibility(interests = [hiking], used = 0) {
   return postEligibilityResponseSchema.parse({
@@ -202,6 +203,7 @@ describe('mobile free posting', () => {
   }
   it('offers interests without events and submits a free post from the mobile sheet', async () => {
     openMobile();
+    fireEvent.click(await screen.findByRole('button', { name: /Serbest paylaşım/ }));
     fireEvent.click(await screen.findByRole('button', { name: hiking.name }));
     expect(screen.queryByText(messages.feed.composeEmptyTitle)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: messages.feed.composeInterestPlaceholder }));
@@ -214,17 +216,28 @@ describe('mobile free posting', () => {
   });
   it('disables exhausted interests in the mobile sheet too', async () => {
     openMobile(eligibility([hiking], 1));
+    fireEvent.click(await screen.findByRole('button', { name: /Serbest paylaşım/ }));
     expect(await screen.findByRole('button', { name: hiking.name })).toBeDisabled();
     expect(screen.getByRole('status')).toHaveTextContent('0 / 1');
   });
   it('returns from an interest composer to the list', async () => {
     openMobile();
+    fireEvent.click(await screen.findByRole('button', { name: /Serbest paylaşım/ }));
     fireEvent.click(await screen.findByRole('button', { name: hiking.name }));
     fireEvent.click(screen.getByRole('button', { name: messages.feed.composeBack }));
     expect(screen.getByRole('button', { name: hiking.name })).toBeInTheDocument();
   });
+  it('separates free sharing from events and explains when no verified event exists', async () => {
+    openMobile();
+    fireEvent.click(await screen.findByRole('button', { name: /Etkinlik paylaşımı/ }));
+    expect(screen.getByText(/katılımı onaylanmış bir etkinlik bulunmuyor/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: hiking.name })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: messages.feed.composeBack }));
+    expect(screen.getByRole('button', { name: /Serbest paylaşım/ })).toBeInTheDocument();
+  });
   it('closes the sheet when navigating to interest management', async () => {
     openMobile();
+    fireEvent.click(await screen.findByRole('button', { name: /Serbest paylaşım/ }));
     const link = await screen.findByRole('link', { name: messages.feed.composeManageInterests });
     expect(link).toHaveAttribute('href', '/profil/duzenle');
     // Avoid jsdom navigation; the click handler should still close the modal.
@@ -246,12 +259,11 @@ describe('profile interest management', () => {
     await waitFor(() => expect(updateMemberInterests).toHaveBeenCalledWith([music.publicId]));
     await waitFor(() => expect(updateProfile).toHaveBeenCalledTimes(1));
   });
-  it('does not save an empty interest selection', async () => {
+  it('allows removing all optional interests', async () => {
     render(<ProfileEditForm locale="tr" messages={messages} user={user} cancelHref={null} />);
     fireEvent.click(await screen.findByRole('checkbox', { name: hiking.name }));
     fireEvent.click(screen.getByRole('button', { name: messages.profile.saveSubmit }));
-    expect(await screen.findByText(messages.profile.interestsRequired)).toBeInTheDocument();
-    expect(updateMemberInterests).not.toHaveBeenCalled();
-    expect(updateProfile).not.toHaveBeenCalled();
+    await waitFor(() => expect(updateMemberInterests).toHaveBeenCalledWith([]));
+    await waitFor(() => expect(updateProfile).toHaveBeenCalledOnce());
   });
 });
