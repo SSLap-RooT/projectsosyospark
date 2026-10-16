@@ -25,7 +25,7 @@ import { slugifyLocationName } from '@sosyospark/database';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { ModerationService } from '../moderation/moderation.service.js';
-import { validateAndCleanImage } from '../posts/image-safety.js';
+import { createOptimizedPlatformImage } from '../posts/image-derivatives.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
 import { API_ENV } from '../tokens.js';
 import { normalizeEmail } from '../auth/lib/normalize-email.js';
@@ -292,20 +292,18 @@ export class OrganizationsService {
     if (body.length > ORGANIZATION_LOGO_MAX_BYTES) {
       throw organizationError('ORGANIZATION_LOGO_TOO_LARGE', HttpStatus.PAYLOAD_TOO_LARGE);
     }
-    let safe: ReturnType<typeof validateAndCleanImage>;
+    let optimized: Awaited<ReturnType<typeof createOptimizedPlatformImage>>;
     try {
-      safe = validateAndCleanImage(body);
+      optimized = await createOptimizedPlatformImage(body, { maxEdge: 512, quality: 78 });
     } catch {
       throw organizationError('ORGANIZATION_LOGO_INVALID_IMAGE', HttpStatus.BAD_REQUEST);
     }
-    if (safe.mimeType !== declaredType) {
+    if (optimized.source.mimeType !== declaredType) {
       throw organizationError('ORGANIZATION_LOGO_CONTENT_TYPE_MISMATCH', HttpStatus.BAD_REQUEST);
     }
-    const extension =
-      safe.mimeType === 'image/png' ? 'png' : safe.mimeType === 'image/webp' ? 'webp' : 'jpg';
-    const key = this.storage.createOrganizationImageKey(publicId, 'logo', extension);
+    const key = this.storage.createOrganizationImageKey(publicId, 'logo', 'webp');
     const previous = await this.organizations.findLogoKey(publicId);
-    await this.storage.putObject({ key, body: safe.buffer, mimeType: safe.mimeType });
+    await this.storage.putObject({ key, body: optimized.webp, mimeType: 'image/webp' });
     await this.organizations.updateLogoKey(publicId, key, new Date());
     if (previous && previous !== key) {
       await this.storage.deleteObject(previous).catch(() => undefined);

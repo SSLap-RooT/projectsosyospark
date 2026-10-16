@@ -47,6 +47,7 @@ import {
   fetchAdminUsers,
   fetchAppeals,
   fetchAudit,
+  fetchSuspiciousUploads,
   fetchPremiumSettings,
   fetchAdminGroupCategories,
   createAdminGroupCategory,
@@ -66,6 +67,7 @@ export type View =
   | 'sanctions'
   | 'appeals'
   | 'audit'
+  | 'suspicious'
   | 'organizations'
   | 'businesses'
   | 'institutions'
@@ -88,6 +90,7 @@ type Appeal = Awaited<ReturnType<typeof fetchAppeals>>['appeals'][number];
 type AuditEvent =
   Awaited<ReturnType<typeof fetchAudit>>['events'][number] | Dashboard['recentAudit'][number];
 type PremiumPlan = Awaited<ReturnType<typeof fetchAdminPremiumPlans>>[number];
+type SuspiciousUpload = Awaited<ReturnType<typeof fetchSuspiciousUploads>>['events'][number];
 type PremiumSettings = Awaited<ReturnType<typeof fetchPremiumSettings>>;
 
 export function AdminPage({ locale, view }: { locale: Locale; view: View }) {
@@ -105,6 +108,7 @@ export function AdminPage({ locale, view }: { locale: Locale; view: View }) {
       {view === 'sanctions' ? <SanctionsView locale={locale} /> : null}
       {view === 'appeals' ? <AppealsView locale={locale} /> : null}
       {view === 'audit' ? <AuditView locale={locale} /> : null}
+      {view === 'suspicious' ? <SuspiciousUploadsView locale={locale} /> : null}
       {view === 'organizations' ? <OrganizationQueue locale={locale} /> : null}
       {view === 'businesses' ? <OrganizationQueue locale={locale} type="business" /> : null}
       {view === 'institutions' ? <OrganizationQueue locale={locale} type="institution" /> : null}
@@ -1164,6 +1168,153 @@ function AuditList({ events, locale }: { events: AuditEvent[]; locale: Locale })
         </li>
       ))}
     </ul>
+  );
+}
+
+const SUSPICIOUS_COPY: Record<
+  Locale,
+  {
+    heading: string;
+    empty: string;
+    unknownUser: string;
+    unknownFile: string;
+    mime: string;
+    surface: string;
+    reason: string;
+    request: string;
+  }
+> = {
+  tr: {
+    heading: 'Engellenen yükleme girişimleri',
+    empty: 'Şüpheli bir yükleme girişimi kaydedilmedi.',
+    unknownUser: 'Kimliği belirlenemeyen kullanıcı',
+    unknownFile: 'Dosya adı gönderilmedi',
+    mime: 'Dosya türü',
+    surface: 'İstek yolu',
+    reason: 'Engelleme nedeni',
+    request: 'İstek kimliği',
+  },
+  en: {
+    heading: 'Blocked upload attempts',
+    empty: 'No suspicious upload attempt has been recorded.',
+    unknownUser: 'Unidentified user',
+    unknownFile: 'No filename supplied',
+    mime: 'File type',
+    surface: 'Request path',
+    reason: 'Block reason',
+    request: 'Request ID',
+  },
+  de: {
+    heading: 'Blockierte Upload-Versuche',
+    empty: 'Es wurde kein verdächtiger Upload-Versuch protokolliert.',
+    unknownUser: 'Nicht identifizierter Benutzer',
+    unknownFile: 'Kein Dateiname übermittelt',
+    mime: 'Dateityp',
+    surface: 'Anfragepfad',
+    reason: 'Sperrgrund',
+    request: 'Anfrage-ID',
+  },
+};
+
+function readableFilename(value: string | null, fallback: string): string {
+  if (!value) return fallback;
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function readableBytes(value: number | null, locale: Locale): string | null {
+  if (value === null) return null;
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024)
+    return `${(value / 1024).toLocaleString(locale, { maximumFractionDigits: 1 })} KB`;
+  return `${(value / (1024 * 1024)).toLocaleString(locale, { maximumFractionDigits: 1 })} MB`;
+}
+
+function SuspiciousUploadsView({ locale }: { locale: Locale }) {
+  const common = copy[locale];
+  const t = SUSPICIOUS_COPY[locale];
+  const [events, setEvents] = useState<SuspiciousUpload[] | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [forbidden, setForbidden] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(
+    async (cursor?: string) => {
+      if (cursor) setLoadingMore(true);
+      setError(null);
+      try {
+        const response = await fetchSuspiciousUploads({
+          limit: 30,
+          ...(cursor ? { cursor } : {}),
+        });
+        setEvents((current) =>
+          cursor && current ? [...current, ...response.events] : response.events,
+        );
+        setNextCursor(response.nextCursor);
+      } catch (err) {
+        if (!cursor && err instanceof AdminApiError && err.status === 403) setForbidden(true);
+        else {
+          if (!cursor) setEvents([]);
+          setError(common.error);
+        }
+      } finally {
+        setLoadingMore(false);
+      }
+    },
+    [common.error],
+  );
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return (
+    <QueueShell
+      locale={locale}
+      heading={t.heading}
+      forbidden={forbidden}
+      error={error}
+      items={events}
+      emptyTitle={t.empty}
+      onRetry={() => void load()}
+    >
+      <ul className="adm-audit">
+        {(events ?? []).map((event) => {
+          const user = event.username ? `@${event.username}` : t.unknownUser;
+          const size = readableBytes(event.sizeBytes, locale);
+          return (
+            <li className="adm-audit__item" key={event.publicId}>
+              <span className="adm-audit__dot adm-audit__dot--danger" aria-hidden="true" />
+              <div className="adm-audit__body">
+                <span className="adm-audit__action">
+                  {user} · {readableFilename(event.filename, t.unknownFile)}
+                </span>
+                {event.displayName ? (
+                  <span className="adm-audit__meta">{event.displayName}</span>
+                ) : null}
+                <span className="adm-audit__meta">
+                  {t.mime}: {event.declaredMimeType ?? '—'}
+                  {size ? ` · ${size}` : ''}
+                </span>
+                <span className="adm-audit__meta">
+                  {t.surface}: {event.surface ?? '—'} · {t.reason}: {event.reason ?? '—'}
+                </span>
+                <span className="adm-audit__meta" suppressHydrationWarning>
+                  {formatDateTime(event.createdAt, locale)} · {t.request}: {event.correlationId}
+                </span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {nextCursor ? (
+        <LoadMoreButton t={common} loading={loadingMore} onClick={() => void load(nextCursor)} />
+      ) : null}
+    </QueueShell>
   );
 }
 

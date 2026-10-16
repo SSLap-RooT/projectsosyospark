@@ -315,7 +315,7 @@ export function BusinessProfilePage({ locale, publicId }: { locale: Locale; publ
           >
             <label className="ss-label">
               Logo
-              <input name="logo" type="file" accept="image/jpeg,image/png,image/webp" />
+              <input name="logo" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" />
             </label>
             <UploadGuidance kind="avatar" locale={locale} />
             <button type="submit" className="ss-button ss-button--secondary" disabled={busy}>
@@ -344,7 +344,7 @@ export function BusinessProfilePage({ locale, publicId }: { locale: Locale; publ
           >
             <label className="ss-label">
               {locale === 'en' ? 'Cover' : 'Kapak görseli'}
-              <input name="cover" type="file" accept="image/jpeg,image/png,image/webp" />
+              <input name="cover" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" />
             </label>
             <UploadGuidance kind="businessCover" locale={locale} />
             <button type="submit" className="ss-button ss-button--secondary" disabled={busy}>
@@ -1391,7 +1391,7 @@ export function BusinessGalleryPage({ locale, publicId }: { locale: Locale; publ
       >
         <label className="ss-label">
           <IconImage size={16} /> {locale === 'en' ? 'Add photo' : 'Fotoğraf ekle'}
-          <input name="image" type="file" accept="image/jpeg,image/png,image/webp" required />
+          <input name="image" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" required />
         </label>
         <UploadGuidance kind="gallery" locale={locale} />
         <button type="submit" className="ss-button ss-button--primary" disabled={busy}>

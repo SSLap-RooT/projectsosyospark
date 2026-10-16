@@ -354,18 +354,23 @@ describe('badge management labels and existing API contracts', () => {
       {
         method: 'POST',
         credentials: 'include',
-        headers: { 'Content-Type': 'image/png' },
+        headers: {
+          'Content-Type': 'image/png',
+          'X-Upload-Filename': 'badge.png',
+        },
         body: image,
       },
     ]);
   });
 
-  it('states that uploads are converted to webp', async () => {
+  it('does not show the removed platform upload rules', async () => {
     await openPage();
     await openImagesTab();
     const drawer = await openDrawer();
-    // Yükleme düğmesi ipucuya bağlıdır; dönüştürme bilgisi ekran okuyucuya da gider.
-    expect(drawer.getByRole('button', { name: 'Görsel seç' })).toHaveAccessibleDescription(/WebP/);
+    expect(drawer.queryByText('Yükleme kurallarını gör')).not.toBeInTheDocument();
+    expect(drawer.getByRole('button', { name: 'Görsel seç' })).toHaveAccessibleDescription(
+      /Henüz görsel seçilmedi/,
+    );
   });
 
   it('provides image selection and size guidance without making invalid requests', async () => {

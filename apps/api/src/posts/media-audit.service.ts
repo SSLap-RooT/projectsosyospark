@@ -10,6 +10,8 @@ export interface InvalidMediaEvent {
   reason: string;
   declaredMimeType: string | null | undefined;
   sizeBytes: number | undefined;
+  filename?: string | null;
+  correlationId?: string | null;
 }
 
 /**
@@ -26,12 +28,13 @@ export class MediaAuditService {
         userId: event.userId,
         eventType: 'media.invalid_format',
         outcome: 'denied',
-        correlationId: randomUUID(),
+        correlationId: event.correlationId ?? randomUUID(),
         metadata: {
           surface: event.surface,
           reason: event.reason,
           declaredMimeType: event.declaredMimeType ?? null,
           sizeBytes: event.sizeBytes ?? null,
+          filename: event.filename ?? null,
         },
       });
     } catch {

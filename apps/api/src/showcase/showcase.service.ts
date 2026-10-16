@@ -10,7 +10,7 @@ import type {
 import type { DatabaseClient } from '@sosyospark/database';
 import { avatarUrl } from '../auth/avatar-url.js';
 import { ModerationService } from '../moderation/moderation.service.js';
-import { validateAndCleanImage } from '../posts/image-safety.js';
+import { createOptimizedPlatformImage } from '../posts/image-derivatives.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
 import { PremiumService } from '../premium/premium.service.js';
 import { DATABASE_CLIENT } from '../tokens.js';
@@ -751,9 +751,9 @@ export class ShowcaseService {
       );
     }
 
-    let cleaned: ReturnType<typeof validateAndCleanImage>;
+    let optimized: Awaited<ReturnType<typeof createOptimizedPlatformImage>>;
     try {
-      cleaned = validateAndCleanImage(fileBody);
+      optimized = await createOptimizedPlatformImage(fileBody, { maxEdge: 1600 });
     } catch (error) {
       throw showcaseError(
         error instanceof Error ? error.message : 'MEDIA_INVALID',
@@ -762,7 +762,7 @@ export class ShowcaseService {
       );
     }
 
-    if (declaredMimeType && declaredMimeType.toLowerCase() !== cleaned.mimeType) {
+    if (declaredMimeType && declaredMimeType.toLowerCase() !== optimized.source.mimeType) {
       throw showcaseError('MEDIA_MIME_MISMATCH', HttpStatus.BAD_REQUEST, 'MIME mismatch');
     }
 
@@ -780,15 +780,13 @@ export class ShowcaseService {
       throw showcaseError('SHOWCASE_INVALID_STATE', HttpStatus.BAD_REQUEST);
     }
 
-    const extension =
-      cleaned.mimeType === 'image/png' ? 'png' : cleaned.mimeType === 'image/webp' ? 'webp' : 'jpg';
-    const key = this.storage.createShowcaseImageKey(scope.userId, extension);
+    const key = this.storage.createShowcaseImageKey(scope.userId, 'webp');
 
     try {
       await this.storage.putObject({
         key,
-        body: cleaned.buffer,
-        mimeType: cleaned.mimeType,
+        body: optimized.webp,
+        mimeType: 'image/webp',
       });
 
       const image = await this.database.sql.begin(async (sql) => {

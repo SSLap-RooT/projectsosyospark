@@ -41,11 +41,10 @@ function nextUser(prefix: string) {
 }
 
 function pngImage(): Buffer {
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    pngChunk('IHDR', Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0])),
-    pngChunk('IEND', Buffer.alloc(0)),
-  ]);
+  return Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWPgEpHjEpFjgFAABk4A8YCCZIUAAAAASUVORK5CYII=',
+    'base64',
+  );
 }
 
 async function bannerImage(format: 'png' | 'jpeg' | 'webp'): Promise<Buffer> {
@@ -55,12 +54,6 @@ async function bannerImage(format: 'png' | 'jpeg' | 'webp'): Promise<Buffer> {
   if (format === 'png') return pipeline.png().toBuffer();
   if (format === 'jpeg') return pipeline.jpeg({ quality: 80 }).toBuffer();
   return pipeline.webp({ quality: 80 }).toBuffer();
-}
-
-function pngChunk(type: string, data: Buffer): Buffer {
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(data.length, 0);
-  return Buffer.concat([length, Buffer.from(type, 'ascii'), data, Buffer.alloc(4)]);
 }
 
 describe('API Phase 14 premium and ads integration', () => {
@@ -520,7 +513,8 @@ describe('API Phase 14 premium and ads integration', () => {
     const image = await owner.agent.get(`/api/v1/manual-ads/${publicId}/image`);
     expect(image.status).toBe(200);
     expect(image.headers['content-type']).toContain('image/webp');
-    expect(image.headers['cache-control']).toBe('no-store');
+    expect(image.headers['cache-control']).toContain('private, max-age=300');
+    expect(image.headers.vary).toContain('Cookie');
     expect(
       (await otherProvinceViewer.agent.get(`/api/v1/manual-ads/${publicId}/image`)).status,
     ).toBe(404);

@@ -2,6 +2,54 @@ import { CAMPAIGN_UPLOAD_MAX_BYTES } from '@sosyospark/contracts';
 import sharp, { type Sharp } from 'sharp';
 import { validateAndCleanImage, type SafeImage } from './image-safety.js';
 
+export const PLATFORM_IMAGE_MAX_EDGE = 2048;
+export const PLATFORM_IMAGE_MAX_PIXELS = 40_000_000;
+export const PLATFORM_IMAGE_WEBP_QUALITY = 80;
+
+export type OptimizedPlatformImage = {
+  source: SafeImage;
+  webp: Buffer;
+  width: number;
+  height: number;
+};
+
+/** Decodes the full source, strips metadata, downsizes and emits one browser-efficient format. */
+export async function createOptimizedPlatformImage(
+  input: Buffer,
+  options: { maxEdge?: number; quality?: number } = {},
+): Promise<OptimizedPlatformImage> {
+  const source = validateAndCleanImage(input);
+  const maxEdge = options.maxEdge ?? PLATFORM_IMAGE_MAX_EDGE;
+  const quality = options.quality ?? PLATFORM_IMAGE_WEBP_QUALITY;
+  try {
+    const pipeline = sharp(input, {
+      failOn: 'error',
+      sequentialRead: true,
+      limitInputPixels: PLATFORM_IMAGE_MAX_PIXELS,
+    }).rotate();
+    const metadata = await pipeline.metadata();
+    const width = metadata.width ?? source.width;
+    const height = metadata.height ?? source.height;
+    if (
+      !width ||
+      !height ||
+      width < 1 ||
+      height < 1 ||
+      width * height > PLATFORM_IMAGE_MAX_PIXELS
+    ) {
+      throw new Error('MEDIA_IMAGE_DIMENSIONS_INVALID');
+    }
+    const { data, info } = await pipeline
+      .resize(maxEdge, maxEdge, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality, effort: 4, smartSubsample: true })
+      .toBuffer({ resolveWithObject: true });
+    return { source, webp: data, width: info.width, height: info.height };
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('MEDIA_')) throw error;
+    throw new Error('MEDIA_IMAGE_DECODE_FAILED');
+  }
+}
+
 export const AD_BANNER_DESKTOP = { width: 640, height: 360 } as const;
 export const AD_BANNER_MOBILE = { width: 1080, height: 608 } as const;
 export const AD_BANNER_MIN_WIDTH = 320;

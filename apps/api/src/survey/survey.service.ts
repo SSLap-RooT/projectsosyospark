@@ -8,6 +8,7 @@ import type {
   AdminSurveyQuestionRequest,
   AdminSurveyQuestionPatchRequest,
   SubmitSurveyAnswersRequest,
+  UpdateMemberInterestsRequest,
 } from '@sosyospark/contracts';
 import type { DatabaseClient } from '@sosyospark/database';
 import { DATABASE_CLIENT } from '../tokens.js';
@@ -153,6 +154,7 @@ export class SurveyService {
     });
 
     const scores = await this.recomputeScores(userId);
+    await this.ensureUserInterestsFromScores(userId);
     await this.database.sql`
       update user_profiles
       set interest_survey_completed_at = coalesce(interest_survey_completed_at, now()),
@@ -176,6 +178,90 @@ export class SurveyService {
       name: row.name,
       score: millisToScore(row.score_millis),
     }));
+  }
+
+  async memberInterests(userId: string) {
+    const rows = await this.database.sql<
+      {
+        public_id: string;
+        slug: string;
+        name: string;
+        category_public_id: string;
+        category_name: string;
+        selected: boolean;
+      }[]
+    >`
+      select
+        i.public_id,
+        i.slug,
+        i.name,
+        c.public_id as category_public_id,
+        c.name as category_name,
+        (ui.user_id is not null) as selected
+      from interests i
+      join interest_categories c on c.id = i.category_id
+      left join user_interests ui on ui.interest_id = i.id and ui.user_id = ${userId}
+      where i.active = true and c.active = true
+      order by c.position asc, c.name asc, i.position asc, i.name asc
+    `;
+    return {
+      interests: rows.map((row) => ({
+        publicId: row.public_id,
+        slug: row.slug,
+        name: row.name,
+        categoryPublicId: row.category_public_id,
+        categoryName: row.category_name,
+        selected: row.selected,
+      })),
+    };
+  }
+
+  async updateMemberInterests(userId: string, input: UpdateMemberInterestsRequest) {
+    await this.database.sql.begin(async (sql) => {
+      await sql`select pg_advisory_xact_lock(hashtextextended(${`${userId}:member-interests`}, 0))`;
+      const available = await sql<{ id: string }[]>`
+        select i.id
+        from interests i
+        join interest_categories c on c.id = i.category_id
+        where i.public_id = any(${input.interestPublicIds}::uuid[])
+          and i.active = true
+          and c.active = true
+      `;
+      if (available.length !== input.interestPublicIds.length) {
+        throw surveyError(
+          'SURVEY_INTEREST_UNAVAILABLE',
+          HttpStatus.BAD_REQUEST,
+          'One or more interests are unavailable',
+        );
+      }
+      await sql`delete from user_interests where user_id = ${userId}`;
+      await sql`
+        insert into user_interests (user_id, interest_id)
+        select ${userId}, i.id
+        from interests i
+        where i.public_id = any(${input.interestPublicIds}::uuid[])
+        on conflict (user_id, interest_id) do nothing
+      `;
+    });
+    return this.memberInterests(userId);
+  }
+
+  private async ensureUserInterestsFromScores(userId: string) {
+    await this.database.sql`
+      insert into user_interests (user_id, interest_id)
+      select ${userId}, ranked.interest_id
+      from (
+        select uis.interest_id
+        from user_interest_scores uis
+        join interests i on i.id = uis.interest_id and i.active = true
+        join interest_categories c on c.id = i.category_id and c.active = true
+        where uis.user_id = ${userId} and uis.score_millis > 0
+        order by uis.score_millis desc, i.position asc, i.name asc
+        limit 12
+      ) ranked
+      where not exists (select 1 from user_interests where user_id = ${userId})
+      on conflict (user_id, interest_id) do nothing
+    `;
   }
 
   async scoreMap(userId: string): Promise<Map<string, number>> {

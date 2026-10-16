@@ -17,6 +17,7 @@ import {
   unsaveStory,
 } from './feed-api';
 import { getMessages, type Locale } from '../locale';
+import { cachedRequest } from '../auth/client-request-cache';
 
 const copy = {
   tr: { missing: 'Bu hikâye artık görüntülenemiyor.', close: 'Kapat', loading: 'Yükleniyor…' },
@@ -25,6 +26,21 @@ const copy = {
 } as const;
 
 const SWIPE_THRESHOLD = 48;
+function loadStorySession(publicId: string) {
+  return cachedRequest(
+    `story:session:${publicId}`,
+    30_000,
+    async () => {
+      const response = await fetch(`/api/v1/stories/${publicId}`, {
+        headers: { Accept: 'application/json' },
+        credentials: 'include',
+      });
+      if (!response.ok) throw new Error('story');
+      return getStoryResponseSchema.parse(await response.json());
+    },
+    { session: { parse: (value) => getStoryResponseSchema.parse(value) } },
+  );
+}
 
 /**
  * Full-screen story viewer. Deliberately outside the app shell: a story takes
@@ -59,13 +75,7 @@ export function StoryPage({
     let active = true;
     async function load() {
       try {
-        const response = await fetch(`/api/v1/stories/${publicId}`, {
-          headers: { Accept: 'application/json' },
-          credentials: 'include',
-          cache: 'no-store',
-        });
-        if (!response.ok) throw new Error('story');
-        const parsed = getStoryResponseSchema.parse(await response.json());
+        const parsed = await loadStorySession(publicId);
         if (!active) return;
         const sessionItems = parsed.items.length > 0 ? parsed.items : [parsed.story];
         const start = Math.max(
@@ -83,6 +93,29 @@ export function StoryPage({
       active = false;
     };
   }, [publicId]);
+
+  useEffect(() => {
+    const videos: HTMLVideoElement[] = [];
+    for (const item of items) {
+      if (item.media.mimeType.startsWith('video/')) {
+        const video = document.createElement('video');
+        video.preload = 'auto';
+        video.src = item.media.url;
+        video.load();
+        videos.push(video);
+      } else {
+        const image = new Image();
+        image.decoding = 'async';
+        image.src = item.media.url;
+      }
+    }
+    return () => {
+      for (const video of videos) {
+        video.removeAttribute('src');
+        video.load();
+      }
+    };
+  }, [items]);
 
   const goTo = useCallback(
     (nextIndex: number) => {
@@ -322,9 +355,10 @@ export function StoryPage({
                 muted
                 loop
                 controls={false}
+                preload="auto"
               />
             ) : (
-              <img src={story.media.url} alt="" />
+              <img src={story.media.url} alt="" decoding="async" fetchPriority="high" />
             )
           ) : (
             <p className="storyview__notice">{t.loading}</p>

@@ -222,7 +222,11 @@ export async function updateProfile(input: UpdateProfileRequest): Promise<Sessio
 export async function uploadAvatar(file: File): Promise<SessionUser> {
   const response = await fetch('/api/v1/profile/avatar', {
     method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': file.type },
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': file.type,
+      'X-Upload-Filename': encodeURIComponent(file.name),
+    },
     credentials: 'include',
     body: file,
   });
@@ -240,7 +244,11 @@ export async function uploadAvatar(file: File): Promise<SessionUser> {
 export async function uploadCover(file: File): Promise<SessionUser> {
   const response = await fetch('/api/v1/profile/cover', {
     method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': file.type },
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': file.type,
+      'X-Upload-Filename': encodeURIComponent(file.name),
+    },
     credentials: 'include',
     body: file,
   });

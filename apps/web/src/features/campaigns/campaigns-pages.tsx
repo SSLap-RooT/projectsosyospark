@@ -450,14 +450,14 @@ function remainingLabel(endsAt: string, t: (typeof copy)[Locale]): string {
   return t.daysLeft.replace('{n}', String(days));
 }
 
-const CAMPAIGN_IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp';
+const CAMPAIGN_IMAGE_ACCEPT = 'image/jpeg,image/png,.jpg,.jpeg,.png';
 const CAMPAIGN_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 
 type CampaignCopy = (typeof copy)[Locale];
 
 function isCampaignImageFile(file: File | null | undefined): file is File {
   if (!file || file.size === 0) return false;
-  return ['image/jpeg', 'image/png', 'image/webp'].includes(file.type);
+  return ['image/jpeg', 'image/png'].includes(file.type);
 }
 
 function toLocalInput(value: string | Date): string {

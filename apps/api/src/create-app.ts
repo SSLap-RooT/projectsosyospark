@@ -11,6 +11,7 @@ import { correlationIdMiddleware } from './common/correlation-id.middleware.js';
 import { SafeHttpExceptionFilter } from './common/http-exception.filter.js';
 import { createInfrastructureDynamicModule } from './infra.module.js';
 import { createLogger, type AppLogger } from './logging/logger.js';
+import { isOrganizationDocumentPath, isUploadPath, requestPath } from './posts/upload-security.js';
 
 export interface CreatedApi {
   app: INestApplication;
@@ -56,39 +57,20 @@ function configureHttp(app: NestExpressApplication, env: ApiEnv, logger: AppLogg
   app.use(correlationIdMiddleware);
   app.use(cookieParser());
   app.useBodyParser('raw', {
-    limit: env.POST_MEDIA_MAX_BYTES,
+    // The parser must admit the largest supported upload. Each surface applies
+    // its own tighter limit after authentication and format auditing.
+    limit: Math.max(env.POST_MEDIA_MAX_BYTES, env.POST_VIDEO_MAX_BYTES, env.STORY_VIDEO_MAX_BYTES),
     type: (req) => {
-      const contentType = req.headers['content-type'];
-      const path = (req.url ?? '').split('?')[0] ?? '';
-      return (
-        (path === '/api/v1/posts/media' ||
-          path === '/api/v1/profile/avatar' ||
-          path === '/api/v1/profile/cover' ||
-          path === '/api/v1/stories/media' ||
-          /^\/api\/v1\/ads\/[^/]+\/image$/.test(path) ||
-          /^\/api\/v1\/manual-ads\/admin\/[^/]+\/image$/.test(path) ||
-          /^\/api\/v1\/campaigns\/[^/]+\/image$/.test(path) ||
-          /^\/api\/v1\/groups\/[^/]+\/(avatar|cover)$/.test(path) ||
-          /^\/api\/v1\/organizations\/[^/]+\/(logo|cover|gallery)$/.test(path) ||
-          /^\/api\/v1\/organizations\/[^/]+\/posts\/media$/.test(path) ||
-          /^\/api\/v1\/organizations\/[^/]+\/menu-items\/[^/]+\/image$/.test(path) ||
-          /^\/api\/v1\/admin\/badges\/[^/]+\/icon$/.test(path) ||
-          /^\/api\/v1\/events\/[^/]+\/cover$/.test(path) ||
-          /^\/api\/v1\/showcase\/items\/[^/]+\/images$/.test(path)) &&
-        typeof contentType === 'string' &&
-        ['image/jpeg', 'image/png', 'image/webp'].includes(contentType.toLowerCase())
-      );
+      const path = requestPath(req);
+      // Parse every upload attempt as bytes. MIME validation belongs to the
+      // authenticated interceptor so forbidden attempts can be attributed and audited.
+      return isUploadPath(path) && !isOrganizationDocumentPath(path);
     },
   });
   app.useBodyParser('raw', {
     limit: env.ORGANIZATION_DOCUMENT_MAX_BYTES,
     type: (req) => {
-      const contentType = req.headers['content-type'];
-      return (
-        /^\/api\/v1\/organizations\/[^/]+\/documents$/.test((req.url ?? '').split('?')[0] ?? '') &&
-        typeof contentType === 'string' &&
-        ['application/pdf', 'image/jpeg', 'image/png'].includes(contentType.toLowerCase())
-      );
+      return isOrganizationDocumentPath(requestPath(req));
     },
   });
   app.useBodyParser('json', { limit: env.API_REQUEST_BODY_LIMIT });

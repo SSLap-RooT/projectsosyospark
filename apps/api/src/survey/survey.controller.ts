@@ -26,9 +26,11 @@ import {
   adminSurveyQuestionPatchRequestSchema,
   adminSurveyQuestionsResponseSchema,
   interestScoresResponseSchema,
+  memberInterestsResponseSchema,
   submitSurveyAnswersRequestSchema,
   surveyQuestionsResponseSchema,
   surveySubmitResponseSchema,
+  updateMemberInterestsRequestSchema,
 } from '@sosyospark/contracts';
 import type { SessionUser } from '@sosyospark/contracts';
 import type { Response } from 'express';
@@ -60,6 +62,31 @@ export class SurveyController {
   ) {
     setNoStore(res);
     return interestScoresResponseSchema.parse({ scores: await this.survey.scores(auth.user.id) });
+  }
+
+  @Get('interests')
+  async interests(
+    @CurrentAuth() auth: { user: SessionUser },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    return memberInterestsResponseSchema.parse(await this.survey.memberInterests(auth.user.id));
+  }
+
+  @Put('interests')
+  @UseGuards(OriginGuard)
+  async updateInterests(
+    @Body(new ZodValidationPipe(updateMemberInterestsRequestSchema)) body: unknown,
+    @CurrentAuth() auth: { user: SessionUser },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    return memberInterestsResponseSchema.parse(
+      await this.survey.updateMemberInterests(
+        auth.user.id,
+        updateMemberInterestsRequestSchema.parse(body),
+      ),
+    );
   }
 
   @Post('answers')

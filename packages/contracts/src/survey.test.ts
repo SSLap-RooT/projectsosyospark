@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { adminInterestPatchRequestSchema, interestSchema } from './survey.js';
+import {
+  adminInterestPatchRequestSchema,
+  interestSchema,
+  updateMemberInterestsRequestSchema,
+} from './survey.js';
 
 describe('administrator interest contracts', () => {
   it('accepts only mutable fields and trims names without changing identifiers', () => {
@@ -54,6 +58,34 @@ describe('administrator interest contracts', () => {
         ...item,
         usage: { surveyOptions: -1, userScores: 0, recommendationLinks: 2 },
       }).success,
+    ).toBe(false);
+  });
+});
+
+describe('member interest contracts', () => {
+  const first = '00000000-0000-4000-8000-000000000001';
+  const second = '00000000-0000-4000-8000-000000000002';
+
+  it('accepts a unique selection between one and twelve interests', () => {
+    expect(
+      updateMemberInterestsRequestSchema.parse({ interestPublicIds: [first, second] }),
+    ).toEqual({ interestPublicIds: [first, second] });
+  });
+
+  it('rejects empty, duplicate, oversized, and unknown fields', () => {
+    expect(updateMemberInterestsRequestSchema.safeParse({ interestPublicIds: [] }).success).toBe(
+      false,
+    );
+    expect(
+      updateMemberInterestsRequestSchema.safeParse({ interestPublicIds: [first, first] }).success,
+    ).toBe(false);
+    expect(
+      updateMemberInterestsRequestSchema.safeParse({ interestPublicIds: Array(13).fill(first) })
+        .success,
+    ).toBe(false);
+    expect(
+      updateMemberInterestsRequestSchema.safeParse({ interestPublicIds: [first], admin: true })
+        .success,
     ).toBe(false);
   });
 });

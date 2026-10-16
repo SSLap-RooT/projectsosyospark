@@ -119,7 +119,11 @@ export async function archiveCampaign(publicId: string) {
 export async function uploadCampaignImage(publicId: string, file: File) {
   const response = await fetch(`/api/v1/campaigns/${publicId}/image`, {
     method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': file.type },
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': file.type,
+      'X-Upload-Filename': encodeURIComponent(file.name),
+    },
     credentials: 'include',
     body: file,
   });

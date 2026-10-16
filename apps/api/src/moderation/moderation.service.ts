@@ -999,6 +999,64 @@ export class ModerationService {
     };
   }
 
+  async suspiciousUploads(
+    scope: ViewerScope,
+    input: { cursor?: string | undefined; limit: number },
+  ) {
+    if (scope.platformRole !== 'super_admin') throw forbidden('ADMIN_FORBIDDEN');
+    const cursor = input.cursor ?? null;
+    const rows = await this.database.sql<SuspiciousUploadRow[]>`
+      select
+        se.id as public_id,
+        se.user_id,
+        up.username,
+        nullif(trim(concat_ws(' ', up.first_name, up.last_name)), '') as display_name,
+        se.outcome,
+        se.metadata->>'filename' as filename,
+        se.metadata->>'declaredMimeType' as declared_mime_type,
+        se.metadata->>'surface' as surface,
+        se.metadata->>'reason' as reason,
+        case
+          when (se.metadata->>'sizeBytes') ~ '^[0-9]+$'
+            then (se.metadata->>'sizeBytes')::bigint
+          else null
+        end as size_bytes,
+        se.correlation_id,
+        se.created_at
+      from security_events se
+      left join user_profiles up on up.user_id = se.user_id
+      where se.event_type = 'media.invalid_format'
+        and (
+          ${cursor}::uuid is null
+          or (se.created_at, se.id) < (
+            select cursor_event.created_at, cursor_event.id
+            from security_events cursor_event
+            where cursor_event.id = ${cursor}::uuid
+          )
+        )
+      order by se.created_at desc, se.id desc
+      limit ${input.limit + 1}
+    `;
+    const page = rows.slice(0, input.limit);
+    return {
+      events: page.map((row) => ({
+        publicId: row.public_id,
+        userId: row.user_id,
+        username: row.username,
+        displayName: row.display_name,
+        outcome: row.outcome,
+        filename: row.filename,
+        declaredMimeType: row.declared_mime_type,
+        surface: row.surface,
+        reason: row.reason,
+        sizeBytes: row.size_bytes === null ? null : Number(row.size_bytes),
+        correlationId: row.correlation_id,
+        createdAt: iso(row.created_at),
+      })),
+      nextCursor: rows.length > input.limit ? (page.at(-1)?.public_id ?? null) : null,
+    };
+  }
+
   private async transitionReport(
     scope: ViewerScope,
     publicId: string,
@@ -1550,6 +1608,21 @@ interface AuditRow {
   target_user_id: string | null;
   target_public_id: string | null;
   metadata: Record<string, unknown>;
+  created_at: Date | string;
+}
+
+interface SuspiciousUploadRow {
+  public_id: string;
+  user_id: string | null;
+  username: string | null;
+  display_name: string | null;
+  outcome: string;
+  filename: string | null;
+  declared_mime_type: string | null;
+  surface: string | null;
+  reason: string | null;
+  size_bytes: string | number | null;
+  correlation_id: string;
   created_at: Date | string;
 }
 

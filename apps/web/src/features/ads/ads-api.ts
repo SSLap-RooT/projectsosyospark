@@ -80,6 +80,7 @@ export async function uploadAdImage(publicId: string, file: File) {
     headers: {
       Accept: 'application/json',
       'Content-Type': file.type || 'application/octet-stream',
+      'X-Upload-Filename': encodeURIComponent(file.name),
     },
     credentials: 'include',
     body: file,

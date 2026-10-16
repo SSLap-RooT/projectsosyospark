@@ -40,7 +40,7 @@ import {
 import { and, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { API_ENV, DATABASE_CLIENT } from '../tokens.js';
-import { validateAndCleanImage } from '../posts/image-safety.js';
+import { createOptimizedPlatformImage } from '../posts/image-derivatives.js';
 import { MediaAuditService } from '../posts/media-audit.service.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
 import { AuthHttpException } from './auth.errors.js';
@@ -1281,9 +1281,9 @@ export class AuthService {
       throw mediaError('AVATAR_TOO_LARGE', HttpStatus.PAYLOAD_TOO_LARGE);
     }
 
-    let safe;
+    let optimized;
     try {
-      safe = validateAndCleanImage(body);
+      optimized = await createOptimizedPlatformImage(body, { maxEdge: 512, quality: 78 });
     } catch (error) {
       await this.mediaAudit.recordInvalidMedia({
         userId,
@@ -1294,7 +1294,7 @@ export class AuthService {
       });
       throw mediaError('AVATAR_INVALID_IMAGE', HttpStatus.BAD_REQUEST);
     }
-    if (safe.mimeType !== declaredType) {
+    if (optimized.source.mimeType !== declaredType) {
       await this.mediaAudit.recordInvalidMedia({
         userId,
         surface: 'avatar',
@@ -1305,8 +1305,7 @@ export class AuthService {
       throw mediaError('AVATAR_CONTENT_TYPE_MISMATCH', HttpStatus.BAD_REQUEST);
     }
 
-    const extension = extensionForMime(safe.mimeType);
-    const key = this.storage.createAvatarImageKey(userId, extension);
+    const key = this.storage.createAvatarImageKey(userId, 'webp');
     const existing = await this.database.db
       .select({ avatarKey: userProfiles.avatarKey })
       .from(userProfiles)
@@ -1314,7 +1313,7 @@ export class AuthService {
       .limit(1);
     const previousAvatarKey = existing[0]?.avatarKey;
 
-    await this.storage.putObject({ key, body: safe.buffer, mimeType: safe.mimeType });
+    await this.storage.putObject({ key, body: optimized.webp, mimeType: 'image/webp' });
 
     await this.database.db
       .update(userProfiles)
@@ -1358,9 +1357,9 @@ export class AuthService {
       throw mediaError('COVER_TOO_LARGE', HttpStatus.PAYLOAD_TOO_LARGE);
     }
 
-    let safe;
+    let optimized;
     try {
-      safe = validateAndCleanImage(body);
+      optimized = await createOptimizedPlatformImage(body, { maxEdge: 1920 });
     } catch (error) {
       await this.mediaAudit.recordInvalidMedia({
         userId,
@@ -1371,7 +1370,7 @@ export class AuthService {
       });
       throw mediaError('COVER_INVALID_IMAGE', HttpStatus.BAD_REQUEST);
     }
-    if (safe.mimeType !== declaredType) {
+    if (optimized.source.mimeType !== declaredType) {
       await this.mediaAudit.recordInvalidMedia({
         userId,
         surface: 'cover',
@@ -1382,9 +1381,8 @@ export class AuthService {
       throw mediaError('COVER_CONTENT_TYPE_MISMATCH', HttpStatus.BAD_REQUEST);
     }
 
-    const extension = extensionForMime(safe.mimeType);
-    const key = this.storage.createCoverImageKey(userId, extension);
-    await this.storage.putObject({ key, body: safe.buffer, mimeType: safe.mimeType });
+    const key = this.storage.createCoverImageKey(userId, 'webp');
+    await this.storage.putObject({ key, body: optimized.webp, mimeType: 'image/webp' });
     let previousCoverKey: string | null = null;
     try {
       previousCoverKey = await this.database.sql.begin(async (tx) => {
@@ -1517,22 +1515,12 @@ function maskEmail(email: string): string {
   return `${visible}***@${domain}`;
 }
 
-function normalizeImageContentType(
-  value: string | undefined,
-): 'image/jpeg' | 'image/png' | 'image/webp' | null {
+function normalizeImageContentType(value: string | undefined): 'image/jpeg' | 'image/png' | null {
   const normalized = value?.split(';')[0]?.trim().toLowerCase();
-  if (normalized === 'image/jpeg' || normalized === 'image/png' || normalized === 'image/webp') {
+  if (normalized === 'image/jpeg' || normalized === 'image/png') {
     return normalized;
   }
   return null;
-}
-
-function extensionForMime(
-  mimeType: 'image/jpeg' | 'image/png' | 'image/webp',
-): 'jpg' | 'png' | 'webp' {
-  if (mimeType === 'image/jpeg') return 'jpg';
-  if (mimeType === 'image/png') return 'png';
-  return 'webp';
 }
 
 function mediaError(code: string, status: HttpStatus): HttpException {

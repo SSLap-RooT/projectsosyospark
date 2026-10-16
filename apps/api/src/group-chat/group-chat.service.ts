@@ -45,6 +45,11 @@ type MessageRow = {
   body: string;
   created_at: Date | string;
   deleted_at: Date | string | null;
+  reply_public_id: string | null;
+  reply_sender_username: string | null;
+  reply_body: string | null;
+  reply_deleted_at: Date | string | null;
+  reply_visible: boolean | null;
 };
 
 type MemberRow = {
@@ -282,9 +287,26 @@ export class GroupChatService {
     const decoded = decodeMessageCursor(cursor);
     const rows = await this.database.sql<MessageRow[]>`
       select m.public_id, up.username as sender_username, m.sender_user_id, m.body,
-        m.created_at, m.deleted_at
+        m.created_at, m.deleted_at,
+        reply.public_id as reply_public_id,
+        reply_profile.username as reply_sender_username,
+        reply.body as reply_body,
+        reply.deleted_at as reply_deleted_at,
+        case when reply.id is null then null else (
+          not exists (
+            select 1 from user_blocks reply_block
+            where (reply_block.blocker_user_id = ${userId} and reply_block.blocked_user_id = reply.sender_user_id)
+               or (reply_block.blocker_user_id = reply.sender_user_id and reply_block.blocked_user_id = ${userId})
+          )
+          and not exists (
+            select 1 from user_mutes reply_mute
+            where reply_mute.muter_user_id = ${userId} and reply_mute.muted_user_id = reply.sender_user_id
+          )
+        ) end as reply_visible
       from group_channel_messages m
       join user_profiles up on up.user_id = m.sender_user_id
+      left join group_channel_messages reply on reply.id = m.reply_to_message_id
+      left join user_profiles reply_profile on reply_profile.user_id = reply.sender_user_id
       where m.channel_id = ${channelId}
         and not exists (
           select 1 from user_blocks b
@@ -310,17 +332,57 @@ export class GroupChatService {
     };
   }
 
-  async send(userId: string, groupSlug: string, channelSlug: string, body: string) {
+  async send(
+    userId: string,
+    groupSlug: string,
+    channelSlug: string,
+    body: string,
+    replyToPublicId?: string | null,
+  ) {
     await this.rateLimit.assertUserAction(userId, 'group_chat.send', 40, 60);
     await this.moderation.assertMutationAllowed(userId, 'messaging');
     const membership = await this.requireMembership(userId, groupSlug);
     const channelId = await this.requireChannel(userId, groupSlug, channelSlug);
     const trimmed = body.trim();
     await this.chatSafety.assertSendable(userId, trimmed);
+    const reply = replyToPublicId
+      ? (
+          await this.database.sql<
+            {
+              id: string;
+              public_id: string;
+              sender_username: string;
+              body: string;
+              deleted_at: Date | string | null;
+            }[]
+          >`
+            select reply.id, reply.public_id, reply_profile.username as sender_username,
+              reply.body, reply.deleted_at
+            from group_channel_messages reply
+            join user_profiles reply_profile on reply_profile.user_id = reply.sender_user_id
+            where reply.public_id = ${replyToPublicId}
+              and reply.channel_id = ${channelId}
+              and reply.deleted_at is null
+              and not exists (
+                select 1 from user_blocks b
+                where (b.blocker_user_id = ${userId} and b.blocked_user_id = reply.sender_user_id)
+                   or (b.blocker_user_id = reply.sender_user_id and b.blocked_user_id = ${userId})
+              )
+              and not exists (
+                select 1 from user_mutes mu
+                where mu.muter_user_id = ${userId} and mu.muted_user_id = reply.sender_user_id
+              )
+            limit 1
+          `
+        )[0]
+      : null;
+    if (replyToPublicId && !reply) {
+      throw chatError('GROUP_CHAT_REPLY_NOT_FOUND', HttpStatus.NOT_FOUND, 'Reply target not found');
+    }
     const inserted = (
       await this.database.sql<{ public_id: string; created_at: Date | string; username: string }[]>`
-        insert into group_channel_messages (channel_id, sender_user_id, body)
-        values (${channelId}, ${userId}, ${trimmed})
+        insert into group_channel_messages (channel_id, sender_user_id, reply_to_message_id, body)
+        values (${channelId}, ${userId}, ${reply?.id ?? null}, ${trimmed})
         returning public_id, created_at,
           (select username from user_profiles where user_id = ${userId}) as username
       `
@@ -338,6 +400,14 @@ export class GroupChatService {
       body: trimmed,
       deleted: false,
       mine: true,
+      replyTo: reply
+        ? {
+            publicId: reply.public_id,
+            senderUsername: reply.sender_username,
+            body: reply.body,
+            deleted: false,
+          }
+        : null,
       createdAt: iso(inserted.created_at),
     };
     await this.emitToMembers(membership.group_id, userId, {
@@ -406,6 +476,7 @@ export class GroupChatService {
           body: null,
           deleted: true,
           mine: false,
+          replyTo: null,
           createdAt: new Date().toISOString(),
         },
       },
@@ -579,6 +650,15 @@ function toMessage(row: MessageRow, viewerId: string): GroupChatMessage {
     body: deleted ? null : row.body,
     deleted,
     mine: row.sender_user_id === viewerId,
+    replyTo:
+      row.reply_public_id && row.reply_sender_username && row.reply_visible
+        ? {
+            publicId: row.reply_public_id,
+            senderUsername: row.reply_sender_username,
+            body: row.reply_deleted_at ? null : row.reply_body,
+            deleted: Boolean(row.reply_deleted_at),
+          }
+        : null,
     createdAt: iso(row.created_at),
   };
 }

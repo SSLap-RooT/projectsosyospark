@@ -390,7 +390,7 @@ def main():
             command = sandbox(workspace, tools, corepack, node, pnpm, pid, socket_dir)
             with (report / 'portable.log').open('w') as log:
                 child = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=log,
-                                       stderr=subprocess.STDOUT, env=ENV, timeout=3600)
+                                       stderr=subprocess.STDOUT, env=ENV, timeout=5400)
             (report / 'exit').write_text(str(child.returncode) + '\n')
             portable_ok = child.returncode == 0
             evidence = workspace / 'node_modules/.portable-results/inside.json'

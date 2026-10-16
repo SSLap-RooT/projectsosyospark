@@ -28,6 +28,7 @@ export const updateGroupChannelSchema = z
 export const sendGroupChatMessageSchema = z
   .object({
     body: z.string().trim().min(1).max(GROUP_CHAT_MESSAGE_MAX_LENGTH),
+    replyToPublicId: z.string().uuid().nullable().optional(),
   })
   .strict();
 
@@ -62,6 +63,14 @@ export const groupChatMessageSchema = z.object({
   body: z.string().nullable(),
   deleted: z.boolean(),
   mine: z.boolean(),
+  replyTo: z
+    .object({
+      publicId: z.string().uuid(),
+      senderUsername: z.string(),
+      body: z.string().nullable(),
+      deleted: z.boolean(),
+    })
+    .nullable(),
   createdAt: z.string().datetime(),
 });
 

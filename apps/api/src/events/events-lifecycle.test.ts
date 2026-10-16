@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ViewerScope } from '../locations/viewer-scope.js';
-import { validateAndCleanImage } from '../posts/image-safety.js';
+import { createOptimizedPlatformImage } from '../posts/image-derivatives.js';
 import { ATTENDANCE_WINDOW } from './event-policy.js';
 import type { EventRow } from './events.repository.js';
 import { EventsService } from './events.service.js';
 
-vi.mock('../posts/image-safety.js', () => ({ validateAndCleanImage: vi.fn() }));
+vi.mock('../posts/image-derivatives.js', () => ({ createOptimizedPlatformImage: vi.fn() }));
 
 const startsAt = new Date('2026-09-16T10:00:00.000Z');
 const endsAt = new Date('2026-09-16T12:00:00.000Z');
@@ -195,11 +195,16 @@ describe('event lifecycle service enforcement', () => {
   it('removes only the new object when the event ends during cover upload', async () => {
     vi.setSystemTime(endsAt.getTime() - 1);
     const { service, events, storage } = setup({ viewerHasOrganizerGroup: true });
-    vi.mocked(validateAndCleanImage).mockReturnValue({
-      buffer: Buffer.from('safe'),
-      mimeType: 'image/png',
-      width: null,
-      height: null,
+    vi.mocked(createOptimizedPlatformImage).mockResolvedValue({
+      source: {
+        buffer: Buffer.from('safe'),
+        mimeType: 'image/png',
+        width: 320,
+        height: 180,
+      },
+      webp: Buffer.from('optimized'),
+      width: 320,
+      height: 180,
     });
     storage.putObject.mockImplementation(async () => {
       vi.setSystemTime(endsAt);

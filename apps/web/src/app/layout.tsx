@@ -6,6 +6,7 @@ import { RegisterServiceWorker } from '../features/pwa/register-sw';
 import { ThemeProvider } from '../features/theme/theme-provider';
 import { THEME_BOOTSTRAP_SCRIPT } from '../features/theme/theme';
 import { SiteFooter } from '../features/shell/site-footer';
+import { CookieConsent } from '../features/legal/cookie-consent';
 import './globals.css';
 
 /*
@@ -59,6 +60,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <ThemeProvider persistRemote>
           {children}
           <SiteFooter />
+          <CookieConsent />
         </ThemeProvider>
         <RegisterServiceWorker />
       </body>

@@ -338,6 +338,30 @@ export const adminAuditLogResponseSchema = z.object({
   nextCursor: z.string().nullable(),
 });
 
+export const suspiciousUploadsQuerySchema = z.object({
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export const suspiciousUploadsResponseSchema = z.object({
+  events: z.array(
+    z.object({
+      publicId: z.string().uuid(),
+      userId: z.string().uuid().nullable(),
+      username: z.string().nullable(),
+      displayName: z.string().nullable(),
+      outcome: z.string(),
+      filename: z.string().nullable(),
+      declaredMimeType: z.string().nullable(),
+      surface: z.string().nullable(),
+      reason: z.string().nullable(),
+      sizeBytes: z.number().int().nonnegative().nullable(),
+      correlationId: z.string(),
+      createdAt: z.string().datetime(),
+    }),
+  ),
+  nextCursor: z.string().uuid().nullable(),
+});
+
 export type CreateModerationReport = z.infer<typeof createModerationReportSchema>;
 export type CreateEventDmReport = z.infer<typeof createEventDmReportSchema>;
 export type CreateModerationSanction = z.infer<typeof createModerationSanctionSchema>;

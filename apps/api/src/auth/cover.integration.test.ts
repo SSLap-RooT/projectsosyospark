@@ -104,8 +104,9 @@ describe('member cover photo', () => {
     const firstKey = await coverKey();
     const read = await agent.get(url);
     expect(read.status).toBe(200);
-    expect(read.headers['content-type']).toContain('image/png');
-    expect(read.headers['cache-control']).toContain('no-store');
+    expect(read.headers['content-type']).toContain('image/webp');
+    expect(read.headers['cache-control']).toContain('private, max-age=300');
+    expect(read.headers.vary).toContain('Cookie');
     expect(read.headers['x-content-type-options']).toBe('nosniff');
     expect((await sharp(read.body).metadata()).width).toBe(600);
     const second = await upload(png);
@@ -122,12 +123,13 @@ describe('member cover photo', () => {
   it('rejects malformed, mismatched and oversized images while retaining the previous cover', async () => {
     const previous = await coverKey();
     const invalid = await upload(Buffer.from('this is not an image'));
-    expect(invalid.status).toBe(400);
-    expect(invalid.body.code).toBe('COVER_INVALID_IMAGE');
+    expect(invalid.status).toBe(415);
+    expect(invalid.body.code).toBe('UPLOAD_FILE_TYPE_FORBIDDEN');
     const mismatch = await upload(png, 'image/jpeg');
     expect(mismatch.status).toBe(400);
     expect(mismatch.body.code).toBe('COVER_CONTENT_TYPE_MISMATCH');
-    expect((await upload(Buffer.alloc(5 * 1024 * 1024 + 1))).status).toBe(413);
+    const oversizedPng = Buffer.concat([png, Buffer.alloc(5 * 1024 * 1024 + 1 - png.length)]);
+    expect((await upload(oversizedPng)).status).toBe(413);
     expect(await coverKey()).toBe(previous);
   });
 

@@ -130,7 +130,10 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
           method: 'POST',
           credentials: 'include',
           cache: 'no-store',
-          headers: { 'Content-Type': file.type },
+          headers: {
+            'Content-Type': file.type,
+            'X-Upload-Filename': encodeURIComponent(file.name),
+          },
           body: file,
         });
         if (!response.ok) throw new Error('Image upload failed');
@@ -317,7 +320,7 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
                 className="ss-control"
                 key={fileKey}
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/jpeg,image/png,.jpg,.jpeg,.png"
                 onChange={(e) => setFile(e.target.files?.[0] ?? null)}
               />
             </label>

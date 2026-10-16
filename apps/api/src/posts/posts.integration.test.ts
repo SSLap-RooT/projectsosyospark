@@ -69,45 +69,17 @@ function nextAuthIp() {
 }
 
 function pngImage(): Buffer {
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    pngChunk('IHDR', Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0])),
-    pngChunk('IEND', Buffer.alloc(0)),
-  ]);
+  return Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWPgEpHjEpFjgFAABk4A8YCCZIUAAAAASUVORK5CYII=',
+    'base64',
+  );
 }
 
 function jpegImage(): Buffer {
-  return Buffer.concat([
-    Buffer.from([0xff, 0xd8]),
-    Buffer.from([0xff, 0xe1, 0x00, 0x08]),
-    Buffer.from('Exif'),
-    Buffer.from([0x00, 0x00]),
-    Buffer.from([0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x01, 0x00, 0x01, 0x03]),
-    Buffer.from([0x01, 0x11, 0x00, 0x02, 0x11, 0x00, 0x03, 0x11, 0x00]),
-    Buffer.from([0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00]),
-    Buffer.from([0x00, 0xff, 0xd9]),
-  ]);
-}
-
-function webpImage(): Buffer {
-  const vp8x = Buffer.concat([
-    Buffer.from('VP8X', 'ascii'),
-    Buffer.from([10, 0, 0, 0]),
-    Buffer.from([0, 0, 0, 0]),
-    Buffer.from([0, 0, 0]),
-    Buffer.from([0, 0, 0]),
-  ]);
-  const header = Buffer.alloc(12);
-  header.write('RIFF', 0, 'ascii');
-  header.writeUInt32LE(vp8x.length + 4, 4);
-  header.write('WEBP', 8, 'ascii');
-  return Buffer.concat([header, vp8x]);
-}
-
-function pngChunk(type: string, data: Buffer): Buffer {
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(data.length, 0);
-  return Buffer.concat([length, Buffer.from(type, 'ascii'), data, Buffer.alloc(4)]);
+  return Buffer.from(
+    '/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAACAAIDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAj/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAwT/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCbAFAH/9k=',
+    'base64',
+  );
 }
 
 describe('API posts integration technical acceptance', () => {
@@ -296,7 +268,7 @@ describe('API posts integration technical acceptance', () => {
 
   async function uploadImage(
     agent: Agent,
-    mimeType: 'image/jpeg' | 'image/png' | 'image/webp' = 'image/png',
+    mimeType: 'image/jpeg' | 'image/png' = 'image/png',
     body: Buffer = pngImage(),
   ): Promise<string> {
     const response = await agent
@@ -444,14 +416,21 @@ describe('API posts integration technical acceptance', () => {
     expect(response.body.code).toBe('VALIDATION_FAILED');
   });
 
-  it('6. accepts JPEG, PNG and WebP images', async () => {
+  it('6. accepts JPEG and PNG images and rejects WebP input', async () => {
     const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
     const tokens = await Promise.all([
       uploadImage(user.agent, 'image/jpeg', jpegImage()),
       uploadImage(user.agent, 'image/png', pngImage()),
-      uploadImage(user.agent, 'image/webp', webpImage()),
     ]);
-    expect(tokens).toHaveLength(3);
+    expect(tokens).toHaveLength(2);
+    const webp = await user.agent
+      .post('/api/v1/posts/media')
+      .set('Origin', ORIGIN)
+      .set('Content-Type', 'image/webp')
+      .set('X-Upload-Filename', 'not-allowed.webp')
+      .send(Buffer.from('RIFF0000WEBP', 'ascii'));
+    expect(webp.status).toBe(415);
+    expect(webp.body.code).toBe('UPLOAD_FILE_TYPE_FORBIDDEN');
   });
 
   it('7. rejects invalid MIME types', async () => {
@@ -461,7 +440,7 @@ describe('API posts integration technical acceptance', () => {
       .set('Origin', ORIGIN)
       .set('Content-Type', 'image/gif')
       .send(pngImage());
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(415);
   });
 
   it('8. rejects MIME and file signature mismatch', async () => {
@@ -740,7 +719,8 @@ describe('API posts integration technical acceptance', () => {
     const ownerMedia = await antalya.agent.get(post.media[0]?.url ?? '');
     const outsiderMedia = await izmir.agent.get(post.media[0]?.url ?? '');
     expect(ownerMedia.status).toBe(200);
-    expect(ownerMedia.headers['cache-control']).toContain('no-store');
+    expect(ownerMedia.headers['cache-control']).toContain('private, max-age=300');
+    expect(ownerMedia.headers.vary).toContain('Cookie');
     expect(outsiderMedia.status).toBe(404);
   });
 

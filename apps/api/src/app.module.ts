@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { SupportModule } from './support/support.module.js';
 import { PassportModule } from './passport/passport.module.js';
 import { AuthModule } from './auth/auth.module.js';
@@ -31,6 +32,9 @@ import { ChatSafetyModule } from './chat-safety/chat-safety.module.js';
 import { ShowcaseModule } from './showcase/showcase.module.js';
 import { EventHostingModule } from './event-hosting/event-hosting.module.js';
 import { PublicModule } from './public/public.module.js';
+import { StorageModule } from './posts/storage.module.js';
+import { UploadSecurityInterceptor } from './posts/upload-security.interceptor.js';
+import { MediaCacheInterceptor } from './common/media-cache.interceptor.js';
 
 @Module({
   imports: [
@@ -66,6 +70,11 @@ import { PublicModule } from './public/public.module.js';
     ShowcaseModule,
     EventHostingModule,
     PublicModule,
+    StorageModule,
+  ],
+  providers: [
+    { provide: APP_INTERCEPTOR, useClass: UploadSecurityInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: MediaCacheInterceptor },
   ],
 })
 export class AppModule {}

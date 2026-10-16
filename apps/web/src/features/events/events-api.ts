@@ -256,7 +256,7 @@ export async function uploadEventCover(slug: string, file: File): Promise<Event>
   const response = await fetch(`/api/v1/events/${slug}/cover`, {
     method: 'POST',
     credentials: 'include',
-    headers: { 'Content-Type': file.type },
+    headers: { 'Content-Type': file.type, 'X-Upload-Filename': encodeURIComponent(file.name) },
     body: file,
   });
   if (!response.ok) throw await parseError(response);

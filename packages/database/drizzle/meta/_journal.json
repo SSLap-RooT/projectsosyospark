@@ -512,6 +512,20 @@
       "when": 1791849600000,
       "tag": "0073_comprehensive_improvements",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1792022400000,
+      "tag": "0074_group_chat_replies",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1792022401000,
+      "tag": "0075_user_interest_backfill",
+      "breakpoints": true
     }
   ]
 }

@@ -118,7 +118,7 @@ export class GroupChatController {
     setNoStore(res);
     const input = sendGroupChatMessageSchema.parse(body);
     return groupChatMessageResponseSchema.parse(
-      await this.chat.send(auth.user.id, slug, channelSlug, input.body),
+      await this.chat.send(auth.user.id, slug, channelSlug, input.body, input.replyToPublicId),
     );
   }
 

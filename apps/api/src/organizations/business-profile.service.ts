@@ -18,7 +18,7 @@ import type {
 import type { DatabaseClient } from '@sosyospark/database';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { ModerationService } from '../moderation/moderation.service.js';
-import { validateAndCleanImage } from '../posts/image-safety.js';
+import { createOptimizedPlatformImage } from '../posts/image-derivatives.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
 import { PostsService } from '../posts/posts.service.js';
 import { DATABASE_CLIENT } from '../tokens.js';
@@ -643,22 +643,22 @@ export class BusinessProfileService {
     if (body.length > IMAGE_MAX_BYTES) {
       throw businessError('ORGANIZATION_IMAGE_TOO_LARGE', HttpStatus.PAYLOAD_TOO_LARGE);
     }
-    let safe: ReturnType<typeof validateAndCleanImage>;
+    let optimized: Awaited<ReturnType<typeof createOptimizedPlatformImage>>;
     try {
-      safe = validateAndCleanImage(body);
+      optimized = await createOptimizedPlatformImage(body, {
+        maxEdge: kind === 'cover' ? 1920 : 1600,
+      });
     } catch {
       throw businessError('ORGANIZATION_IMAGE_INVALID', HttpStatus.BAD_REQUEST);
     }
-    if (safe.mimeType !== declared) {
+    if (optimized.source.mimeType !== declared) {
       throw businessError('ORGANIZATION_IMAGE_CONTENT_TYPE_MISMATCH', HttpStatus.BAD_REQUEST);
     }
-    const extension =
-      safe.mimeType === 'image/png' ? 'png' : safe.mimeType === 'image/webp' ? 'webp' : 'jpg';
     const key =
       kind === 'cover'
-        ? this.storage.createOrganizationImageKey(organizationPublicId, 'cover', extension)
-        : this.storage.createOrganizationGalleryKey(organizationPublicId, extension);
-    await this.storage.putObject({ key, body: safe.buffer, mimeType: safe.mimeType });
+        ? this.storage.createOrganizationImageKey(organizationPublicId, 'cover', 'webp')
+        : this.storage.createOrganizationGalleryKey(organizationPublicId, 'webp');
+    await this.storage.putObject({ key, body: optimized.webp, mimeType: 'image/webp' });
     return key;
   }
 

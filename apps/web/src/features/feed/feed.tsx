@@ -120,7 +120,7 @@ export function FeedExperience({
     if (typeof EventSource === 'undefined') return undefined;
     const stream = new EventSource('/api/v1/realtime/stream', { withCredentials: true });
     stream.addEventListener('stories.invalidated', () => {
-      void loadStories();
+      void loadStories(true);
     });
     stream.addEventListener('feed.invalidated', () => {
       void fetchFeed(undefined, { force: true })
@@ -147,9 +147,9 @@ export function FeedExperience({
     }
   }
 
-  async function loadStories() {
+  async function loadStories(force = false) {
     try {
-      const result = await fetchStories();
+      const result = await fetchStories({ force });
       setStories(result.stories);
       if (result.quota) setStoryQuota(result.quota);
     } catch {
@@ -213,11 +213,11 @@ export function FeedExperience({
         : file;
       const upload = await uploadStoryMedia(picked);
       await createStory(upload.mediaToken);
-      await loadStories();
+      await loadStories(true);
     } catch (error) {
       if (error instanceof FeedApiError && error.code === 'STORY_LIMIT_REACHED') {
         setStoryError(messages.feed.storyLimitReached);
-        await loadStories();
+        await loadStories(true);
       } else {
         setStoryError(messages.feed.mediaError);
       }

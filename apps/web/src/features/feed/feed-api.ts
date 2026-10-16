@@ -119,15 +119,22 @@ export async function markAllNotificationsRead(): Promise<void> {
   window.dispatchEvent(new Event(NOTIFICATION_COUNT_CHANGED));
 }
 
-export async function fetchStories(): Promise<StoriesResponse> {
-  const response = await fetch('/api/v1/stories', {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-    credentials: 'include',
-    cache: 'no-store',
-  });
-  if (!response.ok) throw await parseError(response);
-  return storiesResponseSchema.parse(await response.json());
+export async function fetchStories(options: { force?: boolean } = {}): Promise<StoriesResponse> {
+  return cachedRequest(
+    'stories:active',
+    30_000,
+    async () => {
+      const response = await fetch('/api/v1/stories', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      if (!response.ok) throw await parseError(response);
+      return storiesResponseSchema.parse(await response.json());
+    },
+    { ...options, session: { parse: (value) => storiesResponseSchema.parse(value) } },
+  );
 }
 
 export async function fetchStory(publicId: string): Promise<{ story: Story; items: Story[] }> {
@@ -260,7 +267,10 @@ export async function fetchFeed(
     return feedResponseSchema.parse(await response.json());
   };
   if (cursor) return load();
-  return cachedRequest(`feed:first:${window.location.pathname}`, 10_000, load, options);
+  return cachedRequest(`feed:first:${window.location.pathname}`, 30_000, load, {
+    ...options,
+    session: { parse: (value) => feedResponseSchema.parse(value) },
+  });
 }
 
 export async function fetchPost(publicId: string): Promise<Post> {
@@ -342,7 +352,11 @@ export async function uploadPostMedia(
   if (eventPublicId) url.searchParams.set('eventPublicId', eventPublicId);
   const response = await fetch(url, {
     method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': file.type },
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': file.type,
+      'X-Upload-Filename': encodeURIComponent(file.name),
+    },
     credentials: 'include',
     body: file,
   });
@@ -355,7 +369,11 @@ export async function uploadPostMedia(
 export async function uploadStoryMedia(file: File): Promise<UploadPostMediaResponse> {
   const response = await fetch('/api/v1/stories/media', {
     method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': file.type },
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': file.type,
+      'X-Upload-Filename': encodeURIComponent(file.name),
+    },
     credentials: 'include',
     body: file,
   });

@@ -732,6 +732,10 @@
   background: var(--ss-color-brand-400);
 }
 
+.adm-audit__dot--danger {
+  background: var(--ss-color-danger-500, #dc2626);
+}
+
 .adm-audit__body {
   min-width: 0;
   display: grid;

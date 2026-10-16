@@ -21,6 +21,8 @@ import {
   revokeAdminPremiumSchema,
   sendAdminSystemMessageSchema,
   adminAuditLogResponseSchema,
+  suspiciousUploadsQuerySchema,
+  suspiciousUploadsResponseSchema,
   adminDashboardResponseSchema,
   adminLocationChangeRequestsResponseSchema,
   adminUserResponseSchema,
@@ -337,6 +339,13 @@ export async function fetchAudit(query?: { cursor?: string; limit?: number; acti
   return adminAuditLogResponseSchema.parse(await json(url('/api/v1/admin/audit', parsed)));
 }
 
+export async function fetchSuspiciousUploads(query?: { cursor?: string; limit?: number }) {
+  const parsed = suspiciousUploadsQuerySchema.partial().parse(query ?? {});
+  return suspiciousUploadsResponseSchema.parse(
+    await json(url('/api/v1/admin/suspicious-uploads', parsed)),
+  );
+}
+
 /* ------------------------------------------------------------ approval queues */
 
 export type ApprovalDecision = 'approve' | 'reject' | 'request-changes';
@@ -632,7 +641,7 @@ export async function uploadAdminBadgeIcon(publicId: string, file: File) {
   const response = await fetch(`/api/v1/admin/badges/${publicId}/icon`, {
     method: 'POST',
     credentials: 'include',
-    headers: { 'Content-Type': file.type },
+    headers: { 'Content-Type': file.type, 'X-Upload-Filename': encodeURIComponent(file.name) },
     body: file,
   });
   if (!response.ok) throw await parseError(response);
