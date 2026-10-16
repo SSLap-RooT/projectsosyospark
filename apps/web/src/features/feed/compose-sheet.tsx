@@ -1,6 +1,11 @@
 'use client';
 
-import type { EligibleEvent, Post, SessionUser } from '@sosyospark/contracts';
+import type {
+  EligibleEvent,
+  Post,
+  PostEligibilityResponse,
+  SessionUser,
+} from '@sosyospark/contracts';
 import Link from 'next/link';
 import {
   createContext,
@@ -17,6 +22,7 @@ import { authPath } from '../auth/routes';
 import type { Locale, Messages } from '../locale';
 import { createPost, fetchPostEligibility, uploadPostMedia } from './feed-api';
 import { PostComposer } from './post-composer';
+import { InterestPostPicker } from './interest-post-picker';
 
 interface ComposeOptions {
   eventPublicId?: string;
@@ -121,6 +127,8 @@ function ComposeSheet({
 }) {
   const [events, setEvents] = useState<EligibleEvent[] | null>(null);
   const [selected, setSelected] = useState<EligibleEvent | null>(null);
+  const [eligibility, setEligibility] = useState<PostEligibilityResponse | null>(null);
+  const [selectedInterestId, setSelectedInterestId] = useState<string | null>(null);
   const [showInFeed, setShowInFeed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -130,6 +138,8 @@ function ComposeSheet({
     setError(null);
     try {
       const eligibility = await fetchPostEligibility();
+      setEligibility(eligibility);
+      setSelectedInterestId(null);
       setEvents(eligibility.events);
       const preselected = eligibility.events.find(
         (event) => event.publicId === initialEventPublicId,
@@ -158,6 +168,17 @@ function ComposeSheet({
   }, []);
 
   const feedAvailable = (selected?.remainingFeedPosts ?? 0) > 0;
+  const selectedInterest = eligibility?.interests.find(
+    (interest) => interest.publicId === selectedInterestId,
+  );
+
+  function finish(post: Post) {
+    onCreated?.(post);
+    onClose();
+    if (window.location.hash === '#composer') {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  }
 
   return (
     <div className="compose-sheet" role="dialog" aria-modal="true" aria-labelledby="compose-title">
@@ -169,11 +190,14 @@ function ComposeSheet({
       />
       <div className="compose-sheet__panel">
         <header className="compose-sheet__head">
-          {selected ? (
+          {selected || selectedInterest ? (
             <button
               type="button"
               className="ss-button ss-button--ghost ss-button--sm"
-              onClick={() => setSelected(null)}
+              onClick={() => {
+                setSelected(null);
+                setSelectedInterestId(null);
+              }}
             >
               {messages.feed.composeBack}
             </button>
@@ -193,7 +217,21 @@ function ComposeSheet({
         {loading ? <p className="compose-sheet__hint">{messages.feed.checkingBody}</p> : null}
         {error ? <InlineAlert>{error}</InlineAlert> : null}
 
-        {!loading && events && events.length === 0 ? (
+        {!loading && !error && eligibility && !selected && !selectedInterest ? (
+          <InterestPostPicker
+            eligibility={eligibility}
+            locale={locale}
+            messages={messages}
+            onSelect={setSelectedInterestId}
+            onManage={onClose}
+          />
+        ) : null}
+
+        {!loading &&
+        !error &&
+        events &&
+        events.length === 0 &&
+        eligibility?.interests.length === 0 ? (
           <EmptyBlock
             title={messages.feed.composeEmptyTitle}
             description={messages.feed.composeEmptyBody}
@@ -209,7 +247,7 @@ function ComposeSheet({
           />
         ) : null}
 
-        {!loading && events && events.length > 0 && !selected ? (
+        {!loading && events && events.length > 0 && !selected && !selectedInterest ? (
           <div className="compose-sheet__events">
             <p className="compose-sheet__hint">{messages.feed.composeSelectEvent}</p>
             <ul>
@@ -311,15 +349,40 @@ function ComposeSheet({
                   ...(repostOfPublicId ? { repostOfPublicId } : {}),
                   ...(input.poll ? { poll: input.poll } : {}),
                 });
-                onCreated?.(post);
-                onClose();
-                if (typeof window !== 'undefined' && window.location.hash === '#composer') {
-                  window.history.replaceState(
-                    null,
-                    '',
-                    window.location.pathname + window.location.search,
-                  );
-                }
+                finish(post);
+              }}
+            />
+          </div>
+        ) : null}
+        {selectedInterest ? (
+          <div className="compose-sheet__composer">
+            <div className="compose-sheet__event-meta">
+              <h2 id="compose-title">{selectedInterest.name}</h2>
+            </div>
+            <PostComposer
+              locale={locale}
+              messages={messages}
+              viewer={{ displayName: user.profile.displayName, avatarUrl: user.profile.avatarUrl }}
+              mediaLimit={user.premium.postMediaLimit}
+              showAudience={false}
+              allowPoll={false}
+              allowEntityTags
+              showToolLabels
+              placeholder={messages.feed.composeInterestPlaceholder}
+              uploadMedia={(file) => uploadPostMedia(file)}
+              onSubmit={async (input) => {
+                const post = await createPost({
+                  scope: input.scope,
+                  visibility: input.visibility,
+                  body: input.body,
+                  mediaTokens: input.mediaTokens,
+                  friendTagUserIds: input.friendTagUserIds,
+                  businessTagPublicIds: input.businessTagPublicIds,
+                  interestPublicId: selectedInterest.publicId,
+                  showInFeed: true,
+                  ...(repostOfPublicId ? { repostOfPublicId } : {}),
+                });
+                finish(post);
               }}
             />
           </div>

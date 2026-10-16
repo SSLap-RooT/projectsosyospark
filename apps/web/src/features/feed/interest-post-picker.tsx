@@ -1,0 +1,109 @@
+'use client';
+
+import type { PostEligibilityResponse } from '@sosyospark/contracts';
+import Link from 'next/link';
+import { useId, useRef } from 'react';
+import { IconChevronRight, IconEdit } from '../../components/icons';
+import { authPath } from '../auth/routes';
+import type { Locale, Messages } from '../locale';
+
+export function InterestPostPicker({
+  eligibility,
+  locale,
+  messages,
+  onSelect,
+  onManage,
+}: {
+  eligibility: PostEligibilityResponse;
+  locale: Locale;
+  messages: Messages;
+  onSelect: (publicId: string) => void;
+  onManage?: () => void;
+}) {
+  const listId = useId();
+  const list = useRef<HTMLUListElement>(null);
+  const remaining = Math.max(
+    0,
+    eligibility.interestPostsDailyLimit - eligibility.interestPostsToday,
+  );
+  const quota = messages.feed.composeRemainingInterestPosts
+    .replace('{remaining}', String(remaining))
+    .replace('{max}', String(eligibility.interestPostsDailyLimit));
+  function scroll(direction: number) {
+    const element = list.current;
+    if (!element) return;
+    element.scrollBy({
+      left: direction * Math.max(160, element.clientWidth * 0.8),
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? 'instant'
+        : 'smooth',
+    });
+  }
+  return (
+    <section className="interest-picker" aria-label={messages.feed.composeSelectInterest}>
+      <div className="interest-picker__heading">
+        <h3>{messages.feed.composeSelectInterest}</h3>
+        <Link
+          className="interest-picker__manage"
+          href={authPath(locale, 'profileEdit')}
+          {...(onManage ? { onClick: onManage } : {})}
+        >
+          <IconEdit size={15} />
+          {messages.feed.composeManageInterests}
+        </Link>
+      </div>
+      <div className="interest-picker__toolbar">
+        <p className="interest-picker__quota" role="status">
+          {quota}
+        </p>
+        {eligibility.interests.length > 1 ? (
+          <div className="interest-picker__navigation">
+            <button
+              type="button"
+              aria-label={messages.feed.composeScrollPrevious}
+              aria-controls={listId}
+              onClick={() => scroll(-1)}
+            >
+              <IconChevronRight className="interest-picker__previous" size={18} />
+            </button>
+            <button
+              type="button"
+              aria-label={messages.feed.composeScrollNext}
+              aria-controls={listId}
+              onClick={() => scroll(1)}
+            >
+              <IconChevronRight size={18} />
+            </button>
+          </div>
+        ) : null}
+      </div>
+      {eligibility.interests.length === 0 ? (
+        <p className="interest-picker__empty">{messages.feed.composeInterestSetup}</p>
+      ) : (
+        <ul
+          className="interest-picker__list"
+          id={listId}
+          ref={list}
+          aria-label={messages.feed.composeSelectInterest}
+        >
+          {eligibility.interests.map((interest) => (
+            <li key={interest.publicId}>
+              <button
+                className="interest-picker__option"
+                type="button"
+                disabled={remaining <= 0}
+                onClick={() => onSelect(interest.publicId)}
+              >
+                <span className="event-feed-composer__interest-thumb" aria-hidden="true">
+                  {interest.name.slice(0, 1).toUpperCase()}
+                </span>
+                <span className="interest-picker__name">{interest.name}</span>
+                <IconChevronRight size={16} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

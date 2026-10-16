@@ -7,13 +7,12 @@ import type {
   SessionUser,
 } from '@sosyospark/contracts';
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { IconCalendar } from '../../components/icons';
 import { InlineAlert, RetryButton, UserAvatar } from '../../components/ui';
-import { authPath } from '../auth/routes';
 import type { Locale, Messages } from '../locale';
 import { createPost, uploadPostMedia } from './feed-api';
 import { PostComposer } from './post-composer';
+import { InterestPostPicker } from './interest-post-picker';
 
 function quotaLabel(template: string, remaining: number, max: number) {
   return template.replace('{remaining}', String(remaining)).replace('{max}', String(max));
@@ -234,21 +233,12 @@ export function EventFeedComposer({
           ) : null}
 
           {!loading && !error && eligibility ? (
-            <div className="event-feed-composer__events">
-              <p role="status">
-                {quotaLabel(
-                  messages.feed.composeRemainingInterestPosts,
-                  Math.max(0, interestQuotaLeft),
-                  eligibility.interestPostsDailyLimit,
-                )}
-              </p>
-              {eligibility.interests.length === 0 ? (
-                <p>{messages.feed.composeInterestSetup}</p>
-              ) : null}
-              <Link href={authPath(locale, 'profileEdit')}>
-                {messages.feed.composeManageInterests}
-              </Link>
-            </div>
+            <InterestPostPicker
+              eligibility={eligibility}
+              messages={messages}
+              locale={locale}
+              onSelect={setSelectedInterestId}
+            />
           ) : null}
 
           {!loading && !error && eligibility && eligibility.events.length > 0 ? (
@@ -274,38 +264,6 @@ export function EventFeedComposer({
                             messages.feed.composeRemainingPosts,
                             event.remainingPosts,
                             event.maxPosts,
-                          )}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-
-          {!loading && !error && eligibility && eligibility.interests.length > 0 ? (
-            <div className="event-feed-composer__events">
-              <p>{messages.feed.composeSelectInterest}</p>
-              <ul aria-label={messages.feed.composeSelectInterest}>
-                {eligibility.interests.map((interest) => (
-                  <li key={interest.publicId}>
-                    <button
-                      type="button"
-                      className="event-feed-composer__event"
-                      disabled={interestQuotaLeft <= 0}
-                      onClick={() => setSelectedInterestId(interest.publicId)}
-                    >
-                      <span className="event-feed-composer__interest-thumb">
-                        {interest.name.slice(0, 1).toUpperCase()}
-                      </span>
-                      <span className="event-feed-composer__event-copy">
-                        <strong>{interest.name}</strong>
-                        <span>
-                          {quotaLabel(
-                            messages.feed.composeRemainingInterestPosts,
-                            Math.max(0, interestQuotaLeft),
-                            eligibility.interestPostsDailyLimit,
                           )}
                         </span>
                       </span>
