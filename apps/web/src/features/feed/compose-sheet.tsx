@@ -23,6 +23,7 @@ import type { Locale, Messages } from '../locale';
 import { createPost, fetchPostEligibility, uploadPostMedia } from './feed-api';
 import { PostComposer } from './post-composer';
 import { InterestPostPicker } from './interest-post-picker';
+import { ShareKindPicker, shareKindCopy } from './share-kind-picker';
 
 interface ComposeOptions {
   eventPublicId?: string;
@@ -125,6 +126,9 @@ function ComposeSheet({
   onCreated?: (post: Post) => void;
   onClose: () => void;
 }) {
+  const [stage, setStage] = useState<'choose' | 'free' | 'events'>(
+    initialEventPublicId ? 'events' : 'choose',
+  );
   const [events, setEvents] = useState<EligibleEvent[] | null>(null);
   const [selected, setSelected] = useState<EligibleEvent | null>(null);
   const [eligibility, setEligibility] = useState<PostEligibilityResponse | null>(null);
@@ -189,12 +193,16 @@ function ComposeSheet({
         onClick={onClose}
       />
       <div className="compose-sheet__panel">
+        <span id="compose-title" className="ss-sr-only">
+          {messages.feed.composeTitle}
+        </span>
         <header className="compose-sheet__head">
-          {selected || selectedInterest ? (
+          {selected || selectedInterest || stage !== 'choose' ? (
             <button
               type="button"
               className="ss-button ss-button--ghost ss-button--sm"
               onClick={() => {
+                if (!selected && !selectedInterest) setStage('choose');
                 setSelected(null);
                 setSelectedInterestId(null);
               }}
@@ -202,7 +210,7 @@ function ComposeSheet({
               {messages.feed.composeBack}
             </button>
           ) : (
-            <h2 id="compose-title">{messages.feed.composeTitle}</h2>
+            <h2>{messages.feed.composeTitle}</h2>
           )}
           <button
             type="button"
@@ -215,15 +223,48 @@ function ComposeSheet({
         </header>
 
         {loading ? <p className="compose-sheet__hint">{messages.feed.checkingBody}</p> : null}
-        {error ? <InlineAlert>{error}</InlineAlert> : null}
+        {error ? (
+          <InlineAlert>
+            {error}
+            <button
+              type="button"
+              className="ss-button ss-button--ghost"
+              onClick={() => void loadEvents()}
+            >
+              {locale === 'tr'
+                ? 'Yeniden dene'
+                : locale === 'de'
+                  ? 'Erneut versuchen'
+                  : 'Try again'}
+            </button>
+          </InlineAlert>
+        ) : null}
 
-        {!loading && !error && eligibility && !selected && !selectedInterest ? (
+        {!loading &&
+        !error &&
+        eligibility &&
+        stage === 'choose' &&
+        !selected &&
+        !selectedInterest ? (
+          <ShareKindPicker
+            locale={locale}
+            quota={quotaLabel(
+              messages.feed.composeRemainingInterestPosts,
+              Math.max(0, eligibility.interestPostsDailyLimit - eligibility.interestPostsToday),
+              eligibility.interestPostsDailyLimit,
+            )}
+            onSelect={setStage}
+          />
+        ) : null}
+
+        {!loading && !error && eligibility && stage === 'free' && !selected && !selectedInterest ? (
           <InterestPostPicker
             eligibility={eligibility}
             locale={locale}
             messages={messages}
             onSelect={setSelectedInterestId}
             onManage={onClose}
+            compactList
           />
         ) : null}
 
@@ -231,10 +272,12 @@ function ComposeSheet({
         !error &&
         events &&
         events.length === 0 &&
-        eligibility?.interests.length === 0 ? (
+        stage === 'events' &&
+        !selected &&
+        !selectedInterest ? (
           <EmptyBlock
             title={messages.feed.composeEmptyTitle}
-            description={messages.feed.composeEmptyBody}
+            description={shareKindCopy[locale].empty}
             actions={
               <Link
                 className="ss-button ss-button--secondary ss-button--sm"
@@ -247,7 +290,13 @@ function ComposeSheet({
           />
         ) : null}
 
-        {!loading && events && events.length > 0 && !selected && !selectedInterest ? (
+        {!loading &&
+        !error &&
+        stage === 'events' &&
+        events &&
+        events.length > 0 &&
+        !selected &&
+        !selectedInterest ? (
           <div className="compose-sheet__events">
             <p className="compose-sheet__hint">{messages.feed.composeSelectEvent}</p>
             <ul>
@@ -256,7 +305,10 @@ function ComposeSheet({
                   <button
                     type="button"
                     className="compose-event"
-                    onClick={() => setSelected(event)}
+                    onClick={() => {
+                      setSelected(event);
+                      setShowInFeed(false);
+                    }}
                   >
                     <span className="compose-event__thumb">
                       <img
@@ -294,7 +346,7 @@ function ComposeSheet({
         {selected ? (
           <div className="compose-sheet__composer">
             <div className="compose-sheet__event-meta">
-              <h2 id="compose-title">{selected.title}</h2>
+              <h2>{selected.title}</h2>
               <p>
                 {quotaLabel(
                   messages.feed.composeRemainingPosts,

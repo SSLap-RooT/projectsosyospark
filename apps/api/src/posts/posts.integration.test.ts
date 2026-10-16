@@ -632,7 +632,7 @@ describe('API posts integration technical acceptance', () => {
     expect(response.body.post.visibility).toBe('friends');
   });
 
-  it('1e. allows feed post creation after self-present attendance', async () => {
+  it('1e. rejects self-present attendance until it is verified', async () => {
     const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId, 'SelfPresent', false);
     const granted = await grantEventPosting(created.db, {
       userId: user.userId,
@@ -643,12 +643,13 @@ describe('API posts integration technical acceptance', () => {
     user.eventPublicId = granted.eventPublicId;
     const eligibility = await user.agent.get('/api/v1/posts/eligibility');
     expect(eligibility.status).toBe(200);
-    expect(eligibility.body.canPost).toBe(true);
+    expect(eligibility.body.canPost).toBe(false);
     const response = await user.agent
       .post('/api/v1/posts')
       .set('Origin', ORIGIN)
-      .send(eventPostBody(user, { body: 'present allowed' }));
-    expect(response.status).toBe(201);
+      .send(eventPostBody(user, { body: 'unverified attendance is blocked' }));
+    expect(response.status).toBe(403);
+    expect(response.body.code).toBe('POSTING_EVENT_ATTENDANCE_REQUIRED');
   });
 
   it('1f. eligibility stays locked for registered-only participation', async () => {

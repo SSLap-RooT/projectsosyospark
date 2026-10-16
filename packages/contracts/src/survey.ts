@@ -17,6 +17,7 @@ export const interestSchema = z.object({
   name: z.string(),
   categoryPublicId: z.string().uuid(),
   active: z.boolean(),
+  mandatory: z.boolean().default(false),
   position: z.number().int(),
   usage: z
     .object({
@@ -85,6 +86,7 @@ export const memberInterestSchema = z.object({
   categoryPublicId: z.string().uuid(),
   categoryName: z.string(),
   selected: z.boolean(),
+  mandatory: z.boolean().default(false),
 });
 
 export const memberInterestsResponseSchema = z.object({
@@ -93,7 +95,7 @@ export const memberInterestsResponseSchema = z.object({
 
 export const updateMemberInterestsRequestSchema = z
   .object({
-    interestPublicIds: z.array(z.string().uuid()).min(1).max(12),
+    interestPublicIds: z.array(z.string().uuid()).max(1012),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -132,12 +134,13 @@ export const adminInterestRequestSchema = z
       .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
     name: z.string().trim().min(2).max(120),
     active: z.boolean().optional(),
+    mandatory: z.boolean().optional(),
     position: z.number().int().min(0).max(10000).optional(),
   })
   .strict();
 
 export const adminInterestPatchRequestSchema = adminInterestRequestSchema
-  .pick({ name: true, active: true, position: true })
+  .pick({ name: true, active: true, position: true, mandatory: true })
   .partial()
   .strict();
 

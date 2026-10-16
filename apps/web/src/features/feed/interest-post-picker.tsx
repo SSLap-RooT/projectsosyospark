@@ -13,12 +13,14 @@ export function InterestPostPicker({
   messages,
   onSelect,
   onManage,
+  compactList = false,
 }: {
   eligibility: PostEligibilityResponse;
   locale: Locale;
   messages: Messages;
   onSelect: (publicId: string) => void;
   onManage?: () => void;
+  compactList?: boolean;
 }) {
   const listId = useId();
   const list = useRef<HTMLUListElement>(null);
@@ -40,7 +42,10 @@ export function InterestPostPicker({
     });
   }
   return (
-    <section className="interest-picker" aria-label={messages.feed.composeSelectInterest}>
+    <section
+      className={`interest-picker${compactList ? ' interest-picker--compact-list' : ''}`}
+      aria-label={messages.feed.composeSelectInterest}
+    >
       <div className="interest-picker__heading">
         <h3>{messages.feed.composeSelectInterest}</h3>
         <Link
@@ -56,7 +61,7 @@ export function InterestPostPicker({
         <p className="interest-picker__quota" role="status">
           {quota}
         </p>
-        {eligibility.interests.length > 1 ? (
+        {!compactList && eligibility.interests.length > 1 ? (
           <div className="interest-picker__navigation">
             <button
               type="button"

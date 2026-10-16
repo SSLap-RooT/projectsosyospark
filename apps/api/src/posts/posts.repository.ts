@@ -343,7 +343,7 @@ export class PostsRepository {
       .where(
         and(
           eq(eventParticipations.userId, userId),
-          inArray(eventCheckIns.attendanceLevel, ['self_present', 'verified']),
+          eq(eventCheckIns.attendanceLevel, 'verified'),
           inArray(events.status, ['published', 'completed']),
           gte(events.endsAt, windowStart),
           or(
@@ -631,7 +631,7 @@ export class PostsRepository {
         and(
           eq(eventParticipations.userId, params.userId),
           eq(eventCheckIns.eventId, event.id),
-          inArray(eventCheckIns.attendanceLevel, ['self_present', 'verified']),
+          eq(eventCheckIns.attendanceLevel, 'verified'),
         ),
       )
       .limit(1);

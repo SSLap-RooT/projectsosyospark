@@ -27,11 +27,13 @@ export function AdminInterestsPanel({
   locale,
   items,
   categories,
+  canManageMandatory = false,
   onChange,
 }: {
   locale: Locale;
   items: Interest[] | null;
   categories: InterestCategory[] | null;
+  canManageMandatory?: boolean;
   onChange: (items: Interest[]) => void;
 }) {
   const t = interestCopy[locale];
@@ -149,19 +151,47 @@ export function AdminInterestsPanel({
                   · {t.position}: {item.position}
                 </p>
                 <p className={styles.meta}>
-                  {item.usage
-                    ? interestInUse(item)
-                      ? `${t.used} — ${t.options}: ${item.usage.surveyOptions} · ${t.scores}: ${item.usage.userScores} · ${t.links}: ${item.usage.recommendationLinks}`
-                      : t.unused
-                    : t.unknown}
+                  {item.usage ? (interestInUse(item) ? t.used : t.unused) : t.unknown}
                 </p>
                 {interestInUse(item) ? <p className={styles.meta}>{t.inUse}</p> : null}
               </div>
               <div className={styles.actions}>
+                {canManageMandatory ? (
+                  <label className="ss-button ss-button--ghost">
+                    <input
+                      type="checkbox"
+                      checked={item.mandatory}
+                      aria-label={`${locale === 'tr' ? 'Herkes için zorunlu' : locale === 'de' ? 'Pflicht für alle' : 'Required for everyone'}: ${item.name}`}
+                      disabled={
+                        busy ||
+                        !item.active ||
+                        !categories?.some(
+                          (category) =>
+                            category.publicId === item.categoryPublicId && category.active,
+                        )
+                      }
+                      onChange={() =>
+                        void run(
+                          () => patchAdminInterest(item.publicId, { mandatory: !item.mandatory }),
+                          t.statusSaved,
+                        )
+                      }
+                    />
+                    {locale === 'tr'
+                      ? 'Herkes için zorunlu'
+                      : locale === 'de'
+                        ? 'Pflicht für alle'
+                        : 'Required for everyone'}
+                  </label>
+                ) : item.mandatory ? (
+                  <StatusTag>
+                    {locale === 'tr' ? 'Zorunlu' : locale === 'de' ? 'Pflicht' : 'Required'}
+                  </StatusTag>
+                ) : null}
                 <button
                   type="button"
                   className="ss-button ss-button--secondary"
-                  disabled={busy}
+                  disabled={busy || (item.mandatory && !canManageMandatory)}
                   aria-label={`${t.edit}: ${item.name}`}
                   onClick={(e) => {
                     open(e.currentTarget);
@@ -173,7 +203,7 @@ export function AdminInterestsPanel({
                 <button
                   type="button"
                   className="ss-button ss-button--ghost"
-                  disabled={busy}
+                  disabled={busy || item.mandatory}
                   aria-label={`${item.active ? t.deactivate : t.activate}: ${item.name}`}
                   onClick={(e) => {
                     open(e.currentTarget);
@@ -190,7 +220,7 @@ export function AdminInterestsPanel({
                 <button
                   type="button"
                   className="ss-button ss-button--ghost"
-                  disabled={busy || interestInUse(item)}
+                  disabled={busy || item.mandatory || interestInUse(item)}
                   aria-label={`${t.remove}: ${item.name}`}
                   onClick={(e) => {
                     open(e.currentTarget);

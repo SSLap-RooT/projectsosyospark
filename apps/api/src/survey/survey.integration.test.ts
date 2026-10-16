@@ -5,6 +5,8 @@ import { seedTurkiyeLocations } from '@sosyospark/database';
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import { createApiApp, type CreatedApi } from '../create-app.js';
+import { interestResetPlan, resetInterestCatalog } from './interest-catalog-reset.js';
+import { grantEventPosting } from '../posts/test-event-posting.js';
 
 const ORIGIN = 'http://127.0.0.1:3000';
 const RUN_ID = `srv${randomUUID().slice(0, 8)}`;
@@ -110,7 +112,7 @@ describe('API survey and recommendations', () => {
     ]);
   }
 
-  it('creates questions and rejects duplicate slugs without changing the original', async () => {
+  it('retires question creation while preserving authorization and origin checks', async () => {
     const { agent } = await interestFixture();
     const slug = `question-${randomUUID()}`;
     // Keep this fixture out of member onboarding and other suites' active questions.
@@ -124,22 +126,20 @@ describe('API survey and recommendations', () => {
       .post('/api/v1/admin/survey/questions')
       .set('Origin', ORIGIN)
       .send(input);
-    expect(createdQuestion.status).toBe(201);
+    expect(createdQuestion.status).toBe(410);
     expect(createdQuestion.headers['cache-control']).toContain('no-store');
-    expect(
-      createdQuestion.body.questions.find((item: { slug: string }) => item.slug === slug),
-    ).toMatchObject({ ...input, version: 1, kind: 'multi_select' });
+    expect(createdQuestion.body.code).toBe('SURVEY_RETIRED');
     const duplicate = await agent
       .post('/api/v1/admin/survey/questions')
       .set('Origin', ORIGIN)
       .send({ ...input, prompt: 'Değiştirilmemesi gereken soru metni' });
-    expect(duplicate.status).toBe(409);
-    expect(duplicate.body.code).toBe('SURVEY_QUESTION_EXISTS');
+    expect(duplicate.status).toBe(410);
+    expect(duplicate.body.code).toBe('SURVEY_RETIRED');
     expect(duplicate.headers['cache-control']).toContain('no-store');
     const rows = await created.db.sql`
       select slug, prompt, version, active, required from survey_questions where slug = ${slug}
     `;
-    expect(rows).toEqual([{ ...input, version: 1 }]);
+    expect(rows).toEqual([]);
     const member = await signIn();
     expect(
       (await member.agent.post('/api/v1/admin/survey/questions').set('Origin', ORIGIN).send(input))
@@ -360,40 +360,30 @@ describe('API survey and recommendations', () => {
     ).toHaveLength(1);
   });
 
-  it('persists answers, computes scores, and completes onboarding', async () => {
+  it('completes onboarding by skipping all optional interests, without questions or scoring', async () => {
     const { agent } = await signIn();
     const questions = await agent.get('/api/v1/survey');
     expect(questions.status).toBe(200);
-    expect(questions.body.questions.length).toBeGreaterThan(0);
-    const required = questions.body.questions.filter(
-      (item: { required: boolean }) => item.required,
-    );
-    const answers = required.map(
-      (question: { publicId: string; options: { publicId: string }[] }) => ({
-        questionPublicId: question.publicId,
-        optionPublicIds: [question.options[0]!.publicId],
-      }),
-    );
+    expect(questions.body.questions).toEqual([]);
     const submitted = await agent
-      .post('/api/v1/survey/answers')
+      .post('/api/v1/survey/selection')
       .set('Origin', ORIGIN)
-      .send({ answers });
+      .send({ interestPublicIds: [] });
     expect([200, 201].includes(submitted.status)).toBe(true);
-    expect(submitted.body.completed).toBe(true);
-    expect(Array.isArray(submitted.body.scores)).toBe(true);
+    expect(Array.isArray(submitted.body.interests)).toBe(true);
 
     const session = await agent.get('/api/v1/auth/session');
     expect(session.body.user.interestSurveyCompleted).toBe(true);
     expect(session.body.user.interestSurveyRequired).toBe(false);
 
     const again = await agent
-      .post('/api/v1/survey/answers')
+      .post('/api/v1/survey/selection')
       .set('Origin', ORIGIN)
-      .send({ answers });
+      .send({ interestPublicIds: [] });
     expect([200, 201].includes(again.status)).toBe(true);
   });
 
-  it('rejects missing required questions', async () => {
+  it('rejects the retired answer endpoint without computing scores', async () => {
     const { agent } = await signIn();
     const denied = await agent
       .post('/api/v1/survey/answers')
@@ -406,26 +396,112 @@ describe('API survey and recommendations', () => {
           },
         ],
       });
-    expect(denied.status).toBeGreaterThanOrEqual(400);
+    expect(denied.status).toBe(410);
+    expect(denied.body.code).toBe('SURVEY_RETIRED');
+  });
+
+  it('applies mandatory interests to existing and future members and prevents their removal', async () => {
+    const { agent, interest, path } = await interestFixture();
+    const existing = await signIn();
+    expect((await agent.patch(path).set('Origin', ORIGIN).send({ mandatory: true })).status).toBe(
+      200,
+    );
+    try {
+      const future = await signIn();
+      for (const member of [existing, future]) {
+        const rows = await created.db
+          .sql`select 1 from user_interests where user_id = ${member.userId} and interest_id = ${interest.id}`;
+        expect(rows).toHaveLength(1);
+        const saved = await member.agent
+          .post('/api/v1/survey/selection')
+          .set('Origin', ORIGIN)
+          .send({ interestPublicIds: [] });
+        expect(saved.status).toBeLessThan(300);
+        expect(
+          saved.body.interests.find((i: { publicId: string }) => i.publicId === interest.public_id),
+        ).toMatchObject({ mandatory: true, selected: true });
+        expect(
+          await created.db
+            .sql`select 1 from user_interests where user_id = ${member.userId} and interest_id = ${interest.id}`,
+        ).toHaveLength(1);
+      }
+      // Create each request only when it is awaited: Supertest starts listening
+      // immediately, so pre-creating both requests shares a server closed by the first.
+      for (const mutate of [
+        () => agent.patch(path).set('Origin', ORIGIN).send({ active: false }),
+        () => agent.delete(path).set('Origin', ORIGIN),
+      ]) {
+        const denied = await mutate();
+        expect(denied.status).toBe(409);
+      }
+      const category = await created.db.sql<
+        { public_id: string }[]
+      >`select public_id from interest_categories where id = ${interest.category_id}`;
+      expect(
+        (
+          await agent
+            .patch(`/api/v1/admin/survey/categories/${category[0]!.public_id}`)
+            .set('Origin', ORIGIN)
+            .send({ active: false })
+        ).status,
+      ).toBe(409);
+    } finally {
+      // Restore the shared test catalog even if an assertion fails.
+      expect(
+        (await agent.patch(path).set('Origin', ORIGIN).send({ mandatory: false })).status,
+      ).toBe(200);
+    }
+  });
+
+  it('counts only optional interests toward the limit of twelve and rejects thirteen atomically', async () => {
+    const { agent, interest, path } = await interestFixture();
+    const optional = await created.db.sql<{ public_id: string }[]>`
+      insert into interests (category_id, slug, name)
+      select ${interest.category_id}, ${`limit-${randomUUID()}-`} || n, 'Optional ' || n
+      from generate_series(1, 13) n returning public_id
+    `;
+    expect((await agent.patch(path).set('Origin', ORIGIN).send({ mandatory: true })).status).toBe(
+      200,
+    );
+    try {
+      const member = await signIn();
+      const ids = optional.slice(0, 12).map((i) => i.public_id);
+      const accepted = await member.agent
+        .put('/api/v1/survey/interests')
+        .set('Origin', ORIGIN)
+        .send({ interestPublicIds: [...ids, interest.public_id] });
+      expect(accepted.status).toBe(200);
+      const denied = await member.agent
+        .put('/api/v1/survey/interests')
+        .set('Origin', ORIGIN)
+        .send({ interestPublicIds: optional.map((i) => i.public_id) });
+      expect(denied.status).toBe(400);
+      expect(denied.body.code).toBe('INTEREST_OPTIONAL_LIMIT');
+      const selected = await created.db.sql<{ public_id: string; mandatory: boolean }[]>`
+      select i.public_id, i.mandatory from user_interests ui
+      join interests i on i.id = ui.interest_id where ui.user_id = ${member.userId}
+    `;
+      expect(
+        selected
+          .filter((i) => !i.mandatory)
+          .map((i) => i.public_id)
+          .sort(),
+      ).toEqual([...ids].sort());
+      expect(selected.some((i) => i.public_id === interest.public_id && i.mandatory)).toBe(true);
+    } finally {
+      expect(
+        (await agent.patch(path).set('Origin', ORIGIN).send({ mandatory: false })).status,
+      ).toBe(200);
+    }
   });
 
   it('keeps ViewerScope and hidden items out of recommendations', async () => {
     const { agent } = await signIn();
-    const questions = await agent.get('/api/v1/survey');
-    const required = questions.body.questions.filter(
-      (item: { required: boolean }) => item.required,
-    );
-    await agent
-      .post('/api/v1/survey/answers')
+    const selection = await agent
+      .post('/api/v1/survey/selection')
       .set('Origin', ORIGIN)
-      .send({
-        answers: required.map(
-          (question: { publicId: string; options: { publicId: string }[] }) => ({
-            questionPublicId: question.publicId,
-            optionPublicIds: [question.options[0]!.publicId],
-          }),
-        ),
-      });
+      .send({ interestPublicIds: [] });
+    expect(selection.status).toBe(201);
     const recs = await agent.get('/api/v1/recommendations?surface=discover&limit=8');
     expect(recs.status).toBe(200);
     expect(Array.isArray(recs.body.items)).toBe(true);
@@ -459,5 +535,52 @@ describe('API survey and recommendations', () => {
     const categories = await member.agent.get('/api/v1/admin/survey/categories');
     expect(categories.status).toBe(200);
     expect(categories.body.categories.length).toBeGreaterThan(0);
+  });
+
+  it('resets the old catalog and deletes only interest free posts, preserving event posts and accounts', async () => {
+    const { userId, interest } = await interestFixture();
+    const event = await grantEventPosting(created.db, { userId, provinceId, districtId });
+    const posts = await created.db.sql<{ id: string; event_id: string | null }[]>`
+      insert into posts (author_user_id, province_id, district_id, scope, body, interest_id, event_id)
+      values (${userId}, ${provinceId}, ${districtId}, 'district', 'Old free', ${interest.id}, null),
+        (${userId}, ${provinceId}, ${districtId}, 'district', 'Preserved event', null, ${event.eventId})
+      returning id, event_id
+    `;
+    const rollback = new Error('TEST_ROLLBACK');
+    await expect(
+      created.db.sql.begin(async (sql) => {
+        const plan = await interestResetPlan(sql);
+        const input = {
+          actorUserId: userId,
+          expectedFingerprint: plan.fingerprint,
+          backupSha256: 'a'.repeat(64),
+          restoreVerified: true,
+        };
+        await expect(
+          resetInterestCatalog(sql, { ...input, restoreVerified: false }),
+        ).rejects.toThrow('VERIFIED_BACKUP_REQUIRED');
+        await expect(
+          resetInterestCatalog(sql, { ...input, expectedFingerprint: 'stale' }),
+        ).rejects.toThrow('RESET_PLAN_CHANGED');
+        await resetInterestCatalog(sql, input);
+        expect(await sql`select 1 from interests`).toHaveLength(0);
+        expect(await sql`select 1 from interest_categories`).toHaveLength(0);
+        expect(await sql`select 1 from survey_questions`).toHaveLength(0);
+        expect(await sql`select 1 from user_survey_answers`).toHaveLength(0);
+        expect(await sql`select 1 from user_interests`).toHaveLength(0);
+        for (const post of posts) {
+          const [stored] = await sql`select status from posts where id = ${post.id}`;
+          expect(stored?.status).toBe(post.event_id ? 'published' : 'deleted');
+        }
+        expect(await sql`select 1 from users where id = ${userId}`).toHaveLength(1);
+        expect(
+          await sql`select 1 from event_participations where event_id = ${event.eventId}`,
+        ).toHaveLength(1);
+        await expect(resetInterestCatalog(sql, input)).rejects.toThrow('RESET_ALREADY_APPLIED');
+        throw rollback;
+      }),
+    ).rejects.toBe(rollback);
+    // This destructive test must never change the shared disposable fixture catalog.
+    expect(await created.db.sql`select 1 from interests where id = ${interest.id}`).toHaveLength(1);
   });
 });

@@ -66,15 +66,15 @@ describe('member interest contracts', () => {
   const first = '00000000-0000-4000-8000-000000000001';
   const second = '00000000-0000-4000-8000-000000000002';
 
-  it('accepts a unique selection between one and twelve interests', () => {
+  it('accepts unique selections and allows skipping all optional interests', () => {
     expect(
       updateMemberInterestsRequestSchema.parse({ interestPublicIds: [first, second] }),
     ).toEqual({ interestPublicIds: [first, second] });
   });
 
-  it('rejects empty, duplicate, oversized, and unknown fields', () => {
+  it('rejects duplicate, oversized, and unknown fields', () => {
     expect(updateMemberInterestsRequestSchema.safeParse({ interestPublicIds: [] }).success).toBe(
-      false,
+      true,
     );
     expect(
       updateMemberInterestsRequestSchema.safeParse({ interestPublicIds: [first, first] }).success,

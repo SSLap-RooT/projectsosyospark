@@ -5,13 +5,7 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminInterestsPanel } from './admin-interests-panel';
 import { interestCopy, interestError, surveyInternalSlug } from './admin-interests-copy';
-import {
-  hikingInterest,
-  natureCategory,
-  surveyOption,
-  surveyQuestion,
-  usedInterest,
-} from './admin-interests.test-fixtures';
+import { hikingInterest, natureCategory, usedInterest } from './admin-interests.test-fixtures';
 import { AdminSurveyPage } from './survey-pages';
 import { SurveyApiError } from './survey-api';
 
@@ -33,7 +27,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function Harness({ initial = [hikingInterest, usedInterest] }: { initial?: Interest[] }) {
+function Harness({
+  initial = [hikingInterest, usedInterest],
+  canManageMandatory = false,
+}: {
+  initial?: Interest[];
+  canManageMandatory?: boolean;
+}) {
   const [items, setItems] = useState(initial);
   return (
     <AdminInterestsPanel
@@ -41,6 +41,7 @@ function Harness({ initial = [hikingInterest, usedInterest] }: { initial?: Inter
       items={items}
       categories={[natureCategory]}
       onChange={setItems}
+      canManageMandatory={canManageMandatory}
     />
   );
 }
@@ -62,13 +63,29 @@ function expectRequest(method: string, body?: unknown) {
 }
 
 describe('administrator interest management', () => {
+  it('lets only the super-admin surface change mandatory status', async () => {
+    render(<Harness initial={[hikingInterest]} canManageMandatory />);
+    network.mockResolvedValueOnce(
+      response({ interests: [{ ...hikingInterest, mandatory: true }] }),
+    );
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: `Herkes için zorunlu: ${hikingInterest.name}` }),
+    );
+    await screen.findByText(t.statusSaved);
+    expectRequest('PATCH', { mandatory: true });
+    expect(
+      screen.getByRole('button', { name: `${t.deactivate}: ${hikingInterest.name}` }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: `${t.remove}: ${hikingInterest.name}` }),
+    ).toBeDisabled();
+  });
   it('shows readable names, categories, usage and searchable results, never technical slugs', () => {
     render(<Harness />);
     expect(screen.getByText(hikingInterest.name)).toBeInTheDocument();
     expect(document.body).toHaveTextContent(natureCategory.name);
-    expect(document.body).toHaveTextContent(
-      'Cevap bağlantısı: 1 · Kullanıcı puanı: 2 · Öneri bağlantısı: 3',
-    );
+    expect(document.body).toHaveTextContent(t.used);
+    expect(document.body).not.toHaveTextContent('Kullanıcı puanı:');
     expect(document.body).not.toHaveTextContent(hikingInterest.slug);
     expect(document.querySelector('[name="slug"]')).toBeNull();
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'BİSİKLET' } });
@@ -256,65 +273,27 @@ describe('interest page integration', () => {
         return response({ interests: [{ ...usedInterest, name: 'Yeni Ad' }] });
       if (String(url).endsWith('/categories')) return response({ categories: [natureCategory] });
       if (String(url).endsWith('/interests')) return response({ interests: [usedInterest] });
-      if (String(url).endsWith('/questions')) return response({ questions: [surveyQuestion] });
-      return response({ options: [surveyOption] });
+      return response({ authenticated: false });
     });
   }
 
-  it('keeps each list on its own tab and synchronizes renamed mapping labels', async () => {
+  it('shows only categories and interests, not retired question/answer management', async () => {
     pageNetwork();
     render(<AdminSurveyPage locale="tr" />);
     await screen.findByRole('button', { name: `${t.edit}: ${usedInterest.name}` });
-    // Kategoriler, sorular ve seçenekler aynı sayfaya yığılmaz; her biri kendi
-    // sekmesinde durur ve varsayılan sekme ilgi alanlarıdır.
-    const optionsTab = screen.getByRole('button', { name: /^Cevap seçenekleri/ });
-    expect(optionsTab).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.queryByText('Bisiklet · 3/5')).not.toBeInTheDocument();
-    expect(document.querySelector('[name="slug"]')).toBeNull();
-    const dialog = await edit(usedInterest.name);
-    fireEvent.change(dialog.getByLabelText(t.name), { target: { value: 'Yeni Ad' } });
-    fireEvent.click(dialog.getByRole('button', { name: t.save }));
-    await screen.findByText(t.saved);
-    fireEvent.click(optionsTab);
-    expect(optionsTab).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText('Yeni Ad · 3/5')).toBeInTheDocument();
-    expect(screen.queryByText('Bisiklet · 3/5')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Cevap seçenekleri/ })).not.toBeInTheDocument();
     expect(
-      network.mock.calls
-        .filter(([, init]) => !init?.method)
-        .every(([, init]) => init?.cache === 'no-store'),
-    ).toBe(true);
-  });
-
-  it('explains duplicate question creation while keeping the existing question visible', async () => {
-    pageNetwork();
-    render(<AdminSurveyPage locale="tr" />);
-    await screen.findByRole('button', { name: `${t.edit}: ${usedInterest.name}` });
-    fireEvent.click(screen.getByRole('button', { name: /^Sosyal Profil Soruları/ }));
-    const form = screen.getByRole('button', { name: 'Soru ekle' }).closest('form')!;
-    fireEvent.change(within(form).getByLabelText('Soru'), {
-      target: { value: surveyQuestion.prompt },
-    });
-    network.mockResolvedValueOnce(failure('SURVEY_QUESTION_EXISTS', 409));
-    fireEvent.submit(form);
-    await screen.findByText(t.duplicateQuestion);
-    expect(within(form).getByRole('textbox', { name: 'Soru' })).toHaveValue(surveyQuestion.prompt);
-    expect(screen.getAllByDisplayValue(surveyQuestion.prompt)).toHaveLength(2);
-    expect(document.body).not.toHaveTextContent('Internal SURVEY_QUESTION_EXISTS');
-    const writes = network.mock.calls.filter(([, init]) => init?.method === 'POST');
-    expect(writes).toHaveLength(1);
-    expect(writes[0]?.[0]).toBe('/api/v1/admin/survey/questions');
+      screen.queryByRole('button', { name: /^Sosyal Profil Soruları/ }),
+    ).not.toBeInTheDocument();
+    expect(network.mock.calls.some(([url]) => /\/(questions|options)$/.test(String(url)))).toBe(
+      false,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^İlgi kategorileri/ }));
+    expect(screen.getByText(natureCategory.name)).toBeInTheDocument();
   });
 
   it.each([
     { tab: /^İlgi kategorileri/, button: 'Kategori ekle', field: 'Ad', value: 'Kültür ve sanat' },
-    {
-      tab: /^Sosyal Profil Soruları/,
-      button: 'Soru ekle',
-      field: 'Soru',
-      value: 'Hangi kültür etkinliklerine katılmayı seversiniz?',
-    },
-    { tab: /^Cevap seçenekleri/, button: 'Ekle', field: 'Seçenek', value: 'Kitap buluşmaları' },
   ])('preserves the $field draft on failure and resets after a successful retry', async (item) => {
     pageNetwork();
     render(<AdminSurveyPage locale="tr" />);
@@ -351,12 +330,6 @@ describe('interest page integration', () => {
     expect(
       screen.queryByRole('button', { name: `${t.edit}: ${usedInterest.name}` }),
     ).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /^Sosyal Profil Soruları/ }));
-    expect(screen.getByDisplayValue(surveyQuestion.prompt)).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /^Cevap seçenekleri/ }));
-    expect(screen.getByDisplayValue(surveyOption.label)).toBeInTheDocument();
   });
 
   it('hides management controls on forbidden responses', async () => {
