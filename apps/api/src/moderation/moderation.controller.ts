@@ -265,7 +265,7 @@ export class AdminModerationController {
       z.string().uuid().parse(publicId),
       z.string().uuid().parse(mediaId),
     );
-    const result = await this.storage.getObject(key);
+    const result = await this.storage.getObject(key, { original: true });
     res.setHeader('Content-Type', result.contentType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     return result.file;

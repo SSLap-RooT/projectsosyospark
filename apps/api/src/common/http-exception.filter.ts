@@ -17,6 +17,10 @@ export class SafeHttpExceptionFilter implements ExceptionFilter {
     const request = ctx.getRequest<Request>();
     const requestId = request.header(CORRELATION_HEADER) ?? 'unknown';
 
+    // Guards can reject before controller/interceptor cache headers are applied.
+    // Error payloads must never inherit the successful media response's cache policy.
+    response.setHeader('Cache-Control', 'no-store');
+
     const creditErrors: Record<string, string> = {
       INSUFFICIENT_PARTICIPATION_CREDITS: 'Bu ihaleye katılmak için yeterli Katılım Hakkınız yok.',
       AUCTION_REQUIRED_CREDITS_LOCKED: 'İlk katılımdan sonra gerekli Katılım Hakkı değiştirilemez.',

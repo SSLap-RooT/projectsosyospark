@@ -127,10 +127,11 @@ describe('Direct purchase HTTP boundaries', () => {
   });
   it('maps only known rights database errors to canonical safe responses', () => {
     const json = vi.fn();
+    const setHeader = vi.fn();
     const status = vi.fn(() => ({ json }));
     const host = {
       switchToHttp: () => ({
-        getResponse: () => ({ status }),
+        getResponse: () => ({ status, setHeader }),
         getRequest: () => ({ header: () => 'test-request' }),
       }),
     };
@@ -139,6 +140,7 @@ describe('Direct purchase HTTP boundaries', () => {
       host as never,
     );
     expect(status).toHaveBeenCalledWith(409);
+    expect(setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         code: 'INSUFFICIENT_PARTICIPATION_CREDITS',
