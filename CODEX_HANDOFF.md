@@ -1,5 +1,15 @@
 # Merge sonrası denetim — 16 Ekim 2026
 
+## Son devam — WEB_ONLY deploy doğrulaması, 16 Ekim 2026
+
+- Yetki: “Deploy kontrolünü düzelt, test et ve PR hazırla; deploy yapma.” Dal `fix/web-only-runtime-validation`, başlangıç `origin/main` / `f132bf1`. Deploy, merge, servis restart, üretim migration veya kurulu kontrol düzlemi değişikliği yapılmadı.
+- Olay: `20261016T201555Z-9a16feb54aab` için WEB_ONLY cutover ve admin smoke başarılı, son doğrulama `runtime_identity_mismatch` ile başarısız. Web yeni release'te, API/worker önceki doğrulanmış release'teydi. Bu yüzden UI değişiklikleri görünürken deploy sonucu FAIL olabiliyordu. Geçmiş sonuçlar yeniden yazılmadı.
+- Düzeltme: son kontrol yalnız politika kapsamında yeniden başlatılan servislerin yeni release'te olmasını bekler. Korunan servislerde doğrulanmış artifact, sağlık ve preflight ile aynı süreç/invocation kimliği zorunludur. Tam yayın politikalarında bütün servislerin yeni release şartı sürer.
+- Sonraki deploy başlangıcı ve cutover snapshot'ı da karma runtime yerleşimini destekler. Korunan backend ile current arasındaki kaynak farkı yalnız WEB_ONLY/NO_CHANGE olabilir; eksik/bozuk provenance, backend/ortak paket/bağımlılık/veritabanı/kontrol düzlemi farkı reddedilir. Snapshot korunan artifact mühürlerini de izler. Olaydaki cutover provenance kaydı kullanılır; sahte successful.json oluşturulmaz.
+- Yeni regresyon modülü: 19/19 başarılı (11 yeni senaryo, 8 kalıtılmış fixture testi). İki ardışık yalnız-web akışı, gerçek karma preflight/snapshot/activation, süreç değişimi, bozuk artifact/provenance ve tam yayın politikaları kapsandı. Servisler mock, release dosyaları geçici fixture dizinleridir.
+- Tam yalıtılmış deploy paketi: `bash infrastructure/deployment/test-isolated.sh`, **561/561 başarılı**, 39,074 sn, `ISOLATION_GUARDS=PASS`. Önceki koşuda eski snapshot test fixture'ında eksik runtime haritası nedeniyle 1 hata vardı; fixture güncellendi, altıncı snapshot boyutu da kapsandı ve paket yeniden tamamen geçti. Canlı servisler/veritabanı üzerinde test yapılmadı. Testteki SWITCH/success çıktıları canlı deploy değildir.
+- README yeni doğrulama sözleşmesini açıklar. `16102026-update.md` kullanıcıya ait mevcut untracked dosya olarak korunur ve bu PR'a dahil edilmez. PR CI sonucu yerel 561 testin sonucundan ayrıdır; exact commit CI yeşili beklenmelidir. Deploy hâlâ ayrıca kullanıcı yetkisi gerektirir.
+
 ## Güncel UI devamı — ilgi alanı seçimi, 16 Ekim 2026
 
 - Son kullanıcı onayı: kompakt görünüm onaylandı ve “onaylıyorum, PR hazırlayabilirsin” ile bu kapsamda commit/push/PR yetkilendirildi. Görsel kabul engeli kalktı. Aşağıdaki önceki “görsel kabul bekleniyor / PR başlatılmadı” kayıtları kendi turlarına aittir. Deploy, merge ve servis restart yetkisi verilmedi; yapılmayacak. PR hazırlığı mevcut CI sözleşmesini değiştirmiyor; push/PR olayları normal CI'ı tetikleyecek.

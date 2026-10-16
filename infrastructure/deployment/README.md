@@ -279,6 +279,37 @@ Temporary tests include established/first-cutover worker failure, all-component
 version recovery, missing/tampered worker artifacts, old-artifact baseline copying,
 worker crash-loop/readiness rejection, and wrong-release cwd rejection.
 
+## WEB_ONLY runtime kimliği
+
+Yalnız web değişikliğinde sadece web servisi yeni release üzerinden başlatılır.
+API ve worker için yeni release dizininde çalışma şartı aranmaz; preflight'ta
+doğrulanmış release, süreç ve invocation kimliklerinin korunması şartı aranır.
+Son kontrol bütün servislerin aktif ve gözlenebilir olduğunu, web'in yeni release
+üzerinde çalıştığını ve kontrol sırasında runtime/pointer durumunun değişmediğini
+doğrular. Tam yayın politikalarında üç servisin de yeni release üzerinde olması
+zorunluluğu korunur.
+
+Sonraki yayının preflight ve cutover kontrolleri de bu karma yerleşimi destekler.
+Eski backend release'i ancak canonical release yolu, değiştirilmemiş mühürlü
+artifact'lar ve kaynak provenance kaydıyla doğrulanırsa kabul edilir. Backend
+release'i ile current kaynak manifesti arasındaki fark sadece WEB_ONLY veya
+NO_CHANGE olabilir. Backend, ortak paket, bağımlılık, veritabanı veya kontrol
+düzlemi farkı varsa işlem durur. Snapshot hem current hem korunan runtime
+mühürlerini ve süreç kimliklerini takip eder; environment/health kontrolleri ve
+rollback yetkilendirme politikası kaldırılmaz.
+
+16 Ekim 2026 olayında web cutover ve admin smoke başarılıyken eski son kontrol,
+API/worker eski release'te kaldığı için runtime_identity_mismatch üretmiştir.
+Bu durumda arayüz değişiklikleri görünür olabilir; bu, deployment SUCCESS demek
+değildir. Düzeltme geçmiş FAIL sonucunu yeniden yazmaz, successful.json üretmez
+ve kendi başına deploy/restart yapmaz. Yeni aday yalnız exact-main CI yeşili ve
+operatörün ayrıca yetkilendirdiği normal yayın akışıyla kullanılmalıdır.
+
+Regresyonlar: `test_runtime_layout.py`; tam yalıtılmış paket:
+`bash infrastructure/deployment/test-isolated.sh`. Bu testlerdeki SWITCH ve
+Deployment successful çıktıları geçici fixture dizinlerine aittir, canlı yayın
+değildir.
+
 ## Auth runtime review bağlaması
 
 `auth-runtime-review.json`, derlenmiş auth runtime'ının (`session.service.js`,

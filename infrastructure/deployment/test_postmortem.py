@@ -113,6 +113,8 @@ class RollbackTests(test_deploy.DeployTests):
                 patch.object(detached, 'approval_check'), patch.object(detached, 'migration_current'), \
                 patch.object(detached, 'smoke_environment', return_value={}), \
                 patch.object(ops, 'capture_rollback_evidence'), \
+                patch.object(detached.snapshot, 'runtime_layout',
+                             return_value={kind: self.a for kind in deploy.SERVICES}), \
                 patch.object(detached.snapshot, 'capture', return_value=('fixture',)), \
                 patch.object(smoke, 'production_check'), patch.object(smoke, 'browser_readiness_check'), \
                 patch.object(detached, 'host_prerequisites'), \

@@ -23,12 +23,13 @@ class StateTests(unittest.TestCase):
             self.assertEqual(state.decision(), reason if allowed else None)
 
     def test_snapshot_each_dimension_aborts(self):
-        for index in range(5):
+        for index in range(6):
             ops = detached.FirstProduction(detached.Events(io.StringIO()))
             ops.old_current = '/tmp/old'
-            ops.deployment_snapshot = tuple(range(5))
+            ops.runtime_releases = {name: ops.old_current for name in deploy.SERVICES}
+            ops.deployment_snapshot = tuple(range(6))
             ops.deployment_state = DeploymentState()
-            changed = list(range(5))
+            changed = list(range(6))
             changed[index] = 'changed'
             with patch.object(detached.snapshot, 'capture', return_value=tuple(changed)):
                 with self.assertRaisesRegex(ValueError, 'HARD STOP'):
@@ -38,6 +39,7 @@ class StateTests(unittest.TestCase):
     def test_unchanged_snapshot(self):
         ops = detached.FirstProduction(detached.Events(io.StringIO()))
         ops.old_current = '/tmp/old'
+        ops.runtime_releases = {name: ops.old_current for name in deploy.SERVICES}
         ops.deployment_snapshot = ('same',)
         with patch.object(detached.snapshot, 'capture', return_value=('same',)):
             ops.assert_snapshot()
