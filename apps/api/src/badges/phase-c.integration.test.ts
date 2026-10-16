@@ -408,7 +408,7 @@ describe('API social expansion phase C', () => {
     // Oran korunur: 900x600 girdi 512 kenara küçültülünce yükseklik ~341 olur.
     expect(Math.abs((metadata.width ?? 0) / (metadata.height ?? 1) - 900 / 600)).toBeLessThan(0.02);
 
-    // Eski kayıtlar png anahtarını korur; içerik türü nesne meta verisinden gelir.
+    // Eski kayıtlar PNG anahtarını ve özgün dosyayı korur; gösterim WebP olur.
     const storage = created.app.get(ObjectStorageService);
     const legacyKey = storage.createBadgeImageKey(slug, 'png');
     await storage.putObject({ key: legacyKey, body: png, mimeType: 'image/png' });
@@ -417,6 +417,17 @@ describe('API social expansion phase C', () => {
     `;
     const legacy = await admin.agent.get(`/api/v1/badges/${slug}/icon`);
     expect(legacy.status).toBe(200);
-    expect(String(legacy.headers['content-type'])).toContain('image/png');
+    expect(String(legacy.headers['content-type'])).toContain('image/webp');
+    expect((await sharp(legacy.body as Buffer).metadata()).format).toBe('webp');
+    const unchanged = await created.db.sql<{ icon_key: string | null }[]>`
+      select icon_key from badge_definitions where id = ${publicId}
+    `;
+    expect(unchanged[0]?.icon_key).toBe(legacyKey);
+    const original = await storage.getObject(legacyKey, { original: true });
+    const chunks: Buffer[] = [];
+    for await (const chunk of original.file.getStream())
+      chunks.push(Buffer.from(chunk as Uint8Array));
+    expect(original.contentType).toBe('image/png');
+    expect(Buffer.concat(chunks)).toEqual(png);
   });
 });
