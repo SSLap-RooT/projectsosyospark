@@ -204,7 +204,7 @@ export const organizationDocumentSchema = z.object({
   publicId: z.string().uuid(),
   profilePublicId: z.string().uuid().nullable(),
   documentType: organizationDocumentTypeSchema,
-  mimeType: z.enum(['application/pdf', 'image/jpeg', 'image/png']),
+  mimeType: z.enum(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']),
   sizeBytes: z.number().int().positive(),
   sha256: z.string(),
   status: organizationDocumentStatusSchema,

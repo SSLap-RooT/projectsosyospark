@@ -97,7 +97,7 @@ export function ShowcaseDetailView({
     <PageContainer>
       <div style={{ marginBottom: '1rem' }}>
         <Link
-          className="ss-button ss-button--ghost ss-button--sm"
+          className="ss-button ss-button--ghost ss-button--sm showcase-detail__back"
           href={publicUserPath(locale, username)}
         >
           <IconArrowLeft size={16} />
@@ -153,7 +153,7 @@ export function ShowcaseDetailView({
         {/* Right: Info Panel & Actions */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
           <div className="showcase-info-panel">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="showcase-info__summary">
               <div className="showcase-info__price">{formatPriceKurus(item.priceKurus)}</div>
               <span
                 className={`showcase-card__status-badge showcase-card__status-badge--${item.status}`}

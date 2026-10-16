@@ -324,6 +324,7 @@
 }
 
 .storyview__action {
+  flex-shrink: 0;
   display: grid;
   place-items: center;
   width: var(--ss-touch-min);
@@ -341,6 +342,7 @@
 }
 
 .storyview__author {
+  flex: 1;
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -368,6 +370,7 @@
 }
 
 .storyview__close {
+  flex-shrink: 0;
   margin-left: auto;
   display: grid;
   place-items: center;
@@ -543,7 +546,7 @@
   margin-top: 0.25rem;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 767px), (max-width: 1024px) and (pointer: coarse) {
   .storyview {
     position: fixed;
     inset: 0;
@@ -2320,14 +2323,15 @@
   z-index: 1400;
   display: grid;
   gap: 0.2rem;
-  min-width: 12rem;
-  max-width: min(16rem, calc(100vw - 2rem));
   width: min(16rem, calc(100vw - 1rem));
+  max-height: calc(100dvh - 1rem);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   padding: 0.65rem 0.75rem;
   border-radius: var(--ss-radius-md);
   background: var(--ss-color-bg-surface);
   box-shadow: var(--ss-shadow-md);
-  color: var(--ss-color-text);
+  color: var(--ss-color-text-primary);
   font-size: var(--ss-font-size-sm);
 }
 
@@ -3624,9 +3628,21 @@
   white-space: nowrap;
 }
 
+.irc__body--interactive {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
 .irc__reply-action {
   opacity: 0;
-  min-height: 2rem;
+  min-height: 44px;
   padding: 0 0.45rem;
   border: 0;
   border-radius: var(--ss-radius-sm);
@@ -3654,6 +3670,7 @@
 .irc__lines li:hover .irc__mod,
 .irc__mod:focus-visible,
 .irc__lines li:hover .irc__reply-action,
+.irc__reply-action.is-visible,
 .irc__reply-action:focus-visible {
   opacity: 1;
 }

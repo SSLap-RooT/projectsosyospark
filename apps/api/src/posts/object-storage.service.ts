@@ -97,7 +97,10 @@ export class ObjectStorageService {
     return `organization-menu/${organizationPublicId}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
   }
 
-  createOrganizationDocumentKey(organizationPublicId: string, extension: 'pdf' | 'jpg' | 'png') {
+  createOrganizationDocumentKey(
+    organizationPublicId: string,
+    extension: 'pdf' | 'jpg' | 'png' | 'webp',
+  ) {
     return `organization-documents/${organizationPublicId}/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.${extension}`;
   }
 

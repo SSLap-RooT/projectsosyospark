@@ -159,6 +159,42 @@ describe('GroupChatRoomPage', () => {
     expect(screen.getByRole('dialog', { name: 'Kanal oluştur' })).toBeInTheDocument();
   });
 
+  it('sends a reply with its original message identity and renders the returned quote', async () => {
+    const original = messages[0]!;
+    vi.mocked(sendGroupChatMessage).mockResolvedValueOnce({
+      ...messages[1]!,
+      publicId: '44444444-4444-4444-8444-444444444444',
+      body: 'Ben de geleceğim',
+      replyTo: {
+        publicId: original.publicId,
+        senderUsername: original.senderUsername,
+        body: original.body,
+        deleted: false,
+      },
+    });
+    const { container } = render(<GroupChatRoomPage locale="tr" slug="komsular" />);
+    const messageBody = await screen.findByRole('button', { name: original.body! });
+    expect(screen.queryByRole('button', { name: 'Yanıtla: @ahmet' })).not.toBeInTheDocument();
+    await userEvent.click(messageBody);
+    expect(messageBody).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'Yanıtla: @ahmet' }));
+    expect(screen.getByText('Yanıtlanan mesaj · @ahmet')).toBeInTheDocument();
+    const composer = screen.getByPlaceholderText('Mesaj yaz…');
+    await userEvent.type(composer, 'Ben de geleceğim{Enter}');
+    await waitFor(() =>
+      expect(sendGroupChatMessage).toHaveBeenCalledWith(
+        'komsular',
+        'genel',
+        'Ben de geleceğim',
+        original.publicId,
+      ),
+    );
+    await waitFor(() =>
+      expect(container.querySelector('.irc__reply-quote')).toHaveTextContent(original.body!),
+    );
+    expect(screen.queryByText('Yanıtlanan mesaj · @ahmet')).not.toBeInTheDocument();
+  });
+
   it('sends on Enter and keeps Shift+Enter from submitting', async () => {
     render(<GroupChatRoomPage locale="tr" slug="komsular" />);
     const composer = await screen.findByPlaceholderText('Mesaj yaz…');

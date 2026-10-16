@@ -62,4 +62,28 @@ describe('client request cache', () => {
     ).resolves.toEqual({ value: 'second' });
     expect(secondLoad).toHaveBeenCalledOnce();
   });
+
+  it('does not let an invalidated in-flight request overwrite newer data', async () => {
+    const cache = await import('./client-request-cache');
+    let finishOld!: (value: string) => void;
+    const old = cache.cachedRequest(
+      'stories:active',
+      30_000,
+      () =>
+        new Promise<string>((resolve) => {
+          finishOld = resolve;
+        }),
+      { session: { parse: String } },
+    );
+    cache.invalidateRequestCache('stories:');
+    await cache.cachedRequest('stories:active', 30_000, async () => 'new', {
+      session: { parse: String },
+    });
+    finishOld('old');
+    await old;
+    expect(await cache.cachedRequest('stories:active', 30_000, async () => 'unexpected')).toBe(
+      'new',
+    );
+    expect(sessionStorage.getItem('sosyospark:request-cache:stories:active')).toContain('new');
+  });
 });

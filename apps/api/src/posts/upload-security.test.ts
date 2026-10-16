@@ -9,6 +9,7 @@ import {
   isAllowedUploadExtension,
   isAllowedUploadMime,
   isUploadPath,
+  requestPath,
 } from './upload-security.js';
 
 function contextFor(request: Record<string, unknown>): ExecutionContext {
@@ -33,37 +34,64 @@ describe('upload security', () => {
     expect(detectedUploadKind(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe('image');
     expect(detectedUploadKind(Buffer.from('%PDF-1.7'))).toBe('pdf');
     expect(detectedUploadKind(Buffer.from('FLV\x01'))).toBe('video');
-    expect(isUploadPath('/api/v1/profile/avatar')).toBe(true);
-    expect(isUploadPath('/api/v1/organizations/id/documents')).toBe(true);
+    for (const path of [
+      '/posts/media',
+      '/profile/avatar',
+      '/profile/cover',
+      '/stories/media',
+      '/ads/id/image',
+      '/manual-ads/admin/id/image',
+      '/campaigns/id/image',
+      '/groups/id/avatar',
+      '/groups/id/cover',
+      '/organizations/id/logo',
+      '/organizations/id/cover',
+      '/organizations/id/gallery',
+      '/organizations/id/documents',
+      '/organizations/id/posts/media',
+      '/organizations/id/menu-items/item/image',
+      '/admin/badges/id/icon',
+      '/events/id/cover',
+      '/showcase/items/id/images',
+    ]) {
+      expect(isUploadPath(`/api/v1${path}`), path).toBe(true);
+    }
     expect(isUploadPath('/api/v1/posts')).toBe(false);
-  });
-
-  it('audits a forbidden upload with the authenticated user before rejecting it', async () => {
-    const recordInvalidMedia = vi.fn().mockResolvedValue(undefined);
-    const interceptor = new UploadSecurityInterceptor({ recordInvalidMedia } as never);
-    const request = {
-      method: 'POST',
-      url: '/api/v1/profile/avatar',
-      body: Buffer.from('<svg/>'),
-      auth: { user: { id: '4fd7d225-c2db-402c-8b56-e37f4e93d65d' } },
-      header: (name: string) =>
-        ({
-          'content-type': 'image/svg+xml',
-          'x-upload-filename': 'avatar.svg',
-          'x-request-id': 'request-1',
-        })[name.toLowerCase()],
-    };
-    const next: CallHandler = { handle: () => of('ok') };
-
-    await expect(interceptor.intercept(contextFor(request), next)).rejects.toMatchObject({
-      status: 415,
-    });
-    expect(recordInvalidMedia).toHaveBeenCalledWith(
-      expect.objectContaining({
-        userId: '4fd7d225-c2db-402c-8b56-e37f4e93d65d',
-        filename: 'avatar.svg',
-        reason: 'mime_not_allowed',
-      }),
+    expect(requestPath({ url: '/api/v1/profile/avatar/?source=profile' })).toBe(
+      '/api/v1/profile/avatar',
     );
   });
+
+  it.each(['/api/v1/profile/avatar', '/api/v1/profile/avatar/?source=profile'])(
+    'audits a forbidden upload with the authenticated user before rejecting it: %s',
+    async (url) => {
+      const recordInvalidMedia = vi.fn().mockResolvedValue(undefined);
+      const interceptor = new UploadSecurityInterceptor({ recordInvalidMedia } as never);
+      const request = {
+        method: 'POST',
+        url,
+        body: Buffer.from('<svg/>'),
+        auth: { user: { id: '4fd7d225-c2db-402c-8b56-e37f4e93d65d' } },
+        header: (name: string) =>
+          ({
+            'content-type': 'image/svg+xml',
+            'x-upload-filename': 'avatar.svg',
+            'x-request-id': 'request-1',
+          })[name.toLowerCase()],
+      };
+      const next: CallHandler = { handle: vi.fn(() => of('ok')) };
+
+      await expect(interceptor.intercept(contextFor(request), next)).rejects.toMatchObject({
+        status: 415,
+      });
+      expect(recordInvalidMedia).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: '4fd7d225-c2db-402c-8b56-e37f4e93d65d',
+          filename: 'avatar.svg',
+          reason: 'mime_not_allowed',
+        }),
+      );
+      expect(next.handle).not.toHaveBeenCalled();
+    },
+  );
 });

@@ -2119,7 +2119,7 @@ export const organizationDocuments = pgTable(
     check('organization_documents_size_bytes_chk', sql`${table.sizeBytes} > 0`),
     check(
       'organization_documents_mime_chk',
-      sql`${table.mimeType} IN ('application/pdf', 'image/jpeg', 'image/png')`,
+      sql`${table.mimeType} IN ('application/pdf', 'image/jpeg', 'image/png', 'image/webp')`,
     ),
     check('organization_documents_sha256_chk', sql`${table.sha256} ~ '^[a-f0-9]{64}$'`),
   ],

@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
+import { createOptimizedPlatformImage } from '../posts/image-derivatives.js';
 
 export type SafeOrganizationDocument = {
   buffer: Buffer;
-  mimeType: 'application/pdf' | 'image/jpeg' | 'image/png';
+  mimeType: 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/webp';
   sha256: string;
   sizeBytes: number;
 };
@@ -24,6 +25,23 @@ export function validateOrganizationDocument(
     mimeType: detected,
     sha256: createHash('sha256').update(buffer).digest('hex'),
     sizeBytes: buffer.length,
+  };
+}
+
+/** Validate the original upload before producing the private storage representation. */
+export async function prepareOrganizationDocument(
+  buffer: Buffer,
+  claimedMimeType: string,
+  maxBytes: number,
+): Promise<SafeOrganizationDocument> {
+  const original = validateOrganizationDocument(buffer, claimedMimeType, maxBytes);
+  if (original.mimeType === 'application/pdf') return original;
+  const { webp } = await createOptimizedPlatformImage(original.buffer);
+  return {
+    buffer: webp,
+    mimeType: 'image/webp',
+    sha256: createHash('sha256').update(webp).digest('hex'),
+    sizeBytes: webp.length,
   };
 }
 

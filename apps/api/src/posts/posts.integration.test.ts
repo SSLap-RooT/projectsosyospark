@@ -431,6 +431,34 @@ describe('API posts integration technical acceptance', () => {
       .send(Buffer.from('RIFF0000WEBP', 'ascii'));
     expect(webp.status).toBe(415);
     expect(webp.body.code).toBe('UPLOAD_FILE_TYPE_FORBIDDEN');
+    const [event] = await created.db.sql<{ user_id: string; outcome: string; filename: string }[]>`
+      select user_id, outcome::text, metadata->>'filename' as filename
+      from security_events
+      where user_id = ${user.userId} and event_type = 'media.invalid_format'
+      order by created_at desc limit 1
+    `;
+    expect(event).toEqual({
+      user_id: user.userId,
+      outcome: 'denied',
+      filename: 'not-allowed.webp',
+    });
+    const denied = await user.agent.get('/api/v1/admin/suspicious-uploads');
+    expect(denied.status).toBe(403);
+    await grantAdminRole(user.userId, 'super_admin');
+    const listed = await user.agent.get('/api/v1/admin/suspicious-uploads');
+    expect(listed.status).toBe(200);
+    expect(listed.headers['cache-control']).toBe('no-store');
+    const [profile] = await created.db.sql<{ username: string }[]>`
+      select username from user_profiles where user_id = ${user.userId}
+    `;
+    expect(listed.body.events).toContainEqual(
+      expect.objectContaining({
+        userId: user.userId,
+        username: profile!.username,
+        filename: 'not-allowed.webp',
+        outcome: 'denied',
+      }),
+    );
   });
 
   it('7. rejects invalid MIME types', async () => {
@@ -816,6 +844,35 @@ describe('API posts integration technical acceptance', () => {
     expect(commentOther.status).toBe(404);
     expect(likeHidden.status).toBe(404);
     expect(commentDeleted.status).toBe(404);
+  });
+
+  it('29a. notifies the owner of likes and comments with the acting user identity', async () => {
+    const owner = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const actor = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const post = await createTextPost(owner, 'notification target');
+    const liked = await actor.agent
+      .post(`/api/v1/posts/${post.publicId}/like`)
+      .set('Origin', ORIGIN);
+    expect(liked.status).toBe(200);
+    const commented = await actor.agent
+      .post(`/api/v1/posts/${post.publicId}/comments`)
+      .set('Origin', ORIGIN)
+      .send({ body: 'notification comment' });
+    expect(commented.status).toBe(201);
+    const [profile] = await created.db.sql<{ username: string }[]>`
+      select username from user_profiles where user_id = ${actor.userId}
+    `;
+    const notifications = await owner.agent.get('/api/v1/notifications');
+    expect(notifications.status).toBe(200);
+    for (const type of ['post_liked', 'post_commented']) {
+      expect(notifications.body.notifications).toContainEqual(
+        expect.objectContaining({
+          type,
+          entityPublicId: post.publicId,
+          actor: expect.objectContaining({ userId: actor.userId, username: profile!.username }),
+        }),
+      );
+    }
   });
 
   it('30. creates, validates, edits and soft-deletes own comments', async () => {
