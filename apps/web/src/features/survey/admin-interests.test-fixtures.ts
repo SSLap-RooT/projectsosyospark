@@ -15,6 +15,7 @@ export const hikingInterest: Interest = {
   name: 'Doğa Yürüyüşü',
   active: true,
   position: 1,
+  mandatory: false,
   usage: { surveyOptions: 0, userScores: 0, recommendationLinks: 0 },
 };
 export const usedInterest: Interest = {

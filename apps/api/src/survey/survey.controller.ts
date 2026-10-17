@@ -89,6 +89,23 @@ export class SurveyController {
     );
   }
 
+  @Post('selection')
+  @UseGuards(OriginGuard)
+  async completeSelection(
+    @Body(new ZodValidationPipe(updateMemberInterestsRequestSchema)) body: unknown,
+    @CurrentAuth() auth: { user: SessionUser },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    return memberInterestsResponseSchema.parse(
+      await this.survey.updateMemberInterests(
+        auth.user.id,
+        updateMemberInterestsRequestSchema.parse(body),
+        true,
+      ),
+    );
+  }
+
   @Post('answers')
   @UseGuards(OriginGuard)
   async submit(

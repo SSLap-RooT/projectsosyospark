@@ -6,7 +6,7 @@ export const interestCopy = {
   tr: {
     title: 'İlgi Alanları',
     records: 'İlgi alanı listesi',
-    lead: 'Kullanıcıların sosyal profilinde ve eşleştirmelerde kullanılan ilgi alanlarını yönetin.',
+    lead: 'Zorunlu ilgi alanları tüm üyelere eklenir ve üyeler tarafından kaldırılamaz. Üyeler bunların dışında en fazla 12 ilgi alanı seçebilir.',
     add: 'Yeni İlgi Alanı Ekle',
     edit: 'Düzenle',
     editTitle: 'İlgi alanını düzenle',
@@ -29,7 +29,7 @@ export const interestCopy = {
     deactivate: 'Pasife al',
     deactivateTitle: 'İlgi alanı pasife alınsın mı?',
     deactivateHelp:
-      'Mevcut bağlantılar ve puanlar silinmez. Bu ilgi alanı yeni cevap eşleştirmelerinde seçilemez ve sosyal profil eşleştirmesine dahil edilmez. Mevcut puanlar önerileri etkilemeye devam edebilir.',
+      'Mevcut kayıtlar korunur. Bu ilgi alanı yeni seçimlerde ve aktif ilgi alanı eşleştirmelerinde kullanılamaz. Zorunlu ilgi alanları pasife alınamaz.',
     editHelp: 'Ad ve görüntüleme sırası değiştirilebilir. Kategori ve mevcut bağlantılar korunur.',
     empty: 'Henüz ilgi alanı yok.',
     emptyHelp: 'Yeni İlgi Alanı Ekle düğmesiyle ilk kaydı oluşturun.',
@@ -43,7 +43,7 @@ export const interestCopy = {
     scores: 'Kullanıcı puanı',
     links: 'Öneri bağlantısı',
     inUse:
-      'Bu ilgi alanı cevaplara, kullanıcı puanlarına veya önerilere bağlı olduğu için silinemez. Mevcut bağlantıları korumak için pasife alabilirsiniz.',
+      'Bu ilgi alanına bağlı kayıtlar bulunduğu için silinemez. Zorunlu olmayan ilgi alanlarını pasife alabilirsiniz.',
     noCategory: 'Önce Kategoriler sekmesinden bir kategori ekleyin.',
     invalidName: 'Ad 2 ile 120 karakter arasında olmalıdır.',
     invalidPosition: 'Sıra 0 ile 10.000 arasında bir tam sayı olmalıdır.',
@@ -67,7 +67,7 @@ export const interestCopy = {
   en: {
     title: 'Interests',
     records: 'Interest list',
-    lead: 'Manage the interests used in social profiles and matching.',
+    lead: 'Required interests are added to all members and cannot be removed by them. Members can choose up to 12 additional interests.',
     add: 'Add New Interest',
     edit: 'Edit',
     editTitle: 'Edit interest',
@@ -90,7 +90,7 @@ export const interestCopy = {
     deactivate: 'Deactivate',
     deactivateTitle: 'Deactivate this interest?',
     deactivateHelp:
-      'Existing links and scores are retained. This interest cannot be selected for new answer mappings and is excluded from social profile matching. Existing scores may still affect recommendations.',
+      'Existing records are retained. This interest is excluded from new selections and active interest matching. Required interests cannot be deactivated.',
     editHelp:
       'You can change the name and display order. The category and existing links are preserved.',
     empty: 'No interests yet.',
@@ -104,8 +104,7 @@ export const interestCopy = {
     options: 'Answer links',
     scores: 'User scores',
     links: 'Recommendation links',
-    inUse:
-      'This interest is linked to answers, user scores or recommendations and cannot be deleted. You can deactivate it to retain those links.',
+    inUse: 'Linked records prevent deletion. Interests that are not required can be deactivated.',
     noCategory: 'First add a category in the Categories tab.',
     invalidName: 'The name must contain 2 to 120 characters.',
     invalidPosition: 'Order must be a whole number between 0 and 10,000.',
@@ -128,7 +127,7 @@ export const interestCopy = {
   de: {
     title: 'Interessen',
     records: 'Interessenliste',
-    lead: 'Verwalten Sie Interessen für Sozialprofile und das Matching.',
+    lead: 'Pflichtinteressen gelten für alle Mitglieder und können von ihnen nicht entfernt werden. Zusätzlich sind bis zu 12 freiwillige Interessen möglich.',
     add: 'Neues Interesse hinzufügen',
     edit: 'Bearbeiten',
     editTitle: 'Interesse bearbeiten',
@@ -151,7 +150,7 @@ export const interestCopy = {
     deactivate: 'Deaktivieren',
     deactivateTitle: 'Interesse deaktivieren?',
     deactivateHelp:
-      'Verknüpfungen und Bewertungen bleiben erhalten. Das Interesse ist für neue Antwortzuordnungen nicht auswählbar und vom Sozialprofil-Matching ausgeschlossen. Bestehende Bewertungen können Empfehlungen weiterhin beeinflussen.',
+      'Bestehende Einträge bleiben erhalten. Das Interesse ist von neuen Auswahlen und aktivem Interessen-Matching ausgeschlossen. Pflichtinteressen können nicht deaktiviert werden.',
     editHelp:
       'Name und Reihenfolge können geändert werden. Kategorie und Verknüpfungen bleiben erhalten.',
     empty: 'Noch keine Interessen.',
@@ -166,7 +165,7 @@ export const interestCopy = {
     scores: 'Nutzerbewertungen',
     links: 'Empfehlungsverknüpfungen',
     inUse:
-      'Dieses Interesse ist mit Antworten, Nutzerbewertungen oder Empfehlungen verknüpft und kann nicht gelöscht werden. Sie können es deaktivieren.',
+      'Verknüpfte Einträge verhindern das Löschen. Nicht verpflichtende Interessen können deaktiviert werden.',
     noCategory: 'Fügen Sie zuerst im Tab Kategorien eine Kategorie hinzu.',
     invalidName: 'Der Name muss 2 bis 120 Zeichen enthalten.',
     invalidPosition: 'Die Reihenfolge muss eine ganze Zahl zwischen 0 und 10.000 sein.',

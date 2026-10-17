@@ -1004,7 +1004,7 @@ const tr: Messages = {
     bioHint: 'En fazla 500 karakter',
     interestsLabel: 'İlgi alanlarım',
     interestsHint:
-      'Akışını ve günlük serbest paylaşım seçeneklerini kişiselleştirmek için 1–12 ilgi alanı seç.',
+      'En fazla 12 isteğe bağlı ilgi alanı seçebilirsin. Zorunlu ilgi alanları kaldırılamaz ve bu sınıra dahil değildir.',
     interestsLoading: 'İlgi alanları yükleniyor…',
     interestsRequired: 'En az bir ilgi alanı seçmelisin.',
     interestsLoadError: 'İlgi alanları yüklenemedi. Lütfen tekrar dene.',
@@ -1875,7 +1875,8 @@ const en: Messages = {
     bioLabel: 'Bio',
     bioHint: 'Up to 500 characters',
     interestsLabel: 'My interests',
-    interestsHint: 'Choose 1–12 interests to personalize your feed and daily free-post options.',
+    interestsHint:
+      'Choose up to 12 optional interests. Required interests cannot be removed and do not count towards this limit.',
     interestsLoading: 'Loading interests…',
     interestsRequired: 'Select at least one interest.',
     interestsLoadError: 'Interests could not be loaded. Please try again.',
@@ -2747,7 +2748,7 @@ const de: Messages = {
     bioHint: 'Maximal 500 Zeichen',
     interestsLabel: 'Meine Interessen',
     interestsHint:
-      'Wählen Sie 1–12 Interessen für Ihren Feed und die tägliche freie Veröffentlichung.',
+      'Wählen Sie bis zu 12 freiwillige Interessen. Pflichtinteressen können nicht entfernt werden und zählen nicht zum Limit.',
     interestsLoading: 'Interessen werden geladen…',
     interestsRequired: 'Wählen Sie mindestens ein Interesse aus.',
     interestsLoadError: 'Interessen konnten nicht geladen werden. Bitte erneut versuchen.',

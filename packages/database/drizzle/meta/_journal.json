@@ -540,6 +540,13 @@
       "when": 1792180800000,
       "tag": "0077_interest_post_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1792180801000,
+      "tag": "0078_mandatory_interests",
+      "breakpoints": true
     }
   ]
 }
