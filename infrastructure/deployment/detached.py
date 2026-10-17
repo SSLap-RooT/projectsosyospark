@@ -25,6 +25,8 @@ import snapshot
 import outcome
 import diagnostics
 import build_config
+import resources
+import retention
 import change_detection
 from candidate import validate_candidate, runtime_environment
 from release import BASE, atomic_link, validate
@@ -77,7 +79,7 @@ class Events:
         self.release_id = 'unassigned'
 
     def __call__(self, phase, status, **values):
-        allowed = {'available_mib', 'minimum_mib', 'load1', 'cpus', 'backup_bytes', 'elapsed_seconds'}
+        allowed = {'available_mib', 'minimum_mib', 'load1', 'cpus', 'backup_bytes', 'elapsed_seconds', 'removed_releases'}
         if not phase.replace('_', '').isalnum() or status not in {'START', 'PASS', 'FAIL', 'CRITICAL', 'RUNNING'}:
             raise ValueError('Invalid event')
         safe = {'endpoint': smoke.ENDPOINTS, 'classification': smoke.CLASSIFICATIONS,
@@ -107,7 +109,7 @@ def resource_gate(event):
     event('resources', 'START', available_mib=mem['MemAvailable'] // 1024,
           minimum_mib=2816, load1=os.getloadavg()[0], cpus=os.cpu_count())
     try:
-        deploy.resource_check()
+        resources.wait_for_load(deploy.resource_check, on_wait=lambda: event('resources', 'RUNNING'))
     except Exception:
         event('resources', 'FAIL')
         raise
@@ -827,6 +829,17 @@ def execute(event, result_log=None):
                     outcome.publish(result_log, ops.outcome)
             finally:
                 signal.pthread_sigmask(signal.SIG_SETMASK, blocked)
+        try:
+            # A cleanup error must never turn a healthy, completed cutover into a
+            # failed deployment or trigger rollback. Failed/unclassified attempts
+            # and every live/rollback/baseline target remain protected.
+            retention.prune_locked(BASE, event)
+        except Exception:
+            try:
+                event('release_retention', 'FAIL')
+            except Exception:
+                pass
+            print('WARNING: release retention incomplete; manual review required.', file=sys.stderr)
         try:
             event('deployment', 'PASS')
         except Exception:

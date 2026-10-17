@@ -108,6 +108,12 @@ build release env'ini, CI test env'ini kullanıyor. Validation build deploy edil
 Source-build backend korundu; CI quality gates production'da yeniden kurulmadı.
 Resource policy: 2816 MiB, load<=CPU, disk>=8 GiB, MemoryHigh1536M/Max2048M,
 Node heap1280 MiB, serial build. Development süreçleri otomatik öldürülmez.
+Runtime/build kaynak kontrolü geçici CPU yükünü 15 saniye aralıkla en fazla 180
+saniye bekler; RAM/cgroup ihlalleri hemen durdurur. İlk bootstrap kontrolü değişmez.
+Başarılı deploy sonunda aynı kilit altında en yeni iki başarılı sürüm ve ayrıca
+current/previous/baseline ile çalışan süreçlerin kullandığı sürümler korunur;
+yalnız bunların dışındaki kanıtlı başarılı sürümler temizlenir. Başarısız/belirsiz
+denemeler, veritabanı yedekleri ve kullanıcı dosyaları otomatik silinmez.
 
 ## Gerçek açıklar
 
