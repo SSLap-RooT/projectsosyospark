@@ -163,11 +163,17 @@ remains a targeted post-deploy operator task with approved test accounts.
 
 ## Retention and validation
 
-No cleanup implementation or automatic deletion. Future policy: always retain
-current, previous, baseline until first cutover acceptance, all failed releases until
-review, and at least five recent successful releases. Cleanup must resolve/protect
-both pointers under a deploy lock, preview candidates, require explicit approval,
-and never follow symlinks. Database backup retention is independent.
+After a completed successful deployment, retention runs under the same exclusive
+deployment lock. It keeps the two newest proven successful releases, plus current,
+previous, baseline and every release held by a process working directory. Failed,
+unclassified and baseline releases are never automatically removed. Database
+backups, user uploads and Docker volumes are outside its scope.
+
+The candidate plan, pointer identities and success proofs are revalidated before
+deletion. Symlink-safe deletion is required; mounts and changed protection state
+block cleanup. A cleanup error emits a warning, not a failed deployment or rollback
+of an otherwise healthy release. Preflight and interrupted/failed deployments do
+not clean anything. Failed attempts need separate operator review and approval.
 
 Safe checks:
 
@@ -185,13 +191,17 @@ current/previous creation, backup, restart or installed override is needed.
 2816 MiB available guard KEPT: 2048 MiB cap + 768 MiB headroom. Total RAM increased,
 but observed available RAM did not justify increasing budget. CPUQuota=100%,
 MemoryHigh=1536M, MemoryMax=2048M, MemorySwapMax=0, Nice=15, idle IO, heap=1280 MiB
-remain intentional. One-minute load exceeding CPU count also blocks launch. Guards
+remain intentional. One-minute load exceeding CPU count still blocks launch. The
+runtime resource gate and build launcher retry transient load pressure every 15
+seconds for at most 180 seconds, rechecking all guards each time. Low memory and
+missing cgroup controllers fail immediately. The initial privileged bootstrap
+check remains immediate; this change does not require a bootstrap reinstall. Guards
 run at preflight and again under build lock. OOM kills build cgroup, not production;
 no automatic memory escalation. This mitigates starvation, not an absolute guarantee
 against unrelated host-wide memory pressure. No production resource scope was run.
 
-Retention must protect current, previous, baseline and configurable recent successes
-(default five); no cleanup code is enabled, especially during interrupted activation.
+Retention keeps at least two recent successes in addition to protected generations;
+it is enabled only after a completed successful activation, never during recovery.
 
 Additional safe test: `python3 -B /opt/sosyospark/app/infrastructure/deployment/test_deploy.py`.
 Tests inject fake backup/build/migration/service operations; only /tmp pointers change.
