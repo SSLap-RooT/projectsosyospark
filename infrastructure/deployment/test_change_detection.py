@@ -36,7 +36,8 @@ class ChangeDetectionTests(unittest.TestCase):
                 self.assertEqual(release_path, changes.WEB_ONLY)
                 self.assertIn(name, changed)
         self.assertEqual(changes.policy(changes.WEB_ONLY), {
-            'backup': False, 'migrate': False, 'configure': False, 'services': ('web',)})
+            'backup': False, 'migrate': False, 'configure': False,
+            'services': ('api', 'worker', 'web')})
 
     def test_root_level_documentation_matches_the_docs_path(self):
         # Root-level Markdown (e.g. rapor.md, rapor-fix.md) is documentation and

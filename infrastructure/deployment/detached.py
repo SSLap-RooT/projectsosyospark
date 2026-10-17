@@ -608,9 +608,10 @@ class FirstProduction(deploy.Production):
                     raise
 
         self.deployment_snapshot = gate('seal_inventory_identity_snapshot', snapshot.capture, BASE, old)
+        self.runtime_targets = snapshot.runtime_targets(self.deployment_snapshot, old)
         gate('resource_gate', resource_gate, self.event)
         for kind in deploy.SERVICES:
-            gate('preflight_' + kind, strict_health, kind, old)
+            gate('preflight_' + kind, strict_health, kind, self.runtime_targets[kind])
         gate('rollback_current_immutable', validate_candidate, old)
         gate('rollback_live_environment', self.capture_rollback_evidence, old)
         gate('shared_env_validation', deploy.env_check)
@@ -649,8 +650,9 @@ class FirstProduction(deploy.Production):
             raise ValueError('CONCURRENT_STATE_CHANGE: HARD STOP') from None
 
     def capture_rollback_evidence(self, old):
-        samples = {kind: deploy.worker_sample(old) if kind == 'worker' else
-                   runtime_sample(kind, old) for kind in deploy.SERVICES}
+        targets = getattr(self, 'runtime_targets', {kind: old for kind in deploy.SERVICES})
+        samples = {kind: deploy.worker_sample(targets[kind]) if kind == 'worker' else
+                   runtime_sample(kind, targets[kind]) for kind in deploy.SERVICES}
         environment = runtime_environment(old, samples)
         seal = hashlib.sha256((old.parent / 'validated.json').read_bytes()).digest()
         self.rollback_evidence = (old, seal, environment, samples)
@@ -734,10 +736,11 @@ class FirstProduction(deploy.Production):
             if old != self.old_current or (BASE / 'current').resolve() != old:
                 raise ValueError('OLD_CURRENT changed before cutover')
             self.rollback_validate(old)
+            targets = getattr(self, 'runtime_targets', {kind: old for kind in deploy.SERVICES})
             for kind in deploy.SERVICES:
-                strict_health(kind, old)
-            samples = {kind: deploy.worker_sample(old) if kind == 'worker' else
-                       runtime_sample(kind, old) for kind in deploy.SERVICES}
+                strict_health(kind, targets[kind])
+            samples = {kind: deploy.worker_sample(targets[kind]) if kind == 'worker' else
+                       runtime_sample(kind, targets[kind]) for kind in deploy.SERVICES}
             if samples != self.rollback_evidence[3]:
                 raise ValueError('OLD_CURRENT service identity changed before cutover')
             self.assert_snapshot()

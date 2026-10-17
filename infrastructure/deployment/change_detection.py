@@ -92,7 +92,10 @@ def policy(release_path):
         return {'no_change': True, 'backup': False, 'migrate': False,
                 'configure': False, 'services': ()}
     if release_path == WEB_ONLY:
-        return {'backup': False, 'migrate': False, 'configure': False, 'services': ('web',)}
+        # A single current pointer and rollback target require one runtime generation.
+        # Skip unrelated database work, not the restarts needed to converge on it.
+        return {'backup': False, 'migrate': False, 'configure': False,
+                'services': ('api', 'worker', 'web')}
     if release_path == DB_CHANGE:
         return {'backup': True, 'migrate': True, 'configure': False,
                 'services': ('api', 'worker', 'web')}

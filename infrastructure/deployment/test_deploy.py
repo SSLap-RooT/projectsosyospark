@@ -60,7 +60,7 @@ class DeployTests(ReleaseTests):
     def test_classified_release_paths_run_only_required_steps(self):
         expected = {
             change_detection.WEB_ONLY:
-                ['preflight', 'prepare', 'build', 'activate', 'web', 'public'],
+                ['preflight', 'prepare', 'build', 'activate', 'api', 'worker', 'web', 'public'],
             change_detection.DB_CHANGE:
                 ['preflight', 'backup', 'prepare', 'build', 'migrate', 'activate',
                  'api', 'worker', 'web', 'public'],
