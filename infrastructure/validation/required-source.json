@@ -82,6 +82,7 @@
   "infrastructure/deployment/test_public_browser_smoke.py",
   "infrastructure/deployment/test_readiness.py",
   "infrastructure/deployment/test_release.py",
+  "infrastructure/deployment/test_runtime_coherence.py",
   "infrastructure/deployment/test_safety_final.py",
   "infrastructure/deployment/test_smoke_preflight.py",
   "infrastructure/deployment/test_startup_race.py",
