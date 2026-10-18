@@ -7,12 +7,14 @@ import type {
   SessionUser,
 } from '@sosyospark/contracts';
 import { useEffect, useState } from 'react';
-import { IconCalendar } from '../../components/icons';
+import { IconCalendar, IconMegaphone } from '../../components/icons';
 import { InlineAlert, RetryButton, UserAvatar } from '../../components/ui';
 import type { Locale, Messages } from '../locale';
 import { createPost, uploadPostMedia } from './feed-api';
 import { PostComposer } from './post-composer';
 import { InterestPostPicker } from './interest-post-picker';
+import { useCompose } from './compose-sheet';
+import { newsCopy } from '../news/news-copy';
 
 function quotaLabel(template: string, remaining: number, max: number) {
   return template.replace('{remaining}', String(remaining)).replace('{max}', String(max));
@@ -57,6 +59,7 @@ export function EventFeedComposer({
   onRetry: () => void;
   onCreated: (post: Post) => Promise<void>;
 }) {
+  const compose = useCompose();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedInterestId, setSelectedInterestId] = useState<string | null>(null);
   const [showInFeed, setShowInFeed] = useState(false);
@@ -271,6 +274,30 @@ export function EventFeedComposer({
                   </li>
                 ))}
               </ul>
+            </div>
+          ) : null}
+          {compose ? (
+            <div className="event-feed-composer__events">
+              <button
+                type="button"
+                className="event-feed-composer__event"
+                onClick={() =>
+                  compose.openCompose({
+                    kind: 'news',
+                    onCreated: (post) => {
+                      void onCreated(post);
+                    },
+                  })
+                }
+              >
+                <span className="event-feed-composer__event-thumb">
+                  <IconMegaphone size={17} />
+                </span>
+                <span className="event-feed-composer__event-copy">
+                  <strong>{newsCopy[locale].title}</strong>
+                  <span>{newsCopy[locale].hint}</span>
+                </span>
+              </button>
             </div>
           ) : null}
         </>

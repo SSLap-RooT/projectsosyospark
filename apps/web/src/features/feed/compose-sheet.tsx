@@ -13,6 +13,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -24,8 +25,10 @@ import { createPost, fetchPostEligibility, uploadPostMedia } from './feed-api';
 import { PostComposer } from './post-composer';
 import { InterestPostPicker } from './interest-post-picker';
 import { ShareKindPicker, shareKindCopy } from './share-kind-picker';
+import { NewsComposer } from '../news/news-composer';
 
 interface ComposeOptions {
+  kind?: 'news';
   eventPublicId?: string;
   repostOfPublicId?: string;
   onCreated?: (post: Post) => void;
@@ -64,6 +67,10 @@ export function ComposeProvider({
   const closeCompose = useCallback(() => {
     setOpen(false);
     setOptions({});
+    // Allow the same notification link to reopen My reports after the panel is dismissed.
+    if (window.location.hash === '#news-composer') {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
   }, []);
 
   useEffect(() => {
@@ -71,6 +78,8 @@ export function ComposeProvider({
     const syncHash = () => {
       if (window.location.hash === '#composer') {
         openCompose();
+      } else if (window.location.hash === '#news-composer') {
+        openCompose({ kind: 'news' });
       }
     };
     syncHash();
@@ -89,6 +98,7 @@ export function ComposeProvider({
           locale={locale}
           user={user}
           onClose={closeCompose}
+          {...(options.kind ? { initialKind: options.kind } : {})}
           {...(options.eventPublicId ? { initialEventPublicId: options.eventPublicId } : {})}
           {...(options.repostOfPublicId ? { repostOfPublicId: options.repostOfPublicId } : {})}
           {...(options.onCreated ? { onCreated: options.onCreated } : {})}
@@ -114,6 +124,7 @@ function ComposeSheet({
   locale,
   user,
   initialEventPublicId,
+  initialKind,
   repostOfPublicId,
   onCreated,
   onClose,
@@ -122,13 +133,15 @@ function ComposeSheet({
   locale: Locale;
   user: SessionUser;
   initialEventPublicId?: string;
+  initialKind?: 'news';
   repostOfPublicId?: string;
   onCreated?: (post: Post) => void;
   onClose: () => void;
 }) {
-  const [stage, setStage] = useState<'choose' | 'free' | 'events'>(
-    initialEventPublicId ? 'events' : 'choose',
+  const [stage, setStage] = useState<'choose' | 'free' | 'events' | 'news'>(
+    initialKind ?? (initialEventPublicId ? 'events' : 'choose'),
   );
+  const panelRef = useRef<HTMLDivElement>(null);
   const [events, setEvents] = useState<EligibleEvent[] | null>(null);
   const [selected, setSelected] = useState<EligibleEvent | null>(null);
   const [eligibility, setEligibility] = useState<PostEligibilityResponse | null>(null);
@@ -165,11 +178,47 @@ function ComposeSheet({
 
   useEffect(() => {
     const previous = document.body.style.overflow;
+    const previouslyFocused = document.activeElement;
     document.body.style.overflow = 'hidden';
+    panelRef.current?.focus();
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      }
+      if (event.key !== 'Tab') return;
+      const controls = Array.from(
+        panelRef.current?.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]',
+        ) ?? [],
+      ).filter((el) => el.getClientRects().length > 0);
+      const first = controls[0];
+      const last = controls.at(-1);
+      if (!first) {
+        event.preventDefault();
+        return;
+      }
+      if (
+        event.shiftKey &&
+        (document.activeElement === first || document.activeElement === panelRef.current)
+      ) {
+        event.preventDefault();
+        last?.focus();
+      } else if (
+        !event.shiftKey &&
+        (document.activeElement === last || document.activeElement === panelRef.current)
+      ) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', handleKey);
     return () => {
       document.body.style.overflow = previous;
+      document.removeEventListener('keydown', handleKey);
+      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
     };
-  }, []);
+  }, [onClose]);
 
   const feedAvailable = (selected?.remainingFeedPosts ?? 0) > 0;
   const selectedInterest = eligibility?.interests.find(
@@ -179,7 +228,7 @@ function ComposeSheet({
   function finish(post: Post) {
     onCreated?.(post);
     onClose();
-    if (window.location.hash === '#composer') {
+    if (window.location.hash === '#composer' || window.location.hash === '#news-composer') {
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
     }
   }
@@ -192,7 +241,7 @@ function ComposeSheet({
         aria-label={messages.closeLabel}
         onClick={onClose}
       />
-      <div className="compose-sheet__panel">
+      <div className="compose-sheet__panel" ref={panelRef} tabIndex={-1}>
         <span id="compose-title" className="ss-sr-only">
           {messages.feed.composeTitle}
         </span>
@@ -200,14 +249,14 @@ function ComposeSheet({
           {selected || selectedInterest || stage !== 'choose' ? (
             <button
               type="button"
-              className="ss-button ss-button--ghost ss-button--sm"
+              className="ss-button ss-button--ghost"
               onClick={() => {
                 if (!selected && !selectedInterest) setStage('choose');
                 setSelected(null);
                 setSelectedInterestId(null);
               }}
             >
-              {messages.feed.composeBack}
+              {stage === 'news' ? shareKindCopy[locale].back : messages.feed.composeBack}
             </button>
           ) : (
             <h2>{messages.feed.composeTitle}</h2>
@@ -222,8 +271,11 @@ function ComposeSheet({
           </button>
         </header>
 
-        {loading ? <p className="compose-sheet__hint">{messages.feed.checkingBody}</p> : null}
-        {error ? (
+        {stage === 'news' ? <NewsComposer locale={locale} onCreated={finish} /> : null}
+        {loading && stage !== 'news' ? (
+          <p className="compose-sheet__hint">{messages.feed.checkingBody}</p>
+        ) : null}
+        {error && stage !== 'news' ? (
           <InlineAlert>
             {error}
             <button

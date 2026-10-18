@@ -63,7 +63,33 @@ export class BadgesService {
       where ub.user_id = ${userId} and (${includeInactive} or bd.active = true)
       order by bd.sort_order asc, ub.earned_at asc
     `;
-    return rows.map(toUserBadge);
+    // Reporter authority is province-scoped and cannot be granted through generic manual badges.
+    const reporters = await this.database.sql<{ slug: string; name: string; granted_at: Date }[]>`
+      select p.slug, p.name, r.granted_at from local_reporters r
+      join provinces p on p.id = r.province_id
+      join user_locations ul on ul.user_id = r.user_id and ul.is_active = true and ul.province_id = r.province_id
+      where r.user_id = ${userId} and r.status = 'active'
+    `;
+    return [
+      ...rows.map(toUserBadge),
+      ...reporters.map((r): UserBadge => ({
+        slug: `reporter-${r.slug}`,
+        category: 'community',
+        name: {
+          tr: `${r.name} SosyoSpark Muhabiri`,
+          en: `${r.name} SosyoSpark Reporter`,
+          de: `${r.name} SosyoSpark-Reporter`,
+        },
+        description: {
+          tr: 'Bu ilde 10 farklı haberi onaylanan, haberlerini ön onaysız yayımlayabilen muhabir.',
+          en: 'Reporter with 10 approved reports in this province. May publish without prior review.',
+          de: 'Reporter mit 10 genehmigten Berichten in dieser Provinz. Darf ohne vorherige Prüfung veröffentlichen.',
+        },
+        earnedAt: iso(r.granted_at),
+        source: 'local_news',
+        iconUrl: null,
+      })),
+    ];
   }
 
   async evaluateAfterCheckIn(userId: string): Promise<void> {

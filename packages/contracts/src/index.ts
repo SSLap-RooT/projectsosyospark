@@ -1118,3 +1118,4 @@ export {
 } from './showcase.js';
 
 export { fixedBadgeRequirementTypes, isFixedBadgeRequirement } from './badges.js';
+export * from './news.js';

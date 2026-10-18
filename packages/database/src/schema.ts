@@ -13,6 +13,7 @@ import {
   smallint,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
   varchar,
@@ -2619,6 +2620,7 @@ export const postMediaUploads = pgTable(
     width: integer('width'),
     height: integer('height'),
     sizeBytes: integer('size_bytes').notNull(),
+    hasAudio: boolean('has_audio'),
     status: postMediaUploadStatusEnum('status').notNull().default('pending'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     attachedAt: timestamp('attached_at', { withTimezone: true }),
@@ -2633,6 +2635,130 @@ export const postMediaUploads = pgTable(
       sql`${table.mimeType} IN ('image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm')`,
     ),
   ],
+);
+
+export const localReporters = pgTable(
+  'local_reporters',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    provinceId: uuid('province_id')
+      .notNull()
+      .references(() => provinces.id, { onDelete: 'restrict' }),
+    status: varchar('status', { length: 16 }).notNull(),
+    grantedAt: timestamp('granted_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.provinceId] }),
+    check('local_reporters_status_check', sql`${t.status} IN ('active','revoked')`),
+  ],
+);
+
+export const localNews = pgTable(
+  'local_news',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    publicId: uuid('public_id').notNull().defaultRandom().unique(),
+    authorUserId: uuid('author_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    provinceId: uuid('province_id')
+      .notNull()
+      .references(() => provinces.id, { onDelete: 'restrict' }),
+    districtId: uuid('district_id')
+      .notNull()
+      .references(() => districts.id, { onDelete: 'restrict' }),
+    postId: uuid('post_id')
+      .unique()
+      .references(() => posts.id, { onDelete: 'restrict' }),
+    status: varchar('status', { length: 24 }).notNull().default('pending'),
+    currentRevision: integer('current_revision').notNull().default(1),
+    publishedRevision: integer('published_revision'),
+    firstApprovedAt: timestamp('first_approved_at', { withTimezone: true }),
+    reason: varchar('reason', { length: 1000 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('local_news_author_created_idx').on(t.authorUserId, t.createdAt),
+    index('local_news_review_idx').on(t.provinceId, t.districtId, t.status, t.createdAt),
+    index('local_news_approvals_idx')
+      .on(t.authorUserId, t.provinceId)
+      .where(sql`${t.firstApprovedAt} IS NOT NULL`),
+    check(
+      'local_news_status_check',
+      sql`${t.status} IN ('pending','approved','rejected','changes_requested','removed')`,
+    ),
+    check('local_news_current_revision_check', sql`${t.currentRevision} > 0`),
+    check('local_news_published_revision_check', sql`${t.publishedRevision} > 0`),
+  ],
+);
+
+export const localNewsRevisions = pgTable(
+  'local_news_revisions',
+  {
+    newsId: uuid('news_id')
+      .notNull()
+      .references(() => localNews.id, { onDelete: 'restrict' }),
+    revision: integer('revision').notNull(),
+    title: varchar('title', { length: 140 }).notNull(),
+    body: varchar('body', { length: 1800 }).notNull(),
+    originalMediaConfirmed: boolean('original_media_confirmed').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.newsId, t.revision] }),
+    check('local_news_revisions_revision_check', sql`${t.revision} > 0`),
+    check('local_news_revisions_original_media_confirmed_check', sql`${t.originalMediaConfirmed}`),
+  ],
+);
+
+export const localNewsRevisionMedia = pgTable(
+  'local_news_revision_media',
+  {
+    newsId: uuid('news_id').notNull(),
+    revision: integer('revision').notNull(),
+    uploadId: uuid('upload_id')
+      .notNull()
+      .references(() => postMediaUploads.id, { onDelete: 'restrict' }),
+    sortOrder: integer('sort_order').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.newsId, t.revision, t.uploadId] }),
+    unique('local_news_revision_media_news_id_revision_sort_order_key').on(
+      t.newsId,
+      t.revision,
+      t.sortOrder,
+    ),
+    foreignKey({
+      columns: [t.newsId, t.revision],
+      foreignColumns: [localNewsRevisions.newsId, localNewsRevisions.revision],
+    }).onDelete('restrict'),
+  ],
+);
+
+export const localNewsHistory = pgTable(
+  'local_news_history',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    newsId: uuid('news_id').references(() => localNews.id, { onDelete: 'restrict' }),
+    actorUserId: uuid('actor_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    targetUserId: uuid('target_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    provinceId: uuid('province_id')
+      .notNull()
+      .references(() => provinces.id, { onDelete: 'restrict' }),
+    action: varchar('action', { length: 64 }).notNull(),
+    revision: integer('revision'),
+    reason: varchar('reason', { length: 1000 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('local_news_history_news_idx').on(t.newsId, t.createdAt)],
 );
 
 export const postPolls = pgTable(
@@ -4532,6 +4658,11 @@ export const schema = {
   postComments,
   postMedia,
   postMediaUploads,
+  localReporters,
+  localNews,
+  localNewsRevisions,
+  localNewsRevisionMedia,
+  localNewsHistory,
   postPolls,
   postPollOptions,
   postPollVotes,

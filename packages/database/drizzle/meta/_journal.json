@@ -547,6 +547,13 @@
       "when": 1792180801000,
       "tag": "0078_mandatory_interests",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1792270800000,
+      "tag": "0079_local_news",
+      "breakpoints": true
     }
   ]
 }

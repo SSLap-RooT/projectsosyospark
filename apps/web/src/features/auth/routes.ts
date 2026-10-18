@@ -82,6 +82,7 @@ export type AuthRouteKey =
   | 'adminInstitutions'
   | 'adminBadges'
   | 'adminSurvey'
+  | 'adminNews'
   | 'adminFinanceEft'
   | 'adminFinanceProviders'
   | 'adminSystemMessages'
@@ -167,6 +168,7 @@ const AUTH_PATHS: Record<Locale, Record<AuthRouteKey, string>> = {
     adminInstitutions: '/yonetim/kurumlar',
     adminBadges: '/yonetim/rozetler',
     adminSurvey: '/yonetim/ilgi-alanlari',
+    adminNews: '/yonetim/haberler',
     adminFinanceEft: '/yonetim/finans/eft',
     adminFinanceProviders: '/yonetim/finans/odeme-saglayicilari',
     adminSystemMessages: '/yonetim/sistem-mesajlari',
@@ -257,6 +259,7 @@ const AUTH_PATHS: Record<Locale, Record<AuthRouteKey, string>> = {
     adminInstitutions: '/en/admin/institutions',
     adminBadges: '/en/admin/badges',
     adminSurvey: '/en/admin/interests',
+    adminNews: '/en/admin/news',
     adminFinanceEft: '/en/admin/finance/eft',
     adminFinanceProviders: '/en/admin/finance/payment-providers',
     adminSystemMessages: '/en/admin/system-messages',
@@ -347,6 +350,7 @@ const AUTH_PATHS: Record<Locale, Record<AuthRouteKey, string>> = {
     adminInstitutions: '/de/admin/institutionen',
     adminBadges: '/de/admin/abzeichen',
     adminSurvey: '/de/admin/interessen',
+    adminNews: '/de/admin/nachrichten',
     adminFinanceEft: '/de/admin/finanzen/eft',
     adminFinanceProviders: '/de/admin/finanzen/zahlungsanbieter',
     adminSystemMessages: '/de/admin/systemnachrichten',

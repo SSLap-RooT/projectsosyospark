@@ -15,6 +15,7 @@ export type OptimizedVideo = {
   durationSeconds: number;
   width: number;
   height: number;
+  hasAudio: boolean;
 };
 
 export const VIDEO_UPLOAD_MIME_TYPES = [
@@ -109,6 +110,7 @@ export async function optimizeVideo(
       durationSeconds: result.durationSeconds,
       width: result.width,
       height: result.height,
+      hasAudio: result.hasAudio,
     };
   } catch (error) {
     if (error instanceof Error && error.message.startsWith('MEDIA_')) throw error;
@@ -120,7 +122,7 @@ export async function optimizeVideo(
 
 async function probe(
   path: string,
-): Promise<{ durationSeconds: number; width: number; height: number }> {
+): Promise<{ durationSeconds: number; width: number; height: number; hasAudio: boolean }> {
   const { stdout } = await execFileAsync(
     ffprobeStatic.path,
     [
@@ -140,6 +142,7 @@ async function probe(
     durationSeconds: Number(parsed.format?.duration ?? 0),
     width: Number(video?.width ?? 0),
     height: Number(video?.height ?? 0),
+    hasAudio: parsed.streams?.some((stream) => stream.codec_type === 'audio') ?? false,
   };
 }
 

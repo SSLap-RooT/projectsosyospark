@@ -1,0 +1,189 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { newsItemSchema } from '@sosyospark/contracts';
+import { useIsSuperAdmin } from '../admin/admin-role';
+import { uploadPostMedia } from '../feed/feed-api';
+import type * as FeedApi from '../feed/feed-api';
+import { ShareKindPicker } from '../feed/share-kind-picker';
+import { NewsComposer } from './news-composer';
+import { NewsAdminPage } from './news-admin-page';
+import {
+  decideNews,
+  decideReporter,
+  fetchNews,
+  fetchNewsEligibility,
+  fetchReporters,
+  submitNews,
+} from './news-api';
+
+vi.mock('./news-api', () => ({
+  fetchNews: vi.fn(),
+  fetchNewsEligibility: vi.fn(),
+  fetchNewsHistory: vi.fn(),
+  submitNews: vi.fn(),
+  decideNews: vi.fn(),
+  fetchReporters: vi.fn(),
+  decideReporter: vi.fn(),
+}));
+vi.mock('../admin/admin-role', () => ({ useIsSuperAdmin: vi.fn() }));
+vi.mock('../feed/feed-api', async (original) => ({
+  ...(await original<typeof FeedApi>()),
+  uploadPostMedia: vi.fn(),
+}));
+
+const id = '00000000-0000-4000-8000-000000000001';
+const token = '00000000-0000-4000-8000-000000000002';
+const item = newsItemSchema.parse({
+  publicId: id,
+  postPublicId: null,
+  authorUserId: id,
+  username: 'muhabir',
+  provinceId: id,
+  provinceName: 'Amasya',
+  districtName: 'Merkez',
+  status: 'pending',
+  revision: 1,
+  title: 'Mahallede yeni bir gelişme',
+  body: 'Kendi çekimimle haber metni.',
+  reason: null,
+  createdAt: '2026-10-17T12:00:00.000Z',
+  publishedRevision: null,
+  media: [{ token, mediaType: 'image', url: '/fixture.webp', hasAudio: null }],
+});
+const eligibility = {
+  provinceId: id,
+  provinceName: 'Amasya',
+  submissionsToday: 0,
+  dailyLimit: 2 as const,
+  approvedCount: 3,
+  reporterThreshold: 10 as const,
+  reporterStatus: 'none' as const,
+};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(fetchNewsEligibility).mockResolvedValue(eligibility);
+  vi.mocked(fetchNews).mockResolvedValue({ items: [], nextCursor: null });
+  vi.mocked(fetchReporters).mockResolvedValue({ reporters: [], nextOffset: null });
+  vi.mocked(useIsSuperAdmin).mockReturnValue(false);
+  vi.mocked(submitNews).mockResolvedValue(item);
+  vi.mocked(decideNews).mockResolvedValue(item);
+  Object.defineProperty(URL, 'createObjectURL', {
+    configurable: true,
+    value: vi.fn(() => 'blob:fixture'),
+  });
+  Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+});
+
+describe('local news UI', () => {
+  it('keeps free and event choices and appends the third compact news choice', () => {
+    const select = vi.fn();
+    render(<ShareKindPicker locale="tr" quota="3/3" onSelect={select} />);
+    const buttons = screen.getAllByRole('button');
+    expect(buttons).toHaveLength(3);
+    expect(buttons[0]).toHaveTextContent('Serbest paylaşım');
+    expect(buttons[1]).toHaveTextContent('Etkinlik paylaşımı');
+    fireEvent.click(buttons[2]!);
+    expect(select).toHaveBeenCalledWith('news');
+  });
+
+  it('requires ownership and media, then submits a private report and resets the form', async () => {
+    vi.mocked(uploadPostMedia).mockResolvedValue({
+      mediaToken: token,
+      media: { mediaType: 'image' },
+    } as Awaited<ReturnType<typeof uploadPostMedia>>);
+    render(<NewsComposer locale="tr" />);
+    expect(await screen.findByText('2/2')).toBeInTheDocument();
+    const submit = screen.getByRole('button', { name: 'Onaya gönder' });
+    expect(submit).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Haber başlığı'), { target: { value: item.title } });
+    fireEvent.change(screen.getByLabelText('Haber metni'), { target: { value: item.body } });
+    fireEvent.change(screen.getByLabelText('Galeriden fotoğraf / sesli video seç'), {
+      target: { files: [new File(['image'], 'camera.jpg', { type: 'image/jpeg' })] },
+    });
+    await waitFor(() => expect(uploadPostMedia).toHaveBeenCalledOnce());
+    await screen.findByRole('button', { name: 'Kaldır 1' });
+    expect(submit).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox'));
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(submitNews).toHaveBeenCalledWith(
+        { title: item.title, body: item.body, mediaTokens: [token], originalMediaConfirmed: true },
+        undefined,
+      ),
+    );
+    await screen.findByText('Haberin kaydedildi.');
+    expect(screen.getByLabelText('Haber başlığı')).toHaveValue('');
+    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:fixture');
+  });
+
+  it('shows exhausted daily allowance without hiding revision controls', async () => {
+    vi.mocked(fetchNewsEligibility).mockResolvedValue({ ...eligibility, submissionsToday: 2 });
+    vi.mocked(fetchNews).mockResolvedValue({ items: [item], nextCursor: null });
+    render(<NewsComposer locale="tr" />);
+    expect(await screen.findByText('0/2')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Onaya gönder' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Düzenle' }));
+    expect(screen.getByLabelText('Haber başlığı')).toHaveValue(item.title);
+    expect(screen.getByRole('button', { name: 'Düzeltmeyi gönder' })).toBeDisabled();
+  });
+
+  it('uses direct publishing only when the province reporter authority is active', async () => {
+    vi.mocked(fetchNewsEligibility).mockResolvedValue({ ...eligibility, reporterStatus: 'active' });
+    render(<NewsComposer locale="tr" />);
+    expect(await screen.findByRole('button', { name: 'Haberi yayımla' })).toBeDisabled();
+    expect(screen.getByText('Bu ilin SosyoSpark muhabirisin')).toBeInTheDocument();
+  });
+
+  it('starts admin review with pending reports and requires a reason plus expected revision', async () => {
+    vi.mocked(fetchNews).mockResolvedValue({ items: [item], nextCursor: null });
+    render(<NewsAdminPage locale="tr" />);
+    await screen.findByText(item.title);
+    expect(fetchNews).toHaveBeenCalledWith(true, undefined, 'pending');
+    expect(fetchReporters).not.toHaveBeenCalled();
+    const form = screen.getByRole('button', { name: 'Kararı kaydet' }).closest('form')!;
+    expect(within(form).getByLabelText('Karar / kaldırma gerekçesi')).toBeRequired();
+    fireEvent.change(within(form).getByLabelText('Karar / kaldırma gerekçesi'), {
+      target: { value: 'Konum ve içerik doğrulandı.' },
+    });
+    fireEvent.submit(form);
+    await waitFor(() =>
+      expect(decideNews).toHaveBeenCalledWith(id, {
+        decision: 'approve',
+        expectedRevision: 1,
+        reason: 'Konum ve içerik doğrulandı.',
+      }),
+    );
+  });
+
+  it('restricts reporter management to super admins and records a revocation reason', async () => {
+    vi.mocked(useIsSuperAdmin).mockReturnValue(true);
+    vi.mocked(fetchReporters).mockResolvedValue({
+      reporters: [
+        {
+          userId: id,
+          provinceId: id,
+          username: 'yerelmuhabir',
+          provinceName: 'Amasya',
+          status: 'active',
+        },
+      ],
+      nextOffset: null,
+    });
+    render(<NewsAdminPage locale="tr" />);
+    const revoke = await screen.findByRole('button', { name: 'Yetkiyi geri al' });
+    const form = revoke.closest('form')!;
+    fireEvent.change(within(form).getByLabelText('Karar / kaldırma gerekçesi'), {
+      target: { value: 'İnceleme süresince yetki geri alındı.' },
+    });
+    fireEvent.submit(form);
+    await waitFor(() =>
+      expect(decideReporter).toHaveBeenCalledWith(id, id, {
+        action: 'revoke',
+        reason: 'İnceleme süresince yetki geri alındı.',
+      }),
+    );
+  });
+});

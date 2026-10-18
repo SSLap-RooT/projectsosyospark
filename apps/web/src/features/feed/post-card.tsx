@@ -25,6 +25,7 @@ import type { Locale, Messages } from '../locale';
 import { ReportDialog } from '../moderation/report-dialog';
 import { BookmarkButton } from '../saved/bookmark-button';
 import { useCompose } from './compose-sheet';
+import { newsCopy } from '../news/news-copy';
 import {
   createPostComment,
   deletePostComment,
@@ -236,6 +237,24 @@ export function PostCard({
           <Link href={eventPath(locale, current.event.slug)}>{current.event.title}</Link>
         </div>
       ) : null}
+      {current.news ? (
+        <div className="post__interest">
+          <span className="ss-tag post__interest-tag">
+            {current.news.provinceName} ·{' '}
+            {locale === 'tr' ? 'Yerel haber' : locale === 'de' ? 'Lokalnachricht' : 'Local news'}
+          </span>
+          {current.news.isReporter ? (
+            <span
+              className="ss-tag"
+              title={
+                locale === 'tr' ? 'Bu ilin SosyoSpark muhabiri' : 'SosyoSpark province reporter'
+              }
+            >
+              {locale === 'tr' ? 'Muhabir' : 'Reporter'}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {current.interest ? (
         <div className="post__context">
           <span className="ss-tag post__interest-tag">{current.interest.name}</span>
@@ -295,7 +314,7 @@ export function PostCard({
                       },
                     ]
                   : []),
-                ...(current.viewerCanDelete
+                ...(current.viewerCanDelete && !current.news
                   ? [
                       {
                         key: 'delete',
@@ -307,6 +326,15 @@ export function PostCard({
                           </span>
                         ),
                         onSelect: () => setConfirmDelete(true),
+                      },
+                    ]
+                  : []),
+                ...(current.viewerCanDelete && current.news
+                  ? [
+                      {
+                        key: 'manage-news',
+                        label: newsCopy[locale].mine,
+                        onSelect: () => compose?.openCompose({ kind: 'news' }),
                       },
                     ]
                   : []),
