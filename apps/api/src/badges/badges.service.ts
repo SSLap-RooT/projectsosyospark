@@ -6,6 +6,7 @@ import type {
   BadgeCategory,
   BadgeDefinition,
   BadgeRequirementType,
+  MemberBadge,
   CreateBadgeDefinitionRequest,
   UpdateBadgeDefinitionRequest,
   UserBadge,
@@ -96,6 +97,49 @@ export class BadgesService {
     await this.evaluate(userId, 'event_attendance_count', await this.countPresent(userId));
     await this.evaluate(userId, 'verified_attendance_count', await this.countVerified(userId));
     await refreshBadges(this.database, userId);
+  }
+
+  async memberCatalogue(userId: string): Promise<MemberBadge[]> {
+    const owned = await this.listForUser(userId);
+    const rows = await this.database.sql<BadgeDefinitionRow[]>`
+      select id, slug, category, name_tr, name_en, name_de, description_tr, description_en,
+        description_de, sort_order, icon_key, active, requirement_type, requirement_threshold,
+        created_at, updated_at
+      from badge_definitions where active = true order by sort_order asc, created_at asc
+    `;
+    const badges: MemberBadge[] = rows.map((row) => {
+      const badge = toDefinition(row);
+      return {
+        slug: badge.slug,
+        category: badge.category,
+        name: badge.name,
+        description: badge.description,
+        iconUrl: badge.iconUrl,
+        earnedAt: owned.find((item) => item.slug === badge.slug)?.earnedAt ?? null,
+        requirementType: badge.requirementType,
+        requirementThreshold: badge.requirementThreshold,
+      };
+    });
+    const reporter = owned.find((badge) => badge.source === 'local_news');
+    badges.push({
+      slug: reporter?.slug ?? 'local_reporter',
+      category: 'community',
+      name: reporter?.name ?? {
+        tr: 'SosyoSpark Muhabiri',
+        en: 'SosyoSpark Reporter',
+        de: 'SosyoSpark-Reporter',
+      },
+      description: {
+        tr: 'Kendi ilinde 10 farklı haberini onaylat. Muhabir yetkisi yönetim tarafından geri alınabilir.',
+        en: 'Have 10 different reports approved in your province. Reporter authority may be revoked by management.',
+        de: 'Lass 10 verschiedene Nachrichten in deiner Provinz genehmigen. Die Verwaltung kann die Reporterberechtigung entziehen.',
+      },
+      iconUrl: null,
+      earnedAt: reporter?.earnedAt ?? null,
+      requirementType: 'local_news_approved_count',
+      requirementThreshold: 10,
+    });
+    return badges;
   }
 
   async evaluateAfterGroupChange(userId: string): Promise<void> {

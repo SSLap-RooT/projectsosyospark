@@ -15,6 +15,7 @@ import {
 import {
   badgeDefinitionResponseSchema,
   badgeDefinitionsResponseSchema,
+  memberBadgesResponseSchema,
   createBadgeDefinitionRequestSchema,
   updateBadgeDefinitionRequestSchema,
 } from '@sosyospark/contracts';
@@ -28,6 +29,18 @@ import { BadgesService } from './badges.service.js';
 @Controller('badges')
 export class BadgesController {
   constructor(@Inject(BadgesService) private readonly badges: BadgesService) {}
+
+  @Get()
+  @UseGuards(SessionGuard)
+  async catalogue(
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    return memberBadgesResponseSchema.parse({
+      badges: await this.badges.memberCatalogue(auth.user.id),
+    });
+  }
 
   @Get(':slug/icon')
   @UseGuards(SessionGuard)

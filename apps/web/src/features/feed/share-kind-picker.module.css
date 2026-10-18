@@ -9,8 +9,8 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 64px;
-  padding: 10px 12px;
+  min-height: 52px;
+  padding: 8px 12px;
   border: 1px solid var(--ss-color-border-subtle);
   border-radius: var(--ss-radius-lg);
   background: var(--ss-color-bg-surface);

@@ -28,7 +28,7 @@ import { ShareKindPicker, shareKindCopy } from './share-kind-picker';
 import { NewsComposer } from '../news/news-composer';
 
 interface ComposeOptions {
-  kind?: 'news';
+  kind?: 'news' | 'free' | 'events';
   eventPublicId?: string;
   repostOfPublicId?: string;
   onCreated?: (post: Post) => void;
@@ -68,7 +68,7 @@ export function ComposeProvider({
     setOpen(false);
     setOptions({});
     // Allow the same notification link to reopen My reports after the panel is dismissed.
-    if (window.location.hash === '#news-composer') {
+    if (window.location.hash === '#news-composer' || window.location.hash === '#event-composer') {
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
     }
   }, []);
@@ -80,6 +80,8 @@ export function ComposeProvider({
         openCompose();
       } else if (window.location.hash === '#news-composer') {
         openCompose({ kind: 'news' });
+      } else if (window.location.hash === '#event-composer') {
+        openCompose({ kind: 'events' });
       }
     };
     syncHash();
@@ -133,7 +135,7 @@ function ComposeSheet({
   locale: Locale;
   user: SessionUser;
   initialEventPublicId?: string;
-  initialKind?: 'news';
+  initialKind?: 'news' | 'free' | 'events';
   repostOfPublicId?: string;
   onCreated?: (post: Post) => void;
   onClose: () => void;
@@ -256,7 +258,11 @@ function ComposeSheet({
                 setSelectedInterestId(null);
               }}
             >
-              {stage === 'news' ? shareKindCopy[locale].back : messages.feed.composeBack}
+              {selected
+                ? messages.feed.composeBack
+                : selectedInterest
+                  ? shareKindCopy[locale].changeInterest
+                  : shareKindCopy[locale].back}
             </button>
           ) : (
             <h2>{messages.feed.composeTitle}</h2>
@@ -461,7 +467,7 @@ function ComposeSheet({
         {selectedInterest ? (
           <div className="compose-sheet__composer">
             <div className="compose-sheet__event-meta">
-              <h2 id="compose-title">{selectedInterest.name}</h2>
+              <h2>{selectedInterest.name}</h2>
             </div>
             <PostComposer
               locale={locale}

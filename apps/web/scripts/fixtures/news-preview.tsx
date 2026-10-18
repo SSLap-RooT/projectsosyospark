@@ -9,6 +9,9 @@ import { ComposeProvider, useCompose } from '../../src/features/feed/compose-she
 import { EventFeedComposer } from '../../src/features/feed/event-feed-composer';
 import { NewsAdminPage } from '../../src/features/news/news-admin-page';
 import { AdminRoleProvider } from '../../src/features/admin/admin-role';
+import { InterestSettingsForm } from '../../src/features/settings/interest-settings-form';
+import { BadgesPage } from '../../src/features/social/badges-page';
+import { StoryComposer } from '../../src/features/feed/story-composer';
 
 const user: SessionUser = {
   id: '00000000-0000-4000-8000-000000000001',
@@ -67,7 +70,8 @@ const eligibility = {
 
 function Preview() {
   const compose = useCompose();
-  const [admin, setAdmin] = useState(false);
+  const [view, setView] = useState<'feed' | 'admin' | 'interests' | 'badges'>('feed');
+  const [story, setStory] = useState<File | null>(null);
   return (
     <main style={{ maxWidth: 680, margin: '0 auto', padding: 12 }}>
       <h1>SosyoSpark · İzole arayüz testi</h1>
@@ -75,14 +79,45 @@ function Preview() {
         <button className="ss-button ss-button--primary" onClick={() => compose?.openCompose()}>
           Paylaş
         </button>
-        <button
-          className="ss-button ss-button--secondary"
-          onClick={() => setAdmin((value) => !value)}
-        >
+        <button className="ss-button ss-button--secondary" onClick={() => setView('admin')}>
           Yönetimi göster
         </button>
+        <button className="ss-button ss-button--secondary" onClick={() => setView('feed')}>
+          Akışı göster
+        </button>
+        <button className="ss-button ss-button--secondary" onClick={() => setView('interests')}>
+          İlgileri göster
+        </button>
+        <button className="ss-button ss-button--secondary" onClick={() => setView('badges')}>
+          Rozetleri göster
+        </button>
+        <label className="ss-button ss-button--secondary">
+          Hikâye taslağı
+          <input
+            aria-label="Taslak dosyası"
+            type="file"
+            style={{ display: 'none' }}
+            accept="image/png,video/mp4"
+            onChange={(event) => setStory(event.target.files?.[0] ?? null)}
+          />
+        </label>
       </div>
-      {admin ? (
+      {story ? (
+        <StoryComposer
+          file={story}
+          locale="tr"
+          messages={getMessages('tr')}
+          pending={false}
+          error={null}
+          onClose={() => setStory(null)}
+          onPublish={async () => setStory(null)}
+        />
+      ) : null}
+      {view === 'interests' ? (
+        <InterestSettingsForm locale="tr" messages={getMessages('tr')} />
+      ) : view === 'badges' ? (
+        <BadgesPage locale="tr" messages={getMessages('tr')} />
+      ) : view === 'admin' ? (
         <AdminRoleProvider role="super_admin">
           <NewsAdminPage locale="tr" />
         </AdminRoleProvider>

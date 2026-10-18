@@ -40,7 +40,7 @@ const items: Story[] = [1, 2, 3, 4].map((number) => ({
   likedByViewer: false,
   savedByViewer: false,
   createdAt: '2026-10-16T00:00:00.000Z',
-  expiresAt: '2026-10-17T00:00:00.000Z',
+  expiresAt: '2099-10-17T00:00:00.000Z',
 }));
 
 beforeEach(() => {
@@ -55,6 +55,21 @@ afterEach(() => {
 });
 
 describe('story session playback', () => {
+  it('plays archived videos without offering expired mutations', async () => {
+    const archived = { ...items[0]!, expiresAt: '2020-01-01T00:00:00.000Z' };
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(new Response(JSON.stringify({ story: archived, items: [archived] }))),
+    );
+    const { container } = render(<StoryPage publicId={archived.publicId} backHref="/" />);
+    await waitFor(() =>
+      expect(container.querySelector('video')).toHaveAttribute('src', archived.media.url),
+    );
+    expect(screen.queryByRole('button', { name: messages.feed.storyLike })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: messages.feed.storySave })).not.toBeInTheDocument();
+  });
   it('preloads only the next video and switches immediately without fetching the session again', async () => {
     const fetchMock = vi
       .fn()

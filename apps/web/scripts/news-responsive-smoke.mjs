@@ -17,6 +17,9 @@ const server = await createServer({
   root: webRoot,
   cacheDir: join(artifacts, 'vite-cache'),
   esbuild: { jsx: 'automatic' },
+  resolve: {
+    alias: { 'next/navigation': join(webRoot, 'scripts/fixtures/next-navigation-preview.ts') },
+  },
   // Next normally replaces these at build time; the isolated fixture has no environment secrets.
   define: { 'process.env': JSON.stringify({ NODE_ENV: 'development' }) },
   optimizeDeps: {
@@ -56,6 +59,52 @@ try {
     executablePath: process.env.NEWS_SMOKE_CHROMIUM_PATH,
   });
   const id = '00000000-0000-4000-8000-000000000001';
+  const photoId = '00000000-0000-4000-8000-000000000002';
+  const natureId = '00000000-0000-4000-8000-000000000003';
+  const categoryId = '00000000-0000-4000-8000-000000000004';
+  const interests = [
+    {
+      publicId: photoId,
+      slug: 'fotografcilik',
+      name: 'Fotoğrafçılık',
+      categoryPublicId: categoryId,
+      categoryName: 'Sanat ve Yaşam',
+      mandatory: true,
+      selected: true,
+    },
+    {
+      publicId: natureId,
+      slug: 'doga',
+      name: 'Doğa gezileri',
+      categoryPublicId: categoryId,
+      categoryName: 'Sanat ve Yaşam',
+      mandatory: false,
+      selected: false,
+    },
+  ];
+  const localized = (value) => ({ tr: value, en: value, de: value });
+  const badges = [
+    {
+      slug: 'first-event',
+      category: 'event',
+      name: localized('İlk etkinlik'),
+      description: localized('Etkinliğe katıl.'),
+      earnedAt: '2026-10-18T12:00:00.000Z',
+      iconUrl: null,
+      requirementType: 'event_attendance_count',
+      requirementThreshold: 1,
+    },
+    {
+      slug: 'local_reporter',
+      category: 'community',
+      name: localized('SosyoSpark Muhabiri'),
+      description: localized('Kendi ilinde 10 farklı haberini onaylat.'),
+      earnedAt: null,
+      iconUrl: null,
+      requirementType: 'local_news_approved_count',
+      requirementThreshold: 10,
+    },
+  ];
   const item = {
     publicId: id,
     postPublicId: null,
@@ -101,12 +150,41 @@ try {
         data = {
           canPost: true,
           reason: null,
-          events: [],
-          interests: [],
+          events: [
+            {
+              publicId: id,
+              slug: 'test-etkinlik',
+              title: 'Katıldığım etkinlik',
+              endsAt: '2026-10-18T12:00:00.000Z',
+              postingClosesAt: '2026-10-21T12:00:00.000Z',
+              usedPosts: 0,
+              remainingPosts: 3,
+              usedFeedPosts: 0,
+              remainingFeedPosts: 2,
+              maxPosts: 3,
+              maxFeedPosts: 2,
+            },
+          ],
+          interests: interests.map(({ publicId, slug, name }) => ({ publicId, slug, name })),
           interestPostsToday: 0,
           interestPostsDailyLimit: 3,
         };
-      else throw new Error(`Unexpected isolated request: ${url.pathname}`);
+      else if (url.pathname.endsWith('/survey/interests')) {
+        const selected =
+          route.request().method() === 'PUT'
+            ? route.request().postDataJSON().interestPublicIds
+            : [];
+        data = {
+          interests: interests.map((interest) => ({
+            ...interest,
+            selected: interest.mandatory || selected.includes(interest.publicId),
+          })),
+        };
+      } else if (url.pathname.endsWith('/badges')) data = { badges };
+      else if (url.pathname.endsWith('/cover')) {
+        await route.fulfill({ status: 404 });
+        return;
+      } else throw new Error(`Unexpected isolated request: ${url.pathname}`);
       await route.fulfill({ json: data });
     });
     await page.goto(origin, { waitUntil: 'domcontentloaded', timeout: 60000 });
@@ -173,6 +251,65 @@ try {
       await page.getByRole('dialog').waitFor({ state: 'detached' });
       assert.equal(await page.evaluate(() => window.location.hash), '');
     }
+    // Mobile keeps its existing bottom-share entry; desktop uses the feed card.
+    if (width < 768) await page.getByRole('button', { name: 'Paylaş', exact: true }).click();
+    await page.getByRole('button', { name: /Serbest paylaşım/ }).click();
+    const free = page.getByRole('dialog');
+    assert(await free.getByRole('button', { name: 'Geri', exact: true }).isVisible());
+    assert.equal(await free.getByRole('button', { name: 'Etkinliği değiştir' }).count(), 0);
+    const proceed = free.getByRole('button', { name: 'Devam et', exact: true });
+    assert(await proceed.isDisabled());
+    await free.getByRole('radio', { name: 'Fotoğrafçılık' }).check();
+    await free.getByRole('radio', { name: 'Doğa gezileri' }).check();
+    assert.equal(await free.getByRole('radio', { checked: true }).count(), 1);
+    await page.screenshot({ path: join(artifacts, `free-picker-${width}.png`) });
+    await proceed.click();
+    await free.getByRole('textbox').waitFor();
+    assert(await free.getByRole('button', { name: 'İlgi alanını değiştir' }).isVisible());
+    assert(await free.getByRole('heading', { name: 'Doğa gezileri', exact: true }).isVisible());
+    await page.keyboard.press('Escape');
+    await free.waitFor({ state: 'detached' });
+    if (width < 768) await page.getByRole('button', { name: 'Paylaş', exact: true }).click();
+    await page.getByRole('button', { name: /Etkinlik paylaşımı/ }).click();
+    const eventDialog = page.getByRole('dialog');
+    await eventDialog.getByRole('button', { name: /Katıldığım etkinlik/ }).click();
+    await eventDialog.getByRole('textbox').waitFor();
+    assert(await eventDialog.getByRole('heading', { name: 'Katıldığım etkinlik' }).isVisible());
+    await page.screenshot({ path: join(artifacts, `event-composer-${width}.png`) });
+    await page.keyboard.press('Escape');
+    await eventDialog.waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: 'İlgileri göster' }).click();
+    assert.equal(await page.getByRole('checkbox').count(), 0);
+    await page.getByRole('button', { name: /Sanat ve Yaşam/ }).click();
+    const required = page.getByRole('checkbox', { name: /Fotoğrafçılık/ });
+    assert(await required.isChecked());
+    assert(await required.isDisabled());
+    await page.getByRole('checkbox', { name: 'Doğa gezileri' }).check();
+    await page.getByRole('button', { name: 'Kaydet', exact: true }).click();
+    await page.getByText('Profil güncellendi.').waitFor();
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await page.screenshot({ path: join(artifacts, `interests-${width}.png`) });
+    await page.getByRole('button', { name: 'Rozetleri göster' }).click();
+    await page.getByRole('heading', { name: 'SosyoSpark Muhabiri' }).waitFor();
+    await page.screenshot({ path: join(artifacts, `badges-${width}.png`) });
+    await page.getByRole('button', { name: 'Kazandıklarım (1)' }).click();
+    assert.equal(await page.getByRole('heading', { name: 'SosyoSpark Muhabiri' }).count(), 0);
+    assert(await page.getByRole('heading', { name: 'İlk etkinlik' }).isVisible());
+    await page.getByLabel('Taslak dosyası').setInputFiles({
+      name: 'test.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWPgEpHjEpFjgFAABk4A8YCCZIUAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    });
+    const storyDialog = page.getByRole('dialog');
+    await storyDialog.getByRole('textbox').fill('x'.repeat(60));
+    assert.equal((await storyDialog.getByRole('textbox').inputValue()).length, 50);
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await page.screenshot({ path: join(artifacts, `story-draft-${width}.png`) });
+    await page.keyboard.press('Escape');
+    await storyDialog.waitFor({ state: 'detached' });
     await page.getByRole('button', { name: 'Yönetimi göster' }).click();
     await page.getByText(item.title).waitFor();
     assert.equal(await page.getByLabel('Haber durumu').inputValue(), 'pending');
@@ -182,7 +319,7 @@ try {
     await page.screenshot({ path: join(artifacts, `admin-${width}.png`), fullPage: true });
     await page.close();
     console.log(
-      `PASS: ${width}px picker, news form, admin, no horizontal overflow, Escape/body-lock`,
+      `PASS: ${width}px news/event/free flows, interests, badges, story caption, admin, no overflow, Escape/body-lock`,
     );
   }
   console.log(`Artifacts: ${artifacts}`);

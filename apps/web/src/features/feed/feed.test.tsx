@@ -1,9 +1,11 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render as renderBase, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EligibleEvent, Post, PostComment, SessionUser } from '@sosyospark/contracts';
 import { getMessages } from '../locale';
 import { FeedExperience } from './feed';
+import { ComposeProvider } from './compose-sheet';
 import {
   createPostComment,
   createPost,
@@ -52,6 +54,14 @@ vi.mock('../ads/ads-placement-api', () => ({
 }));
 
 const messages = getMessages('en');
+
+function render(ui: ReactNode) {
+  return renderBase(
+    <ComposeProvider messages={messages} locale="en" user={user}>
+      {ui}
+    </ComposeProvider>,
+  );
+}
 
 const user: SessionUser = {
   id: '00000000-0000-4000-8000-000000000001',
@@ -233,6 +243,7 @@ describe('FeedExperience interactions', () => {
     const actor = userEvent.setup();
     render(<FeedExperience messages={messages} locale="en" user={user} />);
 
+    await actor.click(await screen.findByRole('button', { name: /Event post/ }));
     await actor.click(await screen.findByRole('button', { name: /Summer Meetup/ }));
     await actor.type(
       screen.getByLabelText(messages.feed.composePlaceholder),
@@ -251,17 +262,17 @@ describe('FeedExperience interactions', () => {
       ),
     );
     expect(await screen.findByText('A real event update')).toBeInTheDocument();
-    expect(fetchPostEligibility).toHaveBeenCalledTimes(2);
+    expect(fetchPostEligibility).toHaveBeenCalledTimes(3);
   });
 
   it('offers interest setup and the daily free allowance when no event is eligible', async () => {
     vi.mocked(fetchFeed).mockResolvedValue({ posts: [], nextCursor: null });
     render(<FeedExperience messages={messages} locale="en" user={user} />);
 
-    expect(await screen.findByText(messages.feed.composeInterestSetup)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Free post/ })).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: messages.feed.composeManageInterests }),
-    ).toHaveAttribute('href', '/en/profile/edit');
+    ).toHaveAttribute('href', '/en/profile/interests');
     expect(
       screen.getByText(
         messages.feed.composeRemainingInterestPosts
@@ -269,6 +280,8 @@ describe('FeedExperience interactions', () => {
           .replace('{max}', '1'),
       ),
     ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Free post/ }));
+    expect(await screen.findByText(messages.feed.composeInterestSetup)).toBeInTheDocument();
   });
 
   it('submits selected friend and business tags as structured identifiers', async () => {
@@ -319,6 +332,7 @@ describe('FeedExperience interactions', () => {
     const actor = userEvent.setup();
     render(<FeedExperience messages={messages} locale="en" user={user} />);
 
+    await actor.click(await screen.findByRole('button', { name: /Event post/ }));
     await actor.click(await screen.findByRole('button', { name: /Tag Event/ }));
     await actor.type(screen.getByLabelText(messages.feed.composePlaceholder), 'Together');
     await actor.click(screen.getByRole('button', { name: messages.feed.tagFriend }));

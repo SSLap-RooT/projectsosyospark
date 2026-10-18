@@ -1,0 +1,8 @@
+.preview {
+  display: block;
+  width: 100%;
+  max-height: min(40dvh, 320px);
+  object-fit: contain;
+  background: var(--ss-color-bg-surface);
+  border-radius: 12px;
+}

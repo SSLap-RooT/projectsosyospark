@@ -282,6 +282,8 @@ export function PublicProfilePage({
   const [events, setEvents] = useState<ProfileEventItem[]>([]);
   const [showcaseData, setShowcaseData] = useState<ShowcaseItemsResponse | null>(null);
   const [stories, setStories] = useState<Story[] | null>(null);
+  const [storiesError, setStoriesError] = useState(false);
+  const [archiveRetry, setArchiveRetry] = useState(0);
   const searchParams = useSearchParams();
   const requestedTab = searchParams.get('tab');
   const initialTab =
@@ -329,11 +331,24 @@ export function PublicProfilePage({
     void fetchPublicShowcase(username)
       .then((res) => setShowcaseData(res))
       .catch(() => setShowcaseData(null));
-    void fetchStoryArchive(username)
-      .then((res) => setStories(res.stories))
-      .catch(() => setStories([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [username]);
+
+  useEffect(() => {
+    let active = true;
+    setStories(null);
+    setStoriesError(false);
+    void fetchStoryArchive(username)
+      .then((result) => {
+        if (active) setStories(result.stories);
+      })
+      .catch(() => {
+        if (active) setStoriesError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [username, archiveRetry]);
 
   const rawItems = showcaseData?.items ?? [];
   const publicShowcaseItems = rawItems.filter(
@@ -593,7 +608,18 @@ export function PublicProfilePage({
             }
           />
           <PanelBody>
-            {stories === null ? (
+            {storiesError ? (
+              <div role="alert">
+                <p>{messages.auth.errorGeneric}</p>
+                <button
+                  className="ss-button ss-button--secondary"
+                  type="button"
+                  onClick={() => setArchiveRetry((value) => value + 1)}
+                >
+                  {messages.shell.retry}
+                </button>
+              </div>
+            ) : stories === null ? (
               <RowSkeleton count={2} />
             ) : stories.length === 0 ? (
               <EmptyBlock

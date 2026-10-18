@@ -76,15 +76,20 @@ beforeEach(() => {
 });
 
 describe('local news UI', () => {
-  it('keeps free and event choices and appends the third compact news choice', () => {
+  it('offers news, event and free choices in the approved compact order', () => {
     const select = vi.fn();
     render(<ShareKindPicker locale="tr" quota="3/3" onSelect={select} />);
     const buttons = screen.getAllByRole('button');
     expect(buttons).toHaveLength(3);
-    expect(buttons[0]).toHaveTextContent('Serbest paylaşım');
+    expect(buttons[0]).toHaveTextContent('Haber paylaşımı');
     expect(buttons[1]).toHaveTextContent('Etkinlik paylaşımı');
+    expect(buttons[2]).toHaveTextContent('Serbest paylaşım');
+    fireEvent.click(buttons[0]!);
+    expect(select).toHaveBeenLastCalledWith('news');
+    fireEvent.click(buttons[1]!);
+    expect(select).toHaveBeenLastCalledWith('events');
     fireEvent.click(buttons[2]!);
-    expect(select).toHaveBeenCalledWith('news');
+    expect(select).toHaveBeenLastCalledWith('free');
   });
 
   it('requires ownership and media, then submits a private report and resets the form', async () => {

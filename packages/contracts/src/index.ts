@@ -239,6 +239,7 @@ export {
 export {
   MAX_ACTIVE_STORIES,
   STORY_TTL_HOURS,
+  STORY_TEXT_MAX_LENGTH,
   STORY_VIDEO_MAX_SECONDS,
   createStoryRequestSchema,
   createStoryResponseSchema,
@@ -880,6 +881,8 @@ export {
   badgeRequirementTypeSchema,
   createBadgeDefinitionRequestSchema,
   localizedTextSchema,
+  memberBadgeSchema,
+  memberBadgesResponseSchema,
   updateBadgeDefinitionRequestSchema,
   userBadgeSchema,
   userBadgesResponseSchema,
@@ -888,6 +891,7 @@ export {
   type BadgeRequirementType,
   type CreateBadgeDefinitionRequest,
   type LocalizedText,
+  type MemberBadge,
   type UpdateBadgeDefinitionRequest,
   type UserBadge,
 } from './badges.js';

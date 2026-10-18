@@ -168,6 +168,10 @@ export {
   type SeedLocationsResult,
 } from './seed-locations.js';
 export { dispatchEventReminders } from './event-reminders.js';
+export {
+  dispatchEventCompletions,
+  notifyEventCancellation,
+} from './event-lifecycle-notifications.js';
 export { archiveExpiredStories } from './story-expiry.js';
 export { deactivateExpiredBoosts } from './boost-expiry.js';
 export {

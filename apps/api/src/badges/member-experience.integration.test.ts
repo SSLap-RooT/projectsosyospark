@@ -4,6 +4,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildDatabaseUrl, loadApiEnv } from '@sosyospark/config';
 import {
   createDatabaseClient,
+  dispatchEventCompletions,
+  notifyEventCancellation,
   seedTurkiyeLocations,
   type DatabaseClient,
 } from '@sosyospark/database';
@@ -73,6 +75,64 @@ describe('member experience persistence', () => {
       values (${`badge-${randomUUID()}`},'Badge group','Integration fixture',${category!.id},${owner},${province},'province','active') returning id`;
     return row!.id as string;
   }
+
+  it('notifies event completion once, respects preferences and only invites verified attendees to post', async () => {
+    const owner = await user();
+    const verified = await user();
+    const registered = await user();
+    const optedOut = await user();
+    const cancelled = await user();
+    const eventId = await event(owner);
+    await attend(verified, eventId);
+    for (const id of [registered, optedOut, cancelled]) {
+      await database.sql`insert into event_participations(event_id,user_id,status)
+        values (${eventId},${id},${id === cancelled ? 'cancelled_by_organizer' : 'confirmed'})`;
+    }
+    await database.sql`insert into notification_preferences(user_id,event_update) values (${optedOut},false)`;
+    await Promise.all([
+      dispatchEventCompletions(database.sql),
+      dispatchEventCompletions(database.sql),
+    ]);
+    const rows = await database.sql`select recipient_user_id, metadata_json from notifications
+      where entity_public_id=(select public_id from events where id=${eventId})`;
+    expect(rows).toHaveLength(2);
+    expect(rows.find((r) => r.recipient_user_id === verified)?.metadata_json.canPost).toBe(true);
+    expect(rows.find((r) => r.recipient_user_id === registered)?.metadata_json.canPost).toBe(false);
+    expect(rows.every((r) => r.metadata_json.action === 'event.completed')).toBe(true);
+    expect(await dispatchEventCompletions(database.sql)).toBe(0);
+  });
+
+  it('cancellation includes waitlisted members, deduplicates and rolls back notifications with the event', async () => {
+    const owner = await user();
+    const registered = await user();
+    const waiting = await user();
+    const optedOut = await user();
+    const eventId = await event(owner);
+    for (const id of [registered, waiting, optedOut]) {
+      await database.sql`insert into event_participations(event_id,user_id,status,waitlist_position)
+        values (${eventId},${id},${id === waiting ? 'waitlisted' : 'confirmed'},${id === waiting ? 1 : null})`;
+    }
+    await database.sql`insert into notification_preferences(user_id,event_update) values (${optedOut},false)`;
+    await expect(
+      database.sql.begin(async (sql) => {
+        await sql`update events set status='cancelled',cancellation_reason='Hava koşulları' where id=${eventId}`;
+        expect(await notifyEventCancellation(sql, eventId, owner)).toBe(2);
+        throw new Error('rollback fixture');
+      }),
+    ).rejects.toThrow('rollback fixture');
+    const notifications = () => database.sql`select * from notifications where
+      entity_public_id=(select public_id from events where id=${eventId})`;
+    expect(await notifications()).toHaveLength(0);
+    await database.sql.begin(async (sql) => {
+      await sql`update events set status='cancelled',cancellation_reason='Hava koşulları' where id=${eventId}`;
+      expect(await notifyEventCancellation(sql, eventId, owner)).toBe(2);
+    });
+    expect(await notifyEventCancellation(database.sql, eventId, owner)).toBe(0);
+    expect((await notifications()).map((r) => r.recipient_user_id).sort()).toEqual(
+      [registered, waiting].sort(),
+    );
+    expect((await notifications())[0]!.metadata_json.reason).toBe('Hava koşulları');
+  });
 
   it('uses only past commitments and verified evidence, with a strict 50 percent boundary', async () => {
     const id = await user();

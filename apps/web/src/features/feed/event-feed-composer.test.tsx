@@ -4,7 +4,7 @@ import { postEligibilityResponseSchema } from '@sosyospark/contracts';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getMessages } from '../locale';
-import { ProfileEditForm } from '../auth/profile-edit-form';
+import { InterestSettingsForm } from '../settings/interest-settings-form';
 import { updateProfile } from '../auth/api';
 import type * as AuthApi from '../auth/api';
 import { fetchMemberInterests, updateMemberInterests } from '../survey/survey-api';
@@ -117,17 +117,20 @@ function eligibility(interests = [hiking], used = 0) {
   });
 }
 function composer(value = eligibility()) {
+  vi.mocked(fetchPostEligibility).mockResolvedValue(value);
   return render(
-    <EventFeedComposer
-      messages={messages}
-      locale="tr"
-      user={user}
-      eligibility={value}
-      loading={false}
-      error={null}
-      onRetry={vi.fn()}
-      onCreated={vi.fn().mockResolvedValue(undefined)}
-    />,
+    <ComposeProvider messages={messages} locale="tr" user={user}>
+      <EventFeedComposer
+        messages={messages}
+        locale="tr"
+        user={user}
+        eligibility={value}
+        loading={false}
+        error={null}
+        onRetry={vi.fn()}
+        onCreated={vi.fn().mockResolvedValue(undefined)}
+      />
+    </ComposeProvider>,
   );
 }
 beforeEach(() => {
@@ -138,36 +141,34 @@ beforeEach(() => {
 });
 
 describe('daily free posting entry point', () => {
-  it('shows one quota for all interests and scrolls the list in both directions', () => {
+  it('shows the same three compact sharing entry points on desktop', () => {
     composer(eligibility([hiking, music]));
     expect(screen.getAllByRole('status')).toHaveLength(1);
-    const list = screen.getByRole('list', { name: messages.feed.composeSelectInterest });
-    const scrollBy = vi.fn();
-    Object.defineProperty(list, 'scrollBy', { value: scrollBy });
-    const media = vi
-      .spyOn(window, 'matchMedia')
-      .mockReturnValue({ matches: false } as MediaQueryList);
-    fireEvent.click(screen.getByRole('button', { name: messages.feed.composeScrollNext }));
-    expect(scrollBy).toHaveBeenLastCalledWith({ left: 160, behavior: 'smooth' });
-    fireEvent.click(screen.getByRole('button', { name: messages.feed.composeScrollPrevious }));
-    expect(scrollBy).toHaveBeenLastCalledWith({ left: -160, behavior: 'smooth' });
-    media.mockReturnValue({ matches: true } as MediaQueryList);
-    fireEvent.click(screen.getByRole('button', { name: messages.feed.composeScrollNext }));
-    expect(scrollBy).toHaveBeenLastCalledWith({ left: 160, behavior: 'instant' });
-    media.mockRestore();
+    expect(screen.getByRole('button', { name: /Haber paylaşımı/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Etkinlik paylaşımı/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Serbest paylaşım/ })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
-  it('shows the daily allowance and profile setup even with no event or selected interest', () => {
+  it('shows the daily allowance and profile setup even with no event or selected interest', async () => {
     composer(eligibility([]));
     expect(screen.getByRole('status')).toHaveTextContent('1 / 1');
     expect(
       screen.getByRole('link', { name: messages.feed.composeManageInterests }),
-    ).toHaveAttribute('href', '/profil/duzenle');
+    ).toHaveAttribute('href', '/profil/ilgi-alanlari');
+    fireEvent.click(screen.getByRole('button', { name: /Serbest paylaşım/ }));
+    await screen.findByRole('dialog');
+    await screen.findByText(messages.feed.composeInterestSetup);
     expect(screen.getByText(messages.feed.composeInterestSetup)).toBeInTheDocument();
     expect(screen.queryByText(messages.feed.lockedTitle)).not.toBeInTheDocument();
   });
   it('allows posting with the selected interest without an event', async () => {
     composer();
-    fireEvent.click(screen.getByRole('button', { name: /Doğa yürüyüşü/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Serbest paylaşım/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: hiking.name }));
+    expect(
+      screen.queryByRole('button', { name: messages.feed.composeInterestPlaceholder }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Devam et' }));
     fireEvent.click(screen.getByRole('button', { name: messages.feed.composeInterestPlaceholder }));
     await waitFor(() =>
       expect(createPost).toHaveBeenCalledWith(
@@ -179,10 +180,12 @@ describe('daily free posting entry point', () => {
       ),
     );
   });
-  it('displays the used allowance and disables posting after the daily quota is exhausted', () => {
+  it('displays the used allowance and disables posting after the daily quota is exhausted', async () => {
     composer(eligibility([hiking], 1));
     expect(screen.getByRole('status')).toHaveTextContent('0 / 1');
-    expect(screen.getByRole('button', { name: /Doğa yürüyüşü/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /Serbest paylaşım/ }));
+    expect(await screen.findByRole('radio', { name: hiking.name })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Devam et' })).toBeDisabled();
   });
 });
 
@@ -204,7 +207,8 @@ describe('mobile free posting', () => {
   it('offers interests without events and submits a free post from the mobile sheet', async () => {
     openMobile();
     fireEvent.click(await screen.findByRole('button', { name: /Serbest paylaşım/ }));
-    fireEvent.click(await screen.findByRole('button', { name: hiking.name }));
+    fireEvent.click(await screen.findByRole('radio', { name: hiking.name }));
+    fireEvent.click(screen.getByRole('button', { name: 'Devam et' }));
     expect(screen.queryByText(messages.feed.composeEmptyTitle)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: messages.feed.composeInterestPlaceholder }));
     await waitFor(() =>
@@ -217,29 +221,30 @@ describe('mobile free posting', () => {
   it('disables exhausted interests in the mobile sheet too', async () => {
     openMobile(eligibility([hiking], 1));
     fireEvent.click(await screen.findByRole('button', { name: /Serbest paylaşım/ }));
-    expect(await screen.findByRole('button', { name: hiking.name })).toBeDisabled();
+    expect(await screen.findByRole('radio', { name: hiking.name })).toBeDisabled();
     expect(screen.getByRole('status')).toHaveTextContent('0 / 1');
   });
   it('returns from an interest composer to the list', async () => {
     openMobile();
     fireEvent.click(await screen.findByRole('button', { name: /Serbest paylaşım/ }));
-    fireEvent.click(await screen.findByRole('button', { name: hiking.name }));
-    fireEvent.click(screen.getByRole('button', { name: messages.feed.composeBack }));
-    expect(screen.getByRole('button', { name: hiking.name })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('radio', { name: hiking.name }));
+    fireEvent.click(screen.getByRole('button', { name: 'Devam et' }));
+    fireEvent.click(screen.getByRole('button', { name: 'İlgi alanını değiştir' }));
+    expect(screen.getByRole('radio', { name: hiking.name })).toBeInTheDocument();
   });
   it('separates free sharing from events and explains when no verified event exists', async () => {
     openMobile();
     fireEvent.click(await screen.findByRole('button', { name: /Etkinlik paylaşımı/ }));
     expect(screen.getByText(/katılımı onaylanmış bir etkinlik bulunmuyor/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: hiking.name })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: messages.feed.composeBack }));
+    fireEvent.click(screen.getByRole('button', { name: 'Geri' }));
     expect(screen.getByRole('button', { name: /Serbest paylaşım/ })).toBeInTheDocument();
   });
   it('closes the sheet when navigating to interest management', async () => {
     openMobile();
     fireEvent.click(await screen.findByRole('button', { name: /Serbest paylaşım/ }));
     const link = await screen.findByRole('link', { name: messages.feed.composeManageInterests });
-    expect(link).toHaveAttribute('href', '/profil/duzenle');
+    expect(link).toHaveAttribute('href', '/profil/ilgi-alanlari');
     // Avoid jsdom navigation; the click handler should still close the modal.
     link.addEventListener('click', (event) => event.preventDefault());
     fireEvent.click(link);
@@ -248,8 +253,48 @@ describe('mobile free posting', () => {
 });
 
 describe('profile interest management', () => {
+  it('locks required interests and allows twelve optional interests in addition', async () => {
+    const required = { ...catalog[0]!, mandatory: true, selected: true };
+    const optional = Array.from({ length: 13 }, (_, index) => ({
+      ...catalog[1]!,
+      publicId: `optional-${index}`,
+      name: `İlgi ${index}`,
+      selected: index < 12,
+    }));
+    vi.mocked(fetchMemberInterests).mockResolvedValue([required, ...optional]);
+    render(<InterestSettingsForm locale="tr" messages={messages} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Hobiler/ }));
+    expect(screen.getByRole('checkbox', { name: /Doğa yürüyüşü/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Doğa yürüyüşü/ })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: 'İlgi 12' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'İlgi 0' }));
+    expect(screen.getByRole('checkbox', { name: 'İlgi 12' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'İlgi 12' }));
+    fireEvent.click(screen.getByRole('button', { name: messages.profile.saveSubmit }));
+    await waitFor(() =>
+      expect(updateMemberInterests).toHaveBeenCalledWith(
+        optional.slice(1).map((item) => item.publicId),
+      ),
+    );
+  });
+
+  it('refreshes the personalized feed only after a successful save', async () => {
+    const listener = vi.fn();
+    window.addEventListener('member-interests-updated', listener);
+    vi.mocked(updateMemberInterests).mockRejectedValueOnce(new Error('network'));
+    render(<InterestSettingsForm locale="tr" messages={messages} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Hobiler/ }));
+    fireEvent.click(screen.getByRole('button', { name: messages.profile.saveSubmit }));
+    await screen.findByRole('alert');
+    expect(listener).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: messages.profile.saveSubmit }));
+    await waitFor(() => expect(listener).toHaveBeenCalledOnce());
+    window.removeEventListener('member-interests-updated', listener);
+  });
   it('loads selected interests and persists additions/removals', async () => {
-    render(<ProfileEditForm locale="tr" messages={messages} user={user} cancelHref={null} />);
+    render(<InterestSettingsForm locale="tr" messages={messages} />);
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: /Hobiler/ }));
     const selected = await screen.findByRole('checkbox', { name: hiking.name });
     expect(selected).toBeChecked();
     expect(screen.getByRole('checkbox', { name: music.name })).not.toBeChecked();
@@ -257,13 +302,14 @@ describe('profile interest management', () => {
     fireEvent.click(selected);
     fireEvent.click(screen.getByRole('button', { name: messages.profile.saveSubmit }));
     await waitFor(() => expect(updateMemberInterests).toHaveBeenCalledWith([music.publicId]));
-    await waitFor(() => expect(updateProfile).toHaveBeenCalledTimes(1));
+    expect(updateProfile).not.toHaveBeenCalled();
   });
   it('allows removing all optional interests', async () => {
-    render(<ProfileEditForm locale="tr" messages={messages} user={user} cancelHref={null} />);
+    render(<InterestSettingsForm locale="tr" messages={messages} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Hobiler/ }));
     fireEvent.click(await screen.findByRole('checkbox', { name: hiking.name }));
     fireEvent.click(screen.getByRole('button', { name: messages.profile.saveSubmit }));
     await waitFor(() => expect(updateMemberInterests).toHaveBeenCalledWith([]));
-    await waitFor(() => expect(updateProfile).toHaveBeenCalledOnce());
+    expect(updateProfile).not.toHaveBeenCalled();
   });
 });

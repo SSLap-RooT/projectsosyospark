@@ -1351,7 +1351,18 @@
 }
 
 .interest-picker--compact-list .interest-picker__option {
+  grid-template-columns: 1.25rem minmax(0, 1fr);
   min-height: 44px;
+}
+
+.interest-picker--compact-list .interest-picker__option:has(input:checked) {
+  border-color: var(--ss-color-brand-500);
+  background: var(--ss-color-primary-soft);
+}
+
+.interest-picker--compact-list .interest-picker__option:has(input:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .interest-picker__option {
