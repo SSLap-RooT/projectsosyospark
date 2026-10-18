@@ -49,6 +49,7 @@ describe('video optimizer', () => {
     );
 
     expect(result.mimeType).toBe('video/mp4');
+    expect(result.hasAudio).toBe(false);
     expect(result.durationSeconds).toBeGreaterThan(0.9);
     expect(result.durationSeconds).toBeLessThan(1.1);
     expect(result.width).toBe(640);
@@ -61,4 +62,40 @@ describe('video optimizer', () => {
       optimizeVideo(Buffer.from('<svg/>'), { maxSeconds: 10, maxBytes: 1024 }, 'video/mp4'),
     ).rejects.toThrow('MEDIA_MIME_MISMATCH');
   });
+
+  it('verifies that the normalized output preserves a real audio stream', async () => {
+    if (!ffmpegPath) throw new Error('ffmpeg-static is unavailable');
+    const path = join(directory, 'audio.mp4');
+    await execFileAsync(ffmpegPath, [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc2=size=320x240:rate=24',
+      '-f',
+      'lavfi',
+      '-i',
+      'sine=frequency=440:sample_rate=44100',
+      '-t',
+      '1',
+      '-c:v',
+      'libx264',
+      '-pix_fmt',
+      'yuv420p',
+      '-c:a',
+      'aac',
+      '-shortest',
+      '-y',
+      path,
+    ]);
+    const result = await optimizeVideo(
+      await readFile(path),
+      { maxSeconds: 10, maxBytes: 10 * 1024 * 1024 },
+      'video/mp4',
+    );
+    expect(result.hasAudio).toBe(true);
+    expect(result.mimeType).toBe('video/mp4');
+  }, 30_000);
 });

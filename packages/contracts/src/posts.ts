@@ -206,6 +206,7 @@ export type PostOrganization = z.infer<typeof postOrganizationSchema>;
 export const postBusinessTagSchema = postOrganizationSchema;
 
 export interface Post {
+  news?: NewsPostMetadata | null | undefined;
   publicId: string;
   author: z.infer<typeof postAuthorSchema>;
   organization: z.infer<typeof postOrganizationSchema> | null;
@@ -239,6 +240,7 @@ export interface Post {
 
 export const postSchema: z.ZodType<Post> = z.lazy(() =>
   z.object({
+    news: newsPostMetadataSchema.nullable().optional(),
     publicId: z.string().uuid(),
     author: postAuthorSchema,
     organization: postOrganizationSchema.nullable(),
@@ -442,3 +444,4 @@ export type PostEvent = z.infer<typeof postEventSchema>;
 export type PostFriendTag = z.infer<typeof postFriendTagSchema>;
 export type PostBusinessTag = z.infer<typeof postBusinessTagSchema>;
 export type PostTagSearchQuery = z.infer<typeof postTagSearchQuerySchema>;
+import { newsPostMetadataSchema, type NewsPostMetadata } from './news.js';

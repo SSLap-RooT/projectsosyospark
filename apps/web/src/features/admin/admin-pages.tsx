@@ -7,6 +7,7 @@ import { AdminResourceManagement } from './admin-resource-management';
 import { AdminChatRulesPage } from './admin-chat-rules-page';
 import { AdminCommunityApplicationsPage } from '../governance/governance-pages';
 import { AdminSurveyPage } from '../survey/survey-pages';
+import { NewsAdminPage } from '../news/news-admin-page';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { formatDateTime, formatMoney } from '../../components/format';
@@ -81,6 +82,7 @@ export type View =
   | 'premium'
   | 'badges'
   | 'survey'
+  | 'news'
   | 'systemMessages'
   | 'chatRules';
 
@@ -128,6 +130,7 @@ export function AdminPage({ locale, view }: { locale: Locale; view: View }) {
       {view === 'premium' ? <PremiumAdminView locale={locale} /> : null}
       {view === 'badges' ? <AdminBadgesPage locale={locale} /> : null}
       {view === 'survey' ? <AdminSurveyPage locale={locale} /> : null}
+      {view === 'news' ? <NewsAdminPage locale={locale} /> : null}
       {view === 'systemMessages' ? <AdminBroadcasts locale={locale} /> : null}
       {view === 'chatRules' ? <AdminChatRulesPage locale={locale} /> : null}
     </div>

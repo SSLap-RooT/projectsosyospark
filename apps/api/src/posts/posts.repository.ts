@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { HttpException, Inject, Injectable } from '@nestjs/common';
 import {
   boostedPosts,
   districts,
@@ -30,6 +30,7 @@ import {
   users,
   type Database,
   type DatabaseClient,
+  localNews,
 } from '@sosyospark/database';
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import {
@@ -51,7 +52,7 @@ export interface PendingUpload {
   id: string;
   ownerUserId: string;
   storageKey: string;
-  mediaType: 'image';
+  mediaType: 'image' | 'video';
   mimeType: string;
   width: number | null;
   height: number | null;
@@ -174,6 +175,20 @@ export interface BusinessTagRow {
 export class PostsRepository {
   constructor(@Inject(DATABASE_CLIENT) private readonly database: DatabaseClient) {}
 
+  async listNewsForPosts(postIds: readonly string[]) {
+    if (!postIds.length) return [];
+    return this.database.sql<
+      { postId: string; publicId: string; provinceName: string; isReporter: boolean }[]
+    >`
+      select n.post_id as "postId", n.public_id as "publicId", p.name as "provinceName",
+        exists (select 1 from local_reporters r join user_locations ul on ul.user_id = r.user_id and ul.is_active = true
+          where r.user_id = n.author_user_id and r.province_id = n.province_id and r.status = 'active'
+            and ul.province_id = r.province_id) as "isReporter"
+      from local_news n join provinces p on p.id = n.province_id
+      where n.post_id in ${this.database.sql([...postIds])}
+    `;
+  }
+
   transaction<T>(callback: (tx: Tx) => Promise<T>): Promise<T> {
     return this.database.db.transaction(callback);
   }
@@ -185,6 +200,7 @@ export class PostsRepository {
     width: number | null;
     height: number | null;
     sizeBytes: number;
+    hasAudio?: boolean;
   }): Promise<PendingUpload> {
     const rows = await this.database.db
       .insert(postMediaUploads)
@@ -196,6 +212,7 @@ export class PostsRepository {
         width: params.width,
         height: params.height,
         sizeBytes: params.sizeBytes,
+        hasAudio: params.hasAudio ?? null,
       })
       .returning();
     return rows[0] as PendingUpload;
@@ -1584,6 +1601,20 @@ export class PostsRepository {
   }
 
   async softDeleteAccessiblePost(scope: ViewerScope, publicId: string, now: Date): Promise<void> {
+    const [news] = await this.database.db
+      .select({ id: localNews.id })
+      .from(localNews)
+      .innerJoin(posts, eq(posts.id, localNews.postId))
+      .where(eq(posts.publicId, publicId))
+      .limit(1);
+    if (news)
+      throw new HttpException(
+        {
+          code: 'NEWS_REASON_REQUIRED',
+          message: 'Use news management to remove a news post with a reason.',
+        },
+        409,
+      );
     await this.database.db.transaction(async (tx) => {
       const [post] = await tx
         .select({

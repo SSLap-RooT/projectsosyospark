@@ -1,8 +1,9 @@
 'use client';
 
 import type { Locale } from '../locale';
-import { IconCalendar, IconChevronRight, IconEdit } from '../../components/icons';
+import { IconCalendar, IconChevronRight, IconEdit, IconMegaphone } from '../../components/icons';
 import styles from './share-kind-picker.module.css';
+import { newsCopy } from '../news/news-copy';
 
 export const shareKindCopy = {
   tr: {
@@ -38,7 +39,7 @@ export function ShareKindPicker({
 }: {
   locale: Locale;
   quota: string;
-  onSelect: (kind: 'free' | 'events') => void;
+  onSelect: (kind: 'free' | 'events' | 'news') => void;
 }) {
   const t = shareKindCopy[locale];
   return (
@@ -57,6 +58,14 @@ export function ShareKindPicker({
         <span>
           <strong>{t.event}</strong>
           <small>{t.eventHint}</small>
+        </span>
+        <IconChevronRight size={18} />
+      </button>
+      <button type="button" onClick={() => onSelect('news')} className={styles.option}>
+        <IconMegaphone size={20} />
+        <span>
+          <strong>{newsCopy[locale].title}</strong>
+          <small>{newsCopy[locale].hint}</small>
         </span>
         <IconChevronRight size={18} />
       </button>

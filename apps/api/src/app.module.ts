@@ -6,6 +6,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { HealthModule } from './health/health.module.js';
 import { LocationsModule } from './locations/locations.module.js';
 import { PostsModule } from './posts/posts.module.js';
+import { NewsModule } from './news/news.module.js';
 import { GroupsModule } from './groups/groups.module.js';
 import { SocialModule } from './social/social.module.js';
 import { EventsModule } from './events/events.module.js';
@@ -45,6 +46,7 @@ import { MediaCacheInterceptor } from './common/media-cache.interceptor.js';
     LocationsModule,
     SocialModule,
     PostsModule,
+    NewsModule,
     GroupsModule,
     EventsModule,
     OrganizationsModule,

@@ -46,6 +46,7 @@ export type AdminNavKey =
   | 'financeProviders'
   | 'badges'
   | 'survey'
+  | 'news'
   | 'systemMessages'
   | 'contact'
   | 'reports'
@@ -145,6 +146,7 @@ export const ADMIN_NAV_GROUPS: {
     items: [
       { key: 'badges', route: 'adminBadges', icon: <IconSparkle /> },
       { key: 'survey', route: 'adminSurvey', icon: <IconList /> },
+      { key: 'news', route: 'adminNews', icon: <IconMegaphone /> },
       {
         key: 'systemMessages',
         route: 'adminSystemMessages',
@@ -231,6 +233,7 @@ const LABELS: Record<Locale, AdminLabels> = {
       financeProviders: 'Ödeme sağlayıcıları',
       badges: 'Rozetler',
       survey: 'İlgi Alanları',
+      news: 'Yerel Haberler',
       systemMessages: 'Sistem Mesajları',
       contact: 'Destek Talepleri',
       reports: 'Şikâyetler',
@@ -280,6 +283,7 @@ const LABELS: Record<Locale, AdminLabels> = {
       financeProviders: 'Providers',
       badges: 'Badges',
       survey: 'Interests',
+      news: 'Local News',
       systemMessages: 'System messages',
       contact: 'Support tickets',
       reports: 'Reports',
@@ -329,6 +333,7 @@ const LABELS: Record<Locale, AdminLabels> = {
       financeProviders: 'Anbieter',
       badges: 'Abzeichen',
       survey: 'Interessen',
+      news: 'Lokale Nachrichten',
       systemMessages: 'Systemnachrichten',
       contact: 'Supportanfragen',
       reports: 'Meldungen',

@@ -1,0 +1,390 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { buildDatabaseUrl, loadDatabaseEnv } from '@sosyospark/config';
+import {
+  createDatabaseClient,
+  seedTurkiyeLocations,
+  type DatabaseClient,
+} from '@sosyospark/database';
+import { newsItemSchema, type NewsSubmission } from '@sosyospark/contracts';
+import type { ViewerScope } from '../locations/viewer-scope.js';
+import { PostsRepository } from '../posts/posts.repository.js';
+import { BadgesService } from '../badges/badges.service.js';
+import type { ObjectStorageService } from '../posts/object-storage.service.js';
+import { NewsRepository } from './news.repository.js';
+
+describe('province news repository (real PostgreSQL)', () => {
+  let db: DatabaseClient;
+  let news: NewsRepository;
+  let posts: PostsRepository;
+  let badges: BadgesService;
+  let provinceId: string;
+  let districtId: string;
+  let otherDistrictId: string;
+  let otherProvinceId: string;
+  let outsideDistrictId: string;
+  let admin: ViewerScope;
+  let districtAdmin: ViewerScope;
+
+  beforeAll(async () => {
+    db = createDatabaseClient({ connectionString: buildDatabaseUrl(loadDatabaseEnv()), max: 5 });
+    news = new NewsRepository(db);
+    posts = new PostsRepository(db);
+    badges = new BadgesService(db, {} as ObjectStorageService);
+    await seedTurkiyeLocations(db);
+    const locations =
+      await db.sql`select p.id as province, d.id as district, p.slug, d.slug as district_slug
+      from provinces p join districts d on d.province_id = p.id
+      where (p.slug = 'amasya' and d.slug in ('merkez','merzifon')) or (p.slug = 'izmir' and d.slug = 'konak')`;
+    provinceId = locations.find((l) => l.slug === 'amasya')!.province;
+    districtId = locations.find((l) => l.district_slug === 'merkez')!.district;
+    otherDistrictId = locations.find((l) => l.district_slug === 'merzifon')!.district;
+    otherProvinceId = locations.find((l) => l.slug === 'izmir')!.province;
+    outsideDistrictId = locations.find((l) => l.district_slug === 'konak')!.district;
+    admin = await member('super_admin');
+    districtAdmin = await member('district_admin');
+  });
+  afterAll(async () => {
+    await db?.close();
+  });
+
+  async function member(
+    role: ViewerScope['platformRole'] = 'standard_user',
+    province = provinceId,
+    district = districtId,
+  ): Promise<ViewerScope> {
+    const name = `news_${randomUUID().replaceAll('-', '').slice(0, 20)}`;
+    const [user] = await db.sql`insert into users (email, normalized_email, email_verified_at)
+      values (${`${name}@example.com`}, ${`${name}@example.com`}, now()) returning id`;
+    await db.sql`insert into user_profiles (user_id, username, normalized_username, first_name, last_name, birth_date)
+      values (${user!.id}, ${name}, ${name}, 'News', 'Fixture', '1990-01-01')`;
+    await db.sql`insert into user_locations (user_id, province_id, district_id) values (${user!.id}, ${province}, ${district})`;
+    const adminProvinceId =
+      role === 'province_admin' || role === 'district_admin' ? province : null;
+    const adminDistrictId = role === 'district_admin' ? district : null;
+    if (role !== 'standard_user')
+      await db.sql`insert into platform_role_assignments (user_id, role, province_id, district_id)
+      values (${user!.id}, ${role}, ${adminProvinceId}, ${adminDistrictId})`;
+    return {
+      userId: user!.id,
+      provinceId: province,
+      districtId: district,
+      provinceSlug: 'amasya',
+      districtSlug: 'merkez',
+      locationChangedAt: new Date(),
+      nextLocationChangeAt: new Date(),
+      platformRole: role,
+      adminProvinceId,
+      adminDistrictId,
+    };
+  }
+  async function upload(user: ViewerScope, mediaType = 'image', hasAudio: boolean | null = null) {
+    const [row] =
+      await db.sql`insert into post_media_uploads (owner_user_id, storage_key, media_type, mime_type, size_bytes, width, height, has_audio)
+      values (${user.userId}, ${`news-fixture/${randomUUID()}`}, ${mediaType}, ${mediaType === 'video' ? 'video/mp4' : 'image/webp'}, 100, 100, 100, ${hasAudio}) returning id`;
+    return row!.id as string;
+  }
+  async function input(user: ViewerScope): Promise<NewsSubmission> {
+    return {
+      title: 'Yerel haber başlığı',
+      body: 'Kendi çekimlerimle yerel haber metni.',
+      originalMediaConfirmed: true,
+      mediaTokens: [await upload(user)],
+    };
+  }
+  async function approve(publicId: string, revision = 1, reviewer = admin) {
+    await news.decide(reviewer, publicId, {
+      decision: 'approve',
+      expectedRevision: revision,
+      reason: 'İçerik ve konum incelendi.',
+    });
+  }
+  async function ageSubmissions(user: ViewerScope) {
+    // Only this fixture author's news; simulate separate submission days without changing the server clock.
+    await db.sql`update local_news set created_at = now() - interval '2 days' where author_user_id = ${user.userId}`;
+  }
+  async function fails(promise: Promise<unknown>, code: string) {
+    await expect(promise).rejects.toMatchObject({ response: { code } });
+  }
+
+  it('keeps submissions and media private until scoped review, then reaches all province districts without interests', async () => {
+    const author = await member();
+    const neighbor = await member('standard_user', provinceId, otherDistrictId);
+    const outsider = await member('standard_user', otherProvinceId, outsideDistrictId);
+    const payload = await input(author);
+    const id = await news.submit(author, payload);
+    const pending = newsItemSchema.parse(await news.detail(author, id));
+    expect(pending.status).toBe('pending');
+    expect(pending.postPublicId).toBeNull();
+    await fails(news.detail(neighbor, id), 'NEWS_NOT_FOUND');
+    await fails(news.mediaKey(outsider, id, payload.mediaTokens[0]!), 'NEWS_NOT_FOUND');
+    expect(await news.mediaKey(districtAdmin, id, payload.mediaTokens[0]!)).toMatch(
+      /^news-fixture/,
+    );
+    await approve(id, 1, districtAdmin);
+    const published = await news.detail(author, id);
+    expect(published.status).toBe('approved');
+    expect(published.postPublicId).toBeTruthy();
+    expect(
+      (await posts.listVisibleFeed({ scope: neighbor, limit: 50 })).some(
+        (p) => p.publicId === published.postPublicId,
+      ),
+    ).toBe(true);
+    expect(await posts.findVisiblePostByPublicId(outsider, published.postPublicId!)).toBeNull();
+    const [post] =
+      await db.sql`select id, interest_id from posts where public_id = ${published.postPublicId}`;
+    expect(post!.interest_id).toBeNull();
+    expect((await posts.listNewsForPosts([post!.id]))[0]).toMatchObject({
+      publicId: id,
+      isReporter: false,
+    });
+    const [message] =
+      await db.sql`select body, cta_path from system_messages where recipient_user_id = ${author.userId} and subject = 'Haberin onaylandı'`;
+    expect(message!.body).toContain('incelendi');
+    expect(message!.cta_path).toBe('/profil#news-composer');
+    expect((await news.history(author, id)).events.some((e) => e.action === 'approve')).toBe(true);
+    await db.sql`insert into user_blocks (blocker_user_id, blocked_user_id) values (${neighbor.userId}, ${author.userId})`;
+    expect(await posts.findVisiblePostByPublicId(neighbor, published.postPublicId!)).toBeNull();
+  });
+
+  it('rejects self approval, out-of-scope admins and revoked assignment snapshots', async () => {
+    const selfId = await news.submit(admin, await input(admin));
+    await fails(approve(selfId), 'NEWS_REVIEW_FORBIDDEN');
+    const author = await member('standard_user', provinceId, otherDistrictId);
+    const id = await news.submit(author, await input(author));
+    await fails(approve(id, 1, districtAdmin), 'NEWS_REVIEW_FORBIDDEN');
+    const wrongProvince = await member('province_admin', otherProvinceId, outsideDistrictId);
+    await fails(approve(id, 1, wrongProvince), 'NEWS_REVIEW_FORBIDDEN');
+    const stale = await member('province_admin');
+    await db.sql`update platform_role_assignments set active = false, revoked_at = now() where user_id = ${stale.userId}`;
+    await fails(approve(id, 1, stale), 'NEWS_REVIEW_FORBIDDEN');
+    expect(
+      (await news.list(districtAdmin, { limit: 50 }, true)).items.some((n) => n.publicId === id),
+    ).toBe(false);
+    expect(
+      (await news.list(admin, { limit: 50 }, true)).items.some((n) => n.publicId === selfId),
+    ).toBe(false);
+  });
+
+  it('serializes concurrent daily submissions and does not refund rejected or removed news', async () => {
+    const author = await member();
+    const payloads = await Promise.all([input(author), input(author), input(author)]);
+    const results = await Promise.allSettled(payloads.map((p) => news.submit(author, p)));
+    const successful = results.filter(
+      (r): r is PromiseFulfilledResult<string> => r.status === 'fulfilled',
+    );
+    expect(successful).toHaveLength(2);
+    expect(results.find((r) => r.status === 'rejected')).toMatchObject({
+      reason: { response: { code: 'NEWS_DAILY_LIMIT' } },
+    });
+    await news.decide(admin, successful[0]!.value, {
+      decision: 'reject',
+      reason: 'Haber doğrulanamadı.',
+      expectedRevision: 1,
+    });
+    await news.decide(author, successful[1]!.value, {
+      decision: 'remove',
+      reason: 'Haberi geri çekiyorum.',
+      expectedRevision: 1,
+    });
+    expect((await news.eligibility(author)).submissionsToday).toBe(2);
+    await fails(news.submit(author, await input(author)), 'NEWS_DAILY_LIMIT');
+    const [unclaimed] =
+      await db.sql`select count(*)::int as count from post_media_uploads where owner_user_id = ${author.userId} and status = 'pending'`;
+    expect(unclaimed!.count).toBe(2); // Rejected quota transactions do not claim uploads.
+  });
+
+  it('keeps the old approved body/media visible until revision approval and guards lost updates', async () => {
+    const author = await member();
+    const first = await input(author);
+    const id = await news.submit(author, first);
+    await approve(id);
+    const initial = await news.detail(author, id);
+    const second = {
+      ...(await input(author)),
+      title: 'Düzeltilmiş yeni haber',
+      expectedRevision: 1,
+    };
+    await news.submit(author, second, id);
+    await fails(news.submit(author, second, id), 'NEWS_REVISION_CONFLICT');
+    expect((await posts.findVisiblePostByPublicId(author, initial.postPublicId!))!.body).toContain(
+      first.title,
+    );
+    await news.decide(admin, id, {
+      decision: 'request_changes',
+      reason: 'Kaynağı daha açık belirt.',
+      expectedRevision: 2,
+    });
+    expect((await news.detail(author, id)).publishedRevision).toBe(1);
+    await news.submit(author, { ...second, expectedRevision: 2 }, id);
+    await approve(id, 3);
+    expect((await posts.findVisiblePostByPublicId(author, initial.postPublicId!))!.body).toContain(
+      second.title,
+    );
+    expect((await news.eligibility(author)).approvedCount).toBe(1);
+    expect((await news.eligibility(author)).submissionsToday).toBe(1);
+    await news.decide(author, id, {
+      decision: 'remove',
+      reason: 'Haberimi geri çekiyorum.',
+      expectedRevision: 3,
+    });
+    expect(await posts.findVisiblePostByPublicId(author, initial.postPublicId!)).toBeNull();
+    await fails(news.submit(author, { ...second, expectedRevision: 3 }, id), 'NEWS_REMOVED');
+  });
+
+  it('requires ten distinct approvals, honors revocation and only permits super-admin reinstatement', async () => {
+    const author = await member();
+    for (let i = 0; i < 9; i++) {
+      await ageSubmissions(author);
+      const id = await news.submit(author, await input(author));
+      await approve(id);
+    }
+    expect((await news.eligibility(author)).reporterStatus).toBe('none');
+    await ageSubmissions(author);
+    const tenth = await news.submit(author, await input(author));
+    await approve(tenth);
+    expect(await news.eligibility(author)).toMatchObject({
+      approvedCount: 10,
+      reporterStatus: 'active',
+    });
+    expect(await badges.listForUser(author.userId)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ slug: 'reporter-amasya', source: 'local_news' }),
+      ]),
+    );
+    const direct = await news.submit(author, await input(author));
+    expect((await news.detail(author, direct)).status).toBe('approved');
+    expect((await news.eligibility(author)).approvedCount).toBe(10);
+    await fails(
+      news.setReporter(districtAdmin, author.userId, provinceId, {
+        action: 'revoke',
+        reason: 'İnceleme nedeniyle geri al.',
+      }),
+      'NEWS_SUPER_ADMIN_REQUIRED',
+    );
+    await news.setReporter(admin, author.userId, provinceId, {
+      action: 'revoke',
+      reason: 'İhlal nedeniyle geri alındı.',
+    });
+    expect((await badges.listForUser(author.userId)).some((b) => b.source === 'local_news')).toBe(
+      false,
+    );
+    await ageSubmissions(author);
+    const afterRevoke = await news.submit(author, await input(author));
+    expect((await news.detail(author, afterRevoke)).status).toBe('pending');
+    await approve(afterRevoke);
+    expect((await news.eligibility(author)).reporterStatus).toBe('revoked');
+    await news.setReporter(admin, author.userId, provinceId, {
+      action: 'reinstate',
+      reason: 'İnceleme tamamlandı, geri ver.',
+    });
+    expect((await news.eligibility(author)).reporterStatus).toBe('active');
+    const audit =
+      await db.sql`select action from admin_audit_events where target_public_id = ${author.userId} and action like 'news.reporter_%'`;
+    expect(audit.map((a) => a.action).sort()).toEqual([
+      'news.reporter_reinstate',
+      'news.reporter_revoke',
+    ]);
+  });
+
+  it('does not transfer a province badge or reset the daily quota after moving', async () => {
+    const author = await member();
+    await db.sql`insert into local_reporters (user_id, province_id, status) values (${author.userId}, ${provinceId}, 'active')`;
+    const first = await news.submit(author, await input(author));
+    await db.sql`update user_locations set province_id = ${otherProvinceId}, district_id = ${outsideDistrictId} where user_id = ${author.userId} and is_active`;
+    const moved = { ...author, provinceId: otherProvinceId, districtId: outsideDistrictId };
+    expect((await badges.listForUser(author.userId)).some((b) => b.source === 'local_news')).toBe(
+      false,
+    );
+    expect(await news.eligibility(moved)).toMatchObject({
+      submissionsToday: 1,
+      approvedCount: 0,
+      reporterStatus: 'none',
+    });
+    await fails(news.submit(author, await input(author)), 'NEWS_LOCATION_CHANGED');
+    await fails(
+      news.submit(moved, { ...(await input(author)), expectedRevision: 1 }, first),
+      'NEWS_LOCATION_CHANGED',
+    );
+    const second = await news.submit(moved, await input(author));
+    expect((await news.detail(moved, second)).status).toBe('pending');
+    await fails(news.submit(moved, await input(author)), 'NEWS_DAILY_LIMIT');
+  });
+
+  it('rejects borrowed, silent, mixed or unverified video media, but accepts verified audio', async () => {
+    const author = await member();
+    const stranger = await member();
+    const base = await input(author);
+    await fails(news.submit(stranger, base), 'NEWS_MEDIA_INVALID');
+    for (const audio of [false, null])
+      await fails(
+        news.submit(author, { ...base, mediaTokens: [await upload(author, 'video', audio)] }),
+        'NEWS_MEDIA_INVALID',
+      );
+    await fails(
+      news.submit(author, {
+        ...base,
+        mediaTokens: [base.mediaTokens[0]!, await upload(author, 'video', true)],
+      }),
+      'NEWS_MEDIA_INVALID',
+    );
+    const id = await news.submit(author, {
+      ...base,
+      body: '',
+      mediaTokens: [await upload(author, 'video', true)],
+    });
+    expect((await news.detail(author, id)).media[0]!.hasAudio).toBe(true);
+    expect((await news.eligibility(author)).submissionsToday).toBe(1);
+  });
+
+  it('filters the pending review queue and paginates reporter management without a fixed 100-user cap', async () => {
+    const author = await member();
+    const id = await news.submit(author, await input(author));
+    expect(
+      (await news.list(admin, { limit: 50, status: 'pending' }, true)).items.some(
+        (n) => n.publicId === id,
+      ),
+    ).toBe(true);
+    await approve(id);
+    expect(
+      (await news.list(admin, { limit: 50, status: 'pending' }, true)).items.some(
+        (n) => n.publicId === id,
+      ),
+    ).toBe(false);
+    expect((await news.list(author, { limit: 1, status: 'approved' })).items[0]?.publicId).toBe(id);
+    const second = await member();
+    for (const person of [author, second])
+      await db.sql`insert into local_reporters (user_id, province_id, status)
+      values (${person.userId}, ${provinceId}, 'active')`;
+    const firstPage = await news.reporters(admin, { offset: 0, limit: 1, search: 'news_' });
+    expect(firstPage.reporters).toHaveLength(1);
+    expect(firstPage.nextOffset).toBe(1);
+    const nextPage = await news.reporters(admin, {
+      offset: firstPage.nextOffset!,
+      limit: 1,
+      search: 'news_',
+    });
+    expect(nextPage.reporters[0]?.userId).not.toBe(firstPage.reporters[0]?.userId);
+    await fails(
+      news.reporters(districtAdmin, { offset: 0, limit: 20, search: '' }),
+      'NEWS_SUPER_ADMIN_REQUIRED',
+    );
+  });
+
+  it('does not let news or reporter authority bypass posting sanctions and inactive accounts', async () => {
+    const author = await member();
+    const pending = await news.submit(author, await input(author));
+    await db.sql`insert into local_reporters (user_id, province_id, status)
+      values (${author.userId}, ${provinceId}, 'active')`;
+    await db.sql`insert into moderation_sanctions
+      (target_user_id, sanction_type, restriction_scope, reason_code, admin_note, issued_by_user_id, expires_at)
+      values (${author.userId}, 'temporary_restriction', 'posting', 'other', 'Isolated news test', ${admin.userId}, now() + interval '1 day')`;
+    await fails(news.submit(author, await input(author)), 'MODERATION_SANCTION_ACTIVE');
+    await fails(approve(pending), 'MODERATION_SANCTION_ACTIVE');
+    expect((await news.detail(author, pending)).status).toBe('pending');
+    await db.sql`update moderation_sanctions set status = 'revoked' where target_user_id = ${author.userId}`;
+    await db.sql`update users set status = 'suspended' where id = ${author.userId}`;
+    await fails(news.submit(author, await input(author)), 'NEWS_ACCOUNT_INACTIVE');
+    await fails(approve(pending), 'NEWS_ACCOUNT_INACTIVE');
+  });
+});

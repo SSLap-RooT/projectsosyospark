@@ -104,6 +104,7 @@ export class PostsService {
             width: video.width,
             height: video.height,
             sizeBytes: video.buffer.length,
+            hasAudio: video.hasAudio,
           });
           return {
             mediaToken: upload.id,
@@ -1001,21 +1002,24 @@ export class PostsService {
     const originalIds = [
       ...new Set(rows.flatMap((row) => (row.originalPostId ? [row.originalPostId] : []))),
     ];
-    const [polls, mentions, friendTags, businessTags, originals, boostedIds] = await Promise.all([
-      this.posts.listPollsForPosts(rowIds, scope.userId),
-      this.posts.listMentions('post', rowIds),
-      this.posts.listFriendTags(rowIds),
-      this.posts.listBusinessTags(rowIds),
-      this.posts.findVisiblePostsByIds(scope, originalIds),
-      this.posts.listActiveBoostedPostIds(rowIds),
-    ]);
+    const [polls, mentions, friendTags, businessTags, originals, boostedIds, newsRows] =
+      await Promise.all([
+        this.posts.listPollsForPosts(rowIds, scope.userId),
+        this.posts.listMentions('post', rowIds),
+        this.posts.listFriendTags(rowIds),
+        this.posts.listBusinessTags(rowIds),
+        this.posts.findVisiblePostsByIds(scope, originalIds),
+        this.posts.listActiveBoostedPostIds(rowIds),
+        this.posts.listNewsForPosts(rowIds),
+      ]);
     const originalMedia = await this.posts.listMediaForPosts(originals.map((row) => row.id));
     const hydratedOriginals = await this.hydratePosts(scope, originals, originalMedia);
     const originalsById = new Map(
       originals.map((row, index) => [row.id, hydratedOriginals[index] ?? null] as const),
     );
-    return rows.map((row) =>
-      toPost(
+    const newsByPostId = new Map(newsRows.map(({ postId, ...news }) => [postId, news]));
+    return rows.map((row) => ({
+      ...toPost(
         row,
         media.filter((item) => item.postId === row.id),
         scope.userId,
@@ -1026,7 +1030,8 @@ export class PostsService {
         row.originalPostId ? (originalsById.get(row.originalPostId) ?? null) : null,
         boostedIds.has(row.id),
       ),
-    );
+      news: newsByPostId.get(row.id) ?? null,
+    }));
   }
 
   private async notifyMentions(
