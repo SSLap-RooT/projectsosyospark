@@ -4,6 +4,7 @@ export const MAX_ACTIVE_STORIES = 5;
 export const STORY_TTL_HOURS = 24;
 /** Hikaye videoları için üst süre sınırı (saniye). */
 export const STORY_VIDEO_MAX_SECONDS = 15;
+export const STORY_TEXT_MAX_LENGTH = 50;
 
 export const storyVisibilitySchema = z.enum(['public', 'friends']);
 
@@ -11,7 +12,7 @@ export const createStoryRequestSchema = z
   .object({
     mediaToken: z.string().uuid(),
     visibility: storyVisibilitySchema.default('public'),
-    text: z.string().trim().max(240).nullable().optional(),
+    text: z.string().trim().max(STORY_TEXT_MAX_LENGTH).nullable().optional(),
   })
   .strict();
 

@@ -1,5 +1,6 @@
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { isMemberEventStartAllowed, SMALL_EVENT_MAX_CAPACITY } from '@sosyospark/contracts';
+import { notifyEventCancellation } from '@sosyospark/database';
 import type {
   EventOrganizerType,
   EventHostingMode,
@@ -929,6 +930,7 @@ export class EventsRepository {
           set revoked_at = coalesce(revoked_at, ${timestamp}), revoke_reason = coalesce(revoke_reason, 'event_cancelled')
           where event_id = ${params.eventId} and used_at is null and revoked_at is null
         `;
+        await notifyEventCancellation(sql, params.eventId, params.actorUserId);
       }
       await sql`
         insert into event_status_history (event_id, from_status, to_status, actor_user_id, reason, created_at)

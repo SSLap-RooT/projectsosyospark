@@ -2,7 +2,7 @@
 
 import type { PostEligibilityResponse } from '@sosyospark/contracts';
 import Link from 'next/link';
-import { useId, useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 import { IconChevronRight, IconEdit } from '../../components/icons';
 import { authPath } from '../auth/routes';
 import type { Locale, Messages } from '../locale';
@@ -24,6 +24,7 @@ export function InterestPostPicker({
 }) {
   const listId = useId();
   const list = useRef<HTMLUListElement>(null);
+  const [pendingId, setPendingId] = useState<string | null>(null);
   const remaining = Math.max(
     0,
     eligibility.interestPostsDailyLimit - eligibility.interestPostsToday,
@@ -50,7 +51,7 @@ export function InterestPostPicker({
         <h3>{messages.feed.composeSelectInterest}</h3>
         <Link
           className="interest-picker__manage"
-          href={authPath(locale, 'profileEdit')}
+          href={authPath(locale, 'interestSettings')}
           {...(onManage ? { onClick: onManage } : {})}
         >
           <IconEdit size={15} />
@@ -93,22 +94,52 @@ export function InterestPostPicker({
         >
           {eligibility.interests.map((interest) => (
             <li key={interest.publicId}>
-              <button
-                className="interest-picker__option"
-                type="button"
-                disabled={remaining <= 0}
-                onClick={() => onSelect(interest.publicId)}
-              >
-                <span className="event-feed-composer__interest-thumb" aria-hidden="true">
-                  {interest.name.slice(0, 1).toUpperCase()}
-                </span>
-                <span className="interest-picker__name">{interest.name}</span>
-                <IconChevronRight size={16} />
-              </button>
+              {compactList ? (
+                <label className="interest-picker__option">
+                  <input
+                    type="radio"
+                    name={listId}
+                    value={interest.publicId}
+                    checked={pendingId === interest.publicId}
+                    disabled={remaining <= 0}
+                    onChange={() => setPendingId(interest.publicId)}
+                  />
+                  <span className="interest-picker__name">{interest.name}</span>
+                </label>
+              ) : (
+                <button
+                  className="interest-picker__option"
+                  type="button"
+                  disabled={remaining <= 0}
+                  onClick={() => onSelect(interest.publicId)}
+                >
+                  <span className="event-feed-composer__interest-thumb" aria-hidden="true">
+                    {interest.name.slice(0, 1).toUpperCase()}
+                  </span>
+                  <span className="interest-picker__name">{interest.name}</span>
+                  <IconChevronRight size={16} />
+                </button>
+              )}
             </li>
           ))}
         </ul>
       )}
+      {compactList ? (
+        <button
+          type="button"
+          className="ss-button ss-button--primary"
+          disabled={
+            !pendingId ||
+            remaining <= 0 ||
+            !eligibility.interests.some((item) => item.publicId === pendingId)
+          }
+          onClick={() => {
+            if (pendingId) onSelect(pendingId);
+          }}
+        >
+          {locale === 'tr' ? 'Devam et' : locale === 'de' ? 'Weiter' : 'Continue'}
+        </button>
+      ) : null}
     </section>
   );
 }

@@ -89,6 +89,15 @@ export const badgeDefinitionResponseSchema = z.object({
   badge: badgeDefinitionSchema,
 });
 
+/** Public catalogue: no admin identifiers, audit data or private award reasons. */
+export const memberBadgeSchema = userBadgeSchema.omit({ source: true, earnedAt: true }).extend({
+  earnedAt: z.string().datetime().nullable(),
+  requirementType: z.union([badgeRequirementTypeSchema, z.literal('local_news_approved_count')]),
+  requirementThreshold: z.number().int().positive(),
+});
+export const memberBadgesResponseSchema = z.object({ badges: z.array(memberBadgeSchema) });
+export type MemberBadge = z.infer<typeof memberBadgeSchema>;
+
 export const createBadgeDefinitionRequestSchema = z
   .object({
     slug: z

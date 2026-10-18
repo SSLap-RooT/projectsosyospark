@@ -1,11 +1,16 @@
 import { registerMember } from '../auth/test-register-member.js';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { MAX_ACTIVE_STORIES } from '@sosyospark/contracts';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { StreamableFile } from '@nestjs/common';
+import { execFileSync } from 'node:child_process';
+import ffmpegStatic from 'ffmpeg-static';
+import { MAX_ACTIVE_STORIES, memberBadgesResponseSchema } from '@sosyospark/contracts';
 import { STANDARD_DAILY_STORY_LIMIT } from '../premium/premium.service.js';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
 import request from 'supertest';
 import { createApiApp, type CreatedApi } from '../create-app.js';
+import { ObjectStorageService } from '../posts/object-storage.service.js';
+import { PasswordResetMailer } from '../auth/password-reset-mailer.service.js';
 
 const ORIGIN = 'http://127.0.0.1:3000';
 const RUN_ID = `story${Date.now().toString(36)}`;
@@ -56,8 +61,21 @@ describe('API stories grouping quota and expiry', () => {
       AUTH_RATE_LIMIT_REGISTER_IP_MAX: '1000',
       AUTH_RATE_LIMIT_LOGIN_IP_MAX: '1000',
       AUTH_RATE_LIMIT_LOGIN_ACCOUNT_MAX: '1000',
+      STORY_VIDEO_MAX_SECONDS: '15',
     });
     created = await createApiApp(env);
+    // Real HTTP/session/DB paths, isolated in-memory objects: never write production MinIO/mail.
+    const objects = new Map<string, { body: Buffer; mimeType: string }>();
+    const storage = created.app.get(ObjectStorageService);
+    vi.spyOn(storage, 'putObject').mockImplementation(async ({ key, body, mimeType }) => {
+      objects.set(key, { body, mimeType });
+    });
+    vi.spyOn(storage, 'getObject').mockImplementation(async (key) => {
+      const object = objects.get(key);
+      if (!object) throw new Error('Missing test object');
+      return { file: new StreamableFile(object.body), contentType: object.mimeType };
+    });
+    vi.spyOn(created.app.get(PasswordResetMailer), 'sendEmailVerification').mockResolvedValue(true);
     await created.app.init();
     await seedTurkiyeLocations(created.db);
     const rows = await created.db.sql<{ province_id: string; district_id: string }[]>`
@@ -222,5 +240,145 @@ describe('API stories grouping quota and expiry', () => {
     expect(rejected).toHaveLength(1);
     expect(rejected[0]?.body.code).toBe('STORY_LIMIT_REACHED');
     expect((await author.agent.get('/api/v1/stories')).body.quota.activeCount).toBe(5);
+  });
+
+  it('enforces the 50 character caption limit at the API boundary', async () => {
+    const author = await signedIn('caption');
+    expect((await createStory(author, 'x'.repeat(50))).status).toBe(201);
+    expect((await createStory(author, 'x'.repeat(51))).status).toBe(400);
+  });
+
+  it('accepts a 15-second video story and rejects longer videos on the server', async () => {
+    const author = await signedIn('video');
+    const video = (seconds: number) =>
+      execFileSync(
+        ffmpegStatic as unknown as string,
+        [
+          '-hide_banner',
+          '-loglevel',
+          'error',
+          '-f',
+          'lavfi',
+          '-i',
+          'color=c=blue:s=32x32:r=1',
+          '-t',
+          String(seconds),
+          '-c:v',
+          'libx264',
+          '-threads',
+          '1',
+          '-pix_fmt',
+          'yuv420p',
+          '-movflags',
+          'frag_keyframe+empty_moov',
+          '-f',
+          'mp4',
+          'pipe:1',
+        ],
+        { timeout: 10000 },
+      );
+    const upload = await author.agent
+      .post('/api/v1/stories/media')
+      .set('Origin', ORIGIN)
+      .set('Content-Type', 'video/mp4')
+      .send(video(15));
+    expect(upload.status).toBe(201);
+    const posted = await author.agent
+      .post('/api/v1/stories')
+      .set('Origin', ORIGIN)
+      .send({ mediaToken: upload.body.mediaToken, visibility: 'public', text: 'Video hikâyem' });
+    expect(posted.status).toBe(201);
+    expect(posted.body.story.media.mimeType).toBe('video/mp4');
+    expect((await author.agent.get(posted.body.story.media.url)).status).toBe(200);
+    const tooLong = await author.agent
+      .post('/api/v1/stories/media')
+      .set('Origin', ORIGIN)
+      .set('Content-Type', 'video/mp4')
+      .send(video(16));
+    expect(tooLong.status).toBe(400);
+    expect(tooLong.body.code).toBe('MEDIA_DURATION_EXCEEDED');
+  });
+
+  it('plays archived media while retaining privacy, block, deletion and province restrictions', async () => {
+    const author = await signedIn('archive');
+    const viewer = await signedIn('viewer');
+    const response = await createStory(author, 'Dünden kalan', true);
+    const story = response.body.story;
+    const storyUrl = `/api/v1/stories/${story.publicId}`;
+    const archiveUrl = `/api/v1/stories/users/${author.username}/archive`;
+    await created.db
+      .sql`update stories set created_at=now()-interval '2 days',expires_at=now()-interval '1 day' where public_id=${story.publicId}`;
+    expect(
+      (await author.agent.get('/api/v1/stories')).body.stories.some(
+        (s: { publicId: string }) => s.publicId === story.publicId,
+      ),
+    ).toBe(false);
+    expect(
+      (await viewer.agent.get(archiveUrl)).body.stories.map(
+        (s: { publicId: string }) => s.publicId,
+      ),
+    ).toContain(story.publicId);
+    expect((await viewer.agent.get(storyUrl)).status).toBe(200);
+    const media = await viewer.agent.get(story.media.url);
+    expect(media.status).toBe(200);
+    // Authorized media retains the existing private browser cache (never shared/PWA cache).
+    expect(media.headers['cache-control']).toContain('private');
+    expect((await viewer.agent.get(storyUrl)).headers['cache-control']).toContain('no-store');
+    expect((await viewer.agent.post(`${storyUrl}/like`).set('Origin', ORIGIN)).status).toBe(404);
+    await created.db.sql`update stories set visibility='friends' where public_id=${story.publicId}`;
+    expect((await viewer.agent.get(storyUrl)).status).toBe(404);
+    expect((await viewer.agent.get(story.media.url)).status).toBe(404);
+    expect((await viewer.agent.get(archiveUrl)).body.stories).toHaveLength(0);
+    await created.db.sql`insert into friendships(user_low_id,user_high_id)
+      values (least(${author.userId}::uuid,${viewer.userId}::uuid),greatest(${author.userId}::uuid,${viewer.userId}::uuid))`;
+    expect((await viewer.agent.get(storyUrl)).status).toBe(200);
+    await created.db
+      .sql`insert into user_blocks(blocker_user_id,blocked_user_id) values (${author.userId},${viewer.userId})`;
+    expect((await viewer.agent.get(storyUrl)).status).toBe(404);
+    expect((await viewer.agent.get(story.media.url)).status).toBe(404);
+    await created.db
+      .sql`delete from user_blocks where blocker_user_id=${author.userId} and blocked_user_id=${viewer.userId}`;
+    const [other] = await created.db
+      .sql`select id from provinces where id<>${antalyaProvinceId} limit 1`;
+    await created.db
+      .sql`update stories set province_id=${other!.id} where public_id=${story.publicId}`;
+    expect((await viewer.agent.get(storyUrl)).status).toBe(404);
+    expect((await author.agent.get(storyUrl)).status).toBe(200);
+    expect((await author.agent.get(archiveUrl)).body.stories).toHaveLength(1);
+    await created.db.sql`update stories set deleted_at=now() where public_id=${story.publicId}`;
+    expect((await author.agent.get(storyUrl)).status).toBe(404);
+    expect((await author.agent.get(story.media.url)).status).toBe(404);
+  });
+
+  it('exposes the active badge catalogue with earning conditions and current ownership, not admin data', async () => {
+    const user = await signedIn('badges');
+    expect((await request(created.app.getHttpServer()).get('/api/v1/badges')).status).toBe(401);
+    const response = await user.agent.get('/api/v1/badges');
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toContain('no-store');
+    const { badges } = memberBadgesResponseSchema.parse(response.body);
+    expect(badges.length).toBeGreaterThan(1);
+    expect(badges.find((b) => b.requirementType === 'local_news_approved_count')).toMatchObject({
+      earnedAt: null,
+      requirementThreshold: 10,
+    });
+    expect(
+      response.body.badges.every((b: Record<string, unknown>) => !('source' in b) && !('id' in b)),
+    ).toBe(true);
+    await created.db
+      .sql`insert into local_reporters(user_id,province_id,status) values (${user.userId},${antalyaProvinceId},'active')`;
+    const owned = await user.agent.get('/api/v1/badges');
+    expect(
+      owned.body.badges.find(
+        (b: { requirementType: string }) => b.requirementType === 'local_news_approved_count',
+      ).earnedAt,
+    ).not.toBeNull();
+    await created.db.sql`update local_reporters set status='revoked' where user_id=${user.userId}`;
+    const revoked = await user.agent.get('/api/v1/badges');
+    expect(
+      revoked.body.badges.find(
+        (b: { requirementType: string }) => b.requirementType === 'local_news_approved_count',
+      ).earnedAt,
+    ).toBeNull();
   });
 });

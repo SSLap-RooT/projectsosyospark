@@ -1,6 +1,7 @@
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {
   MAX_ACTIVE_STORIES,
+  createStoryRequestSchema,
   groupStoriesIntoRings,
   type CreateStoryRequest,
   type Story,
@@ -162,6 +163,7 @@ export class StoriesService {
   }
 
   async create(scope: ViewerScope, input: CreateStoryRequest): Promise<Story> {
+    input = createStoryRequestSchema.parse(input);
     await this.moderation.assertMutationAllowed(scope.userId, 'posting');
     const publicId = await this.database.sql.begin(async (sql) => {
       await sql`select pg_advisory_xact_lock(hashtext(${`story-quota:${scope.userId}`}))`;
@@ -277,7 +279,7 @@ export class StoriesService {
     publicId: string,
     markViewed = true,
   ): Promise<{ story: Story; items: Story[] } | null> {
-    const targetRows = await this.visibleRows(scope, { publicId });
+    const targetRows = await this.visibleRows(scope, { publicId, period: 'all' });
     const target = targetRows[0];
     if (!target) return null;
     const markViewedRequest =
@@ -292,12 +294,15 @@ export class StoriesService {
       this.visibleRows(scope, {
         authorUserId: target.user_id,
         oldestFirst: true,
+        period: new Date(target.expires_at).getTime() <= Date.now() ? 'archive' : 'active',
       }),
       markViewedRequest,
     ]);
     return {
       story: toStory(target, scope.userId),
-      items: rows.map((row) => toStory(row, scope.userId)),
+      items: (rows.some((row) => row.id === target.id) ? rows : [...rows, target])
+        .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+        .map((row) => toStory(row, scope.userId)),
     };
   }
 
@@ -307,7 +312,7 @@ export class StoriesService {
       from stories s
       join story_media sm on sm.story_id = s.id
       where s.public_id = ${publicId} and sm.id = ${mediaId}
-        and ${visibleStoryWhere(this.database, scope)}
+        and ${visibleStoryWhere(this.database, scope, 'all')}
       limit 1
     `;
     if (!row) throw storyError('STORY_NOT_FOUND', HttpStatus.NOT_FOUND, 'Story not found');
@@ -502,25 +507,7 @@ export class StoriesService {
       join story_media sm on sm.story_id = s.id
       join user_profiles up on up.user_id = s.user_id
       where up.normalized_username = ${username.toLowerCase()}
-        and s.deleted_at is null
-        and s.expires_at <= now()
-        and (
-          s.user_id = ${scope.userId}
-          or s.visibility = 'public'
-          or (
-            s.visibility = 'friends'
-            and exists (
-              select 1 from friendships f
-              where (f.user_low_id = least(s.user_id, ${scope.userId}::uuid)
-                and f.user_high_id = greatest(s.user_id, ${scope.userId}::uuid))
-            )
-          )
-        )
-        and not exists (
-          select 1 from user_blocks ub
-          where (ub.blocker_user_id = ${scope.userId} and ub.blocked_user_id = s.user_id)
-             or (ub.blocker_user_id = s.user_id and ub.blocked_user_id = ${scope.userId})
-        )
+        and ${visibleStoryWhere(this.database, scope, 'archive')}
       order by s.created_at desc
       limit 60
     `;
@@ -567,11 +554,22 @@ export class StoriesService {
 
   private async visibleRows(
     scope: ViewerScope,
-    options?: { publicId?: string; authorUserId?: string; oldestFirst?: boolean },
+    options?: {
+      publicId?: string;
+      authorUserId?: string;
+      oldestFirst?: boolean;
+      period?: StoryPeriod;
+    },
   ): Promise<StoryRow[]> {
     const publicId = options?.publicId ?? null;
     const authorUserId = options?.authorUserId ?? null;
-    const limit = publicId ? 1 : authorUserId ? MAX_ACTIVE_STORIES : 40;
+    const limit = publicId
+      ? 1
+      : options?.period === 'archive'
+        ? 60
+        : authorUserId
+          ? MAX_ACTIVE_STORIES
+          : 40;
     return this.database.sql<StoryRow[]>`
       select s.id, s.public_id, s.user_id, up.username, up.first_name, up.last_name,
         up.hide_last_name, up.avatar_key, s.visibility, s.text,
@@ -585,7 +583,7 @@ export class StoriesService {
       from stories s
       join story_media sm on sm.story_id = s.id
       join user_profiles up on up.user_id = s.user_id
-      where ${visibleStoryWhere(this.database, scope)}
+      where ${visibleStoryWhere(this.database, scope, options?.period)}
         and (${publicId}::uuid is null or s.public_id = ${publicId}::uuid)
         and (${authorUserId}::uuid is null or s.user_id = ${authorUserId}::uuid)
       order by
@@ -596,11 +594,19 @@ export class StoriesService {
   }
 }
 
-function visibleStoryWhere(database: DatabaseClient, scope: ViewerScope) {
+type StoryPeriod = 'active' | 'archive' | 'all';
+
+function visibleStoryWhere(
+  database: DatabaseClient,
+  scope: ViewerScope,
+  period: StoryPeriod = 'active',
+) {
   return database.sql`
     s.deleted_at is null
-    and s.expires_at > now()
-    and s.province_id = ${scope.provinceId}
+    and (${period} = 'all' or (${period} = 'active' and s.expires_at > now())
+      or (${period} = 'archive' and s.expires_at <= now()))
+    and (s.province_id = ${scope.provinceId}
+      or (${period} <> 'active' and s.expires_at <= now() and s.user_id = ${scope.userId}))
     and (
       s.user_id = ${scope.userId}
       or s.visibility = 'public'

@@ -1,0 +1,56 @@
+.form {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.categories {
+  display: grid;
+  gap: 8px;
+}
+.category {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 12px 16px;
+  border: 1px solid var(--ss-color-border-subtle);
+  border-radius: var(--ss-radius-lg);
+  background: var(--ss-color-bg-surface);
+  color: var(--ss-color-text-primary);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.category span,
+.option span {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.category small,
+.option small {
+  color: var(--ss-color-text-secondary);
+}
+.options {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--ss-color-border-subtle);
+  border-radius: var(--ss-radius-lg);
+  min-width: 0;
+}
+.option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px;
+  cursor: pointer;
+}
+.option input {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}

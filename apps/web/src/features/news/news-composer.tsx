@@ -117,6 +117,7 @@ export function NewsComposer({
   return (
     <div className={styles.panel}>
       <h2>{t.title}</h2>
+      <p className={styles.hint}>{t.hint}.</p>
       <p className={styles.hint}>{t.audience}</p>
       {loading ? <p role="status">{t.loading}</p> : null}
       {error ? (

@@ -25,6 +25,7 @@ export type ShellNavKey =
   | 'home'
   | 'explore'
   | 'saved'
+  | 'badges'
   | 'friends'
   | 'groups'
   | 'events'
@@ -55,7 +56,13 @@ export function mobileNavKeyFor(active: ShellNavKey): MobileNavKey | undefined {
   if (active === 'home') return 'home';
   if (active === 'explore' || active === 'saved') return 'explore';
   if (active === 'events') return 'events';
-  if (active === 'profile' || active === 'settings' || active === 'notifications') return 'profile';
+  if (
+    active === 'profile' ||
+    active === 'settings' ||
+    active === 'notifications' ||
+    active === 'badges'
+  )
+    return 'profile';
   return undefined;
 }
 
@@ -87,6 +94,7 @@ export const primaryNav: ShellNavItem[] = [
 
 export const secondaryNav: ShellNavItem[] = [
   { key: 'saved', Icon: IconBookmark, label: (m) => m.desktopNav.saved, routeKey: 'saved' },
+  { key: 'badges', Icon: IconSparkle, label: (m) => m.social.badgesTitle, routeKey: 'badges' },
   {
     key: 'myShowcase',
     Icon: IconShoppingBag,

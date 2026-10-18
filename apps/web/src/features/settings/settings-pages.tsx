@@ -16,6 +16,7 @@ import { InlineAlert, Note, Panel, PanelBody, RowSkeleton, TabNav } from '../../
 import { ChangePasswordForm } from '../auth/change-password-form';
 import { LocationSettings } from '../auth/location-settings';
 import { ProfileEditForm } from '../auth/profile-edit-form';
+import { InterestSettingsForm } from './interest-settings-form';
 import { authPath } from '../auth/routes';
 import type { Locale, Messages } from '../locale';
 import { ThemeToggle } from '../theme/theme-toggle';
@@ -147,6 +148,7 @@ const copy = {
 } as const;
 
 type SettingsSection =
+  | 'interests'
   | 'account'
   | 'location'
   | 'password'
@@ -160,6 +162,11 @@ export function settingsTabs(locale: Locale, active: SettingsSection) {
   const t = copy[locale];
   return [
     { href: authPath(locale, 'profileEdit'), label: t.account, active: active === 'account' },
+    {
+      href: authPath(locale, 'interestSettings'),
+      label: locale === 'tr' ? 'İlgi alanları' : locale === 'de' ? 'Interessen' : 'Interests',
+      active: active === 'interests',
+    },
     {
       href: authPath(locale, 'locationSettings'),
       label: t.location,
@@ -234,6 +241,24 @@ function SettingsSurface({
       <TabNav items={settingsTabs(locale, active)} label={t.title} />
       {children}
     </div>
+  );
+}
+
+export function InterestSettingsPage({ locale, messages }: { locale: Locale; messages: Messages }) {
+  return (
+    <SettingsSurface
+      locale={locale}
+      active="interests"
+      title={messages.profile.interestsLabel}
+      lead={messages.profile.interestsHint}
+      icon={<IconCheck size={24} />}
+    >
+      <Panel>
+        <PanelBody>
+          <InterestSettingsForm locale={locale} messages={messages} />
+        </PanelBody>
+      </Panel>
+    </SettingsSurface>
   );
 }
 

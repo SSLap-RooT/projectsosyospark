@@ -11,6 +11,8 @@ export type AuthRouteKey =
   | 'registerInstitution'
   | 'profile'
   | 'profileEdit'
+  | 'interestSettings'
+  | 'badges'
   | 'security'
   | 'locationSettings'
   | 'notificationSettings'
@@ -103,6 +105,8 @@ const AUTH_PATHS: Record<Locale, Record<AuthRouteKey, string>> = {
     registerInstitution: '/kayit/kurum',
     profile: '/profil',
     profileEdit: '/profil/duzenle',
+    interestSettings: '/profil/ilgi-alanlari',
+    badges: '/rozetler',
     security: '/ayarlar/guvenlik',
     locationSettings: '/ayarlar/konum',
     notificationSettings: '/ayarlar/bildirimler',
@@ -194,6 +198,8 @@ const AUTH_PATHS: Record<Locale, Record<AuthRouteKey, string>> = {
     registerInstitution: '/en/register/institution',
     profile: '/en/profile',
     profileEdit: '/en/profile/edit',
+    interestSettings: '/en/profile/interests',
+    badges: '/en/badges',
     security: '/en/settings/security',
     locationSettings: '/en/settings/location',
     notificationSettings: '/en/settings/notifications',
@@ -285,6 +291,8 @@ const AUTH_PATHS: Record<Locale, Record<AuthRouteKey, string>> = {
     registerInstitution: '/de/registrieren/institution',
     profile: '/de/profil',
     profileEdit: '/de/profil/bearbeiten',
+    interestSettings: '/de/profil/interessen',
+    badges: '/de/abzeichen',
     security: '/de/einstellungen/sicherheit',
     locationSettings: '/de/einstellungen/standort',
     notificationSettings: '/de/einstellungen/benachrichtigungen',

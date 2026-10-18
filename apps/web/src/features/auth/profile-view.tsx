@@ -73,6 +73,8 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
     'posts' | 'about' | 'friends' | 'events' | 'groups' | 'showcase' | 'stories' | 'interests'
   >('posts');
   const [stories, setStories] = useState<Story[] | null>(null);
+  const [storiesError, setStoriesError] = useState(false);
+  const [archiveRetry, setArchiveRetry] = useState(0);
   const [ownInterests, setOwnInterests] = useState<PublicUserProfile['interests'] | null>(null);
   const [groups, setGroups] = useState<{ slug: string; name: string; memberCount: number }[]>([]);
   const [events, setEvents] = useState<
@@ -140,13 +142,6 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
         }
       })
       .catch(() => undefined);
-    void fetchStoryArchive(user.profile.username)
-      .then((res) => {
-        if (active) setStories(res.stories);
-      })
-      .catch(() => {
-        if (active) setStories([]);
-      });
     void fetchPublicShowcase(user.profile.username)
       .then((data) => {
         if (active) setShowcaseData(data);
@@ -156,6 +151,22 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
       active = false;
     };
   }, [user.profile.username]);
+
+  useEffect(() => {
+    let active = true;
+    setStories(null);
+    setStoriesError(false);
+    void fetchStoryArchive(user.profile.username)
+      .then((result) => {
+        if (active) setStories(result.stories);
+      })
+      .catch(() => {
+        if (active) setStoriesError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user.profile.username, archiveRetry]);
 
   const rawItems = showcaseData?.items ?? [];
   const publicShowcaseItems = rawItems.filter(
@@ -419,7 +430,18 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
             }
           />
           <PanelBody>
-            {stories === null ? (
+            {storiesError ? (
+              <div role="alert">
+                <p>{messages.auth.errorGeneric}</p>
+                <button
+                  className="ss-button ss-button--secondary"
+                  type="button"
+                  onClick={() => setArchiveRetry((value) => value + 1)}
+                >
+                  {messages.shell.retry}
+                </button>
+              </div>
+            ) : stories === null ? (
               <RowSkeleton count={2} />
             ) : stories.length === 0 ? (
               <EmptyBlock

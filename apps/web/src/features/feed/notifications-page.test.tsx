@@ -6,6 +6,49 @@ import { NotificationItem } from './notifications-page';
 
 describe('NotificationItem system messages', () => {
   it.each([
+    ['event.completed', true, '/#event-composer', 'Deneyimini bir etkinlik paylaşımıyla anlat!'],
+    ['event.completed', false, '/etkinlikler/sehir-yuruyusu', 'katılımının doğrulanması gerekiyor'],
+    ['event.cancelled', false, '/etkinlikler/sehir-yuruyusu', 'iptal edildi'],
+  ] as const)(
+    'renders %s and uses only verified attendance for a composer link',
+    (action, canPost, href, text) => {
+      const item: Notification = {
+        publicId: '00000000-0000-4000-8000-000000000001',
+        type: 'event_update',
+        entityType: 'event',
+        entityPublicId: '00000000-0000-4000-8000-000000000002',
+        titleKey: 'notifications.event_completed.title',
+        messageKey: 'notifications.event_completed.message',
+        metadata: {
+          action,
+          canPost,
+          eventTitle: 'Şehir yürüyüşü',
+          eventSlug: 'sehir-yuruyusu',
+          reason: action === 'event.cancelled' ? 'Hava koşulları' : null,
+        },
+        actor: null,
+        readAt: null,
+        createdAt: '2026-10-18T12:00:00.000Z',
+      };
+      render(
+        <ul>
+          <NotificationItem
+            item={item}
+            locale="tr"
+            messages={getMessages('tr')}
+            homeHref="/"
+            onMarkRead={vi.fn()}
+          />
+        </ul>,
+      );
+      expect(screen.getByRole('link')).toHaveAttribute('href', href);
+      expect(screen.getByRole('link')).toHaveTextContent(text);
+      expect(screen.getByRole('link')).toHaveTextContent('Şehir yürüyüşü');
+      if (action === 'event.cancelled')
+        expect(screen.getByRole('link')).toHaveTextContent('Hava koşulları');
+    },
+  );
+  it.each([
     [
       'organization_announcement',
       '/isletmeler/ada-kahve?tab=announcements#announcement-00000000-0000-4000-8000-000000000002',

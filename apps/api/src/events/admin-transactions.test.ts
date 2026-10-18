@@ -166,7 +166,7 @@ afterEach(() => {
 });
 
 describe('admin cancellation transaction propagation (SQL mocked, not a rollback integration test)', () => {
-  it('shares one transaction across wallet reversal, hosting, tickets, history and audit', async () => {
+  it('shares one transaction across wallet reversal, hosting, tickets, notifications, history and audit', async () => {
     const { cancel, calls, ledger, tx, sql } = setup();
     await expect(cancel()).resolves.toBe(true);
     expect(sql.begin).toHaveBeenCalledOnce();
@@ -181,6 +181,7 @@ describe('admin cancellation transaction propagation (SQL mocked, not a rollback
       'insert into admin_audit_events',
       'update events set',
       'update event_tickets set',
+      'insert into notifications',
       'insert into event_status_history',
       'insert into admin_audit_events',
     ]);
@@ -198,6 +199,9 @@ describe('admin cancellation transaction propagation (SQL mocked, not a rollback
     expect(calls.find(({ text }) => text.startsWith('update event_tickets'))?.text).toContain(
       'used_at is null and revoked_at is null',
     );
+    const notification = calls.find(({ text }) => text.startsWith('insert into notifications'));
+    expect(notification?.values).toEqual([scope.userId, 'event-id']);
+    expect(notification?.text).toContain('on conflict (recipient_user_id, dedupe_key) do nothing');
   });
 
   it('propagates a ledger failure before any status, ticket, history or audit writes', async () => {
@@ -207,15 +211,16 @@ describe('admin cancellation transaction propagation (SQL mocked, not a rollback
     expect(calls.filter(({ text }) => /^(update|insert)/.test(text))).toEqual([]);
   });
 
-  it.each(['update event_tickets', 'insert into event_status_history'])(
-    'does not swallow failure at %s',
-    async (failAt) => {
-      const { cancel, control, failure, sql } = setup();
-      control.failAt = failAt;
-      await expect(cancel()).rejects.toBe(failure);
-      await expect(sql.begin.mock.results[0]?.value).rejects.toBe(failure);
-    },
-  );
+  it.each([
+    'update event_tickets',
+    'insert into notifications',
+    'insert into event_status_history',
+  ])('does not swallow failure at %s', async (failAt) => {
+    const { cancel, control, failure, sql } = setup();
+    control.failAt = failAt;
+    await expect(cancel()).rejects.toBe(failure);
+    await expect(sql.begin.mock.results[0]?.value).rejects.toBe(failure);
+  });
 
   it.each(['hosting.assignment.cancelled_with_event', 'event.cancel'])(
     'propagates failure at the specific %s audit',

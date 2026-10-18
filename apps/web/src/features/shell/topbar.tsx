@@ -10,6 +10,7 @@ import {
   IconMapPin,
   IconSearch,
   IconSettings,
+  IconSparkle,
   IconUser,
 } from '../../components/icons';
 import { UserAvatar } from '../../components/ui';
@@ -173,6 +174,16 @@ export function Topbar({
                     </span>
                   ),
                   onSelect: () => router.push(friendsHref),
+                },
+                {
+                  key: 'badges',
+                  label: (
+                    <span className="ss-cluster ss-cluster--tight">
+                      <IconSparkle size={18} />
+                      {messages.social.badgesTitle}
+                    </span>
+                  ),
+                  onSelect: () => router.push(authPath(locale, 'badges')),
                 },
                 {
                   key: 'settings',

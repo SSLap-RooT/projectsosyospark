@@ -36,6 +36,7 @@ import { fillRailAdSlots, interleaveFeedAds, organicFeedItems } from '../ads/ads
 import { PostCard } from './post-card';
 import { EventFeedComposer } from './event-feed-composer';
 import { StoryStrip } from './story-strip';
+import { StoryComposer } from './story-composer';
 
 type FeedItem = NonNullable<FeedResponse['items']>[number];
 
@@ -96,10 +97,21 @@ export function FeedExperience({
   });
   const [storyUploading, setStoryUploading] = useState(false);
   const [storyError, setStoryError] = useState<string | null>(null);
+  const [storyDraft, setStoryDraft] = useState<File | null>(null);
   const [eligibility, setEligibility] = useState<PostEligibilityResponse | null>(null);
   const [eligibilityLoading, setEligibilityLoading] = useState(true);
   const [eligibilityError, setEligibilityError] = useState<string | null>(null);
   const [railAds, setRailAds] = useState<SponsoredFeedItem[]>([]);
+
+  useEffect(() => {
+    const refreshInterests = () => {
+      void refreshFeed();
+      void loadEligibility();
+    };
+    window.addEventListener('member-interests-updated', refreshInterests);
+    return () => window.removeEventListener('member-interests-updated', refreshInterests);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     void loadFeed();
@@ -205,6 +217,13 @@ export function FeedExperience({
         return;
       }
     }
+    setStoryError(null);
+    setStoryDraft(file);
+  }
+
+  async function publishStory(text: string) {
+    const file = storyDraft;
+    if (!file || storyUploading) return;
     setStoryUploading(true);
     setStoryError(null);
     try {
@@ -212,7 +231,8 @@ export function FeedExperience({
         ? (await compressVideoForUpload(file, STORY_VIDEO_MAX_SECONDS)).file
         : file;
       const upload = await uploadStoryMedia(picked);
-      await createStory(upload.mediaToken);
+      await createStory(upload.mediaToken, text);
+      setStoryDraft(null);
       await loadStories(true);
     } catch (error) {
       if (error instanceof FeedApiError && error.code === 'STORY_LIMIT_REACHED') {
@@ -266,6 +286,20 @@ export function FeedExperience({
         onPick={(event) => void onStoryPick(event)}
       />
       {storyError ? <InlineAlert>{storyError}</InlineAlert> : null}
+      {storyDraft ? (
+        <StoryComposer
+          file={storyDraft}
+          locale={locale}
+          messages={messages}
+          pending={storyUploading}
+          error={storyError}
+          onClose={() => {
+            setStoryDraft(null);
+            setStoryError(null);
+          }}
+          onPublish={publishStory}
+        />
+      ) : null}
 
       <EventFeedComposer
         messages={messages}

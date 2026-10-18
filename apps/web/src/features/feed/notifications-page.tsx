@@ -138,6 +138,9 @@ function targetFor(item: Notification, locale: Locale, homeHref: string): string
     case 'group_membership':
       return authPath(locale, 'myGroups');
     case 'event_update': {
+      if (item.metadata.action === 'event.completed' && item.metadata.canPost === true) {
+        return `${homeHref}#event-composer`;
+      }
       const event = item.metadata.event;
       const slug =
         typeof event === 'object' && event !== null && 'slug' in event
@@ -305,6 +308,26 @@ function notificationClause(item: Notification, locale: Locale, messages: Messag
     return messages.notificationCenter.types[item.type] ?? item.messageKey;
   }
   const action = item.metadata.action;
+  if (action === 'event.cancelled') {
+    return locale === 'tr'
+      ? 'Katılacağını belirttiğin etkinlik iptal edildi.'
+      : locale === 'de'
+        ? 'Eine Veranstaltung, für die du angemeldet bist, wurde abgesagt.'
+        : 'An event you registered for has been cancelled.';
+  }
+  if (action === 'event.completed') {
+    return item.metadata.canPost === true
+      ? locale === 'tr'
+        ? 'Katıldığın etkinlik sona erdi. Deneyimini bir etkinlik paylaşımıyla anlat!'
+        : locale === 'de'
+          ? 'Deine Veranstaltung ist zu Ende. Teile deine Erfahrung in einem Veranstaltungsbeitrag!'
+          : 'Your event has ended. Share your experience in an event post!'
+      : locale === 'tr'
+        ? 'Katıldığın etkinlik sona erdi. Paylaşım yapabilmen için katılımının doğrulanması gerekiyor.'
+        : locale === 'de'
+          ? 'Deine Veranstaltung ist zu Ende. Zum Posten muss deine Teilnahme bestätigt sein.'
+          : 'Your event has ended. Verified attendance is required to post about it.';
+  }
   if (
     action === 'hosting.host.direct_assigned' ||
     action === 'hosting.official_host.assigned' ||
@@ -338,6 +361,11 @@ function eventNotificationContext(item: Notification, locale: Locale): string | 
     return `${locale === 'tr' ? 'Gerekçe' : locale === 'de' ? 'Begründung' : 'Reason'}: ${item.metadata.reason}`;
   }
   if (item.type !== 'event_update') return null;
+  if (item.metadata.action === 'event.completed' || item.metadata.action === 'event.cancelled') {
+    const title = typeof item.metadata.eventTitle === 'string' ? item.metadata.eventTitle : '';
+    const reason = typeof item.metadata.reason === 'string' ? item.metadata.reason.trim() : '';
+    return [title, reason].filter(Boolean).join(' · ') || null;
+  }
   const event = asMetadataRecord(item.metadata.event);
   const business = asMetadataRecord(item.metadata.business);
   const venue = asMetadataRecord(item.metadata.venue);

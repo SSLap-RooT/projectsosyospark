@@ -4,6 +4,7 @@ import {
   createDatabaseClient,
   deactivateExpiredBoosts,
   dispatchEventReminders,
+  dispatchEventCompletions,
   dispatchCampaignPublications,
 } from '@sosyospark/database';
 import { Queue, Worker } from 'bullmq';
@@ -98,15 +99,23 @@ async function bootstrap(): Promise<void> {
         { removeOnComplete: true, removeOnFail: true },
       ),
       dispatchEventReminders(database.sql),
+      dispatchEventCompletions(database.sql),
       dispatchCampaignPublications(database.sql),
       archiveExpiredStories(database.sql),
       deactivateExpiredBoosts(database.sql),
     ])
-      .then(([, , reminders, publications, archivedStories, expiredBoosts]) => {
-        if (reminders > 0 || publications.length > 0 || archivedStories > 0 || expiredBoosts > 0) {
+      .then(([, , reminders, completions, publications, archivedStories, expiredBoosts]) => {
+        if (
+          completions > 0 ||
+          reminders > 0 ||
+          publications.length > 0 ||
+          archivedStories > 0 ||
+          expiredBoosts > 0
+        ) {
           logger.info({
             msg: 'worker_reconciliation_done',
             reminders,
+            completions,
             publications: publications.length,
             archivedStories,
             expiredBoosts,

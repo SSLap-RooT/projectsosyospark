@@ -13,6 +13,7 @@ export const shareKindCopy = {
     eventHint: 'Katılımın onaylanan etkinliklerden birini seç',
     empty: 'Paylaşım yapabileceğin, katılımı onaylanmış bir etkinlik bulunmuyor.',
     back: 'Geri',
+    changeInterest: 'İlgi alanını değiştir',
   },
   en: {
     free: 'Free post',
@@ -21,6 +22,7 @@ export const shareKindCopy = {
     eventHint: 'Choose an event with approved attendance',
     empty: 'You have no eligible events with approved attendance.',
     back: 'Back',
+    changeInterest: 'Change interest',
   },
   de: {
     free: 'Freier Beitrag',
@@ -29,6 +31,7 @@ export const shareKindCopy = {
     eventHint: 'Wähle eine Veranstaltung mit bestätigter Teilnahme',
     empty: 'Es gibt keine berechtigte Veranstaltung mit bestätigter Teilnahme.',
     back: 'Zurück',
+    changeInterest: 'Interesse ändern',
   },
 } as const;
 
@@ -44,12 +47,11 @@ export function ShareKindPicker({
   const t = shareKindCopy[locale];
   return (
     <div className={styles.list}>
-      <button type="button" onClick={() => onSelect('free')} className={styles.option}>
-        <IconEdit size={20} />
+      <button type="button" onClick={() => onSelect('news')} className={styles.option}>
+        <IconMegaphone size={20} />
         <span>
-          <strong>{t.free}</strong>
-          <small>{t.freeHint}</small>
-          <small>{quota}</small>
+          <strong>{newsCopy[locale].title}</strong>
+          <small>{newsCopy[locale].hint}</small>
         </span>
         <IconChevronRight size={18} />
       </button>
@@ -61,11 +63,12 @@ export function ShareKindPicker({
         </span>
         <IconChevronRight size={18} />
       </button>
-      <button type="button" onClick={() => onSelect('news')} className={styles.option}>
-        <IconMegaphone size={20} />
+      <button type="button" onClick={() => onSelect('free')} className={styles.option}>
+        <IconEdit size={20} />
         <span>
-          <strong>{newsCopy[locale].title}</strong>
-          <small>{newsCopy[locale].hint}</small>
+          <strong>{t.free}</strong>
+          <small>{t.freeHint}</small>
+          {quota ? <small>{quota}</small> : null}
         </span>
         <IconChevronRight size={18} />
       </button>

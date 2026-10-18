@@ -366,7 +366,7 @@ export function StoryPage({
 
         {story?.text ? <p className="storyview__text">{story.text}</p> : null}
 
-        {story && !story.viewerCanDelete ? (
+        {story && !story.viewerCanDelete && new Date(story.expiresAt).getTime() > Date.now() ? (
           <footer className="storyview__actions">
             <button
               type="button"
