@@ -27,6 +27,7 @@ export default async function EnLoginPage({ searchParams }: PageProps) {
     <>
       <HtmlLang locale="en" />
       <AuthLayout
+        mode="login"
         locale="en"
         messages={messages}
         title={messages.auth.loginTitle}

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { AuthLayout } from '../../../features/auth/auth-layout';
 import { AccountTypeSelector } from '../../../features/auth/account-type-selector';
+import { RegisterForm } from '../../../features/auth/register-form';
 import { redirectIfAuthenticated } from '../../../features/auth/require-auth';
 import { HtmlLang } from '../../../features/locale/html-lang';
 import { getMessages } from '../../../features/locale';
@@ -12,7 +13,12 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function DeRegisterPage() {
+export default async function DeRegisterPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ type?: string }>;
+}) {
+  const organization = (await searchParams).type === 'organization';
   await redirectIfAuthenticated('de');
   const messages = getMessages('de');
 
@@ -20,12 +26,17 @@ export default async function DeRegisterPage() {
     <>
       <HtmlLang locale="de" />
       <AuthLayout
+        mode={organization ? undefined : 'register'}
         locale="de"
         messages={messages}
         title="Wie möchten Sie SosyoSpark beitreten?"
         lead="Wählen Sie einen Kontotyp."
       >
-        <AccountTypeSelector locale="de" messages={messages} />
+        {organization ? (
+          <AccountTypeSelector locale="de" messages={messages} />
+        ) : (
+          <RegisterForm locale="de" messages={messages} />
+        )}
       </AuthLayout>
     </>
   );

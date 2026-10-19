@@ -14,6 +14,8 @@ import {
   adminLocationChangeRequestsQuerySchema,
   adminLocationChangeRequestsResponseSchema,
   districtsResponseSchema,
+  discoveryLocationResponseSchema,
+  resolveDiscoveryLocationSchema,
   locationChangeRequestResponseSchema,
   locationIdSchema,
   locationSelectionRequestSchema,
@@ -23,6 +25,7 @@ import {
   rejectLocationChangeRequestSchema,
   saveLocationResponseSchema,
 } from '@sosyospark/contracts';
+import { DiscoveryLocationService } from './discovery-location.service.js';
 import type { Response } from 'express';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { OriginGuard } from '../auth/origin.guard.js';
@@ -31,7 +34,23 @@ import { LocationsService } from './locations.service.js';
 
 @Controller('locations')
 export class LocationsController {
-  constructor(@Inject(LocationsService) private readonly locations: LocationsService) {}
+  constructor(
+    @Inject(LocationsService) private readonly locations: LocationsService,
+    @Inject(DiscoveryLocationService) private readonly discovery: DiscoveryLocationService,
+  ) {}
+
+  @Post('discovery/resolve')
+  @UseGuards(OriginGuard)
+  async resolveDiscovery(
+    @Body(new ZodValidationPipe(resolveDiscoveryLocationSchema)) body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const input = resolveDiscoveryLocationSchema.parse(body);
+    return discoveryLocationResponseSchema.parse(
+      await this.discovery.resolve(input.latitude, input.longitude),
+    );
+  }
 
   @Get('provinces')
   async provinces(@Res({ passthrough: true }) res: Response) {

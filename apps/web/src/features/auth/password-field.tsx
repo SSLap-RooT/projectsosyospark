@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { Button, Input } from '@sosyospark/ui';
+import { IconEye, IconEyeOff } from '../../components/icons';
 
 export interface PasswordFieldProps {
   id?: string;
@@ -16,6 +17,7 @@ export interface PasswordFieldProps {
   disabled?: boolean;
   showLabel: string;
   hideLabel: string;
+  compact?: boolean;
 }
 
 export function PasswordField({
@@ -31,11 +33,12 @@ export function PasswordField({
   disabled,
   showLabel,
   hideLabel,
+  compact = false,
 }: PasswordFieldProps) {
   const [visible, setVisible] = useState(false);
 
   return (
-    <div className="auth-form__password">
+    <div className={`auth-form__password${compact ? ' auth-form__password--compact' : ''}`}>
       <Input
         id={id}
         name={name}
@@ -56,9 +59,20 @@ export function PasswordField({
         className="auth-form__password-toggle"
         disabled={disabled}
         aria-pressed={visible}
+        aria-label={compact ? (visible ? hideLabel : showLabel) : undefined}
         onClick={() => setVisible((prev) => !prev)}
       >
-        {visible ? hideLabel : showLabel}
+        {compact ? (
+          visible ? (
+            <IconEyeOff size={19} />
+          ) : (
+            <IconEye size={19} />
+          )
+        ) : visible ? (
+          hideLabel
+        ) : (
+          showLabel
+        )}
       </Button>
     </div>
   );

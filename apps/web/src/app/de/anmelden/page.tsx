@@ -27,6 +27,7 @@ export default async function DeLoginPage({ searchParams }: PageProps) {
     <>
       <HtmlLang locale="de" />
       <AuthLayout
+        mode="login"
         locale="de"
         messages={messages}
         title={messages.auth.loginTitle}

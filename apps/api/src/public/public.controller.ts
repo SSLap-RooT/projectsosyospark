@@ -1,11 +1,14 @@
-import { Controller, Get, HttpStatus, Inject, Param, Res } from '@nestjs/common';
+import { Controller, Get, HttpStatus, Inject, Param, Query, Res } from '@nestjs/common';
 import {
   publicCampaignPreviewResponseSchema,
   publicEventPreviewResponseSchema,
   publicGroupPreviewResponseSchema,
   publicOrganizationPreviewResponseSchema,
   publicSitemapResponseSchema,
+  authDiscoveryQuerySchema,
+  authDiscoveryResponseSchema,
 } from '@sosyospark/contracts';
+import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import type { Response } from 'express';
 import { PublicService } from './public.service.js';
 
@@ -16,6 +19,17 @@ import { PublicService } from './public.service.js';
 @Controller('public')
 export class PublicController {
   constructor(@Inject(PublicService) private readonly publicService: PublicService) {}
+
+  @Get('discovery/events')
+  async discovery(
+    @Query(new ZodValidationPipe(authDiscoveryQuerySchema)) query: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    res.setHeader('Cache-Control', 'no-store');
+    return authDiscoveryResponseSchema.parse(
+      await this.publicService.discoveryEvents(authDiscoveryQuerySchema.parse(query)),
+    );
+  }
 
   @Get('sitemap')
   async sitemap(@Res({ passthrough: true }) res: Response) {
