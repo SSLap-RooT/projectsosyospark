@@ -18,7 +18,13 @@ export default async function Page() {
   return (
     <>
       <HtmlLang locale="tr" />
-      <AuthLayout locale="tr" messages={messages} title="Üye ol" lead={messages.auth.registerLead}>
+      <AuthLayout
+        mode="register"
+        locale="tr"
+        messages={messages}
+        title="Üye ol"
+        lead={messages.auth.registerLead}
+      >
         <RegisterForm locale="tr" messages={messages} intent="member" />
       </AuthLayout>
     </>

@@ -1,5 +1,6 @@
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { DatabaseClient } from '@sosyospark/database';
+import type { AuthDiscoveryQuery, AuthDiscoveryResponse } from '@sosyospark/contracts';
 import { DATABASE_CLIENT } from '../tokens.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
 
@@ -213,6 +214,63 @@ export class PublicService {
     @Inject(DATABASE_CLIENT) private readonly database: DatabaseClient,
     @Inject(ObjectStorageService) private readonly storage: ObjectStorageService,
   ) {}
+
+  async discoveryEvents(input: AuthDiscoveryQuery): Promise<AuthDiscoveryResponse> {
+    // Anonymous discovery is separate from ViewerScope feeds: only already-public,
+    // published future events, with a minimal DTO. Never session-dependent.
+    if (input.districtId) {
+      const relation = await this.database.sql<{ id: string }[]>`
+        select id from districts
+        where id = ${input.districtId} and province_id = ${input.provinceId} limit 1
+      `;
+      if (!relation.length) {
+        throw new HttpException({ code: 'LOCATION_RELATION_INVALID' }, HttpStatus.BAD_REQUEST);
+      }
+    }
+    type DiscoveryRow = {
+      slug: string;
+      title: string;
+      startsAt: Date | string;
+      districtId: string | null;
+      scope: string;
+      districtName: string | null;
+      venueName: string | null;
+      hasCover: boolean;
+    };
+    const rows = await this.database.sql<DiscoveryRow[]>`
+      select e.slug, e.title, e.starts_at as "startsAt", e.district_id as "districtId", e.scope,
+        d.name as "districtName", e.venue_name as "venueName",
+        (e.cover_key is not null) as "hasCover"
+      from events e
+      left join districts d on d.id = e.district_id
+      where e.province_id = ${input.provinceId}
+        and e.status = 'published'
+        and e.starts_at > now()
+      order by
+        case when ${input.districtId ?? null}::uuid is null
+          or e.district_id = ${input.districtId ?? null}::uuid
+          or e.scope = 'province' then 0 else 1 end,
+        e.starts_at asc, e.id asc
+      limit 2
+    `;
+    const local = input.districtId
+      ? rows.filter((row) => row.districtId === input.districtId || row.scope === 'province')
+      : rows;
+    const expandedToProvince = Boolean(input.districtId && !local.length && rows.length);
+    return {
+      events: (expandedToProvince ? rows : local).map((row) => ({
+        slug: row.slug,
+        title: row.title,
+        startsAt: iso(row.startsAt),
+        districtName: row.districtName,
+        venueName: row.venueName,
+        coverUrl: row.hasCover
+          ? `/api/v1/public/events/${encodeURIComponent(row.slug)}/cover`
+          : null,
+      })),
+      expandedToProvince,
+    };
+  }
 
   async sitemap(): Promise<{
     events: Array<{ slug: string; updatedAt: string }>;

@@ -27,6 +27,7 @@ export default async function TrLoginPage({ searchParams }: PageProps) {
     <>
       <HtmlLang locale="tr" />
       <AuthLayout
+        mode="login"
         locale="tr"
         messages={messages}
         title={messages.auth.loginTitle}

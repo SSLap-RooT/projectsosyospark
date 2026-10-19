@@ -58,7 +58,7 @@ describe('LoginForm', () => {
       const user = userEvent.setup();
       await user.type(screen.getByRole('textbox', { name: messages.auth.emailLabel }), 'invalid');
       await user.type(
-        screen.getByLabelText(new RegExp(messages.auth.passwordLabel, 'i')),
+        screen.getByLabelText(new RegExp(messages.auth.passwordLabel, 'i'), { selector: 'input' }),
         'Password123',
       );
       await user.click(screen.getByRole('button', { name: messages.auth.loginSubmit }));
@@ -74,15 +74,16 @@ describe('LoginForm', () => {
     expect(
       screen.getByRole('textbox', { name: new RegExp(messages.auth.emailLabel, 'i') }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText(new RegExp(messages.auth.passwordLabel, 'i'))).toBeInTheDocument();
+    expect(
+      screen.getByLabelText(new RegExp(messages.auth.passwordLabel, 'i'), { selector: 'input' }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: messages.auth.loginSubmit })).toBeInTheDocument();
-    expect(screen.getByText(messages.auth.socialComingSoon)).toBeInTheDocument();
+    expect(screen.queryByText(/Google|Apple/)).not.toBeInTheDocument();
 
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: messages.auth.showPassword }));
-    expect(screen.getByLabelText(new RegExp(messages.auth.passwordLabel, 'i'))).toHaveAttribute(
-      'type',
-      'text',
-    );
+    expect(
+      screen.getByLabelText(new RegExp(messages.auth.passwordLabel, 'i'), { selector: 'input' }),
+    ).toHaveAttribute('type', 'text');
   });
 });

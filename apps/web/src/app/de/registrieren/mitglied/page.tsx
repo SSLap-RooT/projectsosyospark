@@ -15,6 +15,7 @@ export default async function Page() {
     <>
       <HtmlLang locale="de" />
       <AuthLayout
+        mode="register"
         locale="de"
         messages={messages}
         title="Mitgliedskonto erstellen"

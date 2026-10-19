@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, Input, LinkButton } from '@sosyospark/ui';
 import type { Locale, Messages } from '../locale';
-import { ThemeToggle } from '../theme/theme-toggle';
+import { authDiscoveryCopy } from './auth-discovery-copy';
 import { AuthApiError, login, resendEmailVerification } from './api';
 import { mapAuthFieldError } from './auth-errors';
 import { getPasswordResetCopy } from './password-reset-copy';
@@ -84,10 +84,6 @@ export function LoginForm({ locale, messages, returnUrl, passwordReset = false }
 
   return (
     <form className="auth-form" onSubmit={onSubmit} noValidate>
-      <div className="auth-form__desktop-theme">
-        <ThemeToggle locale={locale} />
-      </div>
-
       {generalError ? (
         <p className="auth-form__error" role="alert">
           {generalError}
@@ -129,6 +125,7 @@ export function LoginForm({ locale, messages, returnUrl, passwordReset = false }
       />
 
       <PasswordField
+        compact
         name="password"
         label={m.passwordLabel}
         autoComplete="current-password"
@@ -153,12 +150,14 @@ export function LoginForm({ locale, messages, returnUrl, passwordReset = false }
         <Button type="submit" loading={loading} disabled={loading}>
           {m.loginSubmit}
         </Button>
-        <LinkButton href={authPath(locale, 'register')} variant="secondary">
-          {m.goToRegister}
-        </LinkButton>
       </div>
 
-      <p className="auth-form__social-note">{m.socialComingSoon}</p>
+      <p className="auth-form__footer">
+        {authDiscoveryCopy[locale].noAccount}{' '}
+        <LinkButton href={authPath(locale, 'registerMember')} variant="link">
+          {m.goToRegister}
+        </LinkButton>
+      </p>
     </form>
   );
 }

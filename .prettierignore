@@ -18,3 +18,5 @@ docs/05_ARCHITECTURE_DECISIONS.md
 # Generated tooling output
 packages/database/drizzle/
 **/.vite/
+# Generated geometry; preserve compact output from generate-discovery-boundaries.mjs
+apps/api/src/locations/data/turkey-adm*.json
