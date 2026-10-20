@@ -16,6 +16,7 @@ import {
 import { NotificationItem } from '../feed/notifications-page';
 import type { Locale, Messages } from '../locale';
 import { fetchConversations } from '../messages/dm-api';
+import { useMessenger } from '../messages/messenger-dock';
 import { fetchGroupChatRooms } from '../groups/group-chat-api';
 import { fetchSystemMessages } from '../messages/system-messages-api';
 
@@ -61,6 +62,7 @@ export function TopbarInbox({
   onNotificationsChanged: () => void;
 }) {
   const router = useRouter();
+  const messenger = useMessenger();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [view, setView] = useState<InboxView>(null);
   const [conversations, setConversations] = useState<MessagePreview[] | null>(null);
@@ -213,7 +215,16 @@ export function TopbarInbox({
         aria-label={messages.desktopNav.messages}
         aria-expanded={view === 'messages'}
         aria-controls={view === 'messages' ? panelId : undefined}
-        onClick={() => setView((current) => (current === 'messages' ? null : 'messages'))}
+        onClick={() => {
+          if (messenger?.showList()) {
+            setView(null);
+            return;
+          }
+          if (messenger) {
+            setView(null);
+            router.push(messagesHref);
+          } else setView((current) => (current === 'messages' ? null : 'messages'));
+        }}
       >
         <IconComment size={22} />
         {messageUnreadCount > 0 ? <UnreadBadge count={messageUnreadCount} /> : null}

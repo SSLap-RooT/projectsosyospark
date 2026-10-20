@@ -28,6 +28,7 @@ vi.mock('./group-chat-api', () => ({
 
 class MockEventSource {
   addEventListener() {}
+  removeEventListener() {}
   close() {}
 }
 

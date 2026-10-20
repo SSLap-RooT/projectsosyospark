@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { PremiumEntitlementSummary, SessionUser } from '@sosyospark/contracts';
 import { useOnlinePresence } from './use-online-presence';
 import { ComposeProvider } from '../feed/compose-sheet';
@@ -8,6 +8,8 @@ import { authPath } from '../auth/routes';
 import { cachedRequest } from '../auth/client-request-cache';
 import { fetchUnreadCount, primeUnreadCount, NOTIFICATION_COUNT_CHANGED } from '../feed/feed-api';
 import { fetchUnreadCounts } from '../messages/dm-api';
+import { acquireRealtimeStream } from '../messages/realtime-stream';
+import { MessengerProvider } from '../messages/messenger-dock';
 import type { Locale, Messages } from '../locale';
 import { MobileBottomNav, type MobileNavKey } from './mobile-bottom-nav';
 import { RightRail } from './right-rail';
@@ -82,6 +84,7 @@ export function ShellFrame({
   useOnlinePresence(authenticated);
   const [unreadCount, setUnreadCount] = useState(0);
   const [messageUnreadCount, setMessageUnreadCount] = useState(0);
+  const messageCountRequest = useRef(0);
   const [notificationRevision, setNotificationRevision] = useState(0);
   const [messageRevision, setMessageRevision] = useState(0);
   const [isAdmin, setIsAdmin] = useState(Boolean(isAdminFromSession));
@@ -101,8 +104,11 @@ export function ShellFrame({
   const refreshMessageCount = useCallback(
     (force = false) => {
       if (!authenticated) return;
+      const generation = ++messageCountRequest.current;
       void fetchUnreadCounts({ force })
-        .then((counts) => setMessageUnreadCount(counts.total))
+        .then((counts) => {
+          if (generation === messageCountRequest.current) setMessageUnreadCount(counts.total);
+        })
         .catch(() => undefined);
     },
     [authenticated],
@@ -163,7 +169,7 @@ export function ShellFrame({
         mounted = false;
         cleanupPolling();
       };
-    const stream = new EventSource('/api/v1/realtime/stream', { withCredentials: true });
+    const stream = acquireRealtimeStream();
     const onNotificationCreated = (event: Event) => {
       try {
         const payload = JSON.parse(String((event as MessageEvent).data)) as {
@@ -195,6 +201,10 @@ export function ShellFrame({
     stream.addEventListener('unread_count.updated', onMessage);
     stream.addEventListener('message.created', onMessage);
     stream.addEventListener('conversation.updated', onMessage);
+    stream.addEventListener('open', () => {
+      onMessage();
+      refreshNotificationCount(true);
+    });
     return () => {
       mounted = false;
       stream.close();
@@ -207,7 +217,7 @@ export function ShellFrame({
   const settingsHref = authenticated ? authPath(locale, 'security') : undefined;
   const loginHref = authenticated ? undefined : authPath(locale, 'login');
   const composeHref = `${homeHref}#composer`;
-  const frame = (
+  const frameContent = (
     <div className="app">
       <a className="app-skip" href="#main-content">
         {messages.skipToContent}
@@ -273,6 +283,14 @@ export function ShellFrame({
         {...(loginHref ? { loginHref } : {})}
       />
     </div>
+  );
+
+  const frame = authenticated ? (
+    <MessengerProvider locale={locale} unreadCount={messageUnreadCount}>
+      {frameContent}
+    </MessengerProvider>
+  ) : (
+    frameContent
   );
 
   if (!composeUser) {

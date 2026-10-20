@@ -6,6 +6,7 @@ import { AppShell } from './app-shell';
 import { MobileBottomNav } from './mobile-bottom-nav';
 
 vi.mock('next/navigation', () => ({
+  usePathname: () => '/',
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
 }));
 

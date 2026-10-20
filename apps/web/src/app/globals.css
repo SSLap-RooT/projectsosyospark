@@ -1,4 +1,5 @@
 @import '../design/index.css';
+@import '../features/messages/messenger.css';
 
 /* Phase 02 status page (kept at /) */
 .status-page {

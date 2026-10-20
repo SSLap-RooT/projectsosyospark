@@ -42,9 +42,14 @@ export async function fetchUnreadCounts(
   );
 }
 
+export async function fetchConversationPage(cursor?: string) {
+  const params = new URLSearchParams({ limit: '30' });
+  if (cursor) params.set('cursor', cursor);
+  return dmConversationsResponseSchema.parse(await json(`/api/v1/conversations?${params}`));
+}
+
 export async function fetchConversations() {
-  return dmConversationsResponseSchema.parse(await json('/api/v1/conversations?limit=30'))
-    .conversations;
+  return (await fetchConversationPage()).conversations;
 }
 
 export async function fetchConversation(publicId: string): Promise<DmConversation> {
@@ -83,8 +88,11 @@ export async function sendDmMessage(publicId: string, body: string): Promise<DmM
   ).message;
 }
 
-export async function markConversationRead(publicId: string) {
+export async function markConversationRead(publicId: string, messagePublicId?: string) {
   dmOkResponseSchema.parse(
-    await json(`/api/v1/conversations/${publicId}/read`, { method: 'POST' }),
+    await json(`/api/v1/conversations/${publicId}/read`, {
+      method: 'POST',
+      body: JSON.stringify({ messagePublicId }),
+    }),
   );
 }

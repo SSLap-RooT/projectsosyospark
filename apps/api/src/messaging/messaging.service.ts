@@ -33,6 +33,7 @@ type PeerRow = {
 
 type ConversationRow = {
   public_id: string;
+  cursor_created_at: string;
   event_public_id: string | null;
   last_message_preview: string | null;
   last_message_at: Date | string | null;
@@ -58,10 +59,12 @@ type EventConversationRow = {
 
 type MessageRow = {
   public_id: string;
+  cursor_created_at: string;
   sender_username: string;
   sender_user_id: string;
   body: string;
   created_at: Date | string;
+  read_at?: Date | string | null;
 };
 
 @Injectable()
@@ -84,9 +87,13 @@ export class MessagingService {
   }
 
   async list(userId: string, limit: number, cursor?: string) {
+    const decoded = decodeMessageCursor(cursor);
+    if (cursor && !decoded)
+      throw dmError('INVALID_CURSOR', HttpStatus.BAD_REQUEST, 'Invalid cursor');
     const rows = await this.database.sql<ConversationRow[]>`
       select c.public_id, e.public_id as event_public_id,
         latest.last_message_preview, latest.last_message_at, c.created_at,
+        to_char(coalesce(latest.last_message_at, c.created_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_created_at,
         (
           select count(*) from dm_messages m
           where m.conversation_id = c.id
@@ -104,7 +111,9 @@ export class MessagingService {
       join dm_participants p on p.conversation_id = c.id and p.user_id <> ${userId}
       join user_profiles up on up.user_id = p.user_id
       where me.user_id = ${userId}
-        and (${cursor ?? null}::uuid is null or c.public_id < ${cursor ?? null}::uuid)
+        and (${decoded?.createdAt ?? null}::timestamptz is null
+          or (coalesce(latest.last_message_at, c.created_at), c.public_id)
+            < (${decoded?.createdAt ?? null}::timestamptz, ${decoded?.publicId ?? null}::uuid))
       order by coalesce(latest.last_message_at, c.created_at) desc, c.public_id desc
       limit ${limit + 1}
     `;
@@ -123,7 +132,13 @@ export class MessagingService {
     );
     return {
       conversations,
-      nextCursor: rows.length > limit ? (page.at(-1)?.public_id ?? null) : null,
+      nextCursor:
+        rows.length > limit
+          ? encodeMessageCursor({
+              public_id: page.at(-1)!.public_id,
+              created_at: page.at(-1)!.cursor_created_at,
+            })
+          : null,
     };
   }
 
@@ -178,10 +193,16 @@ export class MessagingService {
   async messages(userId: string, publicId: string, limit: number, cursor?: string) {
     const conversation = await this.requireParticipant(userId, publicId);
     const decoded = decodeMessageCursor(cursor);
+    if (cursor && !decoded)
+      throw dmError('INVALID_CURSOR', HttpStatus.BAD_REQUEST, 'Invalid cursor');
     const rows = await this.database.sql<MessageRow[]>`
-      select m.public_id, up.username as sender_username, m.sender_user_id, m.body, m.created_at
+      select m.public_id, up.username as sender_username, m.sender_user_id, m.body, m.created_at,
+        to_char(m.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_created_at,
+        case when m.sender_user_id = ${userId} and peer.last_read_at >= m.created_at
+          then peer.last_read_at end as read_at
       from dm_messages m
       join user_profiles up on up.user_id = m.sender_user_id
+      join dm_participants peer on peer.conversation_id = m.conversation_id and peer.user_id <> ${userId}
       where m.conversation_id = ${conversation.id}
         and m.deleted_at is null
         and (
@@ -195,7 +216,13 @@ export class MessagingService {
     const page = rows.slice(0, limit);
     return {
       messages: page.map((row) => toMessage(row, userId)).reverse(),
-      nextCursor: rows.length > limit ? encodeMessageCursor(page.at(-1)!) : null,
+      nextCursor:
+        rows.length > limit
+          ? encodeMessageCursor({
+              public_id: page.at(-1)!.public_id,
+              created_at: page.at(-1)!.cursor_created_at,
+            })
+          : null,
     };
   }
 
@@ -236,6 +263,7 @@ export class MessagingService {
       body: trimmed,
       mine: true,
       createdAt: iso(inserted.created_at),
+      readAt: null,
     };
     const conversation = await this.get(userId, publicId);
     this.realtime.emit({
@@ -253,25 +281,50 @@ export class MessagingService {
     this.realtime.emit({
       channel: 'message',
       recipientUserId: userId,
-      type: 'conversation.updated',
-      payload: { conversationPublicId: publicId },
+      type: 'message.created',
+      payload: { conversationPublicId: publicId, message },
     });
     return { message, conversation };
   }
 
-  async markRead(userId: string, publicId: string): Promise<{ ok: true }> {
+  async markRead(
+    userId: string,
+    publicId: string,
+    messagePublicId?: string,
+  ): Promise<{ ok: true }> {
     const conversation = await this.requireParticipant(userId, publicId);
-    await this.database.sql`
-      update dm_participants
-      set last_read_at = now()
-      where conversation_id = ${conversation.id} and user_id = ${userId}
+    // Bound reads to a displayed message; retain database timestamp precision.
+    const marker = (
+      await this.database.sql<{ public_id: string }[]>`
+      select public_id from dm_messages
+      where conversation_id = ${conversation.id} and deleted_at is null
+        and (${messagePublicId ?? null}::uuid is null or public_id = ${messagePublicId ?? null}::uuid)
+      order by created_at desc, public_id desc limit 1
+    `
+    )[0];
+    if (!marker) {
+      if (messagePublicId) throw dmNotFound();
+      return { ok: true };
+    }
+    const updated = await this.database.sql<{ last_read_at: Date | string }[]>`
+      update dm_participants p set last_read_at = m.created_at
+      from dm_messages m
+      where p.conversation_id = ${conversation.id} and p.user_id = ${userId}
+        and m.conversation_id = p.conversation_id and m.public_id = ${marker.public_id}
+        and (p.last_read_at is null or p.last_read_at < m.created_at)
+      returning p.last_read_at
     `;
+    if (!updated.length) return { ok: true };
     const peerId = await this.peerUserId(conversation.id, userId);
     this.realtime.emit({
       channel: 'message',
       recipientUserId: peerId,
       type: 'message.read',
-      payload: { conversationPublicId: publicId },
+      payload: {
+        conversationPublicId: publicId,
+        messagePublicId: marker.public_id,
+        readAt: new Date(updated[0]!.last_read_at).toISOString(),
+      },
     });
     this.realtime.emit({
       channel: 'message',
@@ -743,12 +796,17 @@ function toMessage(row: MessageRow, viewerId: string): DmMessage {
     body: row.body,
     mine: row.sender_user_id === viewerId,
     createdAt: iso(row.created_at),
+    readAt: row.read_at ? iso(row.read_at) : null,
   };
 }
 
-function encodeMessageCursor(row: MessageRow): string {
+function encodeMessageCursor(row: { created_at: Date | string; public_id: string }): string {
   return Buffer.from(
-    JSON.stringify({ v: CURSOR_VERSION, createdAt: iso(row.created_at), publicId: row.public_id }),
+    JSON.stringify({
+      v: CURSOR_VERSION,
+      createdAt: typeof row.created_at === 'string' ? row.created_at : iso(row.created_at),
+      publicId: row.public_id,
+    }),
   ).toString('base64url');
 }
 
@@ -760,7 +818,18 @@ function decodeMessageCursor(cursor?: string): { createdAt: string; publicId: st
       createdAt?: string;
       publicId?: string;
     };
-    if (parsed.v !== CURSOR_VERSION || !parsed.createdAt || !parsed.publicId) return null;
+    if (
+      parsed.v !== CURSOR_VERSION ||
+      !parsed.createdAt ||
+      !parsed.publicId ||
+      typeof parsed.createdAt !== 'string' ||
+      typeof parsed.publicId !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}(?:\d{3})?Z$/.test(parsed.createdAt) ||
+      !Number.isFinite(Date.parse(parsed.createdAt)) ||
+      new Date(parsed.createdAt).toISOString().slice(0, 23) !== parsed.createdAt.slice(0, 23) ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(parsed.publicId)
+    )
+      return null;
     return { createdAt: parsed.createdAt, publicId: parsed.publicId };
   } catch {
     return null;

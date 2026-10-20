@@ -1,5 +1,6 @@
 import {
   Body,
+  BadRequestException,
   Controller,
   Get,
   HttpCode,
@@ -19,6 +20,7 @@ import {
   dmMessagesQuerySchema,
   dmMessagesResponseSchema,
   dmOkResponseSchema,
+  markDmReadSchema,
   messageUnreadCountsSchema,
   sendDmMessageSchema,
 } from '@sosyospark/contracts';
@@ -132,11 +134,16 @@ export class MessagingController {
   @UseGuards(OriginGuard, SessionGuard, MemberAccountGuard)
   async read(
     @Param('publicId') publicId: string,
+    @Body() body: unknown,
     @CurrentAuth() auth: { user: { id: string } },
     @Res({ passthrough: true }) res: Response,
   ) {
     setNoStore(res);
-    return dmOkResponseSchema.parse(await this.messaging.markRead(auth.user.id, publicId));
+    const input = markDmReadSchema.safeParse(body ?? {});
+    if (!input.success) throw new BadRequestException('INVALID_READ_MARKER');
+    return dmOkResponseSchema.parse(
+      await this.messaging.markRead(auth.user.id, publicId, input.data.messagePublicId),
+    );
   }
 }
 
