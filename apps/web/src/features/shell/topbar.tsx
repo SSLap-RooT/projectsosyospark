@@ -10,8 +10,8 @@ import {
   IconMapPin,
   IconSearch,
   IconSettings,
-  IconSparkle,
   IconUser,
+  IconVerified,
 } from '../../components/icons';
 import { UserAvatar } from '../../components/ui';
 import { logout } from '../auth/api';
@@ -179,7 +179,7 @@ export function Topbar({
                   key: 'badges',
                   label: (
                     <span className="ss-cluster ss-cluster--tight">
-                      <IconSparkle size={18} />
+                      <IconVerified size={18} />
                       {messages.social.badgesTitle}
                     </span>
                   ),
