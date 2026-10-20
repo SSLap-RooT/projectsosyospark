@@ -292,7 +292,7 @@ try {
     await page.getByRole('button', { name: 'Rozetleri göster' }).click();
     await page.getByRole('heading', { name: 'SosyoSpark Muhabiri' }).waitFor();
     await page.screenshot({ path: join(artifacts, `badges-${width}.png`) });
-    await page.getByRole('button', { name: 'Kazandıklarım (1)' }).click();
+    await page.getByRole('button', { name: 'Kazandıklarım 1' }).click();
     assert.equal(await page.getByRole('heading', { name: 'SosyoSpark Muhabiri' }).count(), 0);
     assert(await page.getByRole('heading', { name: 'İlk etkinlik' }).isVisible());
     await page.getByLabel('Taslak dosyası').setInputFiles({

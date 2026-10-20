@@ -14,6 +14,7 @@ import {
   IconTag,
   IconUser,
   IconUsers,
+  IconVerified,
   type IconProps,
 } from '../../components/icons';
 import type { ReactElement } from 'react';
@@ -94,7 +95,7 @@ export const primaryNav: ShellNavItem[] = [
 
 export const secondaryNav: ShellNavItem[] = [
   { key: 'saved', Icon: IconBookmark, label: (m) => m.desktopNav.saved, routeKey: 'saved' },
-  { key: 'badges', Icon: IconSparkle, label: (m) => m.social.badgesTitle, routeKey: 'badges' },
+  { key: 'badges', Icon: IconVerified, label: (m) => m.social.badgesTitle, routeKey: 'badges' },
   {
     key: 'myShowcase',
     Icon: IconShoppingBag,

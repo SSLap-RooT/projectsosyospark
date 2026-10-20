@@ -34,8 +34,13 @@ describe('member badge catalogue', () => {
     render(<BadgesPage locale="tr" messages={getMessages('tr')} />);
     await screen.findByRole('heading', { name: 'SosyoSpark Muhabiri' });
     expect(screen.getAllByText('Nasıl kazanılır?')).toHaveLength(2);
+    expect(screen.getByText('2 rozetten 1 tanesini kazandın.')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Rozet koleksiyonun' })).toHaveAttribute(
+      'aria-valuenow',
+      '1',
+    );
     expect(screen.getByText('Henüz kazanılmadı')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Kazandıklarım (1)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kazandıklarım 1' }));
     expect(screen.getByRole('heading', { name: 'İlk etkinlik' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'SosyoSpark Muhabiri' })).not.toBeInTheDocument();
     expect(fetcher).toHaveBeenCalledWith(
