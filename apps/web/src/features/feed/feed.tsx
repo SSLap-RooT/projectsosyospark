@@ -1,5 +1,7 @@
 'use client';
 
+import { acquireRealtimeStream } from '../messages/realtime-stream';
+
 import {
   MAX_ACTIVE_STORIES,
   STORY_VIDEO_MAX_SECONDS,
@@ -130,7 +132,7 @@ export function FeedExperience({
 
   useEffect(() => {
     if (typeof EventSource === 'undefined') return undefined;
-    const stream = new EventSource('/api/v1/realtime/stream', { withCredentials: true });
+    const stream = acquireRealtimeStream();
     stream.addEventListener('stories.invalidated', () => {
       void loadStories(true);
     });

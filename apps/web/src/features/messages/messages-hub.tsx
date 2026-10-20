@@ -1,21 +1,16 @@
 'use client';
 
-import type { DmConversation, GroupChatRoom } from '@sosyospark/contracts';
+import type { GroupChatRoom } from '@sosyospark/contracts';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { formatRelative } from '../../components/format';
-import {
-  EmptyBlock,
-  InlineAlert,
-  Panel,
-  RowSkeleton,
-  TabNav,
-  UserAvatar,
-} from '../../components/ui';
-import { conversationPath, groupChatPath, messagesTabPath } from '../auth/routes';
+import { EmptyBlock, InlineAlert, Panel, RowSkeleton, TabNav } from '../../components/ui';
+import { groupChatPath, messagesTabPath } from '../auth/routes';
 import type { Locale } from '../locale';
 import { fetchGroupChatRooms } from '../groups/group-chat-api';
-import { fetchConversations, fetchUnreadCounts } from './dm-api';
+import { fetchUnreadCounts } from './dm-api';
+import { ConversationList } from './conversation-list';
+import { acquireRealtimeStream } from './realtime-stream';
 import { SystemMessageListPage } from './system-messages-pages';
 
 const copy = {
@@ -62,9 +57,30 @@ export function MessagesHubPage({
   const [counts, setCounts] = useState({ dm: 0, group: 0, system: 0 });
 
   useEffect(() => {
-    void fetchUnreadCounts()
-      .then((result) => setCounts({ dm: result.dm, group: result.group, system: result.system }))
-      .catch(() => undefined);
+    let mounted = true;
+    let generation = 0;
+    const refresh = () => {
+      const request = ++generation;
+      void fetchUnreadCounts({ force: true })
+        .then((result) => {
+          if (mounted && request === generation)
+            setCounts({ dm: result.dm, group: result.group, system: result.system });
+        })
+        .catch(() => undefined);
+    };
+    refresh();
+    const stream = typeof EventSource === 'undefined' ? null : acquireRealtimeStream();
+    for (const type of [
+      'message.created',
+      'group_chat.message.created',
+      'unread_count.updated',
+      'open',
+    ])
+      stream?.addEventListener(type, refresh);
+    return () => {
+      mounted = false;
+      stream?.close();
+    };
   }, [tab]);
 
   const tabs = [
@@ -97,81 +113,10 @@ export function MessagesHubPage({
         </div>
       </header>
       <TabNav items={tabs} label={t.title} />
-      {tab === 'dm' ? <DirectList locale={locale} /> : null}
+      {tab === 'dm' ? <ConversationList locale={locale} /> : null}
       {tab === 'groups' ? <GroupChatList locale={locale} /> : null}
       {tab === 'system' ? <SystemMessageListPage locale={locale} embedded /> : null}
     </div>
-  );
-}
-
-function DirectList({ locale }: { locale: Locale }) {
-  const t = copy[locale];
-  const [items, setItems] = useState<DmConversation[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      setItems(await fetchConversations());
-    } catch {
-      setError(t.error);
-      setItems([]);
-    }
-  }, [t.error]);
-
-  useEffect(() => {
-    void load();
-    if (typeof EventSource === 'undefined') return undefined;
-    const stream = new EventSource('/api/v1/realtime/stream', { withCredentials: true });
-    const refresh = () => void load();
-    stream.addEventListener('message.created', refresh);
-    stream.addEventListener('conversation.updated', refresh);
-    stream.addEventListener('unread_count.updated', refresh);
-    return () => stream.close();
-  }, [load]);
-
-  if (items === null) {
-    return (
-      <Panel>
-        <RowSkeleton count={4} />
-      </Panel>
-    );
-  }
-
-  return (
-    <>
-      {error ? <InlineAlert>{error}</InlineAlert> : null}
-      {items.length === 0 ? (
-        <EmptyBlock title={t.emptyDm} />
-      ) : (
-        <ul className="dm-list">
-          {items.map((item) => (
-            <li key={item.publicId}>
-              <Link className="dm-row" href={conversationPath(locale, item.publicId)}>
-                <UserAvatar
-                  name={item.peer.displayName}
-                  src={item.peer.avatar.avatarUrl}
-                  size="lg"
-                />
-                <span className="dm-row__main">
-                  <span className="dm-row__top">
-                    <strong>{item.peer.displayName}</strong>
-                    {item.lastMessageAt ? (
-                      <time>{formatRelative(item.lastMessageAt, locale)}</time>
-                    ) : null}
-                  </span>
-                  <span className="dm-row__preview">
-                    {item.lastMessagePreview ?? `@${item.peer.username}`}
-                  </span>
-                </span>
-                {item.unreadCount > 0 ? (
-                  <span className="dm-row__unread">{item.unreadCount}</span>
-                ) : null}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
   );
 }
 
@@ -192,7 +137,7 @@ function GroupChatList({ locale }: { locale: Locale }) {
   useEffect(() => {
     void load();
     if (typeof EventSource === 'undefined') return undefined;
-    const stream = new EventSource('/api/v1/realtime/stream', { withCredentials: true });
+    const stream = acquireRealtimeStream();
     stream.addEventListener('group_chat.message.created', () => void load());
     stream.addEventListener('unread_count.updated', () => void load());
     return () => stream.close();

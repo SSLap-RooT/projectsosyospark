@@ -967,6 +967,7 @@ export {
   dmOkResponseSchema,
   dmPeerSchema,
   messageUnreadCountsSchema,
+  markDmReadSchema,
   sendDmMessageSchema,
   type DmConversation,
   type DmMessage,

@@ -1,5 +1,7 @@
 'use client';
 
+import { acquireRealtimeStream } from '../messages/realtime-stream';
+
 import type { GroupChatMember, GroupChatMessage } from '@sosyospark/contracts';
 import { Button, Dialog, Drawer, StatusDot } from '@sosyospark/ui';
 import Link from 'next/link';
@@ -607,7 +609,7 @@ export function GroupChatRoomPage({
 
   useEffect(() => {
     if (typeof EventSource === 'undefined') return undefined;
-    const stream = new EventSource('/api/v1/realtime/stream', { withCredentials: true });
+    const stream = acquireRealtimeStream();
     const onCreated = (event: Event) => {
       const payload = (event as MessageEvent).data;
       try {

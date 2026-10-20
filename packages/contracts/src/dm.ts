@@ -14,6 +14,10 @@ export const sendDmMessageSchema = z
   })
   .strict();
 
+export const markDmReadSchema = z
+  .object({ messagePublicId: z.string().uuid().optional() })
+  .strict();
+
 export const dmMessagesQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(30),
   cursor: z.string().min(1).max(512).optional(),
@@ -21,7 +25,7 @@ export const dmMessagesQuerySchema = z.object({
 
 export const dmConversationsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
-  cursor: z.string().uuid().optional(),
+  cursor: z.string().min(1).max(512).optional(),
 });
 
 export const dmPeerSchema = z.object({
@@ -61,6 +65,7 @@ export const dmMessageSchema = z.object({
   body: z.string(),
   mine: z.boolean(),
   createdAt: z.string().datetime(),
+  readAt: z.string().datetime().nullable().optional(),
 });
 
 export const dmConversationResponseSchema = z.object({
@@ -69,7 +74,7 @@ export const dmConversationResponseSchema = z.object({
 
 export const dmConversationsResponseSchema = z.object({
   conversations: z.array(dmConversationSchema),
-  nextCursor: z.string().uuid().nullable(),
+  nextCursor: z.string().nullable(),
 });
 
 export const dmMessagesResponseSchema = z.object({
