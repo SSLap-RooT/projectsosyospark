@@ -316,9 +316,13 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
         badges={<ProfileBadgeRow locale={locale} messages={messages} badges={badges} />}
         tabs={<TabStrip label={m.title} items={tabItems} />}
         actions={
-          <>
+          <div className="profile__self-actions">
             <Link className="ss-button ss-button--sm" href="/pasaport">
-              Sosyal Pasaportu Gör
+              {locale === 'tr'
+                ? 'Sosyal Pasaport'
+                : locale === 'en'
+                  ? 'Social Passport'
+                  : 'Sozialpass'}
             </Link>
             <Link
               className="ss-button ss-button--primary ss-button--sm"
@@ -332,9 +336,9 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
               href={authPath(locale, 'security')}
             >
               <IconSettings size={16} />
-              {m.securityLink}
+              {messages.auth.securityLink}
             </Link>
-          </>
+          </div>
         }
       />
 

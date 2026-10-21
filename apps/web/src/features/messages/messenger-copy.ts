@@ -1,6 +1,7 @@
 export const messengerCopy = {
   tr: {
     title: 'Mesajlar',
+    back: 'Geri',
     search: 'Sohbetlerde ara',
     empty: 'Henüz sohbetin yok. Bir arkadaşının profilinden mesaj gönder.',
     noResults: 'Sohbet bulunamadı.',
@@ -22,6 +23,7 @@ export const messengerCopy = {
   },
   en: {
     title: 'Messages',
+    back: 'Back',
     search: 'Search conversations',
     empty: 'No conversations yet. Message a friend from their profile.',
     noResults: 'No conversations found.',
@@ -43,6 +45,7 @@ export const messengerCopy = {
   },
   de: {
     title: 'Nachrichten',
+    back: 'Zurück',
     search: 'Unterhaltungen durchsuchen',
     empty: 'Noch keine Chats. Schreibe einem Freund über sein Profil.',
     noResults: 'Keine Unterhaltungen gefunden.',

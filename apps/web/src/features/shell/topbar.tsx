@@ -3,7 +3,7 @@
 import { DropdownMenu } from '@sosyospark/ui';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   IconBell,
   IconLogout,
@@ -49,6 +49,7 @@ export interface TopbarProps {
   messageRevision?: number;
   onNotificationsChanged?: () => void;
   notificationsActive?: boolean;
+  mobileMenu?: ReactNode;
 }
 
 export function Topbar({
@@ -71,6 +72,7 @@ export function Topbar({
   messageRevision = 0,
   onNotificationsChanged = () => undefined,
   notificationsActive = false,
+  mobileMenu,
 }: TopbarProps) {
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
@@ -81,6 +83,7 @@ export function Topbar({
   return (
     <header className="app-topbar">
       <div className="app-topbar__inner">
+        {mobileMenu}
         <Link className="app-brand" href={homeHref}>
           <BrandMark className="app-brand__mark" title={messages.a11y.brandMark} />
           <span className="app-brand__name">{messages.brandName}</span>

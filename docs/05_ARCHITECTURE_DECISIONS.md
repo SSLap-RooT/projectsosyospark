@@ -103,6 +103,13 @@
 
 Belediye/üniversite kullanıcı platform rolü değildir. İşletme/grup yöneticiliği global enum değildir. Kontrol sırası: identity → sanction → platform → regional → org/group assignment → ownership → geo.
 
+21 Ekim 2026 uygulama açıklaması: Kullanıcı talebiyle il/ilçe başvurularının süper
+admin tarafından onaylanması, aynı transaction içinde ilgili kapsamda
+`province_admin` / `district_admin` atamasını da oluşturur. Grup sözcülüğü bu
+yetkiyi vermez. Başvuru ve doğrudan bölgesel atama yalnız süper admin tarafından
+yetkilendirilir; kapsam, kendi kendini atama ve geçmiş onayların kontrollü geçiş
+kuralları [bölgesel başvurular belgesinde](REGIONAL_APPLICATIONS_AND_MOBILE_UX.md) açıklanır.
+
 **Neden:** Rol yükseltme ve kapsam sızıntısını önlemek.
 
 **Alternatifler:** Tek birleşik role enum; FE-only hide.

@@ -754,30 +754,30 @@ export function ProfileHeader({
               {premium ? <StatusTag tone="premium">{messages.premiumRail.badge}</StatusTag> : null}
             </h1>
             <p className="profile__handle">@{username}</p>
-            <div className="profile__facts">
-              {location ? (
-                <span className="profile__fact profile__fact--location">
-                  <IconMapPin size={15} />
-                  {location.districtName} · {location.provinceName}
-                </span>
-              ) : null}
-              {typeof friendCount === 'number' ? (
-                <span className="profile__fact profile__fact--friends">
-                  <IconUsers size={15} />
-                  <strong>{friendCount}</strong> {messages.social.friendCount}
-                </span>
-              ) : null}
-              {memberSince ? (
-                <span className="profile__fact profile__fact--membership" suppressHydrationWarning>
-                  {messages.social.memberSince}: {formatDate(memberSince, locale)}
-                </span>
-              ) : null}
-              {socialContextLines(socialContext, messages.social).length > 0 ? (
-                <span className="profile__fact profile__fact--context">
-                  <SocialContextText context={socialContext} messages={messages} />
-                </span>
-              ) : null}
-            </div>
+          </div>
+          <div className="profile__facts">
+            {location ? (
+              <span className="profile__fact profile__fact--location">
+                <IconMapPin size={15} />
+                {location.districtName} · {location.provinceName}
+              </span>
+            ) : null}
+            {typeof friendCount === 'number' ? (
+              <span className="profile__fact profile__fact--friends">
+                <IconUsers size={15} />
+                <strong>{friendCount}</strong> {messages.social.friendCount}
+              </span>
+            ) : null}
+            {memberSince ? (
+              <span className="profile__fact profile__fact--membership" suppressHydrationWarning>
+                {messages.social.memberSince}: {formatDate(memberSince, locale)}
+              </span>
+            ) : null}
+            {socialContextLines(socialContext, messages.social).length > 0 ? (
+              <span className="profile__fact profile__fact--context">
+                <SocialContextText context={socialContext} messages={messages} />
+              </span>
+            ) : null}
           </div>
           {actions ? <div className="profile__actions">{actions}</div> : null}
         </div>
