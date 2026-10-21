@@ -1,7 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { PremiumEntitlementSummary, SessionUser } from '@sosyospark/contracts';
+import {
+  sessionResponseSchema,
+  type PremiumEntitlementSummary,
+  type SessionUser,
+} from '@sosyospark/contracts';
 import { useOnlinePresence } from './use-online-presence';
 import { ComposeProvider } from '../feed/compose-sheet';
 import { authPath } from '../auth/routes';
@@ -12,6 +16,7 @@ import { acquireRealtimeStream } from '../messages/realtime-stream';
 import { MessengerProvider } from '../messages/messenger-dock';
 import type { Locale, Messages } from '../locale';
 import { MobileBottomNav, type MobileNavKey } from './mobile-bottom-nav';
+import { MobileMenu } from './mobile-menu';
 import { RightRail } from './right-rail';
 import { SideNav } from './side-nav';
 import { Topbar, type TopbarUser } from './topbar';
@@ -91,6 +96,10 @@ export function ShellFrame({
   const [managesOrganization, setManagesOrganization] = useState(false);
   const [canAccessAuctions, setCanAccessAuctions] = useState(false);
 
+  useEffect(() => {
+    if (isAdminFromSession !== undefined) setIsAdmin(isAdminFromSession);
+  }, [isAdminFromSession]);
+
   const refreshNotificationCount = useCallback(
     (force = false) => {
       if (!authenticated) return;
@@ -117,6 +126,29 @@ export function ShellFrame({
   useEffect(() => {
     if (!authenticated) return undefined;
     let mounted = true;
+    let accessGeneration = 0;
+    let accessTimer: ReturnType<typeof setTimeout> | undefined;
+    const refreshAccess = () => {
+      const generation = ++accessGeneration;
+      void fetch('/api/v1/auth/session', {
+        headers: { Accept: 'application/json' },
+        credentials: 'include',
+        cache: 'no-store',
+      })
+        .then(async (response) => {
+          if (!response.ok) return;
+          const session = sessionResponseSchema.safeParse(await response.json());
+          if (mounted && generation === accessGeneration && session.success)
+            setIsAdmin(session.data.user.platformRole !== 'standard_user');
+        })
+        .catch(() => undefined);
+    };
+    const queueAccessRefresh = () => {
+      clearTimeout(accessTimer);
+      accessTimer = setTimeout(refreshAccess, 250);
+    };
+    refreshAccess();
+    window.addEventListener('focus', refreshAccess);
     refreshNotificationCount();
     refreshMessageCount();
     const refreshWhenVisible = () => {
@@ -129,24 +161,9 @@ export function ShellFrame({
       window.clearInterval(notificationPoll);
       window.removeEventListener('focus', refreshWhenVisible);
       window.removeEventListener(NOTIFICATION_COUNT_CHANGED, refreshWhenVisible);
+      window.removeEventListener('focus', refreshAccess);
+      clearTimeout(accessTimer);
     };
-
-    if (isAdminFromSession === undefined) {
-      /*
-       * Fallback only when the session payload has not yet exposed the platform
-       * role. Prefer the session flag so the admin entry does not depend on a
-       * dashboard round-trip.
-       */
-      void fetch('/api/v1/admin/dashboard', {
-        headers: { Accept: 'application/json' },
-        credentials: 'include',
-        cache: 'no-store',
-      })
-        .then((response) => {
-          if (mounted) setIsAdmin(response.ok);
-        })
-        .catch(() => undefined);
-    }
 
     /*
      * Organization management is only a real destination once the viewer owns or
@@ -171,6 +188,7 @@ export function ShellFrame({
       };
     const stream = acquireRealtimeStream();
     const onNotificationCreated = (event: Event) => {
+      queueAccessRefresh();
       try {
         const payload = JSON.parse(String((event as MessageEvent).data)) as {
           unreadCount?: unknown;
@@ -199,6 +217,7 @@ export function ShellFrame({
     stream.addEventListener('notification.created', onNotificationCreated);
     stream.addEventListener('notification.unread_count_invalidated', onNotificationInvalidated);
     stream.addEventListener('unread_count.updated', onMessage);
+    stream.addEventListener('unread_count.updated', queueAccessRefresh);
     stream.addEventListener('message.created', onMessage);
     stream.addEventListener('conversation.updated', onMessage);
     stream.addEventListener('open', () => {
@@ -239,6 +258,11 @@ export function ShellFrame({
         messageRevision={messageRevision}
         onNotificationsChanged={() => refreshNotificationCount(true)}
         notificationsActive={active === 'notifications'}
+        mobileMenu={
+          authenticated ? (
+            <MobileMenu locale={locale} messages={messages} active={active} isAdmin={isAdmin} />
+          ) : null
+        }
         {...(user !== undefined ? { user } : {})}
         {...(profileHref ? { profileHref } : {})}
         {...(settingsHref ? { settingsHref } : {})}

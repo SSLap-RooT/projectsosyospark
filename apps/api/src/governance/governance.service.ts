@@ -156,6 +156,7 @@ export class GovernanceService {
     this.assertAdmin(scope);
     const current = await this.governance.findApplicationForAdminByPublicId(publicId, scope);
     if (!current) throw notFound();
+    this.assertRegionalAssignmentAllowed(scope, current.role, current.userId);
     const assigned = await this.governance.approveApplication({
       publicId,
       adminUserId: scope.userId,
@@ -177,11 +178,14 @@ export class GovernanceService {
       recipientUserId: current.userId,
       templateKey: 'community_role_approved',
       subject: 'Yönetici başvurun onaylandı',
-      body: 'Topluluk yöneticisi başvurun incelendi ve onaylandı.',
+      body:
+        current.role === 'group_representative'
+          ? 'Grup sözcüsü başvurun incelendi ve onaylandı.'
+          : 'Yönetici başvurun onaylandı. Yönetim panelinden yalnız atandığın bölgeyi yönetebilirsin.',
       entityType: 'community_application',
       entityPublicId: publicId,
-      ctaLabel: 'Başvurularım',
-      ctaPath: '/yonetici-basvurulari',
+      ctaLabel: current.role === 'group_representative' ? 'Başvurularım' : 'Yönetim paneli',
+      ctaPath: current.role === 'group_representative' ? '/yonetici-basvurulari' : '/yonetim',
     });
     const updated = await this.governance.findApplicationForAdminByPublicId(publicId, scope);
     if (!updated) throw notFound();
@@ -239,6 +243,7 @@ export class GovernanceService {
 
   async adminAssign(scope: ViewerScope, input: AdminAssignCommunityRoleRequest): Promise<void> {
     this.assertAdmin(scope);
+    this.assertRegionalAssignmentAllowed(scope, input.role, input.userId);
     if (input.userId === scope.userId) {
       throw governanceError(
         'COMMUNITY_SELF_ASSIGN_FORBIDDEN',
@@ -305,6 +310,24 @@ export class GovernanceService {
 
   async pendingCount() {
     return this.governance.countPendingApplications();
+  }
+
+  private assertRegionalAssignmentAllowed(
+    scope: ViewerScope,
+    role: CommunityApplication['role'],
+    userId: string,
+  ) {
+    if (role === 'group_representative') return;
+    if (scope.platformRole !== 'super_admin') {
+      throw governanceError('SUPER_ADMIN_ONLY', HttpStatus.FORBIDDEN, 'Super admin required');
+    }
+    if (scope.userId === userId) {
+      throw governanceError(
+        'COMMUNITY_SELF_ASSIGN_FORBIDDEN',
+        HttpStatus.FORBIDDEN,
+        'Cannot self-assign',
+      );
+    }
   }
 
   private assertAdmin(scope: ViewerScope) {

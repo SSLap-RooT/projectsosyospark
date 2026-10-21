@@ -1,6 +1,6 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { HttpException, Inject, Injectable } from '@nestjs/common';
 import type { CommunityApplicationStatus, CommunityRole } from '@sosyospark/contracts';
-import type { DatabaseClient } from '@sosyospark/database';
+import type { DatabaseClient, TransactionSql } from '@sosyospark/database';
 import { auditScopeColumns } from '../common/audit-scope.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { DATABASE_CLIENT } from '../tokens.js';
@@ -286,6 +286,14 @@ export class GovernanceRepository {
         `
       )[0];
       if (!application || application.status !== 'pending') return null;
+      await this.assignRegionalRole(sql, {
+        userId: application.user_id,
+        adminUserId: params.adminUserId,
+        role: application.role,
+        provinceId: application.province_id,
+        districtId: application.district_id,
+        timestamp,
+      });
       await sql`
         update community_role_applications
         set status = 'approved',
@@ -372,6 +380,7 @@ export class GovernanceRepository {
   }) {
     const timestamp = params.now.toISOString();
     return this.database.sql.begin(async (sql) => {
+      await this.assignRegionalRole(sql, { ...params, timestamp });
       const assignment = (
         await sql<{ public_id: string }[]>`
           insert into community_role_assignments (
@@ -416,6 +425,54 @@ export class GovernanceRepository {
       }
       return assignment?.public_id ?? null;
     });
+  }
+
+  private async assignRegionalRole(
+    sql: TransactionSql,
+    params: {
+      userId: string;
+      adminUserId: string;
+      role: CommunityRole;
+      provinceId: string | null;
+      districtId: string | null;
+      timestamp: string;
+    },
+  ) {
+    if (params.role === 'group_representative') return;
+    if (params.userId === params.adminUserId) {
+      throw new HttpException({ code: 'COMMUNITY_SELF_ASSIGN_FORBIDDEN' }, 403);
+    }
+    const admins = await sql`
+      select pra.id from platform_role_assignments pra
+      join users u on u.id = pra.user_id and u.status = 'active'
+      where pra.user_id = ${params.adminUserId} and pra.role = 'super_admin'
+        and pra.active = true and pra.revoked_at is null
+      for share of pra, u
+    `;
+    if (!admins.length) throw new HttpException({ code: 'SUPER_ADMIN_ONLY' }, 403);
+    const users =
+      await sql`select id from users where id = ${params.userId} and status = 'active' for share`;
+    if (!users.length) throw new HttpException({ code: 'COMMUNITY_APPLY_FORBIDDEN' }, 403);
+    const regions = await sql`
+      select p.id from provinces p
+      where p.id = ${params.provinceId}
+        and (${params.role} = 'province_representative' or exists (
+          select 1 from districts d where d.id = ${params.districtId} and d.province_id = p.id
+        ))
+    `;
+    if (!regions.length) throw new HttpException({ code: 'COMMUNITY_SCOPE_MISMATCH' }, 400);
+    const platformRole =
+      params.role === 'province_representative' ? 'province_admin' : 'district_admin';
+    await sql`
+      insert into platform_role_assignments (
+        user_id, role, province_id, district_id, assigned_by_user_id, created_at
+      ) values (
+        ${params.userId}, ${platformRole}, ${params.provinceId},
+        ${params.role === 'province_representative' ? null : params.districtId},
+        ${params.adminUserId}, ${params.timestamp}
+      )
+      on conflict do nothing
+    `;
   }
 
   async listAssignments(userId: string) {

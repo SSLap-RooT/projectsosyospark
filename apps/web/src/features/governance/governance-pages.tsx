@@ -32,7 +32,7 @@ import {
 const copy = {
   tr: {
     title: 'Yönetici Başvuruları',
-    lead: 'Grup sözcüsü, il veya ilçe yöneticisi olmak için başvur. Roller onaydan sonra atanır; platform yöneticisi olunmaz.',
+    lead: 'Grup sözcüsü, il veya ilçe yöneticisi olmak için başvur. İl ve ilçe yönetim yetkileri yalnız süper admin onayıyla, başvurduğun bölge için atanır.',
     apply: 'Başvuru oluştur',
     mine: 'Başvurularım',
     role: 'Rol',
@@ -56,6 +56,7 @@ const copy = {
     unknownStatus: 'Bilinmeyen durum',
     error: 'Başvuru tamamlanamadı.',
     loadError: 'Başvurular yüklenemedi.',
+    submitted: 'Başvurun alındı ve incelemeye iletildi.',
     noGroup: 'Önce bir gruba katılmalısın.',
     roles: {
       group_representative: 'Grup Sözcüsü',
@@ -65,7 +66,7 @@ const copy = {
   },
   en: {
     title: 'Manager applications',
-    lead: 'Apply to become a group spokesperson or a district/province representative. Roles are assigned after review; this is not a platform admin role.',
+    lead: 'Apply to become a group spokesperson or a province/district manager. Regional management access requires super admin approval and is limited to the requested region.',
     apply: 'New application',
     mine: 'My applications',
     role: 'Role',
@@ -89,6 +90,7 @@ const copy = {
     unknownStatus: 'Unknown status',
     error: 'The application could not be completed.',
     loadError: 'Applications could not be loaded.',
+    submitted: 'Your application was received and submitted for review.',
     noGroup: 'Join a group first.',
     roles: {
       group_representative: 'Group spokesperson',
@@ -98,7 +100,7 @@ const copy = {
   },
   de: {
     title: 'Verwalterbewerbungen',
-    lead: 'Bewerbe dich als Gruppensprecher oder Bezirks-/Provinzvertreter. Rollen werden nach Prüfung vergeben; das ist keine Plattform-Admin-Rolle.',
+    lead: 'Bewirb dich als Gruppensprecher oder Provinz-/Bezirksverwalter. Regionale Verwaltungsrechte erfordern die Freigabe durch einen Super-Admin und gelten nur für die beantragte Region.',
     apply: 'Neue Bewerbung',
     mine: 'Meine Bewerbungen',
     role: 'Rolle',
@@ -122,6 +124,7 @@ const copy = {
     unknownStatus: 'Unbekannter Status',
     error: 'Die Bewerbung konnte nicht abgeschlossen werden.',
     loadError: 'Bewerbungen konnten nicht geladen werden.',
+    submitted: 'Deine Bewerbung wurde empfangen und zur Prüfung weitergeleitet.',
     noGroup: 'Tritt zuerst einer Gruppe bei.',
     roles: {
       group_representative: 'Gruppensprecher',
@@ -159,6 +162,7 @@ export function CommunityApplicationsPage({ locale }: { locale: Locale }) {
   const [role, setRole] = useState<CommunityRole>('group_representative');
   const [provinceId, setProvinceId] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function load() {
@@ -202,9 +206,11 @@ export function CommunityApplicationsPage({ locale }: { locale: Locale }) {
     if (busy) return;
     setBusy(true);
     setError(null);
-    const form = new FormData(event.currentTarget);
+    setSubmitted(false);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     try {
-      await createCommunityApplication({
+      const application = await createCommunityApplication({
         role,
         statement: String(form.get('statement') ?? ''),
         experience: String(form.get('experience') ?? '') || null,
@@ -216,8 +222,9 @@ export function CommunityApplicationsPage({ locale }: { locale: Locale }) {
           ? { provinceId, districtId: String(form.get('districtId') ?? '') }
           : {}),
       });
-      event.currentTarget.reset();
-      await load();
+      formElement.reset();
+      setApplications((current) => [application, ...(current ?? [])]);
+      setSubmitted(true);
     } catch {
       setError(t.error);
     } finally {
@@ -303,6 +310,7 @@ export function CommunityApplicationsPage({ locale }: { locale: Locale }) {
               <textarea className="ss-control" name="experience" rows={3} />
             </label>
             {error ? <InlineAlert>{error}</InlineAlert> : null}
+            {submitted ? <InlineAlert tone="success">{t.submitted}</InlineAlert> : null}
             <button
               className="ss-button ss-button--primary"
               type="submit"

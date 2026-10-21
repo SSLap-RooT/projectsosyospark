@@ -9,7 +9,16 @@ vi.mock('./dm-thread', () => ({
     <textarea aria-label={publicId} data-active={active} />
   ),
 }));
-vi.mock('./conversation-list', () => ({ ConversationList: () => <p>Sohbet listesi</p> }));
+vi.mock('./conversation-list', () => ({
+  ConversationList: ({ onSelect }: { onSelect: (item: unknown) => void }) => (
+    <>
+      <p>Sohbet listesi</p>
+      <button onClick={() => onSelect({ publicId: ids[0], peer: { displayName: 'Ada' } })}>
+        Ada ile sohbet
+      </button>
+    </>
+  ),
+}));
 const ids = [1, 2, 3].map((n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`);
 let desktop = true;
 function Controls() {
@@ -64,11 +73,29 @@ describe('desktop and mobile messenger', () => {
     expect(view.container.querySelectorAll('textarea[data-active="true"]')).toHaveLength(1);
   });
 
-  it('keeps mobile navigation as a full-page link and does not open desktop panels', () => {
+  it('opens the same messenger on mobile and preserves drafts across back and close', () => {
     desktop = false;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
     const view = mount();
-    fireEvent.click(screen.getByRole('button', { name: 'Aç 0' }));
-    expect(view.container.querySelectorAll('textarea')).toHaveLength(0);
+    const trigger = screen.getByRole('button', { name: 'Aç 0' });
+    trigger.focus();
+    fireEvent.click(trigger);
+    let dialog = screen.getByRole('dialog', { name: 'Mesajlar' });
+    const draft = within(dialog).getByRole('textbox');
+    fireEvent.change(draft, { target: { value: 'Mobil taslak' } });
+    expect(draft).toHaveAttribute('data-active', 'true');
+    expect(document.body.style.overflow).toBe('hidden');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Geri' }));
+    expect(draft).toHaveAttribute('data-active', 'false');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ada ile sohbet' }));
+    expect(draft).toHaveValue('Mobil taslak');
+    expect(draft).toHaveAttribute('data-active', 'true');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.body.style.overflow).not.toBe('hidden');
+    expect(trigger).toHaveFocus();
+    expect(view.container.querySelectorAll('textarea')).toHaveLength(1);
+
     const link = screen.getByRole('link', { name: 'Sohbet bağlantısı' });
     const click = new MouseEvent('click', { bubbles: true, cancelable: true });
     let intercepted = true;
@@ -82,8 +109,29 @@ describe('desktop and mobile messenger', () => {
       },
       { once: true },
     );
+    fireEvent(link, click);
+    expect(intercepted).toBe(true);
+    dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('textbox')).toHaveValue('Mobil taslak');
+  });
+
+  it('preserves modified clicks on mobile', () => {
+    desktop = false;
+    mount();
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+    const link = screen.getByRole('link', { name: 'Sohbet bağlantısı' });
+    let intercepted = true;
+    link.addEventListener(
+      'click',
+      (event) => {
+        intercepted = event.defaultPrevented;
+        event.preventDefault();
+      },
+      { once: true },
+    );
     link.dispatchEvent(click);
     expect(intercepted).toBe(false);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('opens a searchable list from the desktop launcher', () => {
