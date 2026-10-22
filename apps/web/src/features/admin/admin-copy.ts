@@ -96,6 +96,10 @@ export const copy = {
     errorReportClosed: 'Bu şikâyet zaten kapatılmış.',
     errorEventEnded: 'Etkinlik sona erdiği için bu işlem yapılamaz.',
     errorSuperAdminRequired: 'Bu işlem yalnız süper yönetici tarafından yapılabilir.',
+    errorSanctionSelf:
+      'Kendinize yaptırım uygulayamazsınız. Test için bölgenizdeki başka bir kullanıcıyı seçin.',
+    errorSanctionPrivileged:
+      'Süper yöneticiye yalnız başka bir süper yönetici yaptırım uygulayabilir.',
     errorLocationWait: 'Konum değişikliği 30 günlük bekleme kuralı dolmadan onaylanamaz.',
     errorLocationWaitDays: 'Kalan süre: {days} gün.',
     badgesLead: 'Kullanıcıların etkinlik ve topluluk katkılarıyla kazanacağı rozetleri yönetin.',
@@ -221,6 +225,8 @@ export const copy = {
     errorReportClosed: 'This report is already closed.',
     errorEventEnded: 'This action cannot be taken because the event has ended.',
     errorSuperAdminRequired: 'Only a super admin can perform this action.',
+    errorSanctionSelf: 'You cannot sanction yourself. Select another user in your region to test.',
+    errorSanctionPrivileged: 'Only a super admin can sanction another super admin.',
     errorLocationWait: 'The location change cannot be approved before the 30-day wait elapses.',
     errorLocationWaitDays: 'Time remaining: {days} days.',
     badgesLead: 'Manage the badges users earn through events and community contributions.',
@@ -345,6 +351,9 @@ export const copy = {
     errorReportClosed: 'Diese Meldung ist bereits geschlossen.',
     errorEventEnded: 'Diese Aktion ist nicht möglich, da die Veranstaltung beendet ist.',
     errorSuperAdminRequired: 'Diese Aktion kann nur ein Super-Admin ausführen.',
+    errorSanctionSelf:
+      'Du kannst dir selbst keine Sanktion erteilen. Wähle zum Testen einen anderen Nutzer deiner Region.',
+    errorSanctionPrivileged: 'Nur ein Super-Admin kann einen anderen Super-Admin sanktionieren.',
     errorLocationWait:
       'Die Standortänderung kann erst nach Ablauf der 30-tägigen Wartezeit freigegeben werden.',
     errorLocationWaitDays: 'Verbleibende Zeit: {days} Tage.',

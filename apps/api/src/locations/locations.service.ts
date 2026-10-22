@@ -93,6 +93,7 @@ export class LocationsService {
         if (!current) {
           throw locationError('LOCATION_REQUIRED', HttpStatus.CONFLICT, 'Location is required');
         }
+        assertLocationWaitElapsed(current.changedAt);
         if (current.provinceId === input.provinceId && current.districtId === input.districtId) {
           throw locationError(
             'LOCATION_CHANGE_REQUEST_SAME_LOCATION',
@@ -211,24 +212,7 @@ export class LocationsService {
         throw locationError('LOCATION_REQUIRED', HttpStatus.CONFLICT, 'User location is required');
       }
 
-      // 30 gün kuralı burada uygulanır: `PATCH /profile/location` yalnızca talebi kuyruklar,
-      // aktif konumu değiştiren tek yol bu onay adımıdır. Kural talep anında değil, değişimin
-      // fiilen gerçekleştiği anda uygulanır; aksi hâlde 30 gün dolmadan yapılan bir talep
-      // onaylandığında değişim gerçekleşmiş olurdu.
-      const nextChangeAt = nextLocationChangeAt(current.changedAt);
-      const remainingWaitMs = nextChangeAt.getTime() - Date.now();
-      if (remainingWaitMs > 0) {
-        throw locationError(
-          'LOCATION_CHANGE_WAIT_REQUIRED',
-          HttpStatus.CONFLICT,
-          'Location change wait period has not elapsed',
-          {
-            remainingWaitSeconds: Math.ceil(remainingWaitMs / 1000),
-            nextLocationChangeAt: nextChangeAt.toISOString(),
-            waitDays: Math.ceil(remainingWaitMs / (24 * 60 * 60 * 1000)),
-          },
-        );
-      }
+      assertLocationWaitElapsed(current.changedAt);
 
       const relationOk = await this.locations.assertDistrictInProvince(
         request.requestedProvinceId,
@@ -429,6 +413,23 @@ function isUniqueConstraintViolation(error: unknown): boolean {
 
 export function nextLocationChangeAt(changedAt: Date): Date {
   return new Date(changedAt.getTime() + LOCATION_CHANGE_WAIT_MS);
+}
+
+function assertLocationWaitElapsed(changedAt: Date) {
+  const nextChangeAt = nextLocationChangeAt(changedAt);
+  const remainingWaitMs = nextChangeAt.getTime() - Date.now();
+  if (remainingWaitMs > 0) {
+    throw locationError(
+      'LOCATION_CHANGE_WAIT_REQUIRED',
+      HttpStatus.CONFLICT,
+      'Location change wait period has not elapsed',
+      {
+        remainingWaitSeconds: Math.ceil(remainingWaitMs / 1000),
+        nextLocationChangeAt: nextChangeAt.toISOString(),
+        waitDays: Math.ceil(remainingWaitMs / (24 * 60 * 60 * 1000)),
+      },
+    );
+  }
 }
 
 export function toUserLocation(row: LocationRow, now: Date): UserLocation {

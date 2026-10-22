@@ -8,6 +8,7 @@ import {
   userLocationHistory,
   userLocations,
   userProfiles,
+  users,
   type Database,
   type DatabaseClient,
 } from '@sosyospark/database';
@@ -288,13 +289,18 @@ export class LocationsRepository {
     districtId: string;
     now: Date;
   }): Promise<void> {
+    const [user] = await params.tx
+      .select({ createdAt: users.createdAt })
+      .from(users)
+      .where(eq(users.id, params.userId));
+    if (!user) throw new Error('Location user was not found');
     await params.tx.insert(userLocations).values({
       userId: params.userId,
       provinceId: params.provinceId,
       districtId: params.districtId,
       isActive: true,
       selectedAt: params.now,
-      changedAt: params.now,
+      changedAt: user.createdAt,
       createdAt: params.now,
       updatedAt: params.now,
     });

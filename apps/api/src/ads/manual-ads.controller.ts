@@ -37,7 +37,9 @@ export class ManualAdsController {
   @Get('admin')
   @Header('Cache-Control', 'no-store')
   async list(@CurrentAuth() auth: { user: { id: string } }) {
-    return manualAdsResponseSchema.parse(await this.ads.list(auth.user.id));
+    return manualAdsResponseSchema.parse(
+      await this.ads.list(await this.locations.buildViewerScope(auth.user.id)),
+    );
   }
 
   @Get('admin/businesses')

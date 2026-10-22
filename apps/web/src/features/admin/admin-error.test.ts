@@ -13,6 +13,11 @@ import { adminErrorText, isStaleAdminError } from './admin-error';
 const tr = copy.tr;
 
 describe('adminErrorText', () => {
+  it.each(['tr', 'en', 'de'] as const)('explains self-sanction protection in %s', (locale) => {
+    expect(
+      adminErrorText(locale, new AdminApiError('SANCTION_SELF_FORBIDDEN', '', 403), 'fallback'),
+    ).toBe(copy[locale].errorSanctionSelf);
+  });
   it('translates the codes that previously collapsed into the generic message', () => {
     expect(
       adminErrorText(

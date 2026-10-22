@@ -26,14 +26,21 @@ export class ManualAdsService {
     @Inject(API_ENV) private readonly env: ApiEnv,
   ) {}
 
-  async list(userId: string) {
-    await requireSuperAdmin(this.database, userId);
+  async list(scope: ViewerScope) {
+    if (!['super_admin', 'province_admin', 'district_admin'].includes(scope.platformRole)) {
+      throw new HttpException({ code: 'ADMIN_FORBIDDEN' }, 403);
+    }
     const rows = await this.database.sql`
       select a.public_id as "publicId", p.public_id as "organizationProfilePublicId",
         coalesce(p.display_name, a.title) as "organizationName", a.title, a.body,
         a.target_scope as "targetScope", a.target_provinces as "targetProvinces",
+        a.province_id as "provinceId", a.district_id as "districtId",
+        coalesce(pr.name || coalesce(' / ' || d.name, ''), array_to_string(array(select name from provinces where a.target_provinces::jsonb ? slug order by name), ', '), '') as "regionLabel",
         a.target_url as "targetUrl", a.active, a.image_storage_key
       from manual_ads a left join organization_profiles p on p.id = a.organization_profile_id
+      left join provinces pr on pr.id = a.province_id
+      left join districts d on d.id = a.district_id
+      where ${this.adminScopeWhere(scope)}
       order by a.updated_at desc
     `;
     return {
@@ -65,27 +72,49 @@ export class ManualAdsService {
     const provinces = normalizeTargetProvinces(input.targetProvinces);
     return this.database.sql.begin(async (sql) => {
       let profileId: string | null = null;
+      let provinceId = input.targetScope === 'custom' ? null : (input.provinceId ?? null);
+      let districtId = input.targetScope === 'district' ? (input.districtId ?? null) : null;
       if (input.organizationProfilePublicId) {
         const [profile] = await sql`
-          select p.id from organization_profiles p join organizations o on o.id = p.organization_id
+          select p.id, p.province_id, p.district_id from organization_profiles p join organizations o on o.id = p.organization_id
           where p.public_id = ${input.organizationProfilePublicId} and p.status = 'active'
             and o.status = 'active' and o.type = 'business' for update of p for share of o
         `;
         if (!profile) throw new HttpException({ code: 'BUSINESS_PROFILE_NOT_ACTIVE' }, 400);
         profileId = profile.id as string;
+        if (input.targetScope !== 'custom') provinceId ??= profile.province_id as string;
+        if (input.targetScope === 'district') districtId ??= profile.district_id as string;
         // Serialize creation for the same advertiser; a business occupies at most one slot.
         const [duplicate] =
           await sql`select public_id from manual_ads where organization_profile_id = ${profile.id} and (${publicId ?? null}::uuid is null or public_id <> ${publicId ?? null}::uuid)`;
         if (duplicate) throw new HttpException({ code: 'AD_BUSINESS_ALREADY_EXISTS' }, 409);
       }
+      if (input.targetScope !== 'custom') {
+        const [region] = await sql`
+          select p.id from provinces p
+          where p.id = ${provinceId} and (
+            ${input.targetScope} = 'province' or exists (
+              select 1 from districts d where d.id = ${districtId} and d.province_id = p.id
+            )
+          )
+        `;
+        if (!region) throw new HttpException({ code: 'LOCATION_RELATION_INVALID' }, 400);
+      } else {
+        const [regions] = await sql`
+          select count(*)::int as count from provinces where slug = any(${provinces}::text[])
+        `;
+        if (regions?.count !== provinces.length)
+          throw new HttpException({ code: 'LOCATION_RELATION_INVALID' }, 400);
+      }
       const [ad] = publicId
         ? await sql`update manual_ads set organization_profile_id = ${profileId}, title = ${input.title},
             body = ${input.body}, target_scope = ${input.targetScope},
+            province_id = ${provinceId}, district_id = ${districtId},
             target_provinces = ${JSON.stringify(provinces)}::jsonb, target_url = ${input.targetUrl ?? null},
             active = ${input.active}, updated_at = now()
             where public_id = ${publicId} returning public_id`
-        : await sql`insert into manual_ads(organization_profile_id, title, body, target_scope, target_provinces, target_url, active)
-            values (${profileId}, ${input.title}, ${input.body}, ${input.targetScope}, ${JSON.stringify(provinces)}::jsonb, ${input.targetUrl ?? null}, ${input.active}) returning public_id`;
+        : await sql`insert into manual_ads(organization_profile_id, title, body, target_scope, province_id, district_id, target_provinces, target_url, active)
+            values (${profileId}, ${input.title}, ${input.body}, ${input.targetScope}, ${provinceId}, ${districtId}, ${JSON.stringify(provinces)}::jsonb, ${input.targetUrl ?? null}, ${input.active}) returning public_id`;
       if (!ad) throw new HttpException({ code: 'AD_NOT_FOUND' }, 404);
       await sql`insert into admin_audit_events(actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
         values (${userId}, 'manual_ad.save', 'manual_ad', ${ad.public_id}, ${JSON.stringify({ active: input.active, targetScope: input.targetScope })}::jsonb, ${auditScopeColumns(sql, userId)})`;
@@ -166,12 +195,13 @@ export class ManualAdsService {
       left join organization_profiles p on p.id = a.organization_profile_id
       left join organizations o on o.id = p.organization_id
       where a.public_id = ${publicId} and (
-        ${scope.platformRole} = 'super_admin' or (
-          a.active and (p.id is null or (
-            p.status = 'active' and o.status = 'active'
-            and p.province_id = ${scope.provinceId}
-            and (a.target_scope = 'province' or p.district_id = ${scope.districtId})
-          ))
+        ${this.adminScopeWhere(scope)} or (
+          a.active and (p.id is null or (p.status = 'active' and o.status = 'active' and o.type = 'business'))
+          and (
+            (a.target_scope = 'province' and a.province_id = ${scope.provinceId})
+            or (a.target_scope = 'district' and a.province_id = ${scope.provinceId} and a.district_id = ${scope.districtId})
+            or (a.target_scope = 'custom' and a.target_provinces::jsonb ? ${scope.provinceSlug})
+          )
         )
       )
     `;
@@ -180,5 +210,20 @@ export class ManualAdsService {
       : ad?.image_storage_key;
     if (!key) throw new HttpException({ code: 'AD_NOT_FOUND' }, 404);
     return this.storage.getObject(key);
+  }
+
+  private adminScopeWhere(scope: ViewerScope) {
+    return this.database.sql`(
+      ${scope.platformRole} = 'super_admin'
+      or (${scope.platformRole} = 'province_admin' and (
+        a.province_id = ${scope.adminProvinceId}
+        or (a.target_scope = 'custom' and exists (
+          select 1 from provinces pr where pr.id = ${scope.adminProvinceId}
+            and a.target_provinces::jsonb ? pr.slug
+        ))
+      ))
+      or (${scope.platformRole} = 'district_admin' and a.target_scope = 'district'
+        and a.province_id = ${scope.adminProvinceId} and a.district_id = ${scope.adminDistrictId})
+    )`;
   }
 }

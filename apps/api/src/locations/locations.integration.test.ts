@@ -171,7 +171,9 @@ describe('API locations integration', () => {
   it('queues a location change for review without changing the active location', async () => {
     const agent = request.agent(created.app.getHttpServer());
     const body = registerBody();
-    await registerMember(created, agent, body, nextAuthIp());
+    const registered = await registerMember(created, agent, body, nextAuthIp());
+    await created.db
+      .sql`update users set created_at = now() - interval '31 days' where id = ${registered.body.user.id}`;
     const first = await agent
       .post('/api/v1/profile/location')
       .set('Origin', ORIGIN)
@@ -230,14 +232,24 @@ describe('API locations integration', () => {
     const admin = await signInSuperAdmin(created, antalyaProvinceId, muratpasaDistrictId);
     const agent = request.agent(created.app.getHttpServer());
     const body = registerBody();
-    await registerMember(created, agent, body, nextAuthIp());
+    const registered = await registerMember(created, agent, body, nextAuthIp());
 
     await agent
       .post('/api/v1/profile/location')
       .set('Origin', ORIGIN)
       .send({ provinceId: antalyaProvinceId, districtId: muratpasaDistrictId });
 
-    // Talep açmak serbesttir; aktif konum değişmez.
+    const denied = await agent
+      .patch('/api/v1/profile/location')
+      .set('Origin', ORIGIN)
+      .send({ provinceId: antalyaProvinceId, districtId: kepezDistrictId });
+    expect(denied.status).toBe(409);
+    expect(denied.body.code).toBe('LOCATION_CHANGE_WAIT_REQUIRED');
+    expect(denied.body.details.waitDays).toBe(30);
+    expect((await agent.get('/api/v1/profile/location/change-request')).body.request).toBeNull();
+
+    await created.db
+      .sql`update user_locations set changed_at = now() - interval '31 days' where user_id = ${registered.body.user.id}`;
     const requested = await agent
       .patch('/api/v1/profile/location')
       .set('Origin', ORIGIN)
@@ -245,7 +257,8 @@ describe('API locations integration', () => {
     expect(requested.status).toBe(200);
     expect(requested.body.request.status).toBe('pending');
 
-    // Değişimi fiilen gerçekleştiren adım budur ve 30 gün dolmadan reddedilir.
+    await created.db
+      .sql`update user_locations set changed_at = now() where user_id = ${registered.body.user.id}`;
     const approved = await admin
       .post(`/api/v1/admin/location-change-requests/${requested.body.request.id}/approve`)
       .set('Origin', ORIGIN);
@@ -299,5 +312,12 @@ describe('API locations integration', () => {
     `;
     expect(counts[0]?.active_count).toBe(1);
     expect(counts[0]?.history_count).toBe(2);
+    const tooSoon = await agent
+      .patch('/api/v1/profile/location')
+      .set('Origin', ORIGIN)
+      .send({ provinceId: antalyaProvinceId, districtId: kepezDistrictId });
+    expect(tooSoon.status).toBe(409);
+    expect(tooSoon.body.code).toBe('LOCATION_CHANGE_WAIT_REQUIRED');
+    expect(tooSoon.body.details.waitDays).toBe(30);
   });
 });

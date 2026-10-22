@@ -4151,6 +4151,8 @@ export const manualAds = pgTable(
     title: varchar('title', { length: 120 }).notNull(),
     body: varchar('body', { length: 500 }).notNull(),
     targetScope: varchar('target_scope', { length: 16 }).notNull(),
+    provinceId: uuid('province_id').references(() => provinces.id, { onDelete: 'restrict' }),
+    districtId: uuid('district_id').references(() => districts.id, { onDelete: 'restrict' }),
     targetProvinces: jsonb('target_provinces').$type<string[]>().notNull().default([]),
     targetUrl: varchar('target_url', { length: 1000 }),
     active: boolean('active').notNull().default(false),
@@ -4160,6 +4162,7 @@ export const manualAds = pgTable(
   },
   (table) => [
     index('manual_ads_business_idx').on(table.organizationProfileId),
+    index('manual_ads_region_idx').on(table.targetScope, table.provinceId, table.districtId),
     check(
       'manual_ads_target_scope_check',
       sql`${table.targetScope} in ('province', 'district', 'custom')`,

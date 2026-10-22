@@ -32,7 +32,7 @@ describe('platform support contracts', () => {
     expect(contactRequestSchema.safeParse({ ...input, topic: 'unknown' }).success).toBe(false);
     expect(contactRequestSchema.safeParse({ ...input, body: '   ' }).success).toBe(false);
   });
-  it('does not accept client-supplied prices or geographic IDs for manual ads', () => {
+  it('accepts explicit ad regions but rejects prices and districts on province ads', () => {
     const input = {
       organizationProfilePublicId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       title: 'Business ad',
@@ -45,6 +45,13 @@ describe('platform support contracts', () => {
     expect(
       manualAdInputSchema.safeParse({ ...input, provinceId: input.organizationProfilePublicId })
         .success,
+    ).toBe(true);
+    expect(
+      manualAdInputSchema.safeParse({
+        ...input,
+        targetScope: 'province',
+        districtId: input.organizationProfilePublicId,
+      }).success,
     ).toBe(false);
   });
   it('allows external ads without a business when a target URL is set', () => {

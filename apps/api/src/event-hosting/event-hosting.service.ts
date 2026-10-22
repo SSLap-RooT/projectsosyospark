@@ -288,7 +288,7 @@ export class EventHostingService {
       this.assertHostingEventSupported(event);
       this.assertRoundManager(scope, event);
       if (input.mode === 'sealed_hosting_bid') {
-        this.assertSuperAdmin(scope);
+        this.assertAdminInScope(scope, event);
         if (
           !Number.isInteger(input.requiredParticipationCredits) ||
           (input.requiredParticipationCredits ?? 0) <= 0
@@ -483,7 +483,6 @@ export class EventHostingService {
     const notices = await this.database.sql.begin(async (sql) => {
       const round = await this.requireRound(sql, roundPublicId, scope.userId, true);
       this.assertAdminInScope(scope, this.eventFromRound(round));
-      if (round.mode === 'sealed_hosting_bid') this.assertSuperAdmin(scope);
       if (
         round.approvalStatus !== 'pending_approval' ||
         !['draft', 'open', 'closed', 'payment_defaulted'].includes(round.status)
@@ -558,10 +557,10 @@ export class EventHostingService {
     roundPublicId: string,
     input: { closesAt: string; reason: string },
   ) {
-    this.assertSuperAdmin(scope);
+    this.assertPlatformAdmin(scope);
     await this.database.sql.begin(async (sql) => {
       const round = await this.requireRound(sql, roundPublicId, scope.userId, true);
-      this.assertRoundManager(scope, this.eventFromRound(round));
+      this.assertAdminInScope(scope, this.eventFromRound(round));
       const [reopening] = await sql`select participation_round from event_auctions
         where id = ${round.id} and financial_model = 'participation_credits'
           and participation_round > 1 and selected_bid_id is null`;
@@ -1904,7 +1903,7 @@ export class EventHostingService {
     }
     const base = await this.toRound(this.database.sql, round, canManage);
     if (includeAllOffers && canManage) {
-      if (round.mode === 'sealed_hosting_bid' && scope.platformRole !== 'super_admin') {
+      if (round.mode === 'sealed_hosting_bid' && !this.canAdminInScope(scope, event)) {
         return { ...base, sealedBidsHidden: true };
       }
       if (round.mode === 'sealed_hosting_bid') {
@@ -2089,9 +2088,11 @@ export class EventHostingService {
     );
   }
 
-  async getManagedRound(scope: ViewerScope, roundPublicId: string) {
-    const round = await this.getRound(scope, roundPublicId, true);
+  async getManagedRound(scope: ViewerScope, roundPublicId: string, adminOnly = false) {
     const row = await this.requireRound(this.database.sql, roundPublicId, scope.userId);
+    if (adminOnly) this.assertAdminInScope(scope, this.eventFromRound(row));
+    else this.assertRoundManager(scope, this.eventFromRound(row));
+    const round = await this.getRound(scope, roundPublicId, true);
     return { ...round, assignment: await this.latestAssignmentForRound(row.id) };
   }
 

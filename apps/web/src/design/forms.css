@@ -260,20 +260,18 @@
 }
 
 .location-combobox__popover {
-  position: absolute;
-  z-index: 60;
-  inset-inline: 0;
-  top: calc(100% + 0.35rem);
+  position: fixed;
+  z-index: 1100;
+  box-sizing: border-box;
   border: 1px solid var(--ss-color-border-strong);
   border-radius: var(--ss-radius-md);
   background: var(--ss-color-bg-surface);
   box-shadow: var(--ss-shadow-lg);
-  overflow: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .location-combobox__list {
-  max-height: min(18rem, 45dvh);
-  overflow-y: auto;
   display: grid;
   padding: 0.3rem;
 }

@@ -3,8 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { supportRequest } from '../support/support-api';
 import { AdminAdsPage } from './admin-manual-ads';
+import { AdminRoleProvider } from '../admin/admin-role';
+import { listProvinces } from '../auth/api';
 
 vi.mock('../support/support-api', () => ({ supportRequest: vi.fn() }));
+vi.mock('../auth/api', () => ({ listProvinces: vi.fn(), listDistricts: vi.fn() }));
 const businessId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const adId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const ad = {
@@ -20,6 +23,7 @@ const ad = {
 
 describe('manual ad management', () => {
   beforeEach(() => {
+    vi.mocked(listProvinces).mockResolvedValue({ provinces: [] });
     vi.mocked(supportRequest).mockReset();
     vi.mocked(supportRequest).mockImplementation(async (path, body) => {
       if (body) return { publicId: adId };
@@ -34,7 +38,11 @@ describe('manual ad management', () => {
   });
 
   it('edits content and publication status without purchase or price fields', async () => {
-    render(<AdminAdsPage locale="tr" />);
+    render(
+      <AdminRoleProvider role="super_admin">
+        <AdminAdsPage locale="tr" />
+      </AdminRoleProvider>,
+    );
     const actor = userEvent.setup();
     await actor.click(await screen.findByRole('button', { name: 'Düzenle' }));
     expect(screen.getByLabelText('Reklam başlığı')).toHaveValue('Coffee offer');
@@ -62,7 +70,11 @@ describe('manual ad management', () => {
   });
 
   it('preserves edits and does not report success when saving fails', async () => {
-    render(<AdminAdsPage locale="tr" />);
+    render(
+      <AdminRoleProvider role="super_admin">
+        <AdminAdsPage locale="tr" />
+      </AdminRoleProvider>,
+    );
     const actor = userEvent.setup();
     await actor.click(await screen.findByRole('button', { name: 'Düzenle' }));
     vi.mocked(supportRequest).mockRejectedValueOnce(new Error('Save failed'));
@@ -78,7 +90,11 @@ describe('manual ad management', () => {
       vi.mocked(supportRequest).mockImplementation(async (path) =>
         path.endsWith('/businesses') ? payload : { ads: [ad] },
       );
-      render(<AdminAdsPage locale="tr" />);
+      render(
+        <AdminRoleProvider role="super_admin">
+          <AdminAdsPage locale="tr" />
+        </AdminRoleProvider>,
+      );
       const actor = userEvent.setup();
       await screen.findByText(/Reklam listesi yüklenemedi/);
       expect(screen.getByRole('button', { name: 'Yeni reklam' })).toBeDisabled();
@@ -90,6 +106,23 @@ describe('manual ad management', () => {
       expect(await screen.findByText('Henüz kayıt yok.')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Yeni reklam' })).toBeEnabled();
       expect(screen.queryByText(/Reklam listesi yüklenemedi/)).not.toBeInTheDocument();
+    },
+  );
+
+  it.each(['province_admin', 'district_admin'] as const)(
+    'keeps %s ads read only without loading advertiser controls',
+    async (role) => {
+      render(
+        <AdminRoleProvider role={role}>
+          <AdminAdsPage locale="tr" />
+        </AdminRoleProvider>,
+      );
+      await screen.findByRole('heading', { name: ad.title });
+      expect(screen.queryByRole('button', { name: 'Yeni reklam' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Düzenle' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reklamı sil' })).not.toBeInTheDocument();
+      expect(supportRequest).toHaveBeenCalledTimes(1);
+      expect(supportRequest).toHaveBeenCalledWith('manual-ads/admin');
     },
   );
 });

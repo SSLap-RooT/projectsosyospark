@@ -18,6 +18,7 @@ import {
   listProvinces,
 } from './api';
 import { LocationCombobox } from './location-combobox';
+import { InlineAlert } from '../../components/ui';
 
 export interface LocationSettingsProps {
   locale: Locale;
@@ -40,6 +41,13 @@ export function LocationSettings({ locale, messages, initialLocation }: Location
   const [cancelling, setCancelling] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [nextChangeAt, setNextChangeAt] = useState(initialLocation?.nextLocationChangeAt ?? null);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -107,10 +115,16 @@ export function LocationSettings({ locale, messages, initialLocation }: Location
     () => districts.map((district) => ({ value: district.id, label: district.name })),
     [districts],
   );
-  const formDisabled = requestLoading || pendingRequest !== null || !initialLocation;
+  const waitDays = nextChangeAt
+    ? Math.max(0, Math.ceil((new Date(nextChangeAt).getTime() - now) / 86_400_000))
+    : 0;
+  const waitText = m.waitWarning.replace('{days}', String(waitDays));
+  const formDisabled =
+    requestLoading || pendingRequest !== null || !initialLocation || waitDays > 0;
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (formDisabled || saving) return;
     if (!provinceId || !districtId) {
       setError(formMessages.saveError);
       return;
@@ -124,7 +138,15 @@ export function LocationSettings({ locale, messages, initialLocation }: Location
       setPendingRequest(response.request);
       setNotice(m.success);
     } catch (err) {
-      if (err instanceof AuthApiError && err.code === 'LOCATION_CHANGE_REQUEST_PENDING') {
+      if (err instanceof AuthApiError && err.code === 'LOCATION_CHANGE_WAIT_REQUIRED') {
+        const next = err.details?.nextLocationChangeAt;
+        if (typeof next === 'string') setNextChangeAt(next);
+        setNow(Date.now());
+        const days = err.details?.waitDays;
+        setError(
+          m.waitWarning.replace('{days}', String(typeof days === 'number' ? days : waitDays)),
+        );
+      } else if (err instanceof AuthApiError && err.code === 'LOCATION_CHANGE_REQUEST_PENDING') {
         setError(m.pendingError);
       } else if (
         err instanceof AuthApiError &&
@@ -174,6 +196,7 @@ export function LocationSettings({ locale, messages, initialLocation }: Location
       </section>
 
       <p className="auth-profile__summary">{m.policyNote}</p>
+      {waitDays > 0 ? <InlineAlert tone="warning">{waitText}</InlineAlert> : null}
 
       {pendingRequest ? (
         <section className="auth-profile__section">
@@ -234,7 +257,7 @@ export function LocationSettings({ locale, messages, initialLocation }: Location
           options={districtOptions}
           value={districtId}
           onValueChange={setDistrictId}
-          placeholder={formMessages.districtPlaceholder}
+          placeholder={provinceId ? formMessages.districtLabel : formMessages.districtPlaceholder}
           disabled={!provinceId || districtsLoading || saving || formDisabled}
           required
         />

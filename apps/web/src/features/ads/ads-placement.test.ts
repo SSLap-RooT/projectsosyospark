@@ -8,14 +8,18 @@ import {
   uniqueSponsoredAds,
 } from './ads-placement';
 
-function ad(publicId: string, title = publicId): SponsoredFeedItem {
+function ad(
+  publicId: string,
+  title = publicId,
+  targetScope: 'province' | 'district' = 'district',
+): SponsoredFeedItem {
   return {
     type: 'sponsored',
     publicId,
     title,
     body: 'body',
     labelKey: 'sponsored',
-    targetScope: 'district',
+    targetScope,
     imageUrl: `/api/v1/ads/${publicId}/image`,
     imageMobileUrl: `/api/v1/ads/${publicId}/image?variant=mobile`,
     organizationName: `Org ${title}`,
@@ -35,7 +39,7 @@ describe('uniqueSponsoredAds', () => {
 });
 
 describe('fillRailAdSlots', () => {
-  const first = ad('11111111-1111-4111-8111-111111111111', 'one');
+  const first = ad('11111111-1111-4111-8111-111111111111', 'one', 'province');
   const second = ad('22222222-2222-4222-8222-222222222222', 'two');
 
   it('keeps two contact slots for every user when no eligible ads exist', () => {
@@ -55,13 +59,24 @@ describe('fillRailAdSlots', () => {
       { kind: 'ad', ad: second },
     ]);
   });
+
+  it('does not use province ads as a fallback for an empty district slot', () => {
+    expect(fillRailAdSlots([first, { ...first, publicId: 'another-province-ad' }])).toEqual([
+      { kind: 'ad', ad: first },
+      { kind: 'preview', slot: 2 },
+    ]);
+    expect(fillRailAdSlots([second])).toEqual([
+      { kind: 'preview', slot: 1 },
+      { kind: 'ad', ad: second },
+    ]);
+  });
 });
 
 describe('interleaveFeedAds', () => {
   it('places two unique ads after the second and sixth organic items', () => {
     const items = Array.from({ length: 8 }, (_, index) => ({ id: index + 1 }));
     const ads = [
-      ad('11111111-1111-4111-8111-111111111111', 'one'),
+      ad('11111111-1111-4111-8111-111111111111', 'one', 'province'),
       ad('22222222-2222-4222-8222-222222222222', 'two'),
     ];
     const result = interleaveFeedAds(items, fillRailAdSlots(ads));
@@ -72,7 +87,7 @@ describe('interleaveFeedAds', () => {
 
   it('appends remaining ads when the feed is shorter than the later slot', () => {
     const ads = [
-      ad('11111111-1111-4111-8111-111111111111', 'one'),
+      ad('11111111-1111-4111-8111-111111111111', 'one', 'province'),
       ad('22222222-2222-4222-8222-222222222222', 'two'),
     ];
     const result = interleaveFeedAds([{ id: 1 }], fillRailAdSlots(ads));

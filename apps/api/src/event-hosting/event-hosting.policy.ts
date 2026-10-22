@@ -160,7 +160,7 @@ export function canSelectHostingWinner(input: {
   isAdminInScope: boolean;
   isSuperAdmin: boolean;
 }): boolean {
-  if (input.mode === 'sealed_hosting_bid') return input.isSuperAdmin;
+  if (input.mode === 'sealed_hosting_bid') return input.isAdminInScope;
   if (
     input.organizerType === 'group' &&
     ['owner', 'admin', 'group_representative'].includes(input.groupRole ?? '')

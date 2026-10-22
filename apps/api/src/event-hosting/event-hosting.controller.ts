@@ -507,7 +507,7 @@ export class AdminEventHostingController {
   ) {
     setNoStore(res);
     const scope = await this.locations.buildViewerScope(auth.user.id);
-    return { round: await this.hosting.getManagedRound(scope, roundPublicId) };
+    return { round: await this.hosting.getManagedRound(scope, roundPublicId, true) };
   }
 
   @Post('assignments/:assignmentPublicId/cancel')
