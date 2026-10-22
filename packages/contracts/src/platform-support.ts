@@ -14,12 +14,23 @@ const manualAdInputBaseSchema = z.object({
   title: z.string().trim().min(3).max(120),
   body: z.string().trim().min(3).max(500),
   targetScope: z.enum(['province', 'district', 'custom']),
+  provinceId: z.string().uuid().nullable().optional(),
+  districtId: z.string().uuid().nullable().optional(),
   targetProvinces: z.array(z.string().trim().min(1).max(120)).max(81).default([]),
   targetUrl: manualAdTargetUrlSchema.nullable().optional(),
   active: z.boolean(),
 });
 
 export const manualAdInputSchema = manualAdInputBaseSchema.strict().superRefine((value, ctx) => {
+  if (value.targetScope !== 'custom' && !value.organizationProfilePublicId && !value.provinceId) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'AD_PROVINCE_REQUIRED' });
+  }
+  if (value.targetScope === 'district' && !value.organizationProfilePublicId && !value.districtId) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'AD_DISTRICT_REQUIRED' });
+  }
+  if (value.targetScope !== 'district' && value.districtId) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'AD_DISTRICT_NOT_ALLOWED' });
+  }
   if (value.targetScope === 'custom' && value.targetProvinces.length === 0) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'TARGET_PROVINCES_REQUIRED' });
   }
@@ -31,6 +42,7 @@ export const manualAdSchema = manualAdInputBaseSchema.extend({
   publicId: z.string().uuid(),
   organizationName: z.string(),
   imageUrl: z.string().nullable(),
+  regionLabel: z.string().optional(),
 });
 export const manualAdsResponseSchema = z.object({ ads: z.array(manualAdSchema) });
 export const adBusinessesResponseSchema = z.object({

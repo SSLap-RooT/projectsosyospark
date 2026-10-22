@@ -70,7 +70,7 @@ describe('authoritative business eligibility', () => {
 });
 
 describe('winner authorization', () => {
-  it('allows group owner/manager for hosting offers but reserves sealed bids for super admin', () => {
+  it('allows group managers for offers and regional admins for sealed bids in their scope', () => {
     expect(
       canSelectHostingWinner({
         mode: 'hosting_offers',
@@ -80,6 +80,24 @@ describe('winner authorization', () => {
         isSuperAdmin: false,
       }),
     ).toBe(true);
+    expect(
+      canSelectHostingWinner({
+        mode: 'sealed_hosting_bid',
+        organizerType: 'platform_admin',
+        groupRole: null,
+        isAdminInScope: true,
+        isSuperAdmin: false,
+      }),
+    ).toBe(true);
+    expect(
+      canSelectHostingWinner({
+        mode: 'sealed_hosting_bid',
+        organizerType: 'platform_admin',
+        groupRole: null,
+        isAdminInScope: false,
+        isSuperAdmin: false,
+      }),
+    ).toBe(false);
     expect(
       canSelectHostingWinner({
         mode: 'sealed_hosting_bid',

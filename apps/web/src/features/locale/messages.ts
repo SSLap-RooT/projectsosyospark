@@ -557,6 +557,7 @@ export interface Messages {
   };
   locationSettings: {
     title: string;
+    waitWarning: string;
     lead: string;
     currentTitle: string;
     empty: string;
@@ -1300,6 +1301,7 @@ const tr: Messages = {
   },
   locationSettings: {
     title: 'Konum',
+    waitWarning: 'Konum değişikliği için 30 günlük bekleme kuralı vardır. Kalan gün: {days}.',
     lead: 'Yerel akışınızın il ve ilçe kapsamını buradan görebilirsiniz.',
     currentTitle: 'Mevcut Konum',
     empty: 'Henüz konum seçilmedi.',
@@ -2172,6 +2174,7 @@ const en: Messages = {
   },
   locationSettings: {
     title: 'Location',
+    waitWarning: 'Location changes require a 30-day waiting period. Days remaining: {days}.',
     lead: 'See the province and district used for your local feed.',
     currentTitle: 'Current Location',
     empty: 'No location selected yet.',
@@ -3046,6 +3049,8 @@ const de: Messages = {
   },
   locationSettings: {
     title: 'Standort',
+    waitWarning:
+      'Für Standortänderungen gilt eine Wartezeit von 30 Tagen. Verbleibende Tage: {days}.',
     lead: 'Hier sehen Sie Provinz und Bezirk für Ihren lokalen Feed.',
     currentTitle: 'Aktueller Standort',
     empty: 'Noch kein Standort ausgewählt.',

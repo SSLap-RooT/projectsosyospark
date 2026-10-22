@@ -21,9 +21,10 @@ export function uniqueSponsoredAds(
 }
 
 export function fillRailAdSlots(ads: readonly SponsoredFeedItem[]): RailAdSlot[] {
-  const unique = uniqueSponsoredAds(ads, PLACEMENT_LIMIT);
+  const provinceAd = ads.find((ad) => ad.targetScope === 'province' || ad.targetScope === 'custom');
+  const districtAd = ads.find((ad) => ad.targetScope === 'district');
   return ([1, 2] as const).map((slot) => {
-    const ad = unique[slot - 1];
+    const ad = slot === 1 ? provinceAd : districtAd;
     return ad ? { kind: 'ad' as const, ad } : { kind: 'preview' as const, slot };
   });
 }

@@ -308,22 +308,23 @@ export class AdsService {
         organization_slug: string | null;
       }[]
     >`
-      select ac.public_id, ac.title, ac.body, ac.target_scope, ac.target_provinces, ac.target_url,
-        ac.image_storage_key, ac.image_mobile_storage_key,
-        op.display_name as organization_name, op.slug as organization_slug
-      from manual_ads ac
-      left join organization_profiles op on op.id = ac.organization_profile_id
-      left join organizations o on o.id = op.organization_id
-      where ac.active and (
-          (op.id is not null and ac.target_scope in ('province', 'district')
-            and op.status = 'active' and o.status = 'active' and o.type = 'business'
-            and op.province_id = ${scope.provinceId}
-            and (ac.target_scope = 'province' or op.district_id = ${scope.districtId}))
-          or (ac.target_scope = 'custom'
-            and ac.target_provinces::jsonb ? ${scope.provinceSlug}
-            and (op.id is null or (op.status = 'active' and o.status = 'active' and o.type = 'business')))
-        )
-      order by random()
+      select * from (
+        select ac.public_id, ac.title, ac.body, ac.target_scope, ac.target_provinces, ac.target_url,
+          ac.image_storage_key, ac.image_mobile_storage_key,
+          op.display_name as organization_name, op.slug as organization_slug,
+          row_number() over (partition by (ac.target_scope = 'district') order by random()) as slot_rank
+        from manual_ads ac
+        left join organization_profiles op on op.id = ac.organization_profile_id
+        left join organizations o on o.id = op.organization_id
+        where ac.active
+          and (op.id is null or (op.status = 'active' and o.status = 'active' and o.type = 'business'))
+          and (
+            (ac.target_scope = 'province' and ac.province_id = ${scope.provinceId})
+            or (ac.target_scope = 'district' and ac.province_id = ${scope.provinceId} and ac.district_id = ${scope.districtId})
+            or (ac.target_scope = 'custom' and ac.target_provinces::jsonb ? ${scope.provinceSlug})
+          )
+      ) eligible where slot_rank = 1
+      order by (target_scope = 'district')
       limit ${Math.max(0, Math.min(2, limit))}
     `;
     return rows.map((row) => ({
@@ -615,6 +616,8 @@ export class AdsService {
   }
 
   private async requireReviewable(scope: ViewerScope, publicId: string, statuses: string[]) {
+    if (scope.platformRole !== 'super_admin')
+      throwAd('AD_ADMIN_SCOPE_DENIED', 'Super admin required', 403);
     const row = await this.byPublicId(publicId);
     if (!row) throwAd('AD_NOT_FOUND', 'Ad not found', 404);
     if (!statuses.includes(row.status)) throwAd('AD_STATUS_INVALID', 'Ad status is invalid', 400);

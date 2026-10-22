@@ -2,6 +2,15 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ManualAd } from '@sosyospark/contracts';
 import { AdminAdsPage } from './admin-manual-ads';
+import { AdminRoleProvider } from '../admin/admin-role';
+
+function SuperAdminAdsPage({ locale }: { locale: 'tr' }) {
+  return (
+    <AdminRoleProvider role="super_admin">
+      <AdminAdsPage locale={locale} />
+    </AdminRoleProvider>
+  );
+}
 
 // Exercise the real supportRequest client and response parsers, not a mocked client.
 const adsPath = '/api/v1/manual-ads/admin';
@@ -76,7 +85,7 @@ describe('manual ad initial load and retry lifecycle', () => {
     fetchMock.mockImplementation(async (url) =>
       json(url === businessesPath ? businesses : { ads: empty ? [] : [ad] }),
     );
-    const { rerender } = render(<AdminAdsPage locale="tr" />);
+    const { rerender } = render(<SuperAdminAdsPage locale="tr" />);
     expect(screen.getByRole('status')).toHaveTextContent('Yükleniyor…');
     if (empty) await screen.findByText('Henüz kayıt yok.');
     else await screen.findByRole('heading', { name: ad.title });
@@ -84,7 +93,7 @@ describe('manual ad initial load and retry lifecycle', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Tekrar dene' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Yeni reklam' })).toBeEnabled();
-    rerender(<AdminAdsPage locale="tr" />);
+    rerender(<SuperAdminAdsPage locale="tr" />);
     await expectNoAutomaticRetry(1);
   });
 
@@ -101,7 +110,7 @@ describe('manual ad initial load and retry lifecycle', () => {
           ? json({ code: 'HTTP_ERROR', message: 'private error details' }, status)
           : json(url === businessesPath ? businesses : { ads: [ad] }),
       );
-      const { rerender } = render(<AdminAdsPage locale="tr" />);
+      const { rerender } = render(<SuperAdminAdsPage locale="tr" />);
       expect(await screen.findByRole('alert')).toHaveTextContent('Reklam listesi yüklenemedi.');
       expect(screen.queryByText('private error details')).not.toBeInTheDocument();
       expect(screen.queryByText('Yükleniyor…')).not.toBeInTheDocument();
@@ -109,7 +118,7 @@ describe('manual ad initial load and retry lifecycle', () => {
       expect(screen.getByRole('button', { name: 'Tekrar dene' })).toBeEnabled();
       // The other endpoint succeeding must not expose a partially loaded form.
       expect(screen.queryByRole('heading', { name: ad.title })).not.toBeInTheDocument();
-      rerender(<AdminAdsPage locale="tr" />);
+      rerender(<SuperAdminAdsPage locale="tr" />);
       await expectNoAutomaticRetry(1);
     },
   );
@@ -123,7 +132,7 @@ describe('manual ad initial load and retry lifecycle', () => {
         if (failure === 'invalid-json') return new Response('<html>unavailable</html>');
         return json({ ads: null });
       });
-      render(<AdminAdsPage locale="tr" />);
+      render(<SuperAdminAdsPage locale="tr" />);
       await screen.findByRole('alert');
       expect(screen.queryByText('Yükleniyor…')).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Tekrar dene' })).toBeEnabled();
@@ -135,7 +144,7 @@ describe('manual ad initial load and retry lifecycle', () => {
     fetchMock.mockImplementation(async (url) =>
       url === adsPath ? json({ code: 'NOT_READY' }, 503) : json(businesses),
     );
-    render(<AdminAdsPage locale="tr" />);
+    render(<SuperAdminAdsPage locale="tr" />);
     await screen.findByRole('alert');
     await expectNoAutomaticRetry(1);
 

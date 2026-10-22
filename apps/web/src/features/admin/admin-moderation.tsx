@@ -28,7 +28,7 @@ import {
 import { publicUserPath } from '../auth/routes';
 import { getMessages, type Locale } from '../locale';
 import { copy } from './admin-copy';
-import { adminErrorDescriber } from './admin-error';
+import { adminErrorDescriber, adminErrorText } from './admin-error';
 import { AdminFilterBar, statusOptions } from './admin-filter-bar';
 import { moderationCopy } from './admin-moderation-copy';
 import { useIsSuperAdmin } from './admin-role';
@@ -41,7 +41,6 @@ import {
   useRowReasons,
 } from './admin-queue';
 import {
-  AdminApiError,
   assignReport,
   createSanction,
   fetchAdminUsers,
@@ -427,12 +426,7 @@ export function SanctionsView({ locale }: { locale: Locale }) {
       setSaved(true);
       await queue.refresh();
     } catch (error) {
-      // Arka uç kalıcı kapatmayı süper yöneticiye saklar; ham kod gösterme.
-      setFormError(
-        error instanceof AdminApiError && error.code === 'SANCTION_REQUIRES_SUPER_ADMIN'
-          ? m.superAdminRequired
-          : t.error,
-      );
+      setFormError(adminErrorText(locale, error, t.error));
     } finally {
       setSaving(false);
     }

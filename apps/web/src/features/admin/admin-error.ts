@@ -20,6 +20,8 @@ function messageForCode(t: (typeof copy)[Locale], code: string): string | null {
     VALIDATION_FAILED: t.errorValidation,
     EVENT_ENDED_READ_ONLY: t.errorEventEnded,
     SANCTION_REQUIRES_SUPER_ADMIN: t.errorSuperAdminRequired,
+    SANCTION_SELF_FORBIDDEN: t.errorSanctionSelf,
+    SANCTION_PRIVILEGED_TARGET_FORBIDDEN: t.errorSanctionPrivileged,
     // Premium ucu süper yönetici dışındaki aktörlerde bu kodu döner.
     ADMIN_ONLY: t.errorSuperAdminRequired,
   };

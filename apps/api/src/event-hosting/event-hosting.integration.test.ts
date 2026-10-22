@@ -106,6 +106,77 @@ afterAll(async () => {
 });
 
 describe('event hosting sealed round opening', () => {
+  it.each(['province_admin', 'district_admin'] as const)(
+    'gives %s full local hosting access and denies neighboring regions',
+    async (role) => {
+      const superScope = await superAdminScope();
+      const fixture = await sealedRoundFixture(superScope);
+      const email = `hosting-regional-${crypto.randomUUID()}@example.test`;
+      const [actor] = await database.sql<
+        { id: string }[]
+      >`insert into users(email, normalized_email, status) values (${email}, ${email}, 'active') returning id`;
+      const scope: ViewerScope = {
+        ...superScope,
+        userId: actor!.id,
+        platformRole: role,
+        adminProvinceId: superScope.provinceId,
+        adminDistrictId: role === 'district_admin' ? superScope.districtId : null,
+      };
+      await database.sql`insert into platform_role_assignments(user_id, role, province_id, district_id) values (${scope.userId}, ${role}, ${scope.adminProvinceId}, ${scope.adminDistrictId})`;
+      try {
+        expect(
+          (await service.listManagedRounds(scope)).some(
+            (round) => round.publicId === fixture.round.public_id,
+          ),
+        ).toBe(true);
+        await service.reviewRound(scope, fixture.round.public_id, { decision: 'approve' });
+        expect(
+          (await service.getManagedRound(scope, fixture.round.public_id, true)).approvalStatus,
+        ).toBe('approved');
+        const [other] = await database.sql<
+          { province_id: string; district_id: string }[]
+        >`select p.id as province_id, d.id as district_id from provinces p join districts d on d.province_id = p.id where p.id <> ${scope.provinceId} limit 1`;
+        const outside: ViewerScope = {
+          ...scope,
+          adminProvinceId: other!.province_id,
+          adminDistrictId: role === 'district_admin' ? other!.district_id : null,
+        };
+        expect(
+          (await service.listManagedRounds(outside)).some(
+            (round) => round.publicId === fixture.round.public_id,
+          ),
+        ).toBe(false);
+        await expect(
+          service.reviewRound(outside, fixture.round.public_id, {
+            decision: 'reject',
+            reason: 'Outside region',
+          }),
+        ).rejects.toMatchObject({ status: 403 });
+        await expect(
+          service.getManagedRound(outside, fixture.round.public_id, true),
+        ).rejects.toMatchObject({ status: 403 });
+        if (role === 'district_admin') {
+          const [neighbor] = await database.sql<
+            { id: string }[]
+          >`select id from districts where province_id = ${scope.provinceId} and id <> ${scope.districtId} limit 1`;
+          await expect(
+            service.getManagedRound(
+              { ...scope, adminDistrictId: neighbor!.id },
+              fixture.round.public_id,
+              true,
+            ),
+          ).rejects.toMatchObject({ status: 403 });
+        }
+        await database.sql`update event_auctions set status = 'closed' where id = ${fixture.round.id}`;
+        const revealed = await service.getManagedRound(scope, fixture.round.public_id, true);
+        expect(revealed).not.toHaveProperty('sealedBidsHidden', true);
+        expect(revealed).toMatchObject({ bids: [] });
+      } finally {
+        await cleanupFixture(fixture);
+      }
+    },
+  );
+
   it('blocks insufficient registrations even when a super admin requests an override', async () => {
     const scope = await superAdminScope();
     const fixture = await sealedRoundFixture(scope);

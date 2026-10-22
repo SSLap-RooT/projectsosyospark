@@ -119,7 +119,7 @@ describe.skipIf(!url)('manual ads, contact and broadcast integration', () => {
     for (const actor of [member, regional, suspended]) {
       await expect(support.broadcasts(actor)).rejects.toMatchObject({ status: 403 });
       await expect(support.tickets(actor)).rejects.toMatchObject({ status: 403 });
-      await expect(manual.list(actor)).rejects.toMatchObject({ status: 403 });
+      await expect(manual.businesses(actor)).rejects.toMatchObject({ status: 403 });
       await expect(
         support.broadcast(actor, {
           subject: 'No access',
@@ -369,7 +369,7 @@ describe.skipIf(!url)('manual ads, contact and broadcast integration', () => {
     expect(first.recipientCount).toBe(second.recipientCount);
   });
 
-  it('selects at most two different advertisers randomly and excludes inactive or out-of-scope ads', async () => {
+  it('selects one ad per region without filling empty province slots with district ads', async () => {
     const eligible: string[] = [];
     for (let index = 0; index < 3; index++) {
       const profile = await business();
@@ -399,15 +399,17 @@ describe.skipIf(!url)('manual ads, contact and broadcast integration', () => {
     const seen = new Set<string>();
     for (let index = 0; index < 40; index++) {
       const selected = await ads.placementForScope(scope, 50);
-      expect(selected).toHaveLength(2);
-      expect(new Set(selected.map((ad) => ad.publicId)).size).toBe(2);
+      expect(selected).toHaveLength(1);
+      expect(selected[0]?.targetScope).toBe('district');
       for (const ad of selected) {
         expect(eligible).toContain(ad.publicId);
         seen.add(ad.publicId);
       }
     }
     expect(seen.size).toBe(3);
-    const list = manualAdsResponseSchema.parse(await manual.list(admin));
+    const list = manualAdsResponseSchema.parse(
+      await manual.list({ ...scope, userId: admin, platformRole: 'super_admin' }),
+    );
     expect(list.ads.length).toBeGreaterThanOrEqual(6);
     const first = list.ads.find((ad) => ad.publicId === eligible[0])!;
     await expect(
@@ -455,6 +457,90 @@ describe.skipIf(!url)('manual ads, contact and broadcast integration', () => {
     ).rejects.toMatchObject({ status: 404 });
     await manual.save(admin, { ...input, active: false }, ad.publicId);
     expect(await ads.placementForScope(scope)).toEqual([]);
+  });
+
+  it('isolates regional ad lists and external district ads while reserving mutations for super admin', async () => {
+    await db.sql`update manual_ads set active = false`;
+    const input = {
+      title: 'External local ad',
+      body: 'Only this district',
+      targetScope: 'district' as const,
+      provinceId: scope.provinceId,
+      districtId: scope.districtId,
+      targetUrl: 'https://example.test/ad',
+      active: true,
+    };
+    const local = await manual.save(admin, input);
+    const neighbor = await manual.save(admin, { ...input, districtId: otherDistrict });
+    const provincial = await manual.save(admin, {
+      ...input,
+      targetScope: 'province',
+      districtId: null,
+    });
+    const elsewhere = await manual.save(admin, {
+      ...input,
+      provinceId: otherProvince,
+      districtId: otherProvinceDistrict,
+    });
+    const provinceScope: ViewerScope = {
+      ...scope,
+      userId: regional,
+      platformRole: 'province_admin',
+      adminProvinceId: scope.provinceId,
+    };
+    const districtScope: ViewerScope = {
+      ...provinceScope,
+      platformRole: 'district_admin',
+      adminDistrictId: scope.districtId,
+    };
+    const provinceList = manualAdsResponseSchema
+      .parse(await manual.list(provinceScope))
+      .ads.map((ad) => ad.publicId);
+    expect(provinceList).toEqual(
+      expect.arrayContaining([local.publicId, neighbor.publicId, provincial.publicId]),
+    );
+    expect(provinceList).not.toContain(elsewhere.publicId);
+    const districtList = manualAdsResponseSchema
+      .parse(await manual.list(districtScope))
+      .ads.map((ad) => ad.publicId);
+    expect(districtList).toContain(local.publicId);
+    expect(districtList).not.toEqual(expect.arrayContaining([neighbor.publicId]));
+    expect(districtList).not.toContain(provincial.publicId);
+    expect(districtList).not.toContain(elsewhere.publicId);
+    await expect(manual.list(scope)).rejects.toMatchObject({ status: 403 });
+    await expect(manual.save(regional, input)).rejects.toMatchObject({ status: 403 });
+    await expect(manual.remove(regional, local.publicId)).rejects.toMatchObject({ status: 403 });
+    await expect(
+      manual.upload(regional, local.publicId, Buffer.from('test')),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(ads.approve(districtScope, local.publicId)).rejects.toMatchObject({ status: 403 });
+    await expect(
+      manual.save(admin, { ...input, districtId: otherProvinceDistrict }),
+    ).rejects.toMatchObject({ status: 400 });
+    const delivery = await ads.placementForScope(scope);
+    expect(delivery.map((ad) => ad.publicId)).toEqual([provincial.publicId, local.publicId]);
+    await db.sql`update manual_ads set active = false where public_id in (${local.publicId}, ${neighbor.publicId})`;
+    expect((await ads.placementForScope(scope)).map((ad) => ad.publicId)).toEqual([
+      provincial.publicId,
+    ]);
+    await db.sql`update manual_ads set image_storage_key = 'external-only' where public_id = ${local.publicId}`;
+    await manual.image(districtScope, local.publicId, false);
+    await expect(
+      manual.image({ ...scope, districtId: otherDistrict }, local.publicId, false),
+    ).rejects.toMatchObject({ status: 404 });
+    await db.sql`update manual_ads set active = true where public_id = ${local.publicId}`;
+    await expect(
+      manual.image(
+        {
+          ...scope,
+          provinceId: otherProvince,
+          districtId: otherProvinceDistrict,
+          provinceSlug: 'izmir',
+        },
+        local.publicId,
+        false,
+      ),
+    ).rejects.toMatchObject({ status: 404 });
   });
 
   it('rejects automatic ad creation and payment before touching providers', async () => {

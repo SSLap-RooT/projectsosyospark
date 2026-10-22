@@ -116,16 +116,16 @@ export const ADMIN_NAV_GROUPS: {
     items: [
       { key: 'events', route: 'adminEvents', icon: <IconCalendar /> },
       { key: 'eventCategories', route: 'adminEventCategories', icon: <IconList /> },
-      { key: 'hosting', route: 'adminHosting', icon: <IconGavel />, superAdminOnly: true },
+      { key: 'hosting', route: 'adminHosting', icon: <IconGavel /> },
     ],
   },
   {
     caption: 'commerce',
     items: [
       { key: 'campaigns', route: 'adminCampaigns', icon: <IconTag /> },
-      { key: 'ads', route: 'adminAds', icon: <IconMegaphone />, superAdminOnly: true },
+      { key: 'ads', route: 'adminAds', icon: <IconMegaphone /> },
       { key: 'auctions', route: 'adminAuctions', icon: <IconGavel /> },
-      { key: 'premium', route: 'adminPremium', icon: <IconSparkle /> },
+      { key: 'premium', route: 'adminPremium', icon: <IconSparkle />, superAdminOnly: true },
     ],
   },
   {

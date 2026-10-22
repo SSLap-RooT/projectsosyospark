@@ -210,6 +210,43 @@ describe('API Phase 15 admin moderation integration', () => {
     expect(rows[0]?.count ?? 0).toBeGreaterThan(0);
   }
 
+  it('allows regional sanctions for other local users and rejects self-sanctions or targets outside the region', async () => {
+    const local = await signedInAt('sanlocal');
+    const neighbor = await signedInAt('sanneigh', antalyaProvinceId, kepezDistrictId);
+    const elsewhere = await signedInAt('sanother', izmirProvinceId, konakDistrictId);
+    for (const role of ['province_admin', 'district_admin', 'super_admin'] as const) {
+      const actor = await signedInAt(`san${role}`);
+      await makePlatformRole({
+        userId: actor.userId,
+        role,
+        provinceId: role === 'super_admin' ? null : antalyaProvinceId,
+        districtId: role === 'district_admin' ? muratpasaDistrictId : null,
+      });
+      await issueSanction(actor, local, { sanctionType: 'warning' });
+      const self = await actor.agent
+        .post('/api/v1/admin/moderation/sanctions')
+        .set('Origin', ORIGIN)
+        .send({
+          targetUserPublicId: actor.userId,
+          sanctionType: 'warning',
+          reasonCode: 'other',
+          adminNote: 'Self test',
+        });
+      expect(self.status).toBe(403);
+      expect(self.body.code).toBe('SANCTION_SELF_FORBIDDEN');
+      const outside = await actor.agent
+        .post('/api/v1/admin/moderation/sanctions')
+        .set('Origin', ORIGIN)
+        .send({
+          targetUserPublicId: (role === 'district_admin' ? neighbor : elsewhere).userId,
+          sanctionType: 'warning',
+          reasonCode: 'other',
+          adminNote: 'Scope test',
+        });
+      expect(outside.status).toBe(role === 'super_admin' ? 201 : 404);
+    }
+  });
+
   it('enforces admin API scope for standard, district, province and super admins', async () => {
     const standard = await signedInAt('scopeuser');
     const owner = await signedInAt('scopeown');
