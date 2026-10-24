@@ -297,6 +297,7 @@ export const eventsCursorQuerySchema = z.object({
   cursor: z.string().min(1).max(512).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
   category: z.string().min(1).max(80).optional(),
+  timing: z.enum(['upcoming', 'active']).optional(),
   from: z.string().datetime().optional(),
   to: z.string().datetime().optional(),
   joined: z
@@ -326,7 +327,7 @@ export const eventDiscoverCalendarQuerySchema = z
   });
 
 export const eventCalendarAgendaQuerySchema = eventsCursorQuerySchema
-  .omit({ cursor: true })
+  .omit({ cursor: true, timing: true })
   .required({ from: true, to: true })
   .strict()
   .superRefine((value, ctx) => {

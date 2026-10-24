@@ -3,7 +3,7 @@
 import type { RecommendationItem } from '@sosyospark/contracts';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { EmptyBlock, InlineAlert, Panel, PanelHead } from '../../components/ui';
+import { EmptyBlock, InlineAlert, Panel, PanelHead, UserAvatar } from '../../components/ui';
 import {
   authPath,
   campaignPath,
@@ -194,11 +194,16 @@ function RecommendationRow({
 
   return (
     <li className="rec-item">
-      <div className="rec-item__body">
-        <Link href={targetHref} className="rec-item__title">
-          {item.title}
-        </Link>
-        {item.reasons[0] ? <p className="rec-item__meta">{item.reasons[0].label}</p> : null}
+      <div className="rec-item__identity">
+        {item.entityType === 'group' ? (
+          <UserAvatar name={item.title} src={item.avatarUrl} size="md" />
+        ) : null}
+        <div className="rec-item__body">
+          <Link href={targetHref} className="rec-item__title">
+            {item.title}
+          </Link>
+          {item.reasons[0] ? <p className="rec-item__meta">{item.reasons[0].label}</p> : null}
+        </div>
       </div>
       <div className="rec-item__actions">
         <Link href={targetHref} className="ss-button ss-button--sm rec-item__btn-view">

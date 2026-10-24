@@ -520,6 +520,38 @@ describe('API survey and recommendations', () => {
     }
   });
 
+  it('provides the scoped group avatar URL without exposing storage keys', async () => {
+    const { agent, userId } = await signIn();
+    const [category] = await created.db.sql<{ id: string }[]>`
+      select id from group_categories where active = true limit 1
+    `;
+    expect(category).toBeTruthy();
+    const identifiers = [];
+    for (const withAvatar of [true, false]) {
+      const slug = `avatar-${RUN_ID}-${withAvatar ? 'photo' : 'fallback'}`;
+      const [group] = await created.db.sql<{ public_id: string }[]>`
+        insert into groups (slug, name, description, category_id, creator_user_id, province_id, district_id, scope, status, avatar_key, member_count)
+        values (${slug}, ${slug}, 'Recommendation avatar fixture', ${category!.id}, ${userId}, ${provinceId}, ${districtId}, 'district', 'active', ${withAvatar ? 'private-fixture-avatar.webp' : null}, 1000000)
+        returning public_id
+      `;
+      identifiers.push({
+        publicId: group!.public_id,
+        avatarUrl: withAvatar ? `/api/v1/groups/${slug}/avatar` : null,
+      });
+    }
+    const response = await agent
+      .get('/api/v1/recommendations')
+      .query({ surface: 'rail', entityType: 'group', limit: 30 });
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toContain('no-store');
+    for (const expected of identifiers) {
+      expect(response.body.items).toEqual(
+        expect.arrayContaining([expect.objectContaining(expected)]),
+      );
+    }
+    expect(JSON.stringify(response.body)).not.toContain('private-fixture-avatar.webp');
+  });
+
   it('blocks members from admin survey management and lets admins list taxonomy', async () => {
     const member = await signIn();
     const denied = await member.agent.get('/api/v1/admin/survey/questions');

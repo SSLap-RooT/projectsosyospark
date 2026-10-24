@@ -29,6 +29,7 @@ export const recommendationItemSchema = z.object({
   slug: z.string().nullable(),
   title: z.string(),
   subtitle: z.string().nullable(),
+  avatarUrl: z.string().nullable().optional(),
   score: z.number(),
   reasons: z.array(recommendationReasonSchema),
 });

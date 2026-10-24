@@ -154,6 +154,7 @@ export interface Messages {
   infraReady: string;
   infraUnavailable: string;
   upcomingEventsTitle: string;
+  activeEventsTitle: string;
   suggestedGroupsTitle: string;
   offlineTitle: string;
   offlineDescription: string;
@@ -616,6 +617,7 @@ export interface Messages {
     peopleYouMayKnow: string;
     peopleEmpty: string;
     upcomingEventsEmpty: string;
+    activeEventsEmpty: string;
     suggestedGroupsEmpty: string;
     adSlot1: string;
     adSlot2: string;
@@ -883,6 +885,7 @@ const tr: Messages = {
   infraReady: 'Hazır',
   infraUnavailable: 'Geçici olarak erişilemiyor',
   upcomingEventsTitle: 'Yaklaşan etkinlikler',
+  activeEventsTitle: 'Aktif etkinlikler',
   suggestedGroupsTitle: 'Önerilen gruplar',
   offlineTitle: 'Çevrimdışısınız',
   offlineDescription:
@@ -1484,6 +1487,7 @@ const tr: Messages = {
     peopleYouMayKnow: 'Tanıdıkların olabilir',
     peopleEmpty: 'Şu an önerilecek kişi yok.',
     upcomingEventsEmpty: 'Yaklaşan etkinlik yok.',
+    activeEventsEmpty: 'Aktif etkinlik yok.',
     suggestedGroupsEmpty: 'Önerilecek grup yok.',
     adSlot1: 'Reklam Alanı 1',
     adSlot2: 'Reklam Alanı 2',
@@ -1756,6 +1760,7 @@ const en: Messages = {
   infraReady: 'Ready',
   infraUnavailable: 'Temporarily unavailable',
   upcomingEventsTitle: 'Upcoming events',
+  activeEventsTitle: 'Active events',
   suggestedGroupsTitle: 'Suggested groups',
   offlineTitle: 'You are offline',
   offlineDescription:
@@ -2356,6 +2361,7 @@ const en: Messages = {
     peopleYouMayKnow: 'People you may know',
     peopleEmpty: 'No suggestions right now.',
     upcomingEventsEmpty: 'No upcoming events.',
+    activeEventsEmpty: 'No active events.',
     suggestedGroupsEmpty: 'No group suggestions.',
     adSlot1: 'Ad slot 1',
     adSlot2: 'Ad slot 2',
@@ -2626,6 +2632,7 @@ const de: Messages = {
   infraReady: 'Bereit',
   infraUnavailable: 'Vorübergehend nicht verfügbar',
   upcomingEventsTitle: 'Kommende Veranstaltungen',
+  activeEventsTitle: 'Laufende Veranstaltungen',
   suggestedGroupsTitle: 'Vorgeschlagene Gruppen',
   offlineTitle: 'Sie sind offline',
   offlineDescription:
@@ -3233,6 +3240,7 @@ const de: Messages = {
     peopleYouMayKnow: 'Personen, die du kennen könntest',
     peopleEmpty: 'Derzeit keine Vorschläge.',
     upcomingEventsEmpty: 'Keine anstehenden Veranstaltungen.',
+    activeEventsEmpty: 'Keine laufenden Veranstaltungen.',
     suggestedGroupsEmpty: 'Keine Gruppenvorschläge.',
     adSlot1: 'Anzeigenplatz 1',
     adSlot2: 'Anzeigenplatz 2',

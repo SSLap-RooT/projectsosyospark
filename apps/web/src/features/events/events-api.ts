@@ -77,6 +77,7 @@ function url(path: string, query?: EventsCursorQuery): URL {
   if (parsed?.cursor) target.searchParams.set('cursor', parsed.cursor);
   if (parsed?.limit) target.searchParams.set('limit', String(parsed.limit));
   if (parsed?.category) target.searchParams.set('category', parsed.category);
+  if (parsed?.timing) target.searchParams.set('timing', parsed.timing);
   if (parsed?.from) target.searchParams.set('from', parsed.from);
   if (parsed?.to) target.searchParams.set('to', parsed.to);
   if (parsed?.joined) target.searchParams.set('joined', 'true');
