@@ -189,6 +189,7 @@ export class EventsController {
     const scope = await this.locations.buildViewerScopeFromSession(auth.user);
     return eventsResponseSchema.parse(
       await this.events.list(scope, input.limit, input.cursor, input.category, {
+        ...(input.timing ? { timing: input.timing } : {}),
         ...(input.from ? { from: input.from } : {}),
         ...(input.to ? { to: input.to } : {}),
         ...(input.joined ? { joined: true } : {}),

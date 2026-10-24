@@ -1333,7 +1333,15 @@ select.ss-control {
   background-color: var(--ss-color-bg-muted);
 }
 
+.rec-item__identity {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
 .rec-item__body {
+  flex: 1;
   min-width: 0;
   display: grid;
   gap: 0.15rem;

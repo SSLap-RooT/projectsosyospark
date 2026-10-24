@@ -8,6 +8,7 @@ import type {
   EventScope,
   EventStatus,
   EventType,
+  EventsCursorQuery,
   GroupMembershipRole,
   UpdateEventCategoryRequest,
   AdminEventsQuery,
@@ -418,6 +419,7 @@ export class EventsRepository {
       limit: number;
       cursor?: { startsAt: string; publicId: string };
       category?: string;
+      timing?: EventsCursorQuery['timing'];
       from?: string;
       to?: string;
       joined?: boolean;
@@ -427,6 +429,8 @@ export class EventsRepository {
       ${this.baseSelect(scope.userId)}
       where e.status = 'published'
         and e.ends_at > now()
+        and (${params.timing === 'active'} = false or e.starts_at <= now())
+        and (${params.timing === 'upcoming'} = false or e.starts_at > now())
         and e.province_id = ${scope.provinceId}
         and (e.scope = 'province' or (e.scope = 'district' and e.district_id = ${scope.districtId}))
         and (${params.category ?? null}::text is null or ec.slug = ${params.category ?? null})

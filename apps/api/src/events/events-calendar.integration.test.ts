@@ -373,4 +373,110 @@ describe('API event discover calendar', () => {
     expect(editable.status).toBe(200);
     expect(editable.body.event.viewerCanEdit).toBe(true);
   });
+
+  it('separates active and upcoming events before limiting, preserving region and publication rules', async () => {
+    const owner = await signedInAt('railown');
+    const admin = await signedInAt('railadm');
+    await makeSuperAdmin(admin.userId);
+    const foreign = await signedInAt('railfor', izmirProvinceId, konakDistrictId);
+    const category = `rail-${RUN_ID}`;
+    await created.db.sql`
+      insert into event_categories (slug, name_key) values (${category}, ${category})
+    `;
+    async function createRailEvent(actor = owner) {
+      const item = await createPublishedEvent(actor, admin);
+      await created.db.sql`
+        update events set category_id = (select id from event_categories where slug = ${category})
+        where public_id = ${item.publicId}
+      `;
+      return item;
+    }
+    const [otherDistrict] = await created.db.sql<{ id: string }[]>`
+      select id from districts where province_id = ${antalyaProvinceId} and id <> ${muratpasaDistrictId} limit 1
+    `;
+    expect(otherDistrict).toBeTruthy();
+    const ongoing = [];
+    const activeStart = new Date(Date.now() - 3_600_000).toISOString();
+    const activeEnd = new Date(Date.now() + 7_200_000).toISOString();
+    for (let index = 0; index < 6; index += 1) {
+      const item = await createRailEvent();
+      await created.db.sql`
+        update events set starts_at = ${activeStart}, ends_at = ${activeEnd},
+          registration_deadline = ${index === 5 ? activeEnd : activeStart},
+          event_type = ${index === 5 ? 'instant' : 'scheduled'}
+        where public_id = ${item.publicId}
+      `;
+      ongoing.push(item);
+    }
+    const province = await createRailEvent();
+    const otherLocal = await createRailEvent();
+    const outOfProvince = await createRailEvent(foreign);
+    for (const item of [province, otherLocal, outOfProvince]) {
+      await created.db.sql`
+        update events set starts_at = now(), ends_at = now() + interval '2 hours', registration_deadline = now()
+        where public_id = ${item.publicId}
+      `;
+    }
+    await created.db.sql`
+      update events set district_id = case when public_id = ${province.publicId} then null::uuid else ${otherDistrict!.id}::uuid end,
+        scope = (case when public_id = ${province.publicId} then 'province' else 'district' end)::event_scope
+      where public_id in (${province.publicId}, ${otherLocal.publicId})
+    `;
+    const hidden = [];
+    for (const status of ['draft', 'cancelled', 'completed', 'published']) {
+      const item = await createRailEvent();
+      await created.db.sql`
+        update events set starts_at = now() - interval '2 hours',
+          ends_at = case when ${status} = 'published' then now() else now() + interval '1 hour' end,
+          registration_deadline = now() - interval '2 hours', status = ${status}
+        where public_id = ${item.publicId}
+      `;
+      hidden.push(item.publicId);
+    }
+    const future = await createRailEvent();
+    const first = await owner.agent
+      .get('/api/v1/events')
+      .query({ category, timing: 'active', limit: 5 });
+    expect(first.status).toBe(200);
+    expect(first.headers['cache-control']).toContain('no-store');
+    expect(first.body.events).toHaveLength(5);
+    expect(first.body.nextCursor).toBeTruthy();
+    const second = await owner.agent
+      .get('/api/v1/events')
+      .query({ category, timing: 'active', limit: 5, cursor: first.body.nextCursor });
+    expect(second.status).toBe(200);
+    expect(second.body.events).toHaveLength(2);
+    expect(second.body.nextCursor).toBeNull();
+    const results = [...first.body.events, ...second.body.events];
+    const identifiers = results.map((item: { publicId: string }) => item.publicId);
+    expect(new Set(identifiers).size).toBe(7);
+    expect(identifiers).toEqual(
+      expect.arrayContaining([...ongoing.map((item) => item.publicId), province.publicId]),
+    );
+    for (const publicId of [
+      ...hidden,
+      otherLocal.publicId,
+      outOfProvince.publicId,
+      future.publicId,
+    ]) {
+      expect(identifiers).not.toContain(publicId);
+    }
+    expect(results).toEqual(
+      expect.arrayContaining([expect.objectContaining({ eventType: 'instant' })]),
+    );
+    const upcoming = await owner.agent
+      .get('/api/v1/events')
+      .query({ category, timing: 'upcoming', limit: 100 });
+    expect(upcoming.status).toBe(200);
+    expect(upcoming.body.events).toEqual(
+      expect.arrayContaining([expect.objectContaining({ publicId: future.publicId })]),
+    );
+    for (const item of ongoing) {
+      expect(upcoming.body.events).not.toEqual(
+        expect.arrayContaining([expect.objectContaining({ publicId: item.publicId })]),
+      );
+    }
+    const invalid = await owner.agent.get('/api/v1/events').query({ timing: 'invalid' });
+    expect(invalid.status).toBe(400);
+  });
 });

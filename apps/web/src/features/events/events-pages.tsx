@@ -1328,7 +1328,13 @@ export function EventChatSection({
   );
 }
 
-export function EventsListPage({ locale }: { locale: Locale }) {
+export function EventsListPage({
+  locale,
+  activeOnly = false,
+}: {
+  locale: Locale;
+  activeOnly?: boolean;
+}) {
   const t = copy[locale];
   const messages = getMessages(locale);
   const [events, setEvents] = useState<Event[] | null>(null);
@@ -1340,7 +1346,9 @@ export function EventsListPage({ locale }: { locale: Locale }) {
   const [joined, setJoined] = useState(false);
   const [scopeFilter, setScopeFilter] = useState<'all' | 'district' | 'province'>('all');
   const [listDay, setListDay] = useState('');
-  const [view, setView] = useState<'calendar' | 'list'>('calendar');
+  const [view, setView] = useState<'calendar' | 'list'>(activeOnly ? 'list' : 'calendar');
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [cursor, setCursor] = useState(() => {
     const now = new Date();
     return { year: now.getFullYear(), month: now.getMonth() };
@@ -1360,11 +1368,15 @@ export function EventsListPage({ locale }: { locale: Locale }) {
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [category, joined, view, from, to, listDay, selectedDay]);
+  }, [category, joined, view, from, to, listDay, selectedDay, activeOnly]);
 
-  async function load() {
+  async function load(pageCursor?: string) {
     setError(null);
-    if (view !== 'calendar') setEvents(null);
+    if (pageCursor) setLoadingMore(true);
+    else {
+      setNextCursor(null);
+      if (view !== 'calendar') setEvents(null);
+    }
     try {
       if (view === 'calendar') {
         const calendar = await fetchDiscoverCalendar({
@@ -1397,6 +1409,8 @@ export function EventsListPage({ locale }: { locale: Locale }) {
         setCalendarDays(new Map());
         const result = await fetchEvents({
           limit: 20,
+          ...(activeOnly ? { timing: 'active' as const } : {}),
+          ...(pageCursor ? { cursor: pageCursor } : {}),
           ...(category ? { category } : {}),
           ...(joined ? { joined: true as const } : {}),
           ...(listDay
@@ -1406,12 +1420,17 @@ export function EventsListPage({ locale }: { locale: Locale }) {
               }
             : {}),
         });
-        setEvents(result.events);
+        setEvents((current) =>
+          pageCursor ? [...(current ?? []), ...result.events] : result.events,
+        );
+        setNextCursor(result.nextCursor);
       }
     } catch {
       setEvents([]);
       setCalendarDays(new Map());
       setError(t.error);
+    } finally {
+      setLoadingMore(false);
     }
   }
 
@@ -1427,7 +1446,7 @@ export function EventsListPage({ locale }: { locale: Locale }) {
   return (
     <PageContainer>
       <PageHeader
-        title={t.title}
+        title={activeOnly ? messages.activeEventsTitle : t.title}
         lead={t.lead}
         actions={
           <Link
@@ -1485,14 +1504,16 @@ export function EventsListPage({ locale }: { locale: Locale }) {
           />
         </div>
         <div className="ss-chips events-toolbar__view" role="group" aria-label={t.calendar}>
-          <button
-            type="button"
-            className={`ss-chip${view === 'calendar' ? ' is-active' : ''}`}
-            aria-pressed={view === 'calendar'}
-            onClick={() => setView('calendar')}
-          >
-            {t.calendar}
-          </button>
+          {!activeOnly ? (
+            <button
+              type="button"
+              className={`ss-chip${view === 'calendar' ? ' is-active' : ''}`}
+              aria-pressed={view === 'calendar'}
+              onClick={() => setView('calendar')}
+            >
+              {t.calendar}
+            </button>
+          ) : null}
           <button
             type="button"
             className={`ss-chip${view === 'list' ? ' is-active' : ''}`}
@@ -1527,7 +1548,7 @@ export function EventsListPage({ locale }: { locale: Locale }) {
         visibleEvents.length === 0 ? (
           <EmptyBlock
             icon={<IconCalendar size={24} />}
-            title={t.empty}
+            title={activeOnly ? messages.shell.activeEventsEmpty : t.empty}
             description={t.lead}
             actions={
               <Link
@@ -1662,6 +1683,16 @@ export function EventsListPage({ locale }: { locale: Locale }) {
           </div>
         </div>
       )}
+      {!error && activeOnly && nextCursor ? (
+        <button
+          type="button"
+          className="ss-button ss-button--secondary"
+          disabled={loadingMore}
+          onClick={() => void load(nextCursor)}
+        >
+          {loadingMore ? messages.shell.loading : messages.feed.loadMore}
+        </button>
+      ) : null}
     </PageContainer>
   );
 }

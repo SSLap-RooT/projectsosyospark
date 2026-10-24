@@ -9,8 +9,9 @@ import type {
   PremiumEntitlementSummary,
   SponsoredFeedItem,
 } from '@sosyospark/contracts';
-import { IconGroups, IconSparkle } from '../../components/icons';
+import { IconSparkle } from '../../components/icons';
 import { formatDayChip } from '../../components/format';
+import { UserAvatar } from '../../components/ui';
 import { AdBanner, AdSlotPreview } from '../ads/ad-banner';
 import { fetchRailAds } from '../ads/ads-placement-api';
 import { fillRailAdSlots } from '../ads/ads-placement';
@@ -35,17 +36,29 @@ export function RightRail({
   premium?: PremiumEntitlementSummary;
 }) {
   const [events, setEvents] = useState<Event[] | null>(null);
+  const [activeEvents, setActiveEvents] = useState<Event[] | null>(null);
   const [groups, setGroups] = useState<Group[] | null>(null);
   const [ads, setAds] = useState<SponsoredFeedItem[] | null>(null);
 
   useEffect(() => {
     let active = true;
-    void cachedRequest('rail:events', 30_000, () => fetchEvents({ limit: 3 }))
+    void cachedRequest('rail:events:upcoming', 30_000, () =>
+      fetchEvents({ limit: 3, timing: 'upcoming' }),
+    )
       .then((result) => {
         if (active) setEvents(result.events);
       })
       .catch(() => {
         if (active) setEvents([]);
+      });
+    void cachedRequest('rail:events:active', 30_000, () =>
+      fetchEvents({ limit: 5, timing: 'active' }),
+    )
+      .then((result) => {
+        if (active) setActiveEvents(result.events.slice(0, 5));
+      })
+      .catch(() => {
+        if (active) setActiveEvents([]);
       });
     void cachedRequest('rail:groups', 30_000, () => fetchGroups({ limit: 4 }))
       .then((result) => {
@@ -75,42 +88,24 @@ export function RightRail({
   return (
     <div className="app-rail__inner">
       <RecommendationRail locale={locale} surface="rail" />
-      <section className="rail-card" aria-labelledby="rail-events">
-        <div className="rail-card__head">
-          <h2 id="rail-events">{messages.upcomingEventsTitle}</h2>
-          <Link className="rail-card__more" href={authPath(locale, 'events')}>
-            {messages.shell.viewAll}
-          </Link>
-        </div>
-        {events === null ? (
-          <div className="rail-skeletons" aria-hidden="true">
-            <Skeleton height="2.75rem" radius="0.5rem" />
-            <Skeleton height="2.75rem" radius="0.5rem" />
-          </div>
-        ) : events.length === 0 ? (
-          <p className="rail-card__empty">{messages.shell.upcomingEventsEmpty}</p>
-        ) : (
-          <ul className="rail-list">
-            {events.map((event) => {
-              const chip = formatDayChip(event.startsAt, locale);
-              return (
-                <li key={event.publicId}>
-                  <Link className="rail-row" href={eventPath(locale, event.slug)}>
-                    <span className="rail-row__thumb rail-row__thumb--date">
-                      <strong>{chip.day}</strong>
-                      <span>{chip.month}</span>
-                    </span>
-                    <span className="rail-row__body">
-                      <span className="rail-row__title ss-truncate">{event.title}</span>
-                      <span className="rail-row__meta ss-truncate">{event.venueName}</span>
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+      <RailEventsCard
+        id="rail-events"
+        title={messages.upcomingEventsTitle}
+        empty={messages.shell.upcomingEventsEmpty}
+        events={events}
+        locale={locale}
+        moreHref={authPath(locale, 'events')}
+        moreLabel={messages.shell.viewAll}
+      />
+      <RailEventsCard
+        id="rail-active-events"
+        title={messages.activeEventsTitle}
+        empty={messages.shell.activeEventsEmpty}
+        events={activeEvents}
+        locale={locale}
+        moreHref={`${authPath(locale, 'events')}?timing=active`}
+        moreLabel={messages.shell.viewAll}
+      />
 
       <section className="rail-card" aria-labelledby="rail-groups">
         <div className="rail-card__head">
@@ -132,9 +127,7 @@ export function RightRail({
             {groups.map((group) => (
               <li key={group.publicId}>
                 <Link className="rail-row" href={groupPath(locale, group.slug)}>
-                  <span className="rail-row__thumb rail-row__thumb--circle">
-                    <IconGroups size={20} />
-                  </span>
+                  <UserAvatar name={group.name} src={group.avatarUrl} size="md" />
                   <span className="rail-row__body">
                     <span className="rail-row__title ss-truncate">{group.name}</span>
                     <span className="rail-row__meta">
@@ -179,5 +172,62 @@ export function RightRail({
         </section>
       ) : null}
     </div>
+  );
+}
+
+function RailEventsCard({
+  id,
+  title,
+  empty,
+  events,
+  locale,
+  moreHref,
+  moreLabel,
+}: {
+  id: string;
+  title: string;
+  empty: string;
+  events: Event[] | null;
+  locale: Locale;
+  moreHref: string;
+  moreLabel: string;
+}) {
+  return (
+    <section className="rail-card" aria-labelledby={id}>
+      <div className="rail-card__head">
+        <h2 id={id}>{title}</h2>
+        <Link className="rail-card__more" href={moreHref}>
+          {moreLabel}
+        </Link>
+      </div>
+      {events === null ? (
+        <div className="rail-skeletons" aria-hidden="true">
+          <Skeleton height="2.75rem" radius="0.5rem" />
+          <Skeleton height="2.75rem" radius="0.5rem" />
+        </div>
+      ) : events.length === 0 ? (
+        <p className="rail-card__empty">{empty}</p>
+      ) : (
+        <ul className="rail-list">
+          {events.map((event) => {
+            const chip = formatDayChip(event.startsAt, locale);
+            return (
+              <li key={event.publicId}>
+                <Link className="rail-row" href={eventPath(locale, event.slug)}>
+                  <span className="rail-row__thumb rail-row__thumb--date">
+                    <strong>{chip.day}</strong>
+                    <span>{chip.month}</span>
+                  </span>
+                  <span className="rail-row__body">
+                    <span className="rail-row__title ss-truncate">{event.title}</span>
+                    <span className="rail-row__meta ss-truncate">{event.venueName}</span>
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }

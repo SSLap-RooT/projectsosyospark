@@ -39,6 +39,7 @@ type GroupCandidate = {
   public_id: string;
   slug: string;
   name: string;
+  has_avatar: boolean;
   category_slug: string;
   province_id: string;
   district_id: string | null;
@@ -215,7 +216,8 @@ export class RecommendationsService {
     limit: number,
   ): Promise<RecommendationItem[]> {
     const rows = await this.database.sql<GroupCandidate[]>`
-      select g.public_id, g.slug, g.name, gc.slug as category_slug, g.province_id, g.district_id, g.member_count,
+      select g.public_id, g.slug, g.name, g.avatar_key is not null as has_avatar,
+        gc.slug as category_slug, g.province_id, g.district_id, g.member_count,
         (
           select count(*)::int from group_memberships gm
           join friendships f on
@@ -248,6 +250,7 @@ export class RecommendationsService {
           slug: row.slug,
           title: row.name,
           subtitle: null,
+          avatarUrl: row.has_avatar ? `/api/v1/groups/${row.slug}/avatar` : null,
           score: combineRecommendationScore({
             interest,
             geography: geographySignal(sameDistrict, true),

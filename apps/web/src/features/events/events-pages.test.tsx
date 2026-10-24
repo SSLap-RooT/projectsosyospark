@@ -385,6 +385,60 @@ describe('participant verification access', () => {
 });
 
 describe('EventsListPage past calendar agenda', () => {
+  it('opens the active-only view and preserves its filter while loading more events', async () => {
+    const first = {
+      ...event,
+      title: 'Aktif etkinlik 1',
+      eventType: 'scheduled',
+      status: 'published',
+      startsAt: '2026-10-24T10:00:00.000Z',
+      scope: 'district',
+      category: { slug: 'community', nameKey: 'community' },
+      capacity: 20,
+      remainingCapacity: 20,
+    } as Event;
+    const second = {
+      ...first,
+      publicId: 'next-event',
+      slug: 'next-event',
+      title: 'Aktif etkinlik 2',
+    };
+    vi.mocked(fetchEventCategories).mockResolvedValue([]);
+    vi.mocked(fetchEvents).mockImplementation(async (query) => ({
+      events: query?.cursor ? [second] : [first],
+      nextCursor: query?.cursor ? null : 'active-next-page',
+    }));
+    render(<EventsListPage locale="tr" activeOnly />);
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Aktif etkinlikler' }),
+    ).toBeInTheDocument();
+    await screen.findByRole('link', { name: 'Aktif etkinlik 1' });
+    expect(fetchEvents).toHaveBeenLastCalledWith({ limit: 20, timing: 'active' });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Konum' }), {
+      target: { value: 'province' },
+    });
+    expect(screen.queryByRole('link', { name: 'Aktif etkinlik 1' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Daha fazla yükle' })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Konum' }), { target: { value: 'all' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Daha fazla yükle' }));
+    await screen.findByRole('link', { name: 'Aktif etkinlik 2' });
+    expect(screen.getByRole('link', { name: 'Aktif etkinlik 1' })).toBeInTheDocument();
+    expect(fetchEvents).toHaveBeenLastCalledWith({
+      limit: 20,
+      timing: 'active',
+      cursor: 'active-next-page',
+    });
+    expect(screen.queryByRole('button', { name: 'Daha fazla yükle' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Takvim' })).not.toBeInTheDocument();
+  });
+
+  it('uses the active empty state instead of the generic published-events empty state', async () => {
+    vi.mocked(fetchEventCategories).mockResolvedValue([]);
+    vi.mocked(fetchEvents).mockResolvedValue({ events: [], nextCursor: null });
+    render(<EventsListPage locale="tr" activeOnly />);
+    expect(await screen.findByText('Aktif etkinlik yok.')).toBeInTheDocument();
+  });
+
   it('selects categories and combines participation and location without a scrolling chip row', async () => {
     vi.mocked(fetchEventCategories).mockResolvedValue([
       { slug: 'community', nameKey: 'events.categories.community' },

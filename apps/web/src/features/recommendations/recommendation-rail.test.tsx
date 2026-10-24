@@ -37,6 +37,25 @@ describe('RecommendationRail component', () => {
     clearRequestCache();
   });
 
+  it('shows a recommended group profile image and keeps the initials fallback without an avatar', async () => {
+    vi.mocked(fetchRecommendations).mockResolvedValue([
+      { ...mockGroup, avatarUrl: '/api/v1/groups/react-turkiye/avatar' },
+      {
+        ...mockGroup,
+        publicId: '00000000-0000-4000-8000-000000000003',
+        slug: 'yerel-grup',
+        title: 'Yerel Grup',
+        avatarUrl: null,
+      },
+    ]);
+    render(<RecommendationRail locale="tr" surface="rail" />);
+    expect(await screen.findByRole('img', { name: mockGroup.title })).toHaveAttribute(
+      'src',
+      '/api/v1/groups/react-turkiye/avatar',
+    );
+    expect(screen.getByText('YG')).toBeInTheDocument();
+  });
+
   it('renders "Göz At" and "Yoksay" buttons and does not render "İlgilenmiyorum"', async () => {
     vi.mocked(fetchRecommendations).mockResolvedValueOnce([mockEvent, mockGroup]);
 

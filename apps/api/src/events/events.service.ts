@@ -15,6 +15,7 @@ import type {
   EventParticipant,
   EventTicket,
   EventTicketQr,
+  EventsCursorQuery,
   UpdateEventRequest,
   UpdateEventCategoryRequest,
 } from '@sosyospark/contracts';
@@ -289,7 +290,7 @@ export class EventsService {
     limit: number,
     cursor?: string,
     category?: string,
-    filters?: { from?: string; to?: string; joined?: boolean },
+    filters?: Pick<EventsCursorQuery, 'from' | 'to' | 'joined' | 'timing'>,
   ) {
     const params: {
       limit: number;
@@ -311,6 +312,7 @@ export class EventsService {
       ...(params.from ? { from: params.from } : {}),
       ...(params.to ? { to: params.to } : {}),
       ...(params.joined ? { joined: true } : {}),
+      ...(filters?.timing ? { timing: filters.timing } : {}),
     });
     const page = rows.slice(0, limit);
     return {
