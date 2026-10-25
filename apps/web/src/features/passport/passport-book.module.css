@@ -345,27 +345,71 @@
   inset: 0;
   backface-visibility: hidden;
   background: var(--paper);
+  box-shadow: 0 3px 18px #35251b40;
+}
+.leafFront::after,
+.leafBack::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, #35251b55, transparent 65%);
+  animation: paperLight 850ms ease-in-out both;
 }
 .leafBack {
-  transform: rotateY(180deg);
+  transform: rotateY(180deg) translateZ(0.5px);
+}
+.leafFront {
+  transform: translateZ(0.5px);
 }
 .leaf .page {
   min-height: 100%;
 }
 @keyframes turn {
   from {
-    transform: rotateY(0);
+    transform: translateZ(1px) rotateY(0);
   }
   to {
-    transform: rotateY(-180deg);
+    transform: translateZ(1px) rotateY(-180deg);
   }
 }
 @keyframes turnBack {
   from {
-    transform: rotateY(0);
+    transform: translateZ(1px) rotateY(0);
   }
   to {
-    transform: rotateY(180deg);
+    transform: translateZ(1px) rotateY(180deg);
+  }
+}
+@keyframes paperLight {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+@keyframes turnSingle {
+  0% {
+    transform: translateZ(1px) rotateY(0);
+  }
+  50% {
+    transform: translateZ(210px) rotateY(-90deg);
+  }
+  100% {
+    transform: translateZ(1px) rotateY(-180deg);
+  }
+}
+@keyframes turnSingleBack {
+  0% {
+    transform: translateZ(1px) rotateY(0);
+  }
+  50% {
+    transform: translateZ(210px) rotateY(90deg);
+  }
+  100% {
+    transform: translateZ(1px) rotateY(180deg);
   }
 }
 .controls {
@@ -415,6 +459,18 @@
   left: 0;
   width: 100%;
 }
+.root[data-single='true'] .leaf {
+  transform-origin: center center;
+  animation-name: turnSingle;
+}
+.root[data-single='true'] .leaf.backward {
+  animation-name: turnSingleBack;
+}
+.root[data-single='true'] .stage {
+  perspective: 3000px;
+  padding-top: 48px;
+  padding-bottom: 52px;
+}
 @media (max-width: 359px) {
   .page {
     padding-left: 16px;
@@ -437,6 +493,10 @@
     transition: none;
   }
   .leaf {
+    animation: none;
+  }
+  .leafFront::after,
+  .leafBack::after {
     animation: none;
   }
 }

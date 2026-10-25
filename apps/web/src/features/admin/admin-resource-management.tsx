@@ -10,7 +10,7 @@ import {
 } from '@sosyospark/contracts';
 import { useEffect, useState } from 'react';
 import { ConfirmDialog } from '../../components/confirm-dialog';
-import { GroupInterestFields, readGroupInterests } from '../groups/group-interest-fields';
+import { GroupInterestFields, readAdminGroupInterests } from '../groups/group-interest-fields';
 import { DetailDrawer, DetailTrigger } from '../../components/detail-drawer';
 import { formatDateTime } from '../../components/format';
 import { StatusBadge } from '../../components/status-badge';
@@ -520,7 +520,7 @@ function ResourceDetail({
               : {
                   description: text('description'),
                   name: text('name'),
-                  ...readGroupInterests(form),
+                  ...readAdminGroupInterests(form),
                 },
           );
         }}
@@ -564,7 +564,7 @@ function ResourceDetail({
           </label>
         ) : (
           <fieldset disabled={disabled}>
-            <GroupInterestFields locale={locale} group={item as Group} />
+            <GroupInterestFields locale={locale} group={item as Group} admin />
           </fieldset>
         )}
         {event ? (

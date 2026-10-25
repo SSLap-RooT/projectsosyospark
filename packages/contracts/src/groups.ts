@@ -38,7 +38,14 @@ export const groupSchema = z.object({
   interestCategoryPublicId: z.string().uuid().nullable().optional(),
   interestReviewRequired: z.boolean().optional(),
   interests: z
-    .array(z.object({ publicId: z.string().uuid(), slug: z.string(), name: z.string() }))
+    .array(
+      z.object({
+        publicId: z.string().uuid(),
+        slug: z.string(),
+        name: z.string(),
+        adminAssigned: z.boolean().optional(),
+      }),
+    )
     .optional(),
   scope: groupScopeSchema,
   status: groupStatusSchema,
@@ -107,7 +114,7 @@ export const createGroupRequestSchema = z
     description: z.string().trim().min(10).max(GROUP_DESCRIPTION_MAX_LENGTH),
     categorySlug: z.string().min(1).max(80).optional(),
     interestCategoryPublicId: z.string().uuid(),
-    interestPublicIds: z.array(z.string().uuid()).min(1).max(30),
+    interestPublicIds: z.array(z.string().uuid()).length(1),
     scope: groupScopeSchema,
   })
   .strict();
@@ -123,6 +130,7 @@ export const adminGroupUpdateSchema = updateGroupRequestSchema
     interestCategoryPublicId: true,
     interestPublicIds: true,
   })
+  .extend({ newsInterestPublicId: z.string().uuid().nullable().optional() })
   .strict()
   .refine((value) => Object.keys(value).length > 0, 'EMPTY_UPDATE');
 export const adminGroupsQuerySchema = z.object({

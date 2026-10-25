@@ -1408,6 +1408,7 @@ export const interests = pgTable(
     name: varchar('name', { length: 120 }).notNull(),
     active: boolean('active').notNull().default(true),
     mandatory: boolean('mandatory').notNull().default(false),
+    groupAdminOnly: boolean('group_admin_only').notNull().default(false),
     position: integer('position').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -1424,6 +1425,7 @@ export const interests = pgTable(
 export const groupInterestLinks = pgTable(
   'group_interest_links',
   {
+    adminAssigned: boolean('admin_assigned').notNull().default(false),
     groupId: uuid('group_id')
       .notNull()
       .references(() => groups.id, { onDelete: 'cascade' }),

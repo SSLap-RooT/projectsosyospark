@@ -9,10 +9,14 @@ import { fetchMemberInterests } from '../survey/survey-api';
 const copy = {
   tr: {
     category: 'İlgi kategorisi',
-    interests: 'İlgi alanları',
+    interests: 'İlgi alanı',
     choose: 'Kategori seçin',
     search: 'İlgi alanı ara',
-    hint: 'Bir ana kategori ve o kategoriden en az bir ilgi alanı seçin.',
+    hint: 'Bir ana kategori ve o kategoriden yalnızca bir ilgi alanı seçin.',
+    news: 'Yöneticiye özel ek alan',
+    noNews: 'Ek alan yok',
+    newsHint: 'Haberler, seçilen tek ilgi alanına ek olarak yalnız yönetimden atanabilir.',
+    managed: 'Yönetici tarafından eklenen alan',
     loading: 'İlgi alanları yükleniyor…',
     error: 'İlgi alanları yüklenemedi.',
     empty: 'Bu kategoride kullanılabilir ilgi alanı yok.',
@@ -21,10 +25,14 @@ const copy = {
   },
   en: {
     category: 'Interest category',
-    interests: 'Interests',
+    interests: 'Interest',
     choose: 'Choose a category',
     search: 'Search interests',
-    hint: 'Choose one category and at least one interest in it.',
+    hint: 'Choose one category and exactly one interest in it.',
+    news: 'Additional administrator-assigned interest',
+    noNews: 'No additional interest',
+    newsHint: 'News can only be assigned here, in addition to the single selected interest.',
+    managed: 'Administrator-assigned interest',
     loading: 'Loading interests…',
     error: 'Interests could not be loaded.',
     empty: 'No available interests in this category.',
@@ -32,10 +40,14 @@ const copy = {
   },
   de: {
     category: 'Interessenkategorie',
-    interests: 'Interessen',
+    interests: 'Interesse',
     choose: 'Kategorie wählen',
     search: 'Interessen suchen',
-    hint: 'Wähle eine Kategorie und mindestens ein zugehöriges Interesse.',
+    hint: 'Wähle eine Kategorie und genau ein zugehöriges Interesse.',
+    news: 'Zusätzliches, administrativ zugewiesenes Interesse',
+    noNews: 'Kein zusätzliches Interesse',
+    newsHint: 'Nachrichten können nur hier zusätzlich zum gewählten Interesse zugewiesen werden.',
+    managed: 'Administrativ zugewiesenes Interesse',
     loading: 'Interessen werden geladen…',
     error: 'Interessen konnten nicht geladen werden.',
     empty: 'Keine verfügbaren Interessen in dieser Kategorie.',
@@ -50,14 +62,30 @@ export function readGroupInterests(form: FormData) {
   };
 }
 
-export function GroupInterestFields({ locale, group }: { locale: Locale; group?: Group }) {
+export function readAdminGroupInterests(form: FormData) {
+  return {
+    ...readGroupInterests(form),
+    newsInterestPublicId: String(form.get('newsInterestPublicId') ?? '') || null,
+  };
+}
+
+export function GroupInterestFields({
+  locale,
+  group,
+  admin = false,
+}: {
+  locale: Locale;
+  group?: Group;
+  admin?: boolean;
+}) {
   const text = copy[locale];
   const [catalog, setCatalog] = useState<MemberInterest[] | null>(null);
   const [error, setError] = useState(false);
   const [category, setCategory] = useState(group?.interestCategoryPublicId ?? '');
-  const [selected, setSelected] = useState<string[]>(
-    group?.interests?.map((interest) => interest.publicId) ?? [],
-  );
+  const primary = group?.interests?.filter((interest) => !interest.adminAssigned) ?? [];
+  const assignedNews = group?.interests?.find((interest) => interest.adminAssigned);
+  const [selected, setSelected] = useState(primary.length === 1 ? primary[0]!.publicId : '');
+  const [news, setNews] = useState(assignedNews?.publicId ?? '');
   const [search, setSearch] = useState('');
   useEffect(() => {
     let active = true;
@@ -75,12 +103,15 @@ export function GroupInterestFields({ locale, group }: { locale: Locale; group?:
       active = false;
     };
   }, []);
+  const selectable = (catalog ?? []).filter((interest) => !interest.groupAdminOnly);
+  const adminOptions = (catalog ?? []).filter((interest) => interest.groupAdminOnly);
   const categories = [
     ...new Map(
-      (catalog ?? []).map((interest) => [interest.categoryPublicId, interest.categoryName]),
+      selectable.map((interest) => [interest.categoryPublicId, interest.categoryName]),
     ).entries(),
   ];
-  const interests = (catalog ?? []).filter((interest) => interest.categoryPublicId === category);
+  const interests = selectable.filter((interest) => interest.categoryPublicId === category);
+  const selectedId = interests.some((interest) => interest.publicId === selected) ? selected : '';
   const visible = interests.filter((interest) =>
     interest.name.toLocaleLowerCase(locale).includes(search.toLocaleLowerCase(locale)),
   );
@@ -103,7 +134,7 @@ export function GroupInterestFields({ locale, group }: { locale: Locale; group?:
               required
               onChange={(event) => {
                 setCategory(event.target.value);
-                setSelected([]);
+                setSelected('');
                 setSearch('');
               }}
             >
@@ -127,40 +158,51 @@ export function GroupInterestFields({ locale, group }: { locale: Locale; group?:
                 />
               </label>
               <div className="group-interest-options">
-                {visible.map((interest, index) => (
+                {visible.map((interest) => (
                   <label key={interest.publicId} className="ss-check">
                     <input
-                      type="checkbox"
+                      type="radio"
                       name="interestPublicIds"
                       value={interest.publicId}
-                      checked={selected.includes(interest.publicId)}
-                      required={selected.length === 0 && index === 0}
-                      onChange={(event) =>
-                        setSelected((current) =>
-                          event.target.checked
-                            ? [...current, interest.publicId]
-                            : current.filter((identifier) => identifier !== interest.publicId),
-                        )
-                      }
+                      checked={selectedId === interest.publicId}
+                      required={!selectedId}
+                      onChange={() => setSelected(interest.publicId)}
                     />
                     {interest.name}
                   </label>
                 ))}
                 {visible.length === 0 ? <p>{text.empty}</p> : null}
-                {selected
-                  .filter(
-                    (identifier) => !visible.some((interest) => interest.publicId === identifier),
-                  )
-                  .map((identifier) => (
-                    <input
-                      key={identifier}
-                      type="hidden"
-                      name="interestPublicIds"
-                      value={identifier}
-                    />
-                  ))}
+                {selectedId && !visible.some((interest) => interest.publicId === selectedId) ? (
+                  <input type="hidden" name="interestPublicIds" value={selectedId} />
+                ) : null}
               </div>
             </>
+          ) : null}
+          {admin ? (
+            <label className="ss-label">
+              {text.news}
+              <select
+                name="newsInterestPublicId"
+                value={news}
+                onChange={(event) => setNews(event.target.value)}
+              >
+                <option value="">{text.noNews}</option>
+                {assignedNews &&
+                !adminOptions.some((interest) => interest.publicId === assignedNews.publicId) ? (
+                  <option value={assignedNews.publicId}>{assignedNews.name}</option>
+                ) : null}
+                {adminOptions.map((interest) => (
+                  <option key={interest.publicId} value={interest.publicId}>
+                    {interest.name}
+                  </option>
+                ))}
+              </select>
+              <span className="ss-head__lead">{text.newsHint}</span>
+            </label>
+          ) : assignedNews ? (
+            <p className="ss-head__lead">
+              {text.managed}: <strong>{assignedNews.name}</strong>
+            </p>
           ) : null}
         </>
       )}

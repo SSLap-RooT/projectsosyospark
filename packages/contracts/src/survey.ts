@@ -87,6 +87,7 @@ export const memberInterestSchema = z.object({
   categoryName: z.string(),
   selected: z.boolean(),
   mandatory: z.boolean().default(false),
+  groupAdminOnly: z.boolean().optional(),
 });
 
 export const memberInterestsResponseSchema = z.object({

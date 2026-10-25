@@ -43,6 +43,7 @@ export class SurveyService {
         category_name: string;
         selected: boolean;
         mandatory: boolean;
+        group_admin_only: boolean;
       }[]
     >`
       select
@@ -52,7 +53,7 @@ export class SurveyService {
         c.public_id as category_public_id,
         c.name as category_name,
         (ui.user_id is not null or i.mandatory) as selected,
-        i.mandatory
+        i.mandatory, i.group_admin_only
       from interests i
       join interest_categories c on c.id = i.category_id
       left join user_interests ui on ui.interest_id = i.id and ui.user_id = ${userId}
@@ -68,6 +69,7 @@ export class SurveyService {
         categoryName: row.category_name,
         selected: row.selected,
         mandatory: row.mandatory,
+        groupAdminOnly: row.group_admin_only,
       })),
     };
   }

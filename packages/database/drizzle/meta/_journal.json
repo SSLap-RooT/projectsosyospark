@@ -596,6 +596,13 @@
       "when": 1792886400003,
       "tag": "0085_group_interest_catalog_review",
       "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1792915200000,
+      "tag": "0086_group_single_interest_admin_news",
+      "breakpoints": true
     }
   ]
 }
