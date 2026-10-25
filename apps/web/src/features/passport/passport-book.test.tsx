@@ -26,21 +26,53 @@ async function click(name: string) {
   await act(() => vi.runAllTimersAsync());
 }
 describe('Pasaport nesnesi ve dinamik sayfalar', () => {
-  it('replaces outgoing content immediately during forward and backward animation', async () => {
+  it('keeps the old content on the turning front and commits the destination only on the sheet animation end', async () => {
     vi.mocked(window.matchMedia).mockReturnValue({ matches: false } as MediaQueryList);
-    render(<PassportBook profile={profile} badges={[]} attendance={events(1)} />);
+    const view = render(<PassportBook profile={profile} badges={[]} attendance={events(1)} />);
     await click('SosyoSpark pasaportunu aç');
     fireEvent.click(screen.getByRole('button', { name: 'Sonraki →' }));
-    expect(screen.queryByText('Ada')).not.toBeInTheDocument();
-    expect(screen.getAllByText('Henüz kazanılmış rozet yok.').length).toBeGreaterThan(0);
-    expect(screen.getByRole('status')).toHaveTextContent('Sayfa 2 / 3');
-    expect(screen.getByRole('button', { name: 'Sonraki →' })).toBeDisabled();
-    await act(() => vi.advanceTimersByTimeAsync(850));
-    fireEvent.click(screen.getByRole('button', { name: '← Önceki' }));
-    expect(screen.queryByText('Henüz kazanılmış rozet yok.')).not.toBeInTheDocument();
-    expect(screen.getAllByText('Ada').length).toBeGreaterThan(0);
-    await act(() => vi.advanceTimersByTimeAsync(850));
+    const sheet = view.container.querySelector('[data-passport-layer="turning-sheet"]')!;
+    expect(sheet.querySelector('[data-passport-face="front"]')).toHaveTextContent('Ada');
+    expect(sheet.querySelector('[data-passport-face="back"]')).toHaveTextContent(
+      'Henüz kazanılmış rozet yok.',
+    );
+    expect(view.container.querySelector('[data-passport-layer="spread"]')).not.toHaveTextContent(
+      'Henüz kazanılmış rozet yok.',
+    );
     expect(screen.getByRole('status')).toHaveTextContent('Sayfa 1 / 3');
+    expect(screen.getByRole('button', { name: 'Sonraki →' })).toBeDisabled();
+    await act(() => vi.advanceTimersByTimeAsync(900));
+    expect(screen.getByRole('status')).toHaveTextContent('Sayfa 1 / 3');
+    fireEvent.animationEnd(sheet.querySelector('[data-passport-face="back"]')!);
+    expect(screen.getByRole('status')).toHaveTextContent('Sayfa 1 / 3');
+    fireEvent.animationEnd(sheet);
+    expect(screen.getByRole('status')).toHaveTextContent('Sayfa 2 / 3');
+    fireEvent.click(screen.getByRole('button', { name: '← Önceki' }));
+    const backward = view.container.querySelector('[data-passport-layer="turning-sheet"]')!;
+    expect(backward.querySelector('[data-passport-face="front"]')).toHaveTextContent(
+      'Henüz kazanılmış rozet yok.',
+    );
+    expect(backward.querySelector('[data-passport-face="back"]')).toHaveTextContent('Ada');
+    expect(screen.getByRole('status')).toHaveTextContent('Sayfa 2 / 3');
+    fireEvent.animationEnd(backward);
+    expect(screen.getByRole('status')).toHaveTextContent('Sayfa 1 / 3');
+  });
+  it('does not let the recovery timer finish a sheet that is still animating', async () => {
+    vi.mocked(window.matchMedia).mockReturnValue({ matches: false } as MediaQueryList);
+    const view = render(<PassportBook profile={profile} badges={[]} attendance={[]} />);
+    await click('SosyoSpark pasaportunu aç');
+    fireEvent.click(screen.getByRole('button', { name: 'Sonraki →' }));
+    const sheet = view.container.querySelector('[data-passport-layer="turning-sheet"]')!;
+    const animations = vi
+      .fn<() => Pick<Animation, 'playState'>[]>()
+      .mockReturnValue([{ playState: 'running' }]);
+    Object.defineProperty(sheet, 'getAnimations', { value: animations });
+    await act(() => vi.advanceTimersByTimeAsync(1400));
+    expect(screen.getByRole('status')).toHaveTextContent('Sayfa 1 / 3');
+    expect(sheet).toBeInTheDocument();
+    animations.mockReturnValue([{ playState: 'finished' }]);
+    await act(() => vi.advanceTimersByTimeAsync(150));
+    expect(screen.getByRole('status')).toHaveTextContent('Sayfa 2 / 3');
   });
   it.each([0, 1, 3, 5, 10, 15, 20, 40, 65])('%i etkinliğin tamamını kayıpsız sayfalar', (count) => {
     const entries = events(count);

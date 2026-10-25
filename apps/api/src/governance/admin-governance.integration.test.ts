@@ -303,6 +303,115 @@ describe('admin governance and group interest boundaries', () => {
     }
   });
 
+  it('enforces one primary interest and allows only scoped platform administrators to add or remove News', async () => {
+    const owner = await account();
+    const primary = await groupInterestFixture(created, `single-${runId}`);
+    const newsCategory = await groupInterestFixture(created, `media-${runId}`);
+    const [news] = await created.db.sql<
+      { id: string; public_id: string; group_admin_only: boolean }[]
+    >`
+      insert into interests(category_id, slug, name, active)
+      select id, 'news', 'Haberler', true from interest_categories where public_id = ${newsCategory.interestCategoryPublicId}
+      on conflict(slug) do update set active = true returning id, public_id, group_admin_only
+    `;
+    expect(news!.group_admin_only).toBe(true);
+    const payload = {
+      name: `Single interest ${runId}`,
+      description: 'Group with one primary interest and optional administrator news',
+      scope: 'district',
+    };
+    for (const selection of [
+      {
+        ...primary,
+        interestPublicIds: [...primary.interestPublicIds, ...newsCategory.interestPublicIds],
+      },
+      { ...newsCategory, interestPublicIds: [news!.public_id] },
+      { ...primary, newsInterestPublicId: news!.public_id },
+    ])
+      expect(
+        (
+          await owner.agent
+            .post('/api/v1/groups')
+            .set('Origin', origin)
+            .send({ ...payload, ...selection })
+        ).status,
+      ).toBe(400);
+    const owned = await group(owner, primary);
+    expect(
+      (
+        await owner.agent
+          .patch(`/api/v1/groups/${owned.slug}`)
+          .set('Origin', origin)
+          .send({ categorySlug: 'news' })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await owner.agent
+          .patch(`/api/v1/groups/${owned.slug}`)
+          .set('Origin', origin)
+          .send({ newsInterestPublicId: news!.public_id })
+      ).status,
+    ).toBe(400);
+    const assigned = await root.agent
+      .patch(`/api/v1/admin/groups/${owned.publicId}`)
+      .set('Origin', origin)
+      .send({ newsInterestPublicId: news!.public_id });
+    expect(assigned.status).toBe(200);
+    expect(assigned.body.group.interests).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ publicId: news!.public_id, adminAssigned: true }),
+      ]),
+    );
+    expect(assigned.body.group.interests).toHaveLength(2);
+    const replacement = await groupInterestFixture(created, `replacement-${runId}`);
+    const changed = await owner.agent
+      .patch(`/api/v1/groups/${owned.slug}`)
+      .set('Origin', origin)
+      .send(replacement);
+    expect(changed.status).toBe(200);
+    expect(changed.body.group.interests).toHaveLength(2);
+    expect(changed.body.group.interests).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ publicId: news!.public_id, adminAssigned: true }),
+        expect.objectContaining({
+          publicId: replacement.interestPublicIds[0],
+          adminAssigned: false,
+        }),
+      ]),
+    );
+    expect(
+      (
+        await root.agent
+          .patch(`/api/v1/admin/groups/${owned.publicId}`)
+          .set('Origin', origin)
+          .send({ newsInterestPublicId: replacement.interestPublicIds[0] })
+      ).status,
+    ).toBe(400);
+    const removed = await root.agent
+      .patch(`/api/v1/admin/groups/${owned.publicId}`)
+      .set('Origin', origin)
+      .send({ newsInterestPublicId: null });
+    expect(removed.status).toBe(200);
+    expect(removed.body.group.interests).toHaveLength(1);
+    await created.db
+      .sql`update groups set district_id = ${otherDistrictId} where public_id = ${owned.publicId}`;
+    expect(
+      (
+        await regional.agent
+          .patch(`/api/v1/admin/groups/${owned.publicId}`)
+          .set('Origin', origin)
+          .send({ newsInterestPublicId: news!.public_id })
+      ).status,
+    ).toBe(403);
+    await created.db
+      .sql`update interests set name = ${`Renamed ${runId}`}, slug = ${`renamed-news-${runId}`} where id = ${news!.id}`;
+    const [renamed] = await created.db.sql<
+      { group_admin_only: boolean }[]
+    >`select group_admin_only from interests where id = ${news!.id}`;
+    expect(renamed!.group_admin_only).toBe(true);
+  });
+
   it('records safe before/after and denials, enforces scope and keeps request records immutable', async () => {
     const owned = await group(
       await account(),

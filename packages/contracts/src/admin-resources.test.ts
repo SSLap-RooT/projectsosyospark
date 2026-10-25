@@ -4,9 +4,42 @@ import {
   adminGroupRemoveSchema,
   adminGroupsQuerySchema,
   adminGroupUpdateSchema,
+  createGroupRequestSchema,
+  updateGroupRequestSchema,
 } from './groups.js';
 
 describe('administrative resource contracts', () => {
+  it('limits the primary selection to one and reserves the additional News field for administrative updates', () => {
+    const first = '00000000-0000-4000-8000-000000000001';
+    const second = '00000000-0000-4000-8000-000000000002';
+    const payload = {
+      name: 'Local group',
+      description: 'A local interest group',
+      scope: 'district',
+      interestCategoryPublicId: first,
+      interestPublicIds: [first],
+    };
+    expect(createGroupRequestSchema.safeParse(payload).success).toBe(true);
+    expect(
+      createGroupRequestSchema.safeParse({ ...payload, interestPublicIds: [first, second] })
+        .success,
+    ).toBe(false);
+    expect(updateGroupRequestSchema.safeParse({ interestPublicIds: [first, second] }).success).toBe(
+      false,
+    );
+    expect(
+      createGroupRequestSchema.safeParse({ ...payload, newsInterestPublicId: second }).success,
+    ).toBe(false);
+    expect(updateGroupRequestSchema.safeParse({ newsInterestPublicId: second }).success).toBe(
+      false,
+    );
+    expect(adminGroupUpdateSchema.parse({ newsInterestPublicId: second })).toEqual({
+      newsInterestPublicId: second,
+    });
+    expect(adminGroupUpdateSchema.parse({ newsInterestPublicId: null })).toEqual({
+      newsInterestPublicId: null,
+    });
+  });
   it('accepts only content edits and trims text', () => {
     expect(adminGroupUpdateSchema.parse({ name: '  Walkers  ' })).toEqual({ name: 'Walkers' });
     expect(

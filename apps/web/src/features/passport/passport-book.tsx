@@ -25,6 +25,7 @@ type Identity = PublicPassportResponse['profile'] & {
   province?: string | null | undefined;
   district?: string | null | undefined;
 };
+type PageTurn = { from: number; to: number; direction: number };
 export function passportDate(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
@@ -60,6 +61,7 @@ export function PassportBook({
   const root = useRef<HTMLDivElement>(null);
   const cover = useRef<HTMLButtonElement>(null);
   const next = useRef<HTMLButtonElement>(null);
+  const turningSheet = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const focusAfterTransition = useRef(false);
   const touch = useRef<{ x: number; y: number } | null>(null);
@@ -67,7 +69,8 @@ export function PassportBook({
   const [opened, setOpened] = useState(false);
   const [phase, setPhase] = useState('closed');
   const [position, setPosition] = useState(0);
-  const [turning, setTurning] = useState<null | { to: number; direction: number }>(null);
+  const [turning, setTurning] = useState<PageTurn | null>(null);
+  const pendingTurn = useRef<PageTurn | null>(null);
   const eventPages = attendancePages(attendance);
   const total = 2 + eventPages.length;
   const step = single ? 1 : 2;
@@ -84,6 +87,7 @@ export function PassportBook({
     const element = root.current;
     if (!element) return;
     const resize = (width: number) => {
+      if (pendingTurn.current) return;
       const narrow = width < 660;
       setSingle(narrow);
       if (!narrow) setPosition((current) => Math.floor(current / 2) * 2);
@@ -131,11 +135,33 @@ export function PassportBook({
   function turn(direction: number) {
     const to = position + direction * step;
     if (!opened || busy || to < 0 || to >= total) return;
-    setPosition(to);
-    setTurning({ to, direction });
-    complete(() => {
-      setTurning(null);
-    });
+    const transition = { from: position, to, direction };
+    pendingTurn.current = transition;
+    setTurning(transition);
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    timer.current = setTimeout(() => settleTurn(transition), reduced ? 0 : 1100);
+  }
+  function settleTurn(transition: PageTurn) {
+    if (pendingTurn.current !== transition) return;
+    const animations = turningSheet.current?.getAnimations?.() ?? [];
+    if (
+      animations.some(
+        (animation) => animation.playState === 'running' || animation.playState === 'paused',
+      )
+    ) {
+      timer.current = setTimeout(() => settleTurn(transition), 150);
+      return;
+    }
+    finishTurn(transition);
+  }
+  function finishTurn(transition: PageTurn) {
+    if (pendingTurn.current !== transition) return;
+    if (timer.current) clearTimeout(timer.current);
+    pendingTurn.current = null;
+    const narrow = (root.current?.getBoundingClientRect().width ?? 0) < 660;
+    setSingle(narrow);
+    setPosition(narrow ? transition.to : Math.floor(transition.to / 2) * 2);
+    setTurning(null);
   }
   function page(index: number) {
     if (index >= total)
@@ -307,20 +333,44 @@ export function PassportBook({
           }}
         >
           <div className={styles.binding} aria-hidden="true" />
-          <div className={styles.spread} inert={!opened || busy} aria-hidden={!opened}>
-            {page(turning?.to ?? position)}
-            {!single ? page((turning?.to ?? position) + 1) : null}
+          <div
+            className={styles.spread}
+            inert={!opened || busy}
+            aria-hidden={!opened || Boolean(turning)}
+            data-passport-layer="spread"
+          >
+            {turning && single ? (
+              <div className={styles.page} aria-hidden="true" />
+            ) : (
+              page(turning ? (turning.direction > 0 ? turning.from : turning.to) : position)
+            )}
+            {!single
+              ? page(
+                  turning
+                    ? turning.direction > 0
+                      ? turning.to + 1
+                      : turning.from + 1
+                    : position + 1,
+                )
+              : null}
           </div>
           {turning ? (
             <div
               className={`${styles.leaf} ${turning.direction < 0 ? styles.backward : ''}`}
+              ref={turningSheet}
+              data-passport-layer="turning-sheet"
+              onAnimationEnd={(event) => {
+                if (event.target === event.currentTarget) finishTurn(turning);
+              }}
               aria-hidden="true"
               inert
             >
-              <div className={styles.leafFront}>
-                {page(turning.direction > 0 && !single ? turning.to + 1 : turning.to)}
+              <div className={styles.leafFront} data-passport-face="front">
+                {page(!single && turning.direction > 0 ? turning.from + 1 : turning.from)}
               </div>
-              <div className={styles.leafBack}>{page(turning.to)}</div>
+              <div className={styles.leafBack} data-passport-face="back">
+                {page(!single && turning.direction < 0 ? turning.to + 1 : turning.to)}
+              </div>
             </div>
           ) : null}
           <button

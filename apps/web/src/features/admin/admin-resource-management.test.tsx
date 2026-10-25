@@ -130,6 +130,7 @@ describe('admin resource management through the real API helpers', () => {
               name: 'Updated walk',
               interestCategoryPublicId: group.interestCategoryPublicId,
               interestPublicIds: group.interests!.map((interest) => interest.publicId),
+              newsInterestPublicId: null,
             }
           : {
               categorySlug: item.category.slug,

@@ -15,6 +15,7 @@ import { canAdminModerateGroup } from './group-policy.js';
 import {
   resolveGroupInterests,
   saveGroupInterests,
+  saveAdminNewsInterest,
   type GroupInterestSelection,
 } from './group-interest-profile.js';
 
@@ -28,7 +29,7 @@ export interface GroupRow {
   categoryNameKey: string;
   interestCategoryPublicId?: string | null;
   interestReviewRequired?: boolean;
-  interests?: { publicId: string; slug: string; name: string }[];
+  interests?: { publicId: string; slug: string; name: string; adminAssigned?: boolean }[];
   creatorUserId: string;
   provinceId: string;
   districtId: string | null;
@@ -233,9 +234,11 @@ export class GroupsRepository {
       `;
       if (profile) await saveGroupInterests(sql, group.id, profile);
       else if (input.categorySlug && input.categorySlug !== group.categorySlug) {
-        await sql`delete from group_interest_links where group_id = ${group.id}`;
+        await sql`delete from group_interest_links where group_id = ${group.id} and not admin_assigned`;
         await sql`update groups set interest_category_id = null, interest_review_required = true where id = ${group.id}`;
       }
+      if (input.newsInterestPublicId !== undefined)
+        await saveAdminNewsInterest(sql, group.id, input.newsInterestPublicId);
       await sql`
         insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
         values (${scope.userId}, 'group.update', 'group', ${publicId},
@@ -344,7 +347,7 @@ export class GroupsRepository {
       `;
       if (profile) await saveGroupInterests(sql, group.id, profile);
       else if (values.categorySlug && values.categorySlug !== group.categorySlug) {
-        await sql`delete from group_interest_links where group_id = ${group.id}`;
+        await sql`delete from group_interest_links where group_id = ${group.id} and not admin_assigned`;
         await sql`update groups set interest_category_id = null, interest_review_required = true where id = ${group.id}`;
       }
       return rows[0]?.public_id ?? null;
@@ -972,7 +975,7 @@ export class GroupsRepository {
         coalesce(ic.name, gc.name_key) as "categoryNameKey",
         ic.public_id as "interestCategoryPublicId",
         g.interest_review_required as "interestReviewRequired",
-        coalesce((select jsonb_agg(jsonb_build_object('publicId', i.public_id, 'slug', i.slug, 'name', i.name) order by i.position, i.name)
+        coalesce((select jsonb_agg(jsonb_build_object('publicId', i.public_id, 'slug', i.slug, 'name', i.name, 'adminAssigned', gil.admin_assigned) order by i.position, i.name)
           from group_interest_links gil join interests i on i.id = gil.interest_id where gil.group_id = g.id), '[]'::jsonb) as interests,
         g.creator_user_id as "creatorUserId",
         g.province_id as "provinceId",
