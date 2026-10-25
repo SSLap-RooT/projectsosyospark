@@ -21,6 +21,7 @@ import {
   adminGroupUpdateSchema,
   adminGroupsQuerySchema,
   adminGroupRemoveSchema,
+  adminGroupReactivateSchema,
   createGroupPostRequestSchema,
   createGroupRequestSchema,
   createGroupCategoryRequestSchema,
@@ -555,6 +556,25 @@ export class AdminGroupsController {
         scope,
         publicId,
         adminGroupRemoveSchema.parse(body).reason,
+      ),
+    });
+  }
+
+  @Post(':publicId/reactivate')
+  @UseGuards(OriginGuard, SessionGuard)
+  async reactivate(
+    @Param('publicId', ParseUUIDPipe) publicId: string,
+    @Body(new ZodValidationPipe(adminGroupReactivateSchema)) body: unknown,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    return groupResponseSchema.parse({
+      group: await this.groups.adminReactivate(
+        scope,
+        publicId,
+        adminGroupReactivateSchema.parse(body).reason,
       ),
     });
   }

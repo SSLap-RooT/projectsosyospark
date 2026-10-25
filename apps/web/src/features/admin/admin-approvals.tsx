@@ -599,12 +599,22 @@ function OrganizationStatusQueue({
                     </DescriptionItem>
                     <DescriptionItem label={t.submittedAt}>
                       <span suppressHydrationWarning>
-                        {formatDateTime(organization.submittedAt, locale)}
+                        {organization.submittedAt
+                          ? formatDateTime(organization.submittedAt, locale)
+                          : t.dateNotRecorded}
                       </span>
                     </DescriptionItem>
                     <DescriptionItem label={t.decidedAt}>
                       <span suppressHydrationWarning>
-                        {formatDateTime(organization.approvedAt, locale)}
+                        {organization.decidedAt ||
+                        (organization.status === 'active' && organization.approvedAt)
+                          ? formatDateTime(
+                              organization.decidedAt ?? organization.approvedAt,
+                              locale,
+                            )
+                          : organization.status === 'pending_approval'
+                            ? t.decisionPending
+                            : t.dateNotRecorded}
                       </span>
                     </DescriptionItem>
                     <DescriptionItem label={t.rejectionReason}>

@@ -145,6 +145,7 @@ export const adminGroupsQuerySchema = z.object({
 export const adminGroupRemoveSchema = z
   .object({ reason: z.string().trim().min(1).max(1000) })
   .strict();
+export const adminGroupReactivateSchema = adminGroupRemoveSchema;
 export type AdminGroupUpdate = z.infer<typeof adminGroupUpdateSchema>;
 export type AdminGroupsQuery = z.infer<typeof adminGroupsQuerySchema>;
 

@@ -216,6 +216,20 @@ export class GroupsService {
     return this.adminGet(scope, publicId);
   }
 
+  async adminReactivate(scope: ViewerScope, publicId: string, reason: string) {
+    const group = await this.requireAdminGroup(scope, publicId);
+    await this.groups.transitionGroup({
+      groupId: group.id,
+      actorUserId: scope.userId,
+      toStatus: 'active',
+      reason,
+      now: new Date(),
+      adminScope: scope,
+      adminAction: 'reactivate',
+    });
+    return this.adminGet(scope, publicId);
+  }
+
   async get(scope: ViewerScope, slug: string): Promise<Group | null> {
     const row = await this.groups.findBySlugForViewer(scope, slug, true);
     if (!row) return null;

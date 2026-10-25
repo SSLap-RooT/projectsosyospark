@@ -98,6 +98,158 @@ describe('admin governance and group interest boundaries', () => {
     await created?.db.close();
   });
 
+  it('reactivates archived groups only through scoped platform management and records the decision once', async () => {
+    const owner = await account();
+    const selection = await groupInterestFixture(created, `reactivate-${runId}`);
+    const local = await group(owner, selection);
+    const foreign = await group(owner, selection);
+    await created.db
+      .sql`update groups set status = 'active' where public_id = any(${[local.publicId, foreign.publicId]}::uuid[])`;
+    await created.db
+      .sql`update groups set district_id = ${otherDistrictId} where public_id = ${foreign.publicId}`;
+    for (const item of [local, foreign]) {
+      const archived = await root.agent
+        .delete(`/api/v1/admin/groups/${item.publicId}`)
+        .set('Origin', origin)
+        .send({ reason: 'Archive for administrative review' });
+      expect(archived.status).toBe(200);
+      expect(archived.body.group.status).toBe('archived');
+    }
+    const path = `/api/v1/admin/groups/${local.publicId}/reactivate`;
+    expect(
+      (await owner.agent.post(path).set('Origin', origin).send({ reason: 'Owner request' })).status,
+    ).toBe(403);
+    expect((await root.agent.post(path).set('Origin', origin).send({ reason: '  ' })).status).toBe(
+      400,
+    );
+    expect(
+      (
+        await root.agent
+          .post(`/api/v1/admin/groups/${local.publicId}/approve`)
+          .set('Origin', origin)
+          .send({})
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await regional.agent
+          .post(`/api/v1/admin/groups/${foreign.publicId}/reactivate`)
+          .set('Origin', origin)
+          .send({ reason: 'Outside region' })
+      ).status,
+    ).toBe(403);
+    const restored = await regional.agent
+      .post(path)
+      .set('Origin', origin)
+      .send({ reason: '  Review completed  ' });
+    expect(restored.status).toBe(201);
+    expect(restored.body.group).toMatchObject({
+      status: 'active',
+      memberCount: 1,
+      interests: expect.arrayContaining([
+        expect.objectContaining({ publicId: selection.interestPublicIds[0] }),
+      ]),
+    });
+    expect(
+      (await root.agent.post(path).set('Origin', origin).send({ reason: 'Already active' })).status,
+    ).toBe(409);
+    const history = await created.db.sql<
+      { from_status: string; to_status: string; actor_user_id: string; reason: string }[]
+    >`
+      select from_status, to_status, actor_user_id, reason from group_status_history
+      where group_id = (select id from groups where public_id = ${local.publicId}) and from_status = 'archived'
+    `;
+    expect(history).toEqual([
+      {
+        from_status: 'archived',
+        to_status: 'active',
+        actor_user_id: regional.id,
+        reason: 'Review completed',
+      },
+    ]);
+    const audit = await created.db.sql<{ metadata: Record<string, unknown> }[]>`
+      select metadata from admin_audit_events where target_public_id = ${local.publicId} and action = 'group.reactivate'
+    `;
+    expect(audit).toHaveLength(1);
+    expect(audit[0]!.metadata).toMatchObject({
+      reason: 'Review completed',
+      fromStatus: 'archived',
+      toStatus: 'active',
+    });
+    const parallel = await Promise.all(
+      [1, 2].map(() =>
+        root.agent
+          .post(`/api/v1/admin/groups/${foreign.publicId}/reactivate`)
+          .set('Origin', origin)
+          .send({ reason: 'Super administrator review' }),
+      ),
+    );
+    expect(parallel.map((result) => result.status).sort()).toEqual([201, 409]);
+    await created.db
+      .sql`update groups set status = 'suspended' where public_id = ${local.publicId}`;
+    expect(
+      (await root.agent.post(path).set('Origin', origin).send({ reason: 'Suspension is separate' }))
+        .status,
+    ).toBe(409);
+  });
+
+  it('returns organization submission and actual decision dates without inventing a pending decision', async () => {
+    const owner = await account();
+    const submittedAt = '2026-10-01T09:15:00.000Z';
+    const [organization] = await created.db.sql<{ id: string; public_id: string }[]>`
+      insert into organizations(type, legal_name, status, owner_user_id, submitted_at)
+      values ('business', ${`Date fixture ${runId}`}, 'pending_approval', ${owner.id}, ${submittedAt}) returning id, public_id
+    `;
+    await created.db.sql`
+      insert into organization_profiles(organization_id, slug, display_name, province_id, district_id, status, submitted_at)
+      values (${organization!.id}, ${`date-fixture-${runId}`}, 'Date fixture', ${provinceId}, ${districtId}, 'pending_approval', '2026-10-01T10:00:00Z')
+    `;
+    const path = `/api/v1/admin/organizations/${organization!.public_id}`;
+    const pending = await root.agent
+      .get('/api/v1/admin/organizations/pending')
+      .query({ limit: 50 });
+    expect(pending.status).toBe(200);
+    expect(
+      pending.body.organizations.find(
+        (item: { publicId: string }) => item.publicId === organization!.public_id,
+      ),
+    ).toMatchObject({
+      submittedAt,
+      approvedAt: null,
+      decidedAt: null,
+    });
+    const rejected = await root.agent
+      .post(`${path}/reject`)
+      .set('Origin', origin)
+      .send({ reason: 'Registration review incomplete' });
+    expect(rejected.status).toBe(201);
+    const [decision] = await created.db.sql<{ created_at: Date | string }[]>`
+      select created_at from organization_status_history where organization_id = ${organization!.id} and to_status = 'rejected' order by created_at desc limit 1
+    `;
+    expect(rejected.body.organization).toMatchObject({
+      submittedAt,
+      approvedAt: null,
+      decidedAt: new Date(decision!.created_at).toISOString(),
+      rejectionReason: 'Registration review incomplete',
+    });
+    const resubmittedAt = '2026-10-02T11:00:00.000Z';
+    await created.db
+      .sql`update organizations set status = 'pending_approval', submitted_at = ${resubmittedAt} where id = ${organization!.id}`;
+    await created.db
+      .sql`update organization_profiles set status = 'pending_approval' where organization_id = ${organization!.id}`;
+    const resubmitted = await root.agent
+      .get('/api/v1/admin/organizations/pending')
+      .query({ limit: 50 });
+    expect(
+      resubmitted.body.organizations.find(
+        (item: { publicId: string }) => item.publicId === organization!.public_id,
+      ),
+    ).toMatchObject({
+      submittedAt: resubmittedAt,
+      decidedAt: null,
+    });
+  });
+
   it('requires a valid active single-category selection and keeps local fallback within the district', async () => {
     const selected = await groupInterestFixture(created, `selected-${runId}`);
     const other = await groupInterestFixture(created, `other-${runId}`);

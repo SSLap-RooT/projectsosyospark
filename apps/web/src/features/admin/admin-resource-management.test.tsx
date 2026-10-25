@@ -201,7 +201,11 @@ describe('admin resource management through the real API helpers', () => {
     await openResource({ ...group, status });
     const dialog = within(screen.getByRole('dialog', { name: group.name }));
     expect(
-      dialog.getByText('This record is read-only; its status cannot be changed.'),
+      dialog.getByText(
+        status === 'archived'
+          ? 'Archived group content cannot be edited. You can reactivate the group.'
+          : 'This record is read-only; its status cannot be changed.',
+      ),
     ).toBeInTheDocument();
     for (const textbox of dialog.getAllByRole('textbox')) expect(textbox).toBeDisabled();
     expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
@@ -210,6 +214,50 @@ describe('admin resource management through the real API helpers', () => {
     ).not.toBeInTheDocument();
     expect(network).toHaveBeenCalledTimes(1);
   });
+
+  it.each([false, true])(
+    'reactivates an archived group with a reason and respects the archived filter (%s)',
+    async (filtered) => {
+      const archived = { ...group, status: 'archived' as const };
+      const user = await openResource(archived);
+      if (filtered) {
+        await user.click(
+          within(screen.getByRole('dialog', { name: group.name })).getByRole('button', {
+            name: 'Close',
+          }),
+        );
+        network.mockResolvedValueOnce(response({ groups: [archived], nextCursor: null }));
+        await user.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'archived');
+        await user.click(
+          await screen.findByRole('button', { name: `Open details: ${group.name}` }),
+        );
+      }
+      await user.click(
+        within(screen.getByRole('dialog', { name: group.name })).getByRole('button', {
+          name: 'Reactivate group',
+        }),
+      );
+      const confirmation = within(screen.getByRole('dialog', { name: 'Reactivate group' }));
+      expect(confirmation.getByRole('button', { name: 'Confirm' })).toBeDisabled();
+      await user.type(
+        confirmation.getByRole('textbox', { name: 'Reason' }),
+        '  Review completed  ',
+      );
+      network.mockResolvedValueOnce(response({ group: { ...group, status: 'active' } }));
+      await user.click(confirmation.getByRole('button', { name: 'Confirm' }));
+      expect(await screen.findByText('Changes saved.')).toBeInTheDocument();
+      expect(network.mock.calls.at(-1)).toEqual([
+        `/api/v1/admin/groups/${publicId}/reactivate`,
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ reason: 'Review completed' }),
+        }),
+      ]);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      if (filtered) expect(screen.queryByText(group.name)).not.toBeInTheDocument();
+      else expect(screen.getByText(group.name)).toBeInTheDocument();
+    },
+  );
 
   it.each([
     'draft',

@@ -31,6 +31,7 @@ const operations: Record<string, [string, string, string]> = {
   edit: ['Düzenleme', 'Edit', 'Bearbeitung'],
   cancel: ['İptal', 'Cancellation', 'Abbruch'],
   archive: ['Arşivleme', 'Archival', 'Archivierung'],
+  reactivate: ['Yeniden aktifleştirme', 'Reactivation', 'Reaktivierung'],
   create: ['Oluşturma', 'Creation', 'Erstellung'],
   GET: ['Görüntüleme', 'View', 'Anzeigen'],
   POST: ['İşlem isteği', 'Operation request', 'Vorgangsanfrage'],
