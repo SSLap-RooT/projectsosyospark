@@ -1,4 +1,5 @@
 import { registerMember } from '../auth/test-register-member.js';
+import { groupInterestFixture } from '../groups/test-group-interests.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
@@ -96,6 +97,7 @@ describe('chat safety policy', () => {
       .send({
         name: `Safety ${RUN_ID} ${groupCounter}`,
         description: 'Chat safety group',
+        ...(await groupInterestFixture(created)),
         categorySlug: 'local-life',
         scope: 'district',
       });

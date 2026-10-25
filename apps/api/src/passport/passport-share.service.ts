@@ -1,5 +1,6 @@
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { publicPassportResponseSchema } from '@sosyospark/contracts';
+import { badgeIconUrl } from '../badges/badge-icon-url.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
 import { isMissingPassportShareColumn, PassportRepository } from './passport.repository.js';
 
@@ -53,9 +54,11 @@ export class PassportShareService {
         slug: badge.slug,
         title: badge.title,
         earnedAt: new Date(badge.earnedAt).toISOString(),
-        iconUrl: badge.iconKey
-          ? `/api/v1/passport/share/${shareId}/badges/${encodeURIComponent(badge.slug)}/icon`
-          : null,
+        iconUrl: badgeIconUrl(
+          badge.slug,
+          badge.iconKey,
+          `/api/v1/passport/share/${shareId}/badges`,
+        ),
       })),
       attendance: attendance.map((entry) => ({
         title: entry.shareDetails ? entry.title : 'Doğrulanmış etkinlik katılımı',

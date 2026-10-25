@@ -105,6 +105,20 @@ export class AdminBadgesController {
     });
   }
 
+  @Get(':publicId/icon')
+  async previewIcon(
+    @Param('publicId') publicId: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    const result = await this.badges.adminIconContent(scope, publicId);
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return result.file;
+  }
+
   @Post(':publicId/icon')
   @HttpCode(HttpStatus.OK)
   @UseGuards(OriginGuard)

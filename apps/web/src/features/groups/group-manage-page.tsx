@@ -1,11 +1,11 @@
 'use client';
 
 import { UploadGuidance } from '../uploads/upload-guidance';
+import { GroupInterestFields, readGroupInterests } from './group-interest-fields';
 
 import type {
   Group,
   GroupBan,
-  GroupCategory,
   GroupChannel,
   GroupManagedComment,
   GroupManagedEvent,
@@ -36,7 +36,6 @@ import {
   changeGroupMemberRole,
   clearGroupImage,
   fetchGroup,
-  fetchGroupCategories,
   fetchGroupManagedComments,
   fetchGroupManagedEvents,
   fetchGroupMembers,
@@ -231,6 +230,7 @@ export function GroupManagePage({
           <div className="gm__main">
             {section === 'general' || section === 'settings' ? (
               <GeneralPanel
+                locale={locale}
                 group={group}
                 t={t}
                 onError={setError}
@@ -300,24 +300,18 @@ export function GroupManagePage({
 }
 
 function GeneralPanel({
+  locale,
   group,
   t,
   onError,
   onSaved,
 }: {
+  locale: Locale;
   group: Group;
   t: Messages['groups'];
   onError: (value: string | null) => void;
   onSaved: () => Promise<void>;
 }) {
-  const [categories, setCategories] = useState<GroupCategory[] | null>(null);
-
-  useEffect(() => {
-    void fetchGroupCategories()
-      .then(setCategories)
-      .catch(() => setCategories([]));
-  }, []);
-
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -325,17 +319,12 @@ function GeneralPanel({
       await updateGroup(group.slug, {
         name: String(form.get('name') ?? ''),
         description: String(form.get('description') ?? ''),
-        categorySlug: String(form.get('categorySlug') ?? group.category.slug),
+        ...readGroupInterests(form),
       });
       await onSaved();
     } catch {
       onError(t.error);
     }
-  }
-
-  const categoryOptions = [...(categories ?? [])];
-  if (group.category && !categoryOptions.some((item) => item.slug === group.category.slug)) {
-    categoryOptions.unshift(group.category);
   }
 
   return (
@@ -358,20 +347,7 @@ function GeneralPanel({
               required
             />
           </label>
-          <label className="ss-label">
-            {t.category}
-            {categories === null ? (
-              <p className="ss-head__lead">{t.categoriesLoading}</p>
-            ) : (
-              <select name="categorySlug" defaultValue={group.category.slug} required>
-                {categoryOptions.map((item) => (
-                  <option key={item.slug} value={item.slug}>
-                    {t.categoryLabels[item.slug] ?? item.nameKey}
-                  </option>
-                ))}
-              </select>
-            )}
-          </label>
+          <GroupInterestFields locale={locale} group={group} />
           <div className="ss-form__actions">
             <button type="submit" className="ss-button ss-button--primary">
               {t.save}

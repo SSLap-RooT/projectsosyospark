@@ -26,6 +26,22 @@ async function click(name: string) {
   await act(() => vi.runAllTimersAsync());
 }
 describe('Pasaport nesnesi ve dinamik sayfalar', () => {
+  it('replaces outgoing content immediately during forward and backward animation', async () => {
+    vi.mocked(window.matchMedia).mockReturnValue({ matches: false } as MediaQueryList);
+    render(<PassportBook profile={profile} badges={[]} attendance={events(1)} />);
+    await click('SosyoSpark pasaportunu aç');
+    fireEvent.click(screen.getByRole('button', { name: 'Sonraki →' }));
+    expect(screen.queryByText('Ada')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Henüz kazanılmış rozet yok.').length).toBeGreaterThan(0);
+    expect(screen.getByRole('status')).toHaveTextContent('Sayfa 2 / 3');
+    expect(screen.getByRole('button', { name: 'Sonraki →' })).toBeDisabled();
+    await act(() => vi.advanceTimersByTimeAsync(850));
+    fireEvent.click(screen.getByRole('button', { name: '← Önceki' }));
+    expect(screen.queryByText('Henüz kazanılmış rozet yok.')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Ada').length).toBeGreaterThan(0);
+    await act(() => vi.advanceTimersByTimeAsync(850));
+    expect(screen.getByRole('status')).toHaveTextContent('Sayfa 1 / 3');
+  });
   it.each([0, 1, 3, 5, 10, 15, 20, 40, 65])('%i etkinliğin tamamını kayıpsız sayfalar', (count) => {
     const entries = events(count);
     const pages = attendancePages(entries);

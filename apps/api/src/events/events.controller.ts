@@ -190,6 +190,7 @@ export class EventsController {
     return eventsResponseSchema.parse(
       await this.events.list(scope, input.limit, input.cursor, input.category, {
         ...(input.timing ? { timing: input.timing } : {}),
+        ...(input.recommended ? { recommended: true } : {}),
         ...(input.from ? { from: input.from } : {}),
         ...(input.to ? { to: input.to } : {}),
         ...(input.joined ? { joined: true } : {}),

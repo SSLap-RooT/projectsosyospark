@@ -15,6 +15,19 @@ import {
 
 // Keep the actual API helpers, contracts, status badges and confirmation dialog.
 const network = vi.fn<typeof fetch>();
+vi.mock('../survey/survey-api', () => ({
+  fetchMemberInterests: async () => [
+    {
+      publicId: '22222222-2222-4222-8222-222222222222',
+      slug: 'walking',
+      name: 'Walking',
+      categoryPublicId: '11111111-1111-4111-8111-111111111111',
+      categoryName: 'Outdoors',
+      selected: false,
+      mandatory: false,
+    },
+  ],
+}));
 beforeEach(() => {
   network.mockReset();
   vi.stubGlobal('fetch', network);
@@ -112,10 +125,14 @@ describe('admin resource management through the real API helpers', () => {
       expect(network.mock.calls[1]![1]?.method).toBe('PATCH');
       expect(JSON.parse(String(network.mock.calls[1]![1]?.body))).toEqual({
         description: item.description,
-        categorySlug: item.category.slug,
         ...(kind === 'groups'
-          ? { name: 'Updated walk' }
+          ? {
+              name: 'Updated walk',
+              interestCategoryPublicId: group.interestCategoryPublicId,
+              interestPublicIds: group.interests!.map((interest) => interest.publicId),
+            }
           : {
+              categorySlug: item.category.slug,
               title: 'Updated walk',
               summary: null,
               agendaText: 'Meet at the gate',

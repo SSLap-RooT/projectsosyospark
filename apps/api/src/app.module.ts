@@ -36,6 +36,7 @@ import { PublicModule } from './public/public.module.js';
 import { StorageModule } from './posts/storage.module.js';
 import { UploadSecurityInterceptor } from './posts/upload-security.interceptor.js';
 import { MediaCacheInterceptor } from './common/media-cache.interceptor.js';
+import { AdminAuditInterceptor } from './common/admin-audit.interceptor.js';
 
 @Module({
   imports: [
@@ -75,6 +76,7 @@ import { MediaCacheInterceptor } from './common/media-cache.interceptor.js';
     StorageModule,
   ],
   providers: [
+    { provide: APP_INTERCEPTOR, useClass: AdminAuditInterceptor },
     { provide: APP_INTERCEPTOR, useClass: UploadSecurityInterceptor },
     { provide: APP_INTERCEPTOR, useClass: MediaCacheInterceptor },
   ],

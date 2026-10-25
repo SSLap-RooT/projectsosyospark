@@ -1,4 +1,5 @@
 import { registerMember } from '../auth/test-register-member.js';
+import { groupInterestFixture } from './test-group-interests.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
@@ -192,6 +193,7 @@ describe('API groups integration technical acceptance', () => {
       .send({
         name,
         description: `${name} description`,
+        ...(await groupInterestFixture(created)),
         categorySlug: 'local-life',
         scope,
       });

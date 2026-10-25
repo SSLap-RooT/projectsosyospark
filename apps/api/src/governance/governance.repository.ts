@@ -326,6 +326,10 @@ export class GovernanceRepository {
             for update
           `
         )[0];
+        await sql`update community_role_assignments
+          set previous_group_role = ${membership?.role ?? 'member'}::group_membership_role,
+            group_role_managed = ${!membership || !['owner', 'admin'].includes(membership.role)}
+          where public_id = ${assignment?.public_id ?? null}`;
         if (membership) {
           if (membership.role !== 'owner') {
             await sql`
@@ -404,6 +408,10 @@ export class GovernanceRepository {
             for update
           `
         )[0];
+        await sql`update community_role_assignments
+          set previous_group_role = ${membership?.role ?? 'member'}::group_membership_role,
+            group_role_managed = ${!membership || !['owner', 'admin'].includes(membership.role)}
+          where public_id = ${assignment?.public_id ?? null}`;
         if (membership) {
           if (membership.role !== 'owner') {
             await sql`

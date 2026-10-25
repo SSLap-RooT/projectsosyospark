@@ -35,6 +35,11 @@ export const groupSchema = z.object({
   name: z.string(),
   description: z.string(),
   category: groupCategorySchema,
+  interestCategoryPublicId: z.string().uuid().nullable().optional(),
+  interestReviewRequired: z.boolean().optional(),
+  interests: z
+    .array(z.object({ publicId: z.string().uuid(), slug: z.string(), name: z.string() }))
+    .optional(),
   scope: groupScopeSchema,
   status: groupStatusSchema,
   provinceId: z.string().uuid(),
@@ -85,6 +90,10 @@ export const groupsCursorQuerySchema = z.object({
   cursor: z.string().min(1).max(512).optional(),
   limit: z.coerce.number().int().min(1).max(30).default(20),
   category: z.string().min(1).max(80).optional(),
+  recommended: z
+    .union([z.boolean(), z.literal('true'), z.literal('false')])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === true || value === 'true')),
 });
 
 export const groupMembersQuerySchema = groupsCursorQuerySchema.extend({
@@ -96,7 +105,9 @@ export const createGroupRequestSchema = z
   .object({
     name: z.string().trim().min(3).max(GROUP_NAME_MAX_LENGTH),
     description: z.string().trim().min(10).max(GROUP_DESCRIPTION_MAX_LENGTH),
-    categorySlug: z.string().min(1).max(80),
+    categorySlug: z.string().min(1).max(80).optional(),
+    interestCategoryPublicId: z.string().uuid(),
+    interestPublicIds: z.array(z.string().uuid()).min(1).max(30),
     scope: groupScopeSchema,
   })
   .strict();
@@ -105,13 +116,23 @@ export const updateGroupRequestSchema = createGroupRequestSchema.partial().stric
 
 // Platform management must not move a resource or change its owner/roles.
 export const adminGroupUpdateSchema = updateGroupRequestSchema
-  .pick({ name: true, description: true, categorySlug: true })
+  .pick({
+    name: true,
+    description: true,
+    categorySlug: true,
+    interestCategoryPublicId: true,
+    interestPublicIds: true,
+  })
   .strict()
   .refine((value) => Object.keys(value).length > 0, 'EMPTY_UPDATE');
 export const adminGroupsQuerySchema = z.object({
   cursor: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(30).default(20),
   status: groupStatusSchema.optional(),
+  reviewRequired: z
+    .union([z.boolean(), z.literal('true'), z.literal('false')])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === true || value === 'true')),
 });
 export const adminGroupRemoveSchema = z
   .object({ reason: z.string().trim().min(1).max(1000) })

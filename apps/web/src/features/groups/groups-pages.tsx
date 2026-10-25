@@ -1,6 +1,7 @@
 'use client';
 
 import { FilterSelect } from '../../components/filter-select';
+import { GroupInterestFields, readGroupInterests } from './group-interest-fields';
 
 import type {
   Group,
@@ -270,19 +271,9 @@ export function MyGroupsPage({ locale, messages }: { locale: Locale; messages: M
 
 export function CreateGroupPage({ locale, messages }: { locale: Locale; messages: Messages }) {
   const t = messages.groups;
-  const [categories, setCategories] = useState<GroupCategory[] | null>(null);
   const [created, setCreated] = useState<Group | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    void fetchGroupCategories()
-      .then(setCategories)
-      .catch(() => {
-        setCategories([]);
-        setError(t.error);
-      });
-  }, [t.error]);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -295,7 +286,7 @@ export function CreateGroupPage({ locale, messages }: { locale: Locale; messages
         await createGroup({
           name: String(form.get('name') ?? ''),
           description: String(form.get('description') ?? ''),
-          categorySlug: String(form.get('categorySlug') ?? ''),
+          ...readGroupInterests(form),
           scope: String(form.get('scope')) === 'province' ? 'province' : 'district',
         }),
       );
@@ -378,23 +369,8 @@ export function CreateGroupPage({ locale, messages }: { locale: Locale; messages
                 suppressHydrationWarning
               />
             </label>
+            <GroupInterestFields locale={locale} />
             <div className="ss-form__grid">
-              <label className="ss-label">
-                {t.category}
-                {categories === null ? (
-                  <p className="ss-head__lead">{t.categoriesLoading}</p>
-                ) : categories.length === 0 ? (
-                  <p className="ss-head__lead">{t.emptyCategories}</p>
-                ) : (
-                  <select name="categorySlug" required suppressHydrationWarning>
-                    {categories.map((item) => (
-                      <option key={item.slug} value={item.slug}>
-                        {categoryLabel(t, item)}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </label>
               <label className="ss-label">
                 {t.scope}
                 <select name="scope" defaultValue="district" suppressHydrationWarning>
@@ -404,11 +380,7 @@ export function CreateGroupPage({ locale, messages }: { locale: Locale; messages
               </label>
             </div>
             <div className="ss-form__actions">
-              <button
-                type="submit"
-                className="ss-button ss-button--primary"
-                disabled={busy || !categories?.length}
-              >
+              <button type="submit" className="ss-button ss-button--primary" disabled={busy}>
                 {busy ? t.saving : t.save}
               </button>
             </div>

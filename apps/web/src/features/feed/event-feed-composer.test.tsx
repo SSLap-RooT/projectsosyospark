@@ -143,18 +143,18 @@ beforeEach(() => {
 describe('daily free posting entry point', () => {
   it('shows the same three compact sharing entry points on desktop', () => {
     composer(eligibility([hiking, music]));
-    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Haber paylaşımı/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Etkinlik paylaşımı/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Serbest paylaşım/ })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
-  it('shows the daily allowance and profile setup even with no event or selected interest', async () => {
+  it('keeps the feed card free of allowance and interest-management controls', async () => {
     composer(eligibility([]));
-    expect(screen.getByRole('status')).toHaveTextContent('1 / 1');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: messages.feed.composeManageInterests }),
-    ).toHaveAttribute('href', '/profil/ilgi-alanlari');
+      screen.queryByRole('link', { name: messages.feed.composeManageInterests }),
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Serbest paylaşım/ }));
     await screen.findByRole('dialog');
     await screen.findByText(messages.feed.composeInterestSetup);
@@ -180,9 +180,9 @@ describe('daily free posting entry point', () => {
       ),
     );
   });
-  it('displays the used allowance and disables posting after the daily quota is exhausted', async () => {
+  it('keeps quota enforcement inside the composer when the feed allowance is hidden', async () => {
     composer(eligibility([hiking], 1));
-    expect(screen.getByRole('status')).toHaveTextContent('0 / 1');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Serbest paylaşım/ }));
     expect(await screen.findByRole('radio', { name: hiking.name })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Devam et' })).toBeDisabled();

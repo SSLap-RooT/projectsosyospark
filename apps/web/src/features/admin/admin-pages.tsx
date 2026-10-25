@@ -2,6 +2,9 @@
 import { AdminBroadcasts } from '../support/admin-support';
 
 import { AdminBadgesPage } from './admin-badges-page';
+import { AdminAuditPage } from './admin-audit-page';
+import { AdminWorkload } from './admin-workload';
+import { useIsSuperAdmin } from './admin-role';
 import { AdminUserManagement } from './admin-user-management';
 import { AdminResourceManagement } from './admin-resource-management';
 import { AdminChatRulesPage } from './admin-chat-rules-page';
@@ -47,7 +50,7 @@ import {
   fetchAdminPremiumPlans,
   fetchAdminUsers,
   fetchAppeals,
-  fetchAudit,
+  type fetchAudit,
   fetchSuspiciousUploads,
   fetchPremiumSettings,
   fetchAdminGroupCategories,
@@ -68,6 +71,7 @@ export type View =
   | 'sanctions'
   | 'appeals'
   | 'audit'
+  | 'activity'
   | 'suspicious'
   | 'organizations'
   | 'businesses'
@@ -110,6 +114,7 @@ export function AdminPage({ locale, view }: { locale: Locale; view: View }) {
       {view === 'sanctions' ? <SanctionsView locale={locale} /> : null}
       {view === 'appeals' ? <AppealsView locale={locale} /> : null}
       {view === 'audit' ? <AuditView locale={locale} /> : null}
+      {view === 'activity' ? <AdminAuditPage locale={locale} regionalOnly /> : null}
       {view === 'suspicious' ? <SuspiciousUploadsView locale={locale} /> : null}
       {view === 'organizations' ? <OrganizationQueue locale={locale} /> : null}
       {view === 'businesses' ? <OrganizationQueue locale={locale} type="business" /> : null}
@@ -145,6 +150,13 @@ export function AdminPage({ locale, view }: { locale: Locale; view: View }) {
 function ResourceTabs({ kind, locale }: { kind: 'groups' | 'events'; locale: Locale }) {
   const t = copy[locale];
   const [tab, setTab] = useState<'pending' | 'all'>('pending');
+  useEffect(() => {
+    if (
+      kind === 'groups' &&
+      new URLSearchParams(window.location.search).get('reviewRequired') === 'true'
+    )
+      setTab('all');
+  }, [kind]);
   return (
     <>
       <TabStrip
@@ -178,6 +190,7 @@ function ResourceTabs({ kind, locale }: { kind: 'groups' | 'events'; locale: Loc
 }
 
 function DashboardView({ locale }: { locale: Locale }) {
+  const superAdmin = useIsSuperAdmin();
   const t = copy[locale];
   const messages = getMessages(locale);
   const [data, setData] = useState<Dashboard | null>(null);
@@ -227,18 +240,21 @@ function DashboardView({ locale }: { locale: Locale }) {
 
   return (
     <>
+      <AdminWorkload data={data} locale={locale} />
       <MetricRow>
-        {Object.entries(data.summary).map(([key, value]) => {
-          const route = metricRoutes[key];
-          const metric = <Metric label={metricLabel(t, key)} value={String(value)} />;
-          return route ? (
-            <Link key={key} className="ss-metric-link" href={authPath(locale, route)}>
-              {metric}
-            </Link>
-          ) : (
-            <div key={key}>{metric}</div>
-          );
-        })}
+        {Object.entries(data.summary)
+          .filter(([key]) => superAdmin || key !== 'pendingEft')
+          .map(([key, value]) => {
+            const route = metricRoutes[key];
+            const metric = <Metric label={metricLabel(t, key)} value={String(value)} />;
+            return route ? (
+              <Link key={key} className="ss-metric-link" href={authPath(locale, route)}>
+                {metric}
+              </Link>
+            ) : (
+              <div key={key}>{metric}</div>
+            );
+          })}
       </MetricRow>
 
       <Panel>
@@ -989,57 +1005,7 @@ function AppealsView({ locale }: { locale: Locale }) {
 }
 
 function AuditView({ locale }: { locale: Locale }) {
-  const t = copy[locale];
-  const [events, setEvents] = useState<AuditEvent[] | null>(null);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [forbidden, setForbidden] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(
-    async (cursor?: string) => {
-      if (cursor) setLoadingMore(true);
-      setError(null);
-      try {
-        const response = await fetchAudit({ limit: 30, ...(cursor ? { cursor } : {}) });
-        setEvents((current) =>
-          cursor && current ? [...current, ...response.events] : response.events,
-        );
-        setNextCursor(response.nextCursor);
-      } catch (err) {
-        if (!cursor && err instanceof AdminApiError && err.status === 403) {
-          setForbidden(true);
-        } else {
-          if (!cursor) setEvents([]);
-          setError(t.error);
-        }
-      } finally {
-        setLoadingMore(false);
-      }
-    },
-    [t.error],
-  );
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  return (
-    <QueueShell
-      locale={locale}
-      heading={t.recordsSection}
-      forbidden={forbidden}
-      error={error}
-      items={events}
-      emptyTitle={t.emptyQueue}
-      onRetry={() => void load()}
-    >
-      <AuditList events={events ?? []} locale={locale} />
-      {nextCursor ? (
-        <LoadMoreButton t={t} loading={loadingMore} onClick={() => void load(nextCursor)} />
-      ) : null}
-    </QueueShell>
-  );
+  return <AdminAuditPage locale={locale} />;
 }
 
 const AUDIT_ACTION_LABELS: Record<Locale, Record<string, string>> = {

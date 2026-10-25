@@ -1,4 +1,5 @@
 import { registerMember } from '../auth/test-register-member.js';
+import { groupInterestFixture } from './test-group-interests.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
@@ -127,6 +128,7 @@ describe('API group management, bans, appearance and categories', () => {
       .send({
         name: nextGroupName('Managed'),
         description: 'Group management integration description',
+        ...(await groupInterestFixture(created)),
         categorySlug: 'local-life',
         scope: 'district',
       });
@@ -333,7 +335,7 @@ describe('API group management, bans, appearance and categories', () => {
     await join(member, group.slug);
   });
 
-  it('lets admins manage group categories without hard-delete and hides inactive ones from create', async () => {
+  it('preserves legacy category management while the active platform catalog controls creation', async () => {
     const platform = await superAdmin('csa');
     const member = await signedInAt('cat');
     const slug = `test-cat-${RUN_ID}`.toLowerCase();
@@ -362,12 +364,14 @@ describe('API group management, bans, appearance and categories', () => {
     );
 
     const owner = await signedInAt('cgo');
+    const selection = await groupInterestFixture(created, slug);
     const group = await owner.agent
       .post('/api/v1/groups')
       .set('Origin', ORIGIN)
       .send({
         name: nextGroupName('Category Keep'),
         description: 'Keeps inactive category relation',
+        ...selection,
         categorySlug: slug,
         scope: 'district',
       });
@@ -399,12 +403,19 @@ describe('API group management, bans, appearance and categories', () => {
 
     const publicAfter = await member.agent.get('/api/v1/groups/categories');
     expect(publicAfter.body.categories.some((item: { slug: string }) => item.slug === slug)).toBe(
-      false,
+      true,
     );
+    await created.db
+      .sql`update interest_categories set active = false where public_id = ${selection.interestCategoryPublicId}`;
+    const inactiveCatalog = await member.agent.get('/api/v1/groups/categories');
+    expect(
+      inactiveCatalog.body.categories.some((item: { slug: string }) => item.slug === slug),
+    ).toBe(false);
 
     const detail = await owner.agent.get(`/api/v1/groups/${group.body.group.slug}`);
     expect(detail.status).toBe(200);
     expect(detail.body.group.category.slug).toBe(slug);
+    expect(detail.body.group.interestReviewRequired).toBe(true);
 
     const createWithInactive = await owner.agent
       .post('/api/v1/groups')
@@ -412,6 +423,7 @@ describe('API group management, bans, appearance and categories', () => {
       .send({
         name: nextGroupName('Inactive Cat'),
         description: 'Should not accept inactive category',
+        ...selection,
         categorySlug: slug,
         scope: 'district',
       });

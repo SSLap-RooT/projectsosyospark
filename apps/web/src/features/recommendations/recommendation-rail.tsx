@@ -66,6 +66,13 @@ export function RecommendationRail({
   const [items, setItems] = useState<RecommendationItem[] | null>(null);
   const [hidingIds, setHidingIds] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
+  const [interestRevision, setInterestRevision] = useState(0);
+
+  useEffect(() => {
+    const refresh = () => setInterestRevision((current) => current + 1);
+    window.addEventListener('member-interests-updated', refresh);
+    return () => window.removeEventListener('member-interests-updated', refresh);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -81,7 +88,7 @@ export function RecommendationRail({
     return () => {
       active = false;
     };
-  }, [surface]);
+  }, [surface, interestRevision]);
 
   async function hide(item: RecommendationItem) {
     if (hidingIds.has(item.publicId)) return;

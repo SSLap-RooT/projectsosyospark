@@ -93,7 +93,7 @@ export class GroupsController {
     const input = groupsCursorQuerySchema.parse(query);
     const scope = await this.locations.buildViewerScopeFromSession(auth.user);
     return groupsResponseSchema.parse(
-      await this.groups.list(scope, input.limit, input.cursor, input.category),
+      await this.groups.list(scope, input.limit, input.cursor, input.category, input.recommended),
     );
   }
 

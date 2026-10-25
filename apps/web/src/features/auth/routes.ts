@@ -67,6 +67,7 @@ export type AuthRouteKey =
   | 'adminSanctions'
   | 'adminAppeals'
   | 'adminAudit'
+  | 'adminActivity'
   | 'adminSuspicious'
   | 'events'
   | 'createEvent'
@@ -161,6 +162,7 @@ const AUTH_PATHS: Record<Locale, Record<AuthRouteKey, string>> = {
     adminSanctions: '/yonetim/yaptirimlar',
     adminAppeals: '/yonetim/itirazlar',
     adminAudit: '/yonetim/audit',
+    adminActivity: '/yonetim/yonetici-aktiviteleri',
     adminSuspicious: '/yonetim/supheli-islemler',
     communityApplications: '/yonetici-basvurulari',
     onboardingInterests: '/onboarding/ilgi-alanlari',
@@ -254,6 +256,7 @@ const AUTH_PATHS: Record<Locale, Record<AuthRouteKey, string>> = {
     adminSanctions: '/en/admin/sanctions',
     adminAppeals: '/en/admin/appeals',
     adminAudit: '/en/admin/audit',
+    adminActivity: '/en/admin/manager-activity',
     adminSuspicious: '/en/admin/suspicious-activity',
     communityApplications: '/en/governance-applications',
     onboardingInterests: '/en/onboarding/interests',
@@ -347,6 +350,7 @@ const AUTH_PATHS: Record<Locale, Record<AuthRouteKey, string>> = {
     adminSanctions: '/de/admin/sanktionen',
     adminAppeals: '/de/admin/einsprueche',
     adminAudit: '/de/admin/audit',
+    adminActivity: '/de/admin/verwalter-aktivitaeten',
     adminSuspicious: '/de/admin/verdaechtige-vorgaenge',
     communityApplications: '/de/verwaltung-bewerbungen',
     onboardingInterests: '/de/onboarding/interessen',

@@ -265,21 +265,21 @@ describe('FeedExperience interactions', () => {
     expect(fetchPostEligibility).toHaveBeenCalledTimes(3);
   });
 
-  it('offers interest setup and the daily free allowance when no event is eligible', async () => {
+  it('offers interest setup inside the composer while keeping management and allowance text off the feed card', async () => {
     vi.mocked(fetchFeed).mockResolvedValue({ posts: [], nextCursor: null });
     render(<FeedExperience messages={messages} locale="en" user={user} />);
 
     expect(await screen.findByRole('button', { name: /Free post/ })).toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: messages.feed.composeManageInterests }),
-    ).toHaveAttribute('href', '/en/profile/interests');
+      screen.queryByRole('link', { name: messages.feed.composeManageInterests }),
+    ).not.toBeInTheDocument();
     expect(
-      screen.getByText(
+      screen.queryByText(
         messages.feed.composeRemainingInterestPosts
           .replace('{remaining}', '1')
           .replace('{max}', '1'),
       ),
-    ).toBeInTheDocument();
+    ).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Free post/ }));
     expect(await screen.findByText(messages.feed.composeInterestSetup)).toBeInTheDocument();
   });
@@ -449,28 +449,31 @@ describe('FeedExperience interactions', () => {
     expect(await screen.findByText('Hiking')).toBeInTheDocument();
   });
 
-  it.each([3, 6, 8])('shows the authoritative daily allowance %i', async (limit) => {
-    vi.mocked(fetchFeed).mockResolvedValue({ posts: [], nextCursor: null });
-    vi.mocked(fetchPostEligibility).mockResolvedValue({
-      canPost: true,
-      reason: null,
-      postingWindowDays: 3,
-      maxPostsPerEvent: 3,
-      maxFeedPostsPerEvent: 2,
-      events: [],
-      interests: [
-        { publicId: '00000000-0000-4000-8000-000000000099', slug: 'hiking', name: 'Hiking' },
-      ],
-      interestPostsToday: 1,
-      interestPostsDailyLimit: limit,
-    });
-    render(<FeedExperience messages={messages} locale="en" user={user} />);
-    expect(
-      await screen.findByText(
-        messages.feed.composeRemainingInterestPosts
-          .replace('{remaining}', String(limit - 1))
-          .replace('{max}', String(limit)),
-      ),
-    ).toBeInTheDocument();
-  });
+  it.each([3, 6, 8])(
+    'keeps the authoritative daily allowance %i inside the composer only',
+    async (limit) => {
+      vi.mocked(fetchFeed).mockResolvedValue({ posts: [], nextCursor: null });
+      vi.mocked(fetchPostEligibility).mockResolvedValue({
+        canPost: true,
+        reason: null,
+        postingWindowDays: 3,
+        maxPostsPerEvent: 3,
+        maxFeedPostsPerEvent: 2,
+        events: [],
+        interests: [
+          { publicId: '00000000-0000-4000-8000-000000000099', slug: 'hiking', name: 'Hiking' },
+        ],
+        interestPostsToday: 1,
+        interestPostsDailyLimit: limit,
+      });
+      render(<FeedExperience messages={messages} locale="en" user={user} />);
+      const open = await screen.findByRole('button', { name: /Free post/ });
+      const quota = messages.feed.composeRemainingInterestPosts
+        .replace('{remaining}', String(limit - 1))
+        .replace('{max}', String(limit));
+      expect(screen.queryByText(quota)).not.toBeInTheDocument();
+      await userEvent.click(open);
+      expect(await screen.findByText(quota)).toBeInTheDocument();
+    },
+  );
 });

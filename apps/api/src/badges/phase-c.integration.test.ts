@@ -390,7 +390,9 @@ describe('API social expansion phase C', () => {
       .set('Content-Type', 'image/png')
       .send(png);
     expect(upload.status).toBe(200);
-    expect(upload.body.badge.iconUrl).toBe(`/api/v1/badges/${slug}/icon`);
+    expect(upload.body.badge.iconUrl).toMatch(
+      new RegExp(`^/api/v1/badges/${slug}/icon\\?v=[a-f0-9]{20}$`),
+    );
 
     const stored = await created.db.sql<{ icon_key: string | null }[]>`
       select icon_key from badge_definitions where id = ${publicId}
@@ -407,6 +409,26 @@ describe('API social expansion phase C', () => {
     expect(metadata.width).toBe(BADGE_ICON_MAX_EDGE);
     // Oran korunur: 900x600 girdi 512 kenara küçültülünce yükseklik ~341 olur.
     expect(Math.abs((metadata.width ?? 0) / (metadata.height ?? 1) - 900 / 600)).toBeLessThan(0.02);
+
+    const replacement = await sharp({
+      create: { width: 80, height: 80, channels: 3, background: '#ee3322' },
+    })
+      .png()
+      .toBuffer();
+    const replaced = await admin.agent
+      .post(`/api/v1/admin/badges/${publicId}/icon`)
+      .set('Origin', ORIGIN)
+      .set('Content-Type', 'image/png')
+      .send(replacement);
+    expect(replaced.status).toBe(200);
+    expect(replaced.body.badge.iconUrl).not.toBe(upload.body.badge.iconUrl);
+    const replacementImage = await admin.agent.get(replaced.body.badge.iconUrl as string);
+    expect(replacementImage.status).toBe(200);
+    expect(replacementImage.body).not.toEqual(served.body);
+    await created.db.sql`update badge_definitions set active = false where id = ${publicId}`;
+    expect((await admin.agent.get(`/api/v1/badges/${slug}/icon`)).status).toBe(404);
+    expect((await admin.agent.get(`/api/v1/admin/badges/${publicId}/icon`)).status).toBe(200);
+    await created.db.sql`update badge_definitions set active = true where id = ${publicId}`;
 
     // Eski kayıtlar PNG anahtarını ve özgün dosyayı korur; gösterim WebP olur.
     const storage = created.app.get(ObjectStorageService);

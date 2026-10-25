@@ -60,6 +60,9 @@ export function InterestSettingsForm({ locale, messages }: { locale: Locale; mes
       // Both feed pages and eligibility are personalized by the saved interests.
       invalidateRequestCache('feed:');
       invalidateRequestCache('post:eligibility');
+      invalidateRequestCache('rail:events');
+      invalidateRequestCache('rail:groups');
+      invalidateRequestCache('recommendations:');
       window.dispatchEvent(new Event('member-interests-updated'));
       setSaved(true);
       router.refresh();

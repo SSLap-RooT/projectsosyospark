@@ -45,7 +45,10 @@ import { LocationsService } from '../locations/locations.service.js';
 import { ModerationService } from './moderation.service.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
 
-const cursorQuerySchema = auditLogQuerySchema.pick({ cursor: true, limit: true });
+const cursorQuerySchema = z.object({
+  cursor: z.string().uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
 const adminReportsQuerySchema = cursorQuerySchema.extend({
   status: z.enum(['open', 'reviewing', 'resolved', 'dismissed']).optional(),
 });
