@@ -21,6 +21,10 @@ export interface OrganizationProfileRow {
   legalName: string;
   registrationNumber: string | null;
   organizationStatus: OrganizationStatus;
+  organizationRejectionReason: string | null;
+  organizationSubmittedAt: Date | string | null;
+  organizationApprovedAt: Date | string | null;
+  organizationDecidedAt: Date | string | null;
   slug: string;
   displayName: string;
   description: string | null;
@@ -993,6 +997,14 @@ export class OrganizationsRepository {
         op.id, op.public_id as "publicId", op.organization_id as "organizationId",
         o.public_id as "organizationPublicId", o.type, o.legal_name as "legalName",
         o.registration_number as "registrationNumber", o.status as "organizationStatus",
+        o.rejection_reason as "organizationRejectionReason", o.submitted_at as "organizationSubmittedAt",
+        o.approved_at as "organizationApprovedAt",
+        case when o.status in ('active', 'rejected', 'changes_requested', 'suspended', 'closed') then
+          coalesce((select h.created_at from organization_status_history h
+            where h.organization_id = o.id and h.to_status = o.status
+            order by h.created_at desc, h.id desc limit 1),
+            case when o.status = 'active' then o.approved_at end)
+        end as "organizationDecidedAt",
         op.slug, op.display_name as "displayName", op.description,
         op.province_id as "provinceId", p.name as "provinceName", p.slug as "provinceSlug",
         op.district_id as "districtId", d.name as "districtName", d.slug as "districtSlug",

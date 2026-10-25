@@ -197,6 +197,7 @@ export const organizationManageSchema = z.object({
   rejectionReason: z.string().nullable(),
   submittedAt: z.string().datetime().nullable(),
   approvedAt: z.string().datetime().nullable(),
+  decidedAt: z.string().datetime().nullable().optional(),
   profiles: z.array(organizationProfileManageSchema),
 });
 

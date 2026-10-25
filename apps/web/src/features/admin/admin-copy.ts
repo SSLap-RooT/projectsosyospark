@@ -118,6 +118,8 @@ export const copy = {
     clearFilter: 'Filtreyi temizle',
     submittedAt: 'Gönderim tarihi',
     decidedAt: 'Karar tarihi',
+    decisionPending: 'Henüz karar verilmedi',
+    dateNotRecorded: 'Tarih kaydedilmemiş',
     rejectionReason: 'Ret gerekçesi',
     notProvided: 'Belirtilmedi',
     metrics: {
@@ -243,6 +245,8 @@ export const copy = {
     clearFilter: 'Clear filter',
     submittedAt: 'Submitted at',
     decidedAt: 'Decided at',
+    decisionPending: 'No decision yet',
+    dateNotRecorded: 'Date not recorded',
     rejectionReason: 'Rejection reason',
     notProvided: 'Not provided',
     metrics: {
@@ -372,6 +376,8 @@ export const copy = {
     clearFilter: 'Filter zurücksetzen',
     submittedAt: 'Eingereicht am',
     decidedAt: 'Entschieden am',
+    decisionPending: 'Noch keine Entscheidung',
+    dateNotRecorded: 'Datum nicht erfasst',
     rejectionReason: 'Ablehnungsgrund',
     notProvided: 'Nicht angegeben',
     metrics: {

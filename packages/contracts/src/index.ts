@@ -334,6 +334,7 @@ export {
   adminGroupUpdateSchema,
   adminGroupsQuerySchema,
   adminGroupRemoveSchema,
+  adminGroupReactivateSchema,
   type AdminGroupUpdate,
   type AdminGroupsQuery,
   createGroupPostRequestSchema,

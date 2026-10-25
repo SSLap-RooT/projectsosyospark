@@ -361,6 +361,7 @@ export class GroupsRepository {
     reason?: string;
     now: Date;
     adminScope?: ViewerScope;
+    adminAction?: 'reactivate';
   }) {
     const timestamp = params.now.toISOString();
     let delivered: PublicationNotification[] = [];
@@ -372,13 +373,19 @@ export class GroupsRepository {
         if (!group) throw new HttpException({ code: 'GROUP_NOT_FOUND' }, 404);
         if (!canAdminModerateGroup(params.adminScope, group))
           throw new HttpException({ code: 'ADMIN_FORBIDDEN' }, 403);
-        if (group.status === 'archived') throw new HttpException({ code: 'GROUP_READ_ONLY' }, 409);
-        if (params.toStatus !== 'archived' && group.status !== 'pending_approval') {
-          throw new HttpException({ code: 'GROUP_INVALID_TRANSITION' }, 409);
+        if (params.adminAction === 'reactivate') {
+          if (group.status !== 'archived' || params.toStatus !== 'active')
+            throw new HttpException({ code: 'GROUP_INVALID_TRANSITION' }, 409);
+        } else {
+          if (group.status === 'archived')
+            throw new HttpException({ code: 'GROUP_READ_ONLY' }, 409);
+          if (params.toStatus !== 'archived' && group.status !== 'pending_approval') {
+            throw new HttpException({ code: 'GROUP_INVALID_TRANSITION' }, 409);
+          }
         }
         await sql`
           insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
-          values (${params.actorUserId}, ${params.toStatus === 'archived' ? 'group.remove' : 'group.moderate'}, 'group', ${group.publicId},
+          values (${params.actorUserId}, ${params.adminAction === 'reactivate' ? 'group.reactivate' : params.toStatus === 'archived' ? 'group.remove' : 'group.moderate'}, 'group', ${group.publicId},
             ${JSON.stringify({ reason: params.reason, fromStatus: group.status, toStatus: params.toStatus, provinceId: group.provinceId, districtId: group.districtId })}::jsonb,
             ${auditScopeColumns(sql, params.actorUserId)})
         `;

@@ -623,9 +623,10 @@ function groupManage(rows: OrganizationProfileRow[]): InternalOrganizationManage
         legalName: row.legalName,
         registrationNumber: row.registrationNumber,
         status: row.organizationStatus,
-        rejectionReason: null,
-        submittedAt: null,
-        approvedAt: null,
+        rejectionReason: row.organizationRejectionReason,
+        submittedAt: toIso(row.organizationSubmittedAt),
+        approvedAt: toIso(row.organizationApprovedAt),
+        decidedAt: toIso(row.organizationDecidedAt),
         profiles: [],
       } satisfies InternalOrganizationManage);
     current.profiles.push(toManageProfile(row));

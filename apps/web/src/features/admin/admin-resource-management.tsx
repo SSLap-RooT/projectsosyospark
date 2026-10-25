@@ -25,6 +25,7 @@ import {
   fetchAdminEvents,
   fetchAdminGroups,
   removeAdminGroup,
+  reactivateAdminGroup,
   updateAdminEvent,
   updateAdminGroup,
 } from './admin-api';
@@ -60,6 +61,10 @@ const copy = {
     openPublicPage: 'Sayfayı aç',
     save: 'Kaydet',
     remove: 'Grubu kaldır (arşivle)',
+    reactivate: 'Grubu yeniden aktif et',
+    archived: 'Grup arşivdeyken içerik düzenlenemez. Yeniden aktif hale getirebilirsiniz.',
+    reactivateWarning:
+      'Grup yeniden aktif olacak ve bölgesindeki kullanıcılara tekrar görünecek. Gerekçe denetim kaydına eklenir.',
     cancelEvent: 'Etkinliği iptal et',
     confirm: 'Onayla',
     back: 'Vazgeç',
@@ -102,6 +107,10 @@ const copy = {
     openPublicPage: 'Open page',
     save: 'Save',
     remove: 'Remove group (archive)',
+    reactivate: 'Reactivate group',
+    archived: 'Archived group content cannot be edited. You can reactivate the group.',
+    reactivateWarning:
+      'The group will become active and visible in its region again. The reason is recorded in the audit log.',
     cancelEvent: 'Cancel event',
     confirm: 'Confirm',
     back: 'Back',
@@ -144,6 +153,11 @@ const copy = {
     openPublicPage: 'Seite öffnen',
     save: 'Speichern',
     remove: 'Gruppe entfernen (archivieren)',
+    reactivate: 'Gruppe reaktivieren',
+    archived:
+      'Archivierte Gruppeninhalte sind schreibgeschützt. Du kannst die Gruppe reaktivieren.',
+    reactivateWarning:
+      'Die Gruppe wird wieder aktiv und in ihrer Region sichtbar. Die Begründung wird im Audit-Protokoll gespeichert.',
     cancelEvent: 'Veranstaltung absagen',
     confirm: 'Bestätigen',
     back: 'Zurück',
@@ -233,6 +247,8 @@ export function AdminResourceManagement({
   const items = queue.items ?? [];
   const open = items.find((item) => item.publicId === openId) ?? null;
   const confirmTarget = items.find((item) => item.publicId === confirmId) ?? null;
+  const reactivating =
+    confirmTarget && !isEvent(confirmTarget) && confirmTarget.status === 'archived';
   const locked = open ? readOnly(open) : false;
   const formId = `admin-resource-${kind}`;
 
@@ -339,7 +355,11 @@ export function AdminResourceManagement({
                   <>
                     {/* Kilitli kayıtta eylemler gizlenmez, devre dışı bırakılır;
                         yönetici neyin neden yapılamadığını görebilmelidir. */}
-                    {locked ? <p className="ss-caption">{t.readonly}</p> : null}
+                    {locked ? (
+                      <p className="ss-caption">
+                        {!isEvent(item) && item.status === 'archived' ? t.archived : t.readonly}
+                      </p>
+                    ) : null}
                     {formError ? <InlineAlert>{formError}</InlineAlert> : null}
                     <div className="ss-btn-row">
                       <button
@@ -350,6 +370,19 @@ export function AdminResourceManagement({
                       >
                         {t.save}
                       </button>
+                      {!isEvent(item) && item.status === 'archived' ? (
+                        <button
+                          type="button"
+                          className="ss-button ss-button--primary"
+                          disabled={queue.busy}
+                          onClick={() => {
+                            setFormError('');
+                            setConfirmId(item.publicId);
+                          }}
+                        >
+                          {t.reactivate}
+                        </button>
+                      ) : null}
                       {!locked && (!isEvent(item) || item.status === 'published') ? (
                         <button
                           type="button"
@@ -395,23 +428,31 @@ export function AdminResourceManagement({
           onOpenChange={(value) => {
             if (!queue.busy && !value) setConfirmId(null);
           }}
-          title={isEvent(confirmTarget) ? t.cancelEvent : t.remove}
-          description={t.warning}
+          title={isEvent(confirmTarget) ? t.cancelEvent : reactivating ? t.reactivate : t.remove}
+          description={reactivating ? t.reactivateWarning : t.warning}
           reason={{ label: t.reason, required: true }}
           confirmLabel={t.confirm}
           cancelLabel={t.back}
-          danger
+          danger={!reactivating}
           pending={queue.busy}
           error={formError}
           onConfirm={(reason) => {
             const target = confirmTarget;
             void apply(
-              () =>
-                isEvent(target)
+              async () => {
+                const updated = isEvent(target)
                   ? decideEvent(target.publicId, 'cancel', reason)
-                  : removeAdminGroup(target.publicId, reason ?? ''),
+                  : reactivating
+                    ? reactivateAdminGroup(target.publicId, reason ?? '')
+                    : removeAdminGroup(target.publicId, reason ?? '');
+                const result = await updated;
+                if (reactivating && (!status || status === result.status))
+                  queue.replace((entry) => entry.publicId === target.publicId, result);
+                return result;
+              },
               () => {
-                queue.remove((entry) => entry.publicId === target.publicId);
+                if (!reactivating || (status && status !== 'active'))
+                  queue.remove((entry) => entry.publicId === target.publicId);
                 setConfirmId(null);
                 setOpenId(null);
               },

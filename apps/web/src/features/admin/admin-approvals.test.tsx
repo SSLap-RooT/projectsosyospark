@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventQueue, OrganizationQueue } from './admin-approvals';
+import { formatDateTime } from '../../components/format';
 import { event, nextId, now, publicId, response } from './admin-test-fixtures';
 
 const network = vi.fn<typeof fetch>();
@@ -62,8 +63,8 @@ function document(status: 'pending' | 'accepted' | 'rejected') {
 }
 
 /** Kuyruğu yükler ve kuruluşun ayrıntı panelini açar. */
-async function openOrganization(documents: unknown[]) {
-  network.mockResolvedValueOnce(response({ organizations: [organization], nextCursor: null }));
+async function openOrganization(documents: unknown[], item = organization) {
+  network.mockResolvedValueOnce(response({ organizations: [item], nextCursor: null }));
   network.mockResolvedValueOnce(response({ documents }));
   render(<OrganizationQueue locale="tr" />);
   const user = userEvent.setup();
@@ -81,6 +82,26 @@ async function openOrganization(documents: unknown[]) {
 }
 
 describe('organization approval gate', () => {
+  it('shows the recorded submission date and explains that a pending application has no decision yet', async () => {
+    const { dialog } = await openOrganization([]);
+    expect(dialog.getByText(formatDateTime(organization.submittedAt, 'tr'))).toBeInTheDocument();
+    expect(dialog.getByText('Henüz karar verilmedi')).toBeInTheDocument();
+  });
+
+  it('shows the actual decision date separately from an earlier approval', async () => {
+    const decidedAt = '2026-10-25T10:30:00.000Z';
+    const { dialog } = await openOrganization([], {
+      ...organization,
+      status: 'rejected',
+      approvedAt: '2026-09-01T10:00:00.000Z',
+      decidedAt,
+    });
+    expect(dialog.getByText(formatDateTime(decidedAt, 'tr'))).toBeInTheDocument();
+    expect(
+      dialog.queryByText(formatDateTime('2026-09-01T10:00:00.000Z', 'tr')),
+    ).not.toBeInTheDocument();
+  });
+
   it('blocks approval until the required document is accepted', async () => {
     const { user, dialog } = await openOrganization([document('pending')]);
     const approve = dialog.getByRole('button', { name: 'Onayla' });

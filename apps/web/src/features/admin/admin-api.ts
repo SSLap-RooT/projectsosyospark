@@ -6,6 +6,7 @@ import {
   adminGroupUpdateSchema,
   adminEventUpdateSchema,
   adminGroupRemoveSchema,
+  adminGroupReactivateSchema,
   type AdminGroupsQuery,
   type AdminEventsQuery,
   type AdminGroupUpdate,
@@ -524,6 +525,15 @@ export async function removeAdminGroup(publicId: string, reason: string) {
     await json(`/api/v1/admin/groups/${publicId}`, {
       method: 'DELETE',
       body: JSON.stringify(adminGroupRemoveSchema.parse({ reason })),
+    }),
+  ).group;
+}
+
+export async function reactivateAdminGroup(publicId: string, reason: string) {
+  return groupResponseSchema.parse(
+    await json(`/api/v1/admin/groups/${publicId}/reactivate`, {
+      method: 'POST',
+      body: JSON.stringify(adminGroupReactivateSchema.parse({ reason })),
     }),
   ).group;
 }
