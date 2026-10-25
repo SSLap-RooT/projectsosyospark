@@ -39,11 +39,18 @@ export function RightRail({
   const [activeEvents, setActiveEvents] = useState<Event[] | null>(null);
   const [groups, setGroups] = useState<Group[] | null>(null);
   const [ads, setAds] = useState<SponsoredFeedItem[] | null>(null);
+  const [interestRevision, setInterestRevision] = useState(0);
+
+  useEffect(() => {
+    const refresh = () => setInterestRevision((current) => current + 1);
+    window.addEventListener('member-interests-updated', refresh);
+    return () => window.removeEventListener('member-interests-updated', refresh);
+  }, []);
 
   useEffect(() => {
     let active = true;
     void cachedRequest('rail:events:upcoming', 30_000, () =>
-      fetchEvents({ limit: 3, timing: 'upcoming' }),
+      fetchEvents({ limit: 3, timing: 'upcoming', recommended: true }),
     )
       .then((result) => {
         if (active) setEvents(result.events);
@@ -52,7 +59,7 @@ export function RightRail({
         if (active) setEvents([]);
       });
     void cachedRequest('rail:events:active', 30_000, () =>
-      fetchEvents({ limit: 5, timing: 'active' }),
+      fetchEvents({ limit: 5, timing: 'active', recommended: true }),
     )
       .then((result) => {
         if (active) setActiveEvents(result.events.slice(0, 5));
@@ -60,7 +67,7 @@ export function RightRail({
       .catch(() => {
         if (active) setActiveEvents([]);
       });
-    void cachedRequest('rail:groups', 30_000, () => fetchGroups({ limit: 4 }))
+    void cachedRequest('rail:groups', 30_000, () => fetchGroups({ limit: 4, recommended: true }))
       .then((result) => {
         if (active) setGroups(result.groups);
       })
@@ -83,7 +90,7 @@ export function RightRail({
       active = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [interestRevision]);
 
   return (
     <div className="app-rail__inner">

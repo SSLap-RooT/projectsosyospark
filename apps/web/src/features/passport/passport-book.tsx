@@ -67,9 +67,7 @@ export function PassportBook({
   const [opened, setOpened] = useState(false);
   const [phase, setPhase] = useState('closed');
   const [position, setPosition] = useState(0);
-  const [turning, setTurning] = useState<null | { from: number; to: number; direction: number }>(
-    null,
-  );
+  const [turning, setTurning] = useState<null | { to: number; direction: number }>(null);
   const eventPages = attendancePages(attendance);
   const total = 2 + eventPages.length;
   const step = single ? 1 : 2;
@@ -133,9 +131,9 @@ export function PassportBook({
   function turn(direction: number) {
     const to = position + direction * step;
     if (!opened || busy || to < 0 || to >= total) return;
-    setTurning({ from: position, to, direction });
+    setPosition(to);
+    setTurning({ to, direction });
     complete(() => {
-      setPosition(to);
       setTurning(null);
     });
   }
@@ -320,7 +318,7 @@ export function PassportBook({
               inert
             >
               <div className={styles.leafFront}>
-                {page(turning.direction > 0 && !single ? turning.from + 1 : turning.from)}
+                {page(turning.direction > 0 && !single ? turning.to + 1 : turning.to)}
               </div>
               <div className={styles.leafBack}>{page(turning.to)}</div>
             </div>

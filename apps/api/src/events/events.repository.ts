@@ -420,6 +420,7 @@ export class EventsRepository {
       cursor?: { startsAt: string; publicId: string };
       category?: string;
       timing?: EventsCursorQuery['timing'];
+      recommended?: boolean;
       from?: string;
       to?: string;
       joined?: boolean;
@@ -431,6 +432,19 @@ export class EventsRepository {
         and e.ends_at > now()
         and (${params.timing === 'active'} = false or e.starts_at <= now())
         and (${params.timing === 'upcoming'} = false or e.starts_at > now())
+        and (${params.recommended ?? false} = false or viewer_matches_event_interests(${scope.userId}, e.id) or not exists (
+          select 1 from events candidate join event_categories candidate_category on candidate_category.id = candidate.category_id
+          where candidate.status = 'published' and candidate.ends_at > now()
+            and candidate.province_id = ${scope.provinceId}
+            and (candidate.scope = 'province' or candidate.district_id = ${scope.districtId})
+            and (${params.timing === 'active'} = false or candidate.starts_at <= now())
+            and (${params.timing === 'upcoming'} = false or candidate.starts_at > now())
+            and (${params.category ?? null}::text is null or candidate_category.slug = ${params.category ?? null})
+            and (${params.from ?? null}::timestamptz is null or candidate.starts_at >= ${params.from ?? null}::timestamptz)
+            and (${params.to ?? null}::timestamptz is null or candidate.starts_at < ${params.to ?? null}::timestamptz)
+            and (${params.joined ?? false} = false or exists (select 1 from event_participations joined where joined.event_id = candidate.id and joined.user_id = ${scope.userId} and joined.status in ('confirmed', 'waitlisted', 'checked_in')))
+            and viewer_matches_event_interests(${scope.userId}, candidate.id)
+        ))
         and e.province_id = ${scope.provinceId}
         and (e.scope = 'province' or (e.scope = 'district' and e.district_id = ${scope.districtId}))
         and (${params.category ?? null}::text is null or ec.slug = ${params.category ?? null})

@@ -14,22 +14,25 @@ export const adminPageGuidance: Record<Locale, Record<View, string>> = {
     sanctions: 'Yürürlükteki yaptırımları inceleyin ve gerektiğinde gerekçe belirterek kaldırın.',
     appeals:
       'Üyelerin yaptırımlara yaptığı itirazları değerlendirin ve kararınızı gerekçesiyle bildirin.',
-    audit: 'Yönetim işlemlerini tarih sırasıyla izleyin.',
+    audit:
+      'Yönetim kararlarını kişi, bölge, tarih ve işlem sonucuna göre süzün; gerekçe ve önce/sonra ayrıntılarını inceleyin.',
+    activity:
+      'İl ve ilçe yöneticilerinin kararlarını, değişikliklerini ve işlem sonuçlarını ayrıntılı inceleyin.',
     suspicious:
       'İzin verilmeyen dosya yükleme girişimlerini kullanıcı ve istek ayrıntılarıyla inceleyin.',
     organizations: 'Kuruluş başvurularını değerlendirin; aktif kuruluşların durumunu yönetin.',
     businesses: 'İşletme başvurularını inceleyin; aktif işletmeleri bulun ve durumlarını yönetin.',
     institutions: 'Kurum başvurularını inceleyin; aktif kurumları bulun ve durumlarını yönetin.',
     communityGroup:
-      'Grup yöneticiliği başvurularını ve adayların bilgilerini inceleyip karar verin.',
+      'Platform grup temsilcisi başvurularını inceleyin; atanmış temsilcileri görün ve gerektiğinde yetkilerini kaldırın.',
     communityProvince:
-      'İl yöneticiliği başvurularını ve adayların bilgilerini inceleyip karar verin.',
+      'İl yöneticiliği başvurularını değerlendirin; atanmış yöneticileri, işlem geçmişlerini ve yetkilerini yönetin.',
     communityDistrict:
-      'İlçe yöneticiliği başvurularını ve adayların bilgilerini inceleyip karar verin.',
+      'İlçe yöneticiliği başvurularını değerlendirin; atanmış yöneticileri, işlem geçmişlerini ve yetkilerini yönetin.',
     groups:
       'Onay bekleyen grupları değerlendirin. Mevcut grupları yönetmek için Tüm kayıtlar sekmesini açın.',
     groupCategories:
-      'Grup oluştururken seçilebilen kategorileri, sıralamalarını ve görünürlüklerini düzenleyin.',
+      'Eski grup kategorilerini yönetin. Yeni gruplar Anket / İlgi Alanları bölümündeki platform ilgi kategorilerini ve alanlarını kullanır.',
     events:
       'Onay bekleyen etkinlikleri değerlendirin. Mevcut etkinlikleri yönetmek için Tüm kayıtlar sekmesini açın.',
     eventCategories:
@@ -54,18 +57,19 @@ export const adminPageGuidance: Record<Locale, Record<View, string>> = {
     sanctions: 'Review active sanctions and revoke them with a reason when appropriate.',
     appeals: 'Review member appeals against sanctions and explain your decision.',
     audit: 'Review administrative actions in chronological order.',
+    activity: 'Review regional managers’ decisions, changes and operation outcomes.',
     suspicious: 'Review blocked file uploads with member and request details.',
     organizations: 'Review organization applications and manage active organizations.',
     businesses: 'Review business applications and manage active businesses.',
     institutions: 'Review institution applications and manage active institutions.',
-    communityGroup: 'Review group manager applications and applicant details before deciding.',
+    communityGroup: 'Review applications and manage platform-appointed group representatives.',
     communityProvince:
-      'Review province manager applications and applicant details before deciding.',
+      'Review applications, active province managers, permissions and activity history.',
     communityDistrict:
-      'Review district manager applications and applicant details before deciding.',
+      'Review applications, active district managers, permissions and activity history.',
     groups: 'Review groups awaiting approval. Open All records to manage existing groups.',
     groupCategories:
-      'Edit the categories available when creating groups, their order and visibility.',
+      'Manage legacy categories. New groups use the platform catalog under Survey / Interests.',
     events: 'Review events awaiting approval. Open All records to manage existing events.',
     eventCategories:
       'Edit the categories available when creating events, their order and visibility.',
@@ -88,15 +92,17 @@ export const adminPageGuidance: Record<Locale, Record<View, string>> = {
     sanctions: 'Aktive Sanktionen prüfen und bei Bedarf mit Begründung aufheben.',
     appeals: 'Einsprüche gegen Sanktionen prüfen und die Entscheidung begründen.',
     audit: 'Verwaltungsaktionen in zeitlicher Reihenfolge prüfen.',
+    activity: 'Entscheidungen, Änderungen und Ergebnisse regionaler Verwalter prüfen.',
     suspicious: 'Blockierte Datei-Uploads mit Benutzer- und Anfragedaten prüfen.',
     organizations: 'Organisationsanträge prüfen und aktive Organisationen verwalten.',
     businesses: 'Unternehmensanträge prüfen und aktive Unternehmen verwalten.',
     institutions: 'Institutionsanträge prüfen und aktive Institutionen verwalten.',
-    communityGroup: 'Bewerbungen für die Gruppenverwaltung und Angaben der Bewerber prüfen.',
-    communityProvince: 'Bewerbungen für die Provinzverwaltung und Angaben der Bewerber prüfen.',
-    communityDistrict: 'Bewerbungen für die Bezirksverwaltung und Angaben der Bewerber prüfen.',
+    communityGroup: 'Bewerbungen und von der Plattform ernannte Gruppenvertreter verwalten.',
+    communityProvince: 'Bewerbungen, aktive Provinzverwalter, Befugnisse und Aktivitäten prüfen.',
+    communityDistrict: 'Bewerbungen, aktive Bezirksverwalter, Befugnisse und Aktivitäten prüfen.',
     groups: 'Gruppen zur Freigabe prüfen. Vorhandene Gruppen unter Alle Einträge verwalten.',
-    groupCategories: 'Gruppenkategorien, ihre Reihenfolge und Sichtbarkeit bearbeiten.',
+    groupCategories:
+      'Alte Kategorien verwalten. Neue Gruppen verwenden den Katalog unter Umfrage / Interessen.',
     events:
       'Veranstaltungen zur Freigabe prüfen. Vorhandene Veranstaltungen unter Alle Einträge verwalten.',
     eventCategories: 'Veranstaltungskategorien, ihre Reihenfolge und Sichtbarkeit bearbeiten.',

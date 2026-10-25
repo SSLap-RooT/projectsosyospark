@@ -125,7 +125,7 @@ async function json<T>(path: string | URL, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
-function url(path: string, query?: Record<string, string | number | undefined>): URL {
+function url(path: string, query?: Record<string, string | number | boolean | undefined>): URL {
   const target = new URL(path, window.location.origin);
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value !== undefined && value !== '') target.searchParams.set(key, String(value));
@@ -334,7 +334,7 @@ export async function decideAppeal(
   ).appeal;
 }
 
-export async function fetchAudit(query?: { cursor?: string; limit?: number; action?: string }) {
+export async function fetchAudit(query?: Partial<ReturnType<typeof auditLogQuerySchema.parse>>) {
   const parsed = auditLogQuerySchema.partial().parse(query ?? {});
   return adminAuditLogResponseSchema.parse(await json(url('/api/v1/admin/audit', parsed)));
 }

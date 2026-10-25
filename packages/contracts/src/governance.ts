@@ -79,6 +79,18 @@ export const communityAssignmentSchema = z.object({
     })
     .nullable(),
   createdAt: z.string().datetime(),
+  source: z.enum(['community', 'platform']).optional(),
+  active: z.boolean().optional(),
+  revokedAt: z.string().datetime().nullable().optional(),
+  groupRoleManaged: z.boolean().nullable().optional(),
+  user: z
+    .object({
+      userId: z.string().uuid(),
+      username: z.string(),
+      displayName: z.string(),
+      accountStatus: z.string(),
+    })
+    .optional(),
 });
 
 export const groupSpokespersonSchema = z.object({
@@ -185,7 +197,25 @@ export const communityApplicationsResponseSchema = z.object({
 });
 export const communityAssignmentsResponseSchema = z.object({
   assignments: z.array(communityAssignmentSchema),
+  nextCursor: z.string().nullable().optional(),
 });
+export const communityAssignmentsQuerySchema = z.object({
+  role: communityRoleSchema.optional(),
+  q: z.string().trim().max(120).optional(),
+  includeRevoked: z
+    .union([z.boolean(), z.literal('true'), z.literal('false')])
+    .optional()
+    .transform((value) => value === true || value === 'true'),
+  cursor: z.string().min(1).max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export const revokeCommunityAssignmentSchema = z
+  .object({
+    reason: z.string().trim().min(3).max(1000),
+    source: z.enum(['community', 'platform']).default('community'),
+    removeGroupManagement: z.boolean().optional(),
+  })
+  .strict();
 export const communityOkResponseSchema = z.object({ ok: z.literal(true) });
 
 export type CommunityRole = z.infer<typeof communityRoleSchema>;

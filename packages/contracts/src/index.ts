@@ -589,6 +589,8 @@ export {
   communityApplicationsResponseSchema,
   communityAssignmentSchema,
   communityAssignmentsResponseSchema,
+  communityAssignmentsQuerySchema,
+  revokeCommunityAssignmentSchema,
   communityOkResponseSchema,
   communityRoleSchema,
   createCommunityApplicationRequestSchema,

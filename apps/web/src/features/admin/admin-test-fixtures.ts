@@ -23,6 +23,11 @@ const common = {
 export const group = groupSchema.parse({
   ...common,
   name: 'Community walkers',
+  interestCategoryPublicId: '11111111-1111-4111-8111-111111111111',
+  interests: [
+    { publicId: '22222222-2222-4222-8222-222222222222', slug: 'walking', name: 'Walking' },
+  ],
+  interestReviewRequired: false,
   status: 'active',
   memberCount: 4,
   postCount: 0,

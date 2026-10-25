@@ -1,4 +1,5 @@
 import { registerMember } from '../auth/test-register-member.js';
+import { groupInterestFixture } from '../groups/test-group-interests.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
@@ -110,6 +111,7 @@ describe('API social expansion phase E', () => {
       .send({
         name: nextGroupName('Chat Group'),
         description: 'Group chat test description',
+        ...(await groupInterestFixture(created)),
         categorySlug: 'local-life',
         scope: 'district',
       });

@@ -1,4 +1,5 @@
 'use client';
+import { AdminAssignmentsPage } from './admin-assignments-page';
 
 import type { CommunityApplication, CommunityRole } from '@sosyospark/contracts';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -361,6 +362,41 @@ export function AdminCommunityApplicationsPage({
   locale: Locale;
   role?: CommunityRole;
 }) {
+  const [tab, setTab] = useState<'applications' | 'assignments'>('applications');
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('tab') === 'assignments')
+      setTab('assignments');
+  }, []);
+  const labels =
+    locale === 'tr'
+      ? ['Başvurular', 'Atanmış yöneticiler']
+      : locale === 'en'
+        ? ['Applications', 'Assigned managers']
+        : ['Bewerbungen', 'Ernannte Verwalter'];
+  return (
+    <div className="ss-stack">
+      <div className="ss-chips" role="group" aria-label={labels[1]}>
+        {(['applications', 'assignments'] as const).map((item, index) => (
+          <button
+            key={item}
+            className={`ss-chip${tab === item ? ' is-active' : ''}`}
+            aria-pressed={tab === item}
+            onClick={() => setTab(item)}
+          >
+            {labels[index]}
+          </button>
+        ))}
+      </div>
+      {tab === 'applications' ? (
+        <CommunityApplicationsQueue locale={locale} {...(role ? { role } : {})} />
+      ) : (
+        <AdminAssignmentsPage locale={locale} {...(role ? { role } : {})} />
+      )}
+    </div>
+  );
+}
+
+function CommunityApplicationsQueue({ locale, role }: { locale: Locale; role?: CommunityRole }) {
   const t = copy[locale];
   const [items, setItems] = useState<CommunityApplication[] | null>(null);
   const [error, setError] = useState<string | null>(null);

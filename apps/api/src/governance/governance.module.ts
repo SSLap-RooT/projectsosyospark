@@ -9,10 +9,15 @@ import {
 } from './governance.controller.js';
 import { GovernanceRepository } from './governance.repository.js';
 import { GovernanceService } from './governance.service.js';
+import { AdminAssignmentsController } from './admin-assignments.controller.js';
 
 @Module({
   imports: [AuthModule, LocationsModule, ModerationModule, SystemMessagesModule],
-  controllers: [CommunityApplicationsController, AdminCommunityApplicationsController],
+  controllers: [
+    CommunityApplicationsController,
+    AdminCommunityApplicationsController,
+    AdminAssignmentsController,
+  ],
   providers: [GovernanceRepository, GovernanceService],
   exports: [GovernanceRepository, GovernanceService],
 })

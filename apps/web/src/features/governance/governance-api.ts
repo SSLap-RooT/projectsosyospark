@@ -5,6 +5,9 @@ import {
   communityApplicationResponseSchema,
   communityApplicationsResponseSchema,
   communityAssignmentsResponseSchema,
+  communityAssignmentsQuerySchema,
+  communityOkResponseSchema,
+  revokeCommunityAssignmentSchema,
   createCommunityApplicationRequestSchema,
   type CommunityApplication,
   type CommunityAssignment,
@@ -57,6 +60,28 @@ export async function fetchMyCommunityAssignments(): Promise<CommunityAssignment
   return communityAssignmentsResponseSchema.parse(
     await json('/api/v1/community-applications/assignments'),
   ).assignments;
+}
+
+export async function fetchAdminAssignments(
+  query: Partial<ReturnType<typeof communityAssignmentsQuerySchema.parse>> = {},
+) {
+  const input = communityAssignmentsQuerySchema.parse(query);
+  const target = new URL('/api/v1/admin/community-assignments', window.location.origin);
+  for (const [key, value] of Object.entries(input))
+    if (value !== undefined) target.searchParams.set(key, String(value));
+  return communityAssignmentsResponseSchema.parse(await json(target.toString()));
+}
+
+export async function revokeAdminAssignment(
+  publicId: string,
+  input: ReturnType<typeof revokeCommunityAssignmentSchema.parse>,
+) {
+  return communityOkResponseSchema.parse(
+    await json(`/api/v1/admin/community-assignments/${publicId}/revoke`, {
+      method: 'POST',
+      body: JSON.stringify(revokeCommunityAssignmentSchema.parse(input)),
+    }),
+  );
 }
 
 export async function createCommunityApplication(

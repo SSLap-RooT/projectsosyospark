@@ -290,7 +290,7 @@ export class EventsService {
     limit: number,
     cursor?: string,
     category?: string,
-    filters?: Pick<EventsCursorQuery, 'from' | 'to' | 'joined' | 'timing'>,
+    filters?: Pick<EventsCursorQuery, 'from' | 'to' | 'joined' | 'timing' | 'recommended'>,
   ) {
     const params: {
       limit: number;
@@ -313,6 +313,7 @@ export class EventsService {
       ...(params.to ? { to: params.to } : {}),
       ...(params.joined ? { joined: true } : {}),
       ...(filters?.timing ? { timing: filters.timing } : {}),
+      ...(filters?.recommended ? { recommended: true } : {}),
     });
     const page = rows.slice(0, limit);
     return {

@@ -8,8 +8,9 @@ import {
   type Event,
   type Group,
 } from '@sosyospark/contracts';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ConfirmDialog } from '../../components/confirm-dialog';
+import { GroupInterestFields, readGroupInterests } from '../groups/group-interest-fields';
 import { DetailDrawer, DetailTrigger } from '../../components/detail-drawer';
 import { formatDateTime } from '../../components/format';
 import { StatusBadge } from '../../components/status-badge';
@@ -191,6 +192,13 @@ export function AdminResourceManagement({
   const t = copy[locale];
   const messages = getMessages(locale);
   const [status, setStatus] = useState('');
+  const [reviewRequired, setReviewRequired] = useState(false);
+  useEffect(() => {
+    if (kind === 'groups')
+      setReviewRequired(
+        new URLSearchParams(window.location.search).get('reviewRequired') === 'true',
+      );
+  }, [kind]);
   const [openId, setOpenId] = useState<string | null>(null);
   const [formError, setFormError] = useState('');
   const [saved, setSaved] = useState(false);
@@ -208,6 +216,7 @@ export function AdminResourceManagement({
         const result = await fetchAdminGroups({
           ...query,
           ...(status ? { status: groupStatusSchema.parse(status) } : {}),
+          ...(reviewRequired ? { reviewRequired: true } : {}),
         });
         return { items: result.groups, nextCursor: result.nextCursor };
       }
@@ -218,7 +227,7 @@ export function AdminResourceManagement({
       return { items: result.events, nextCursor: result.nextCursor };
     },
     t.error,
-    { key: status, describeError: errorText },
+    { key: `${status}:${reviewRequired}`, describeError: errorText },
   );
 
   const items = queue.items ?? [];
@@ -267,6 +276,20 @@ export function AdminResourceManagement({
           ]}
         />
       )}
+      {kind === 'groups' && !queue.forbidden ? (
+        <label className="ss-check">
+          <input
+            type="checkbox"
+            checked={reviewRequired}
+            onChange={(event) => setReviewRequired(event.target.checked)}
+          />
+          {locale === 'tr'
+            ? 'İlgi eşleştirmesi inceleme bekleyenler'
+            : locale === 'en'
+              ? 'Awaiting interest review'
+              : 'Offene Interessenprüfung'}
+        </label>
+      ) : null}
       {saved && !queue.forbidden ? (
         <PanelBody>
           <InlineAlert tone="success">{t.saved}</InlineAlert>
@@ -494,7 +517,11 @@ function ResourceDetail({
                   agendaText: text('agendaText') || null,
                   participantNotes: text('participantNotes') || null,
                 }
-              : { ...common, name: text('name') },
+              : {
+                  description: text('description'),
+                  name: text('name'),
+                  ...readGroupInterests(form),
+                },
           );
         }}
       >
@@ -523,17 +550,23 @@ function ResourceDetail({
             disabled={disabled}
           />
         </label>
-        <label className="ss-label">
-          {t.category}
-          <input
-            className="ss-control"
-            name="categorySlug"
-            required
-            maxLength={80}
-            defaultValue={item.category.slug}
-            disabled={disabled}
-          />
-        </label>
+        {event ? (
+          <label className="ss-label">
+            {t.category}
+            <input
+              className="ss-control"
+              name="categorySlug"
+              required
+              maxLength={80}
+              defaultValue={item.category.slug}
+              disabled={disabled}
+            />
+          </label>
+        ) : (
+          <fieldset disabled={disabled}>
+            <GroupInterestFields locale={locale} group={item as Group} />
+          </fieldset>
+        )}
         {event ? (
           <>
             <label className="ss-label">

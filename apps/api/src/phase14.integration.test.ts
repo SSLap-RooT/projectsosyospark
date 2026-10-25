@@ -1,4 +1,5 @@
 import { registerMember } from './auth/test-register-member.js';
+import { groupInterestFixture } from './groups/test-group-interests.js';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
@@ -243,6 +244,7 @@ describe('API Phase 14 premium and ads integration', () => {
       .send({
         name: `Phase 14 Group ${RUN_ID} ${groupCounter}`,
         description: 'Phase 14 group limit test',
+        ...(await groupInterestFixture(created)),
         categorySlug: 'local-life',
         scope,
       });

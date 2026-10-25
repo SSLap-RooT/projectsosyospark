@@ -24,6 +24,7 @@ import type { Locale } from '../locale';
 
 export type AdminNavKey =
   | 'dashboard'
+  | 'activity'
   | 'users'
   | 'locationChanges'
   | 'organizations'
@@ -169,6 +170,7 @@ export const ADMIN_NAV_GROUPS: {
       { key: 'appeals', route: 'adminAppeals', icon: <IconList /> },
       { key: 'chatRules', route: 'adminChatRules', icon: <IconShield /> },
       { key: 'audit', route: 'adminAudit', icon: <IconChart /> },
+      { key: 'activity', route: 'adminActivity', icon: <IconUsers />, superAdminOnly: true },
       {
         key: 'suspicious',
         route: 'adminSuspicious',
@@ -241,6 +243,7 @@ const LABELS: Record<Locale, AdminLabels> = {
       appeals: 'İtirazlar',
       chatRules: 'Sohbet Kuralları',
       audit: 'Denetim Kaydı',
+      activity: 'Yönetici Aktiviteleri',
       suspicious: 'Şüpheli İşlemler',
     },
   },
@@ -291,6 +294,7 @@ const LABELS: Record<Locale, AdminLabels> = {
       appeals: 'Appeals',
       chatRules: 'Chat rules',
       audit: 'Audit',
+      activity: 'Manager activity',
       suspicious: 'Suspicious Activity',
     },
   },
@@ -341,6 +345,7 @@ const LABELS: Record<Locale, AdminLabels> = {
       appeals: 'Einsprüche',
       chatRules: 'Chat-Regeln',
       audit: 'Audit',
+      activity: 'Verwalteraktivitäten',
       suspicious: 'Verdächtige Vorgänge',
     },
   },

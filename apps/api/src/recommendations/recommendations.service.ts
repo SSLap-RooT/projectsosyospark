@@ -10,7 +10,6 @@ import { DATABASE_CLIENT } from '../tokens.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { SurveyService } from '../survey/survey.service.js';
 import {
-  EVENT_CATEGORY_INTERESTS,
   GROUP_CATEGORY_INTERESTS,
   behaviorSignal,
   combineRecommendationScore,
@@ -21,6 +20,7 @@ import {
 } from './scoring.js';
 
 type EventCandidate = {
+  interest_match: boolean;
   public_id: string;
   slug: string;
   title: string;
@@ -36,6 +36,7 @@ type EventCandidate = {
 };
 
 type GroupCandidate = {
+  interest_match: boolean;
   public_id: string;
   slug: string;
   name: string;
@@ -89,11 +90,9 @@ export class RecommendationsService {
     const limit = query.limit;
     const batches = await Promise.all([
       !wanted || wanted === 'event'
-        ? this.events(scope, scores, hidden, query.surface, limit)
+        ? this.events(scope, hidden, query.surface, limit)
         : Promise.resolve([]),
-      !wanted || wanted === 'group'
-        ? this.groups(scope, scores, hidden, limit)
-        : Promise.resolve([]),
+      !wanted || wanted === 'group' ? this.groups(scope, hidden, limit) : Promise.resolve([]),
       !wanted || wanted === 'person' ? this.people(scope, hidden, limit) : Promise.resolve([]),
       !wanted || wanted === 'business'
         ? this.businesses(scope, scores, hidden, limit)
@@ -126,13 +125,13 @@ export class RecommendationsService {
 
   private async events(
     scope: ViewerScope,
-    scores: Map<string, number>,
     hidden: Set<string>,
     surface: RecommendationSurface,
     limit: number,
   ): Promise<RecommendationItem[]> {
     const rows = await this.database.sql<EventCandidate[]>`
       select e.public_id, e.slug, e.title, ec.slug as category_slug, e.province_id, e.district_id, e.starts_at,
+        viewer_matches_event_interests(${scope.userId}, e.id) as interest_match,
         e.confirmed_count,
         (
           select count(*)::int from event_participations ep
@@ -167,14 +166,18 @@ export class RecommendationsService {
         and e.province_id = ${scope.provinceId}
         and (e.scope = 'province' or (e.scope = 'district' and e.district_id = ${scope.districtId}))
         and e.starts_at > now()
-      order by e.starts_at asc
+        and not exists (select 1 from recommendation_feedback feedback where feedback.user_id = ${scope.userId} and feedback.entity_type = 'event' and feedback.entity_public_id = e.public_id)
+      order by interest_match desc, e.starts_at asc
       limit 40
     `;
     return rows
       .filter((row) => !hidden.has(`event:${row.public_id}`))
+      .filter(
+        (row, _index, candidates) =>
+          !candidates.some((candidate) => candidate.interest_match) || row.interest_match,
+      )
       .map((row) => {
-        const interestSlugs = EVENT_CATEGORY_INTERESTS[row.category_slug] ?? [row.category_slug];
-        const interest = interestOverlap(scores, interestSlugs);
+        const interest = row.interest_match ? 1 : 0;
         const sameDistrict = row.district_id === scope.districtId;
         const signals = {
           interest,
@@ -189,7 +192,6 @@ export class RecommendationsService {
         };
         const reasons = reasonsFrom({
           interest,
-          interestName: topInterestName(scores, interestSlugs),
           friendCount: row.friend_count,
           similar: row.similar_verified + row.similar_self_present + row.similar_joins,
           localPopular: sameDistrict && row.confirmed_count >= 3,
@@ -211,12 +213,12 @@ export class RecommendationsService {
 
   private async groups(
     scope: ViewerScope,
-    scores: Map<string, number>,
     hidden: Set<string>,
     limit: number,
   ): Promise<RecommendationItem[]> {
     const rows = await this.database.sql<GroupCandidate[]>`
       select g.public_id, g.slug, g.name, g.avatar_key is not null as has_avatar,
+        viewer_matches_group_interests(${scope.userId}, g.id) as interest_match,
         gc.slug as category_slug, g.province_id, g.district_id, g.member_count,
         (
           select count(*)::int from group_memberships gm
@@ -234,14 +236,18 @@ export class RecommendationsService {
           select 1 from group_memberships mine
           where mine.group_id = g.id and mine.user_id = ${scope.userId} and mine.status = 'active'
         )
-      order by g.member_count desc
+        and not exists (select 1 from recommendation_feedback feedback where feedback.user_id = ${scope.userId} and feedback.entity_type = 'group' and feedback.entity_public_id = g.public_id)
+      order by interest_match desc, g.member_count desc
       limit 30
     `;
     return rows
       .filter((row) => !hidden.has(`group:${row.public_id}`))
+      .filter(
+        (row, _index, candidates) =>
+          !candidates.some((candidate) => candidate.interest_match) || row.interest_match,
+      )
       .map((row) => {
-        const interestSlugs = GROUP_CATEGORY_INTERESTS[row.category_slug] ?? [row.category_slug];
-        const interest = interestOverlap(scores, interestSlugs);
+        const interest = row.interest_match ? 1 : 0;
         const sameDistrict = row.district_id === scope.districtId;
         const similarGroup = interest > 0.2;
         return {
@@ -260,7 +266,6 @@ export class RecommendationsService {
           }),
           reasons: reasonsFrom({
             interest,
-            interestName: topInterestName(scores, interestSlugs),
             friendCount: row.friend_count,
             similarGroup,
             geography: sameDistrict,
@@ -443,10 +448,12 @@ function reasonsFrom(input: {
   geography?: boolean;
 }) {
   const reasons: { code: RecommendationItem['reasons'][number]['code']; label: string }[] = [];
-  if ((input.interest ?? 0) > 0.25 && input.interestName) {
+  if ((input.interest ?? 0) > 0.25) {
     reasons.push({
       code: 'interest',
-      label: `${labelForSlug(input.interestName)} ile ilgilendiğin için`,
+      label: input.interestName
+        ? `${labelForSlug(input.interestName)} ile ilgilendiğin için`
+        : 'Seçtiğin ilgi alanlarıyla eşleşiyor',
     });
   }
   if ((input.friendCount ?? 0) >= 2) {

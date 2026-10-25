@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { legalLinks } from '../legal/legal-links';
+import { CookiePreferencesButton } from '../legal/cookie-consent';
 import { IyzicoPaymentBrand } from '../payments/payment-branding';
 import styles from './site-footer.module.css';
 
@@ -10,6 +11,9 @@ export function SiteFooter() {
         <span className={styles.brand}>SosyoSpark</span>
         <nav aria-label="Kurumsal ve yasal bilgiler">
           <ul className={styles.links}>
+            <li>
+              <CookiePreferencesButton />
+            </li>
             <li>
               <Link href="/yardim" prefetch={false}>
                 Yardım ve iletişim

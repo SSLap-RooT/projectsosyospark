@@ -58,6 +58,7 @@ function url(path: string, query?: GroupsCursorQuery): URL {
   if (query?.cursor) target.searchParams.set('cursor', query.cursor);
   if (query?.limit) target.searchParams.set('limit', String(query.limit));
   if (query?.category) target.searchParams.set('category', query.category);
+  if (query?.recommended) target.searchParams.set('recommended', 'true');
   return target;
 }
 

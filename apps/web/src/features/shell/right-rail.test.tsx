@@ -63,8 +63,8 @@ describe('RightRail active events', () => {
     expect(container.querySelector('#rail-events')?.closest('section')?.nextElementSibling).toBe(
       active,
     );
-    expect(fetchEvents).toHaveBeenCalledWith({ limit: 3, timing: 'upcoming' });
-    expect(fetchEvents).toHaveBeenCalledWith({ limit: 5, timing: 'active' });
+    expect(fetchEvents).toHaveBeenCalledWith({ limit: 3, timing: 'upcoming', recommended: true });
+    expect(fetchEvents).toHaveBeenCalledWith({ limit: 5, timing: 'active', recommended: true });
   });
 
   it.each(['tr', 'en', 'de'] as const)(

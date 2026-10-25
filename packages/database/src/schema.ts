@@ -1047,6 +1047,10 @@ export const groups = pgTable(
     slug: varchar('slug', { length: 120 }).notNull(),
     name: varchar('name', { length: 120 }).notNull(),
     description: varchar('description', { length: 1000 }).notNull(),
+    interestCategoryId: uuid('interest_category_id').references(() => interestCategories.id, {
+      onDelete: 'set null',
+    }),
+    interestReviewRequired: boolean('interest_review_required').notNull().default(true),
     categoryId: uuid('category_id')
       .notNull()
       .references(() => groupCategories.id, { onDelete: 'restrict' }),
@@ -1084,6 +1088,7 @@ export const groups = pgTable(
     ),
     index('groups_creator_status_idx').on(table.creatorUserId, table.status, table.createdAt),
     index('groups_category_idx').on(table.categoryId, table.status, table.createdAt),
+    index('groups_interest_category_idx').on(table.interestCategoryId, table.status),
     check('groups_slug_url_safe_chk', sql`${table.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
     check(
       'groups_scope_district_consistency_chk',
@@ -1333,6 +1338,8 @@ export const communityRoleAssignments = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     role: communityRoleEnum('role').notNull(),
+    previousGroupRole: groupMembershipRoleEnum('previous_group_role'),
+    groupRoleManaged: boolean('group_role_managed'),
     groupId: uuid('group_id').references(() => groups.id, { onDelete: 'cascade' }),
     provinceId: uuid('province_id').references(() => provinces.id, { onDelete: 'restrict' }),
     districtId: uuid('district_id').references(() => districts.id, { onDelete: 'restrict' }),
@@ -1411,6 +1418,22 @@ export const interests = pgTable(
     check('interests_mandatory_active_chk', sql`not ${table.mandatory} or ${table.active}`),
     index('interests_category_position_idx').on(table.categoryId, table.active, table.position),
     check('interests_slug_chk', sql`${table.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`),
+  ],
+);
+
+export const groupInterestLinks = pgTable(
+  'group_interest_links',
+  {
+    groupId: uuid('group_id')
+      .notNull()
+      .references(() => groups.id, { onDelete: 'cascade' }),
+    interestId: uuid('interest_id')
+      .notNull()
+      .references(() => interests.id, { onDelete: 'cascade' }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.groupId, table.interestId] }),
+    index('group_interest_links_interest_idx').on(table.interestId, table.groupId),
   ],
 );
 
@@ -3667,6 +3690,7 @@ export const adminAuditEvents = pgTable(
     id: uuid('id').defaultRandom().primaryKey(),
     publicId: uuid('public_id').defaultRandom().notNull(),
     actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
+    actorRole: varchar('actor_role', { length: 32 }),
     action: varchar('action', { length: 120 }).notNull(),
     targetType: varchar('target_type', { length: 80 }).notNull(),
     targetPublicId: varchar('target_public_id', { length: 120 }),
@@ -3692,6 +3716,49 @@ export const adminAuditEvents = pgTable(
       table.districtId,
       table.createdAt,
       table.publicId,
+    ),
+    index('admin_audit_actor_time_idx').on(
+      table.actorUserId,
+      table.createdAt.desc(),
+      table.publicId.desc(),
+    ),
+  ],
+);
+
+export const adminRequestAuditEvents = pgTable(
+  'admin_request_audit_events',
+  {
+    publicId: uuid('public_id').defaultRandom().primaryKey(),
+    requestId: uuid('request_id').notNull(),
+    phase: varchar('phase', { length: 16 }).notNull(),
+    actorUserId: uuid('actor_user_id').notNull(),
+    actorRole: varchar('actor_role', { length: 32 }).notNull(),
+    actorUsername: varchar('actor_username', { length: 120 }),
+    actorDisplayName: varchar('actor_display_name', { length: 240 }),
+    provinceId: uuid('province_id').references(() => provinces.id, { onDelete: 'restrict' }),
+    districtId: uuid('district_id').references(() => districts.id, { onDelete: 'restrict' }),
+    action: varchar('action', { length: 240 }).notNull(),
+    targetType: varchar('target_type', { length: 80 }).notNull(),
+    targetPublicId: varchar('target_public_id', { length: 120 }),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique('admin_request_audit_events_request_id_phase_key').on(table.requestId, table.phase),
+    index('admin_request_audit_time_idx').on(table.createdAt.desc(), table.publicId.desc()),
+    index('admin_request_audit_actor_idx').on(table.actorUserId, table.createdAt.desc()),
+    index('admin_request_audit_scope_idx').on(
+      table.provinceId,
+      table.districtId,
+      table.createdAt.desc(),
+    ),
+    check(
+      'admin_request_audit_events_phase_check',
+      sql`${table.phase} IN ('started', 'completed')`,
+    ),
+    check(
+      'admin_request_audit_events_actor_role_check',
+      sql`${table.actorRole} IN ('super_admin', 'province_admin', 'district_admin')`,
     ),
   ],
 );
@@ -4574,6 +4641,7 @@ export const schema = {
   communityRoleAssignments,
   interestCategories,
   interests,
+  groupInterestLinks,
   userInterests,
   surveyQuestions,
   surveyOptions,
@@ -4632,6 +4700,8 @@ export const schema = {
   paymentIntents,
   paymentWebhookEvents,
   financeAdminAuditEvents,
+  adminAuditEvents,
+  adminRequestAuditEvents,
   promoCampaigns,
   promoCampaignStatusHistory,
   promoCampaignParticipations,

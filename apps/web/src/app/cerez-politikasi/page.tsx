@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { BusinessDetails } from '../../features/legal/business-details';
 import { LegalPage } from '../../features/legal/legal-page';
+import { CookiePreferencesButton } from '../../features/legal/cookie-consent';
 
 export const metadata: Metadata = {
   title: 'Çerez Politikası',
@@ -15,16 +16,26 @@ export default function Page() {
     >
       <h2>Kullandığımız teknolojiler</h2>
       <p>
-        SosyoSpark; güvenli oturum açma, hesap güvenliği, tema ve çerez onayı tercihini hatırlama
-        gibi temel işlevler için çerezlerden ve tarayıcı depolamasından yararlanır. Bu teknolojiler
-        platformun talep ettiğiniz şekilde çalışması için kullanılır.
+        SosyoSpark; güvenli oturum açma, hesap güvenliği, seçtiğiniz tema ve bu bildirimi
+        gördüğünüzü hatırlama gibi temel işlevler için çerezlerden ve tarayıcı depolamasından
+        yararlanır. Bu teknolojiler platformun talep ettiğiniz şekilde çalışması için kullanılır.
       </p>
       <h2>Gerekli çerezler</h2>
       <p>
         Oturum ve güvenlik çerezleri kimliğinizi doğrulamak, yetkisiz istekleri önlemek ve
         hesabınızı korumak için gereklidir. Bunlar olmadan üyelik ve oturum özellikleri çalışmaz.
-        Tema ve çerez onayı gibi tercihler cihazınızda saklanarak sonraki ziyaretinizde yeniden
-        sorulması önlenir.
+      </p>
+      <h2>Seçtiğiniz tercihler ve bildirim kaydı</h2>
+      <p>
+        Tema ve dil tercihleri ile bu bildirimin görülmesi tarayıcı depolamasında tutulabilir.
+        Bildirim kaydı bir takip izni değildir; cihazınızda siz temizleyene veya bildirim sürümü
+        değişene kadar hatırlanır.
+      </p>
+      <h2>Harici takip araçları</h2>
+      <p>
+        Şu anda harici analiz veya reklam takip çerezi kullanılmamaktadır. Kullanılmayan takip
+        hizmetleri için sahte kabul/ret anahtarları sunulmaz. Böyle bir hizmet ileride eklenirse
+        gerekli tercih mekanizması etkinleşmeden başlatılmamalıdır.
       </p>
       <h2>Önbellek</h2>
       <p>
@@ -35,8 +46,9 @@ export default function Page() {
       <p>
         Tarayıcı ayarlarından çerezleri ve site verilerini silebilirsiniz. Bu işlem oturumunuzu
         kapatabilir ve daha önce kaydettiğiniz tercihlerin tekrar sorulmasına neden olabilir. Çerez
-        kullanımında önemli bir değişiklik yapılırsa onay bildirimi yeniden gösterilir.
+        kullanımında önemli bir değişiklik yapılırsa bilgilendirme yeniden gösterilir.
       </p>
+      <CookiePreferencesButton />
       <BusinessDetails />
     </LegalPage>
   );

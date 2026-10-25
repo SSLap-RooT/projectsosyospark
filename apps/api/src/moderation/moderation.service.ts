@@ -1,5 +1,6 @@
 import {
   moderationActionsByTarget,
+  type auditLogQuerySchema,
   resolveModerationReportSchema,
   type ModerationAction,
   type moderationTargetTypeSchema,
@@ -19,6 +20,7 @@ import type { DatabaseClient, TransactionSql } from '@sosyospark/database';
 import { auditScopeColumns } from '../common/audit-scope.js';
 import { DATABASE_CLIENT } from '../tokens.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
+import { listAdminAudit } from '../common/admin-audit-query.js';
 
 // postgres-js transaction helper overloads are not exported through the database facade.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -67,6 +69,12 @@ export class ModerationService {
         pending_eft: number;
         open_reports: number;
         active_sanctions: number;
+        group_interest_review: number;
+        province_assignments: number;
+        district_assignments: number;
+        group_representatives: number;
+        recent_management_requests: number;
+        recent_failed_requests: number;
       }[]
     >`
       select
@@ -84,10 +92,26 @@ export class ModerationService {
         (select count(*)::int from event_auctions ea where ea.status = 'open' and ${this.scopeWhere(scope, 'ea')}) as open_auctions,
         (select count(*)::int from bank_transfer_requests where status = 'pending') as pending_eft,
         (select count(*)::int from moderation_reports mr where mr.status in ('open', 'reviewing') and ${this.reportScopeWhere(scope, 'mr')}) as open_reports,
-        (select count(*)::int from moderation_sanctions ms where ms.status = 'active' and ms.starts_at <= now() and (ms.expires_at is null or ms.expires_at > now()) and ${this.sanctionScopeWhere(scope, 'ms')}) as active_sanctions
+        (select count(*)::int from moderation_sanctions ms where ms.status = 'active' and ms.starts_at <= now() and (ms.expires_at is null or ms.expires_at > now()) and ${this.sanctionScopeWhere(scope, 'ms')}) as active_sanctions,
+        (select count(*)::int from groups g where g.interest_review_required and g.status not in ('archived', 'suspended') and ${this.scopeWhere(scope, 'g')}) as group_interest_review,
+        (select count(*)::int from platform_role_assignments where ${scope.platformRole === 'super_admin'} and role = 'province_admin' and active and revoked_at is null) as province_assignments,
+        (select count(*)::int from platform_role_assignments where ${scope.platformRole === 'super_admin'} and role = 'district_admin' and active and revoked_at is null) as district_assignments,
+        (select count(*)::int from community_role_assignments where ${scope.platformRole === 'super_admin'} and role = 'group_representative' and active and revoked_at is null) as group_representatives,
+        (select count(*)::int from admin_request_audit_events activity where activity.phase = 'completed' and activity.created_at >= now() - interval '24 hours' and coalesce(activity.metadata->>'method', '') <> 'GET'
+          and (${scope.platformRole === 'super_admin'} or (activity.province_id = ${scope.adminProvinceId} and (${scope.platformRole === 'province_admin'} or activity.district_id = ${scope.adminDistrictId})))) as recent_management_requests,
+        (select count(*)::int from admin_request_audit_events activity where activity.phase = 'completed' and activity.created_at >= now() - interval '24 hours' and activity.metadata->>'outcome' in ('denied', 'error')
+          and (${scope.platformRole === 'super_admin'} or (activity.province_id = ${scope.adminProvinceId} and (${scope.platformRole === 'province_admin'} or activity.district_id = ${scope.adminDistrictId})))) as recent_failed_requests
     `;
     const recentAudit = await this.auditEvents(scope, { limit: 8 });
     return {
+      management: {
+        groupsNeedingInterestReview: summary?.group_interest_review ?? 0,
+        activeProvinceAssignments: summary?.province_assignments ?? 0,
+        activeDistrictAssignments: summary?.district_assignments ?? 0,
+        activeGroupRepresentatives: summary?.group_representatives ?? 0,
+        recentManagementRequests: summary?.recent_management_requests ?? 0,
+        recentFailedRequests: summary?.recent_failed_requests ?? 0,
+      },
       summary: {
         totalUsers: summary?.total_users ?? 0,
         activeUsers: summary?.active_users ?? 0,
@@ -953,50 +977,9 @@ export class ModerationService {
     return { appeal: toAppeal(row) };
   }
 
-  async auditEvents(
-    scope: ViewerScope,
-    input: {
-      actorUserId?: string | undefined;
-      action?: string | undefined;
-      targetPublicId?: string | undefined;
-      cursor?: string | undefined;
-      limit: number;
-    },
-  ) {
+  async auditEvents(scope: ViewerScope, input: z.infer<typeof auditLogQuerySchema>) {
     this.assertAdmin(scope);
-    const includeFinanceAudit = scope.platformRole === 'super_admin';
-    const rows = await this.database.sql<AuditRow[]>`
-      select public_id, actor_user_id, action, target_type, target_public_id, metadata, created_at
-      from (
-        select public_id::text, actor_user_id, action, target_type, target_public_id, metadata, created_at
-        from admin_audit_events
-        where ${this.auditScopeWhere(scope)}
-        union all
-        select id::text as public_id, actor_user_id, action, 'finance' as target_type,
-          target_public_id, metadata, created_at
-        from finance_admin_audit_events
-        where ${includeFinanceAudit}
-      ) audit
-      where (${input.actorUserId ?? null}::uuid is null or actor_user_id = ${input.actorUserId ?? null})
-        and (${input.action ?? null}::text is null or action = ${input.action ?? null})
-        and (${input.targetPublicId ?? null}::text is null or target_public_id = ${input.targetPublicId ?? null})
-        and (${input.cursor ?? null}::text is null or public_id < ${input.cursor ?? null})
-      order by created_at desc, public_id desc
-      limit ${input.limit + 1}
-    `;
-    const page = rows.slice(0, input.limit);
-    return {
-      events: page.map((row) => ({
-        publicId: row.public_id,
-        actorUserId: row.actor_user_id,
-        action: row.action,
-        targetType: row.target_type,
-        targetPublicId: row.target_public_id,
-        metadata: row.metadata ?? {},
-        createdAt: iso(row.created_at),
-      })),
-      nextCursor: rows.length > input.limit ? (page.at(-1)?.public_id ?? null) : null,
-    };
+    return listAdminAudit(this.database, scope, input);
   }
 
   async suspiciousUploads(
@@ -1471,22 +1454,6 @@ export class ModerationService {
     return this.database.sql`false`;
   }
 
-  /**
-   * Denetim kaydı kapsamı: kaydı yapan aktörün il/ilçesi (0064 migration).
-   * Kapsamsız (NULL) kayıtlar — süper admin işlemleri ve migration öncesi geçmiş —
-   * yalnızca süper adminlere görünür (fail-closed).
-   * İlçe admini, kendi ilinin il geneli işlemlerini (district_id IS NULL) de görür.
-   */
-  private auditScopeWhere(scope: ViewerScope) {
-    if (scope.platformRole === 'super_admin') return this.database.sql`true`;
-    if (scope.platformRole === 'province_admin')
-      return this.database.sql`province_id = ${scope.adminProvinceId}`;
-    if (scope.platformRole === 'district_admin')
-      return this.database
-        .sql`province_id = ${scope.adminProvinceId} and (district_id is null or district_id = ${scope.adminDistrictId})`;
-    return this.database.sql`false`;
-  }
-
   private reportScopeWhere(scope: ViewerScope, alias: string) {
     if (scope.platformRole === 'super_admin') return this.database.sql`true`;
     if (scope.platformRole === 'province_admin')
@@ -1598,17 +1565,6 @@ interface AppealRow {
   review_note: string | null;
   created_at: Date | string;
   reviewed_at: Date | string | null;
-}
-
-interface AuditRow {
-  public_id: string;
-  actor_user_id: string | null;
-  action: string;
-  target_type: string;
-  target_user_id: string | null;
-  target_public_id: string | null;
-  metadata: Record<string, unknown>;
-  created_at: Date | string;
 }
 
 interface SuspiciousUploadRow {

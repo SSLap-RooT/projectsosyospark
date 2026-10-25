@@ -18,6 +18,7 @@ import { validateAndCleanImage } from '../posts/image-safety.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
 import { DATABASE_CLIENT } from '../tokens.js';
 import { createBadgeIconImage } from './badge-icon-image.js';
+import { badgeIconUrl } from './badge-icon-url.js';
 
 type BadgeDefinitionRow = {
   id: string;
@@ -393,6 +394,13 @@ export class BadgesService {
     return this.storage.getObject(key);
   }
 
+  async adminIconContent(scope: ViewerScope, publicId: string) {
+    this.assertAdmin(scope);
+    const row = await this.findDefinition(publicId);
+    if (!row?.icon_key) throw badgeError('BADGE_ICON_NOT_FOUND', HttpStatus.NOT_FOUND);
+    return this.storage.getObject(row.icon_key);
+  }
+
   private async evaluate(userId: string, type: BadgeRequirementType, count: number): Promise<void> {
     const rows = await this.database.sql<{ slug: string; requirement_threshold: number }[]>`
       select slug, requirement_threshold
@@ -535,7 +543,7 @@ function toUserBadge(row: UserBadgeRow): UserBadge {
     },
     earnedAt: iso(row.earned_at),
     source: row.source,
-    iconUrl: row.icon_key ? `/api/v1/badges/${row.slug}/icon` : null,
+    iconUrl: badgeIconUrl(row.slug, row.icon_key),
   };
 }
 
@@ -554,7 +562,9 @@ function toDefinition(row: BadgeDefinitionRow): BadgeDefinition {
     active: row.active,
     requirementType: row.requirement_type,
     requirementThreshold: row.requirement_threshold,
-    iconUrl: row.icon_key ? `/api/v1/badges/${row.slug}/icon` : null,
+    iconUrl: row.active
+      ? badgeIconUrl(row.slug, row.icon_key)
+      : badgeIconUrl(row.id, row.icon_key, '/api/v1/admin/badges'),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };

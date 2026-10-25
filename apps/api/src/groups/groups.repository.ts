@@ -12,6 +12,11 @@ import { DATABASE_CLIENT } from '../tokens.js';
 import { auditScopeColumns } from '../common/audit-scope.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { canAdminModerateGroup } from './group-policy.js';
+import {
+  resolveGroupInterests,
+  saveGroupInterests,
+  type GroupInterestSelection,
+} from './group-interest-profile.js';
 
 export interface GroupRow {
   id: string;
@@ -21,6 +26,9 @@ export interface GroupRow {
   description: string;
   categorySlug: string;
   categoryNameKey: string;
+  interestCategoryPublicId?: string | null;
+  interestReviewRequired?: boolean;
+  interests?: { publicId: string; slug: string; name: string }[];
   creatorUserId: string;
   provinceId: string;
   districtId: string | null;
@@ -59,10 +67,14 @@ export class GroupsRepository {
 
   async categories() {
     return this.database.sql<{ slug: string; nameKey: string }[]>`
-      select slug, name_key as "nameKey"
-      from group_categories
-      where active = true
-      order by position asc, slug asc
+      select slug, name_key as "nameKey" from (
+        select slug, name as name_key, position from interest_categories where active
+        union all
+        select gc.slug, gc.name_key, gc.position from group_categories gc where gc.active
+          and not exists(select 1 from interest_categories ic where ic.slug = gc.slug)
+          and (not exists(select 1 from groups g where g.category_id = gc.id)
+            or exists(select 1 from groups g where g.category_id = gc.id and g.interest_category_id is null))
+      ) categories order by position asc, slug asc
     `;
   }
 
@@ -70,7 +82,9 @@ export class GroupsRepository {
     scope: ViewerScope;
     name: string;
     description: string;
-    categorySlug: string;
+    categorySlug?: string;
+    interestCategoryPublicId: string;
+    interestPublicIds: string[];
     groupScope: 'province' | 'district';
     slug: string;
     now: Date;
@@ -78,17 +92,15 @@ export class GroupsRepository {
     const timestamp = params.now.toISOString();
     const districtId = params.groupScope === 'district' ? params.scope.districtId : null;
     return this.database.sql.begin(async (sql) => {
-      const category = await sql<{ id: string }[]>`
-        select id from group_categories where slug = ${params.categorySlug} and active = true limit 1
-      `;
-      if (!category[0]) return null;
+      const profile = await resolveGroupInterests(sql, params);
+      if (!profile) throw new HttpException({ code: 'GROUP_INTERESTS_REQUIRED' }, 400);
       const inserted = await sql<{ id: string; public_id: string }[]>`
         insert into groups (
           slug, name, description, category_id, creator_user_id, province_id, district_id,
           scope, status, member_count, created_at, updated_at
         )
         values (
-          ${params.slug}, ${params.name}, ${params.description}, ${category[0].id},
+          ${params.slug}, ${params.name}, ${params.description}, ${profile.legacyCategoryId},
           ${params.scope.userId}, ${params.scope.provinceId}, ${districtId},
           ${params.groupScope}, 'draft', 1, ${timestamp}, ${timestamp}
         )
@@ -96,6 +108,7 @@ export class GroupsRepository {
       `;
       const group = inserted[0];
       if (!group) return null;
+      await saveGroupInterests(sql, group.id, profile);
       await sql`
         insert into group_memberships (group_id, user_id, role, status, joined_at, created_at, updated_at)
         values (${group.id}, ${params.scope.userId}, 'owner', 'active', ${timestamp}, ${timestamp}, ${timestamp})
@@ -114,14 +127,22 @@ export class GroupsRepository {
 
   async listVisible(
     scope: ViewerScope,
-    params: { limit: number; cursor?: string; category?: string },
+    params: { limit: number; cursor?: string; category?: string; recommended?: boolean },
   ) {
     return this.database.sql<GroupRow[]>`
       ${this.baseSelect(scope.userId)}
       where g.status = 'active'
         and g.province_id = ${scope.provinceId}
         and (g.scope = 'province' or (g.scope = 'district' and g.district_id = ${scope.districtId}))
-        and (${params.category ?? null}::text is null or gc.slug = ${params.category ?? null})
+        and (${params.recommended ?? false} = false or viewer_matches_group_interests(${scope.userId}, g.id) or not exists (
+          select 1 from groups candidate join group_categories category on category.id = candidate.category_id
+          left join interest_categories candidate_category on candidate_category.id = candidate.interest_category_id
+          where candidate.status = 'active' and candidate.province_id = ${scope.provinceId}
+            and (candidate.scope = 'province' or candidate.district_id = ${scope.districtId})
+            and (${params.category ?? null}::text is null or coalesce(candidate_category.slug, category.slug) = ${params.category ?? null})
+            and viewer_matches_group_interests(${scope.userId}, candidate.id)
+        ))
+        and (${params.category ?? null}::text is null or coalesce(ic.slug, gc.slug) = ${params.category ?? null})
         and (${params.cursor ?? null}::uuid is null or g.public_id < ${params.cursor ?? null}::uuid)
       order by g.created_at desc, g.public_id desc
       limit ${params.limit}
@@ -179,6 +200,7 @@ export class GroupsRepository {
         or (${scope.platformRole} = 'district_admin' and g.scope = 'district' and g.province_id = ${scope.adminProvinceId} and g.district_id = ${scope.adminDistrictId})
       )
       and (${query.status ?? null}::text is null or g.status::text = ${query.status ?? null})
+      and (${query.reviewRequired ?? false} = false or g.interest_review_required)
       and (${query.cursor ?? null}::uuid is null or g.public_id < ${query.cursor ?? null}::uuid)
       order by g.public_id desc limit ${query.limit + 1}
     `;
@@ -194,11 +216,14 @@ export class GroupsRepository {
         throw new HttpException({ code: 'ADMIN_FORBIDDEN' }, 403);
       if (['archived', 'suspended'].includes(group.status))
         throw new HttpException({ code: 'GROUP_READ_ONLY' }, 409);
-      const [category] = input.categorySlug
-        ? await sql<
-            { id: string }[]
-          >`select id from group_categories where slug = ${input.categorySlug} and active = true`
-        : [];
+      const profile = await resolveGroupInterests(sql, input);
+      const [category] = profile
+        ? [{ id: profile.legacyCategoryId }]
+        : input.categorySlug
+          ? await sql<
+              { id: string }[]
+            >`select id from group_categories where slug = ${input.categorySlug} and active = true`
+          : [];
       if (input.categorySlug && !category)
         throw new HttpException({ code: 'GROUP_CATEGORY_NOT_FOUND' }, 400);
       await sql`
@@ -206,6 +231,11 @@ export class GroupsRepository {
           category_id = coalesce(${category?.id ?? null}::uuid, category_id), updated_at = now()
         where id = ${group.id}
       `;
+      if (profile) await saveGroupInterests(sql, group.id, profile);
+      else if (input.categorySlug && input.categorySlug !== group.categorySlug) {
+        await sql`delete from group_interest_links where group_id = ${group.id}`;
+        await sql`update groups set interest_category_id = null, interest_review_required = true where id = ${group.id}`;
+      }
       await sql`
         insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
         values (${scope.userId}, 'group.update', 'group', ${publicId},
@@ -268,12 +298,13 @@ export class GroupsRepository {
 
   async updateGroup(
     slug: string,
-    values: Partial<{
-      name: string;
-      description: string;
-      categorySlug: string;
-      scope: 'province' | 'district';
-    }>,
+    values: GroupInterestSelection &
+      Partial<{
+        name: string;
+        description: string;
+        categorySlug: string;
+        scope: 'province' | 'district';
+      }>,
     viewerScope: ViewerScope,
     now: Date,
   ) {
@@ -281,13 +312,16 @@ export class GroupsRepository {
     return this.database.sql.begin(async (sql) => {
       const group = (await this.findBySlugForViewer(viewerScope, slug, true)) as GroupRow | null;
       if (!group) return null;
-      const category = values.categorySlug
-        ? (
-            await sql<
-              { id: string }[]
-            >`select id from group_categories where slug = ${values.categorySlug} and active = true limit 1`
-          )[0]
-        : null;
+      const profile = await resolveGroupInterests(sql, values);
+      const category = profile
+        ? { id: profile.legacyCategoryId }
+        : values.categorySlug
+          ? (
+              await sql<
+                { id: string }[]
+              >`select id from group_categories where slug = ${values.categorySlug} and active = true limit 1`
+            )[0]
+          : null;
       if (values.categorySlug && !category) return null;
       const districtId =
         values.scope === 'district'
@@ -308,6 +342,11 @@ export class GroupsRepository {
         where id = ${group.id}
         returning public_id
       `;
+      if (profile) await saveGroupInterests(sql, group.id, profile);
+      else if (values.categorySlug && values.categorySlug !== group.categorySlug) {
+        await sql`delete from group_interest_links where group_id = ${group.id}`;
+        await sql`update groups set interest_category_id = null, interest_review_required = true where id = ${group.id}`;
+      }
       return rows[0]?.public_id ?? null;
     });
   }
@@ -929,8 +968,12 @@ export class GroupsRepository {
         g.slug,
         g.name,
         g.description,
-        gc.slug as "categorySlug",
-        gc.name_key as "categoryNameKey",
+        coalesce(ic.slug, gc.slug) as "categorySlug",
+        coalesce(ic.name, gc.name_key) as "categoryNameKey",
+        ic.public_id as "interestCategoryPublicId",
+        g.interest_review_required as "interestReviewRequired",
+        coalesce((select jsonb_agg(jsonb_build_object('publicId', i.public_id, 'slug', i.slug, 'name', i.name) order by i.position, i.name)
+          from group_interest_links gil join interests i on i.id = gil.interest_id where gil.group_id = g.id), '[]'::jsonb) as interests,
         g.creator_user_id as "creatorUserId",
         g.province_id as "provinceId",
         g.district_id as "districtId",
@@ -948,6 +991,7 @@ export class GroupsRepository {
         gm.status as "viewerStatus"
       from groups g
       join group_categories gc on gc.id = g.category_id
+      left join interest_categories ic on ic.id = g.interest_category_id
       left join lateral (
         select role, status
         from group_memberships

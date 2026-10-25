@@ -259,6 +259,16 @@ export const moderationAppealsResponseSchema = z.object({
 export const moderationAppealResponseSchema = z.object({ appeal: moderationAppealSchema });
 
 export const adminDashboardResponseSchema = z.object({
+  management: z
+    .object({
+      groupsNeedingInterestReview: z.number().int().nonnegative(),
+      activeProvinceAssignments: z.number().int().nonnegative(),
+      activeDistrictAssignments: z.number().int().nonnegative(),
+      activeGroupRepresentatives: z.number().int().nonnegative(),
+      recentManagementRequests: z.number().int().nonnegative(),
+      recentFailedRequests: z.number().int().nonnegative(),
+    })
+    .optional(),
   summary: z.object({
     totalUsers: z.number().int().nonnegative(),
     activeUsers: z.number().int().nonnegative(),
@@ -320,7 +330,24 @@ export const auditLogQuerySchema = z.object({
   actorUserId: z.string().uuid().optional(),
   action: z.string().trim().max(120).optional(),
   targetPublicId: z.string().trim().max(120).optional(),
-  cursor: z.string().uuid().optional(),
+  cursor: z.string().min(1).max(512).optional(),
+  actorRole: z.enum(['super_admin', 'province_admin', 'district_admin']).optional(),
+  regionalOnly: z
+    .union([z.boolean(), z.literal('true'), z.literal('false')])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === true || value === 'true')),
+  provinceId: z.string().uuid().optional(),
+  districtId: z.string().uuid().optional(),
+  q: z.string().trim().max(120).optional(),
+  targetType: z.string().trim().max(80).optional(),
+  outcome: z.enum(['success', 'denied', 'error', 'started']).optional(),
+  source: z.enum(['audit', 'finance', 'request']).optional(),
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
+  includeReads: z
+    .union([z.boolean(), z.literal('true'), z.literal('false')])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === true || value === 'true')),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 export const adminAuditLogResponseSchema = z.object({
@@ -328,6 +355,12 @@ export const adminAuditLogResponseSchema = z.object({
     z.object({
       publicId: z.string(),
       actorUserId: z.string().uuid().nullable(),
+      actorUsername: z.string().nullable().optional(),
+      actorDisplayName: z.string().nullable().optional(),
+      actorRole: z.string().nullable().optional(),
+      provinceName: z.string().nullable().optional(),
+      districtName: z.string().nullable().optional(),
+      source: z.enum(['audit', 'finance', 'request']).optional(),
       action: z.string(),
       targetType: z.string(),
       targetPublicId: z.string().nullable(),
@@ -336,6 +369,15 @@ export const adminAuditLogResponseSchema = z.object({
     }),
   ),
   nextCursor: z.string().nullable(),
+  summary: z
+    .object({
+      total: z.number().int().nonnegative(),
+      success: z.number().int().nonnegative(),
+      denied: z.number().int().nonnegative(),
+      error: z.number().int().nonnegative(),
+      started: z.number().int().nonnegative(),
+    })
+    .optional(),
 });
 
 export const suspiciousUploadsQuerySchema = z.object({

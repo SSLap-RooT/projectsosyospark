@@ -101,7 +101,9 @@ export class GroupsService {
       scope,
       name: input.name.trim(),
       description: input.description.trim(),
-      categorySlug: input.categorySlug,
+      ...(input.categorySlug ? { categorySlug: input.categorySlug } : {}),
+      interestCategoryPublicId: input.interestCategoryPublicId,
+      interestPublicIds: input.interestPublicIds,
       groupScope: input.scope,
       slug: `${slugifyLocationName(input.name)}-${randomUUID().slice(0, 8)}`,
       now: new Date(),
@@ -119,10 +121,18 @@ export class GroupsService {
     return toGroup(group, scope.userId);
   }
 
-  async list(scope: ViewerScope, limit: number, cursor?: string, category?: string) {
-    const listParams: { limit: number; cursor?: string; category?: string } = { limit: limit + 1 };
+  async list(
+    scope: ViewerScope,
+    limit: number,
+    cursor?: string,
+    category?: string,
+    recommended?: boolean,
+  ) {
+    const listParams: { limit: number; cursor?: string; category?: string; recommended?: boolean } =
+      { limit: limit + 1 };
     if (cursor) listParams.cursor = cursor;
     if (category) listParams.category = category;
+    if (recommended) listParams.recommended = true;
     const rows = await this.groups.listVisible(scope, listParams);
     const page = rows.slice(0, limit);
     return {
@@ -225,11 +235,16 @@ export class GroupsService {
       description: string;
       categorySlug: string;
       scope: 'province' | 'district';
+      interestCategoryPublicId: string;
+      interestPublicIds: string[];
     }> = {};
     if (input.name !== undefined) values.name = input.name;
     if (input.description !== undefined) values.description = input.description;
     if (input.categorySlug !== undefined) values.categorySlug = input.categorySlug;
     if (input.scope !== undefined) values.scope = input.scope;
+    if (input.interestCategoryPublicId !== undefined)
+      values.interestCategoryPublicId = input.interestCategoryPublicId;
+    if (input.interestPublicIds !== undefined) values.interestPublicIds = input.interestPublicIds;
     const publicId = await this.groups.updateGroup(slug, values, scope, new Date());
     if (!publicId) {
       throw groupError(
@@ -743,6 +758,9 @@ function toGroup(row: GroupRow, viewerUserId: string): Group {
     name: row.name,
     description: row.description,
     category: { slug: row.categorySlug, nameKey: row.categoryNameKey },
+    interestCategoryPublicId: row.interestCategoryPublicId ?? null,
+    interestReviewRequired: row.interestReviewRequired ?? true,
+    interests: row.interests ?? [],
     scope: row.scope,
     status: row.status,
     provinceId: row.provinceId,

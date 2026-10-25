@@ -1,6 +1,7 @@
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { PassportResponse, PassportVisibility } from '@sosyospark/contracts';
 import { avatarUrl } from '../auth/avatar-url.js';
+import { badgeIconUrl } from '../badges/badge-icon-url.js';
 import { SocialRepository } from '../social/social.repository.js';
 import { PassportRepository } from './passport.repository.js';
 
@@ -81,7 +82,7 @@ export class PassportService {
         slug: badge.slug,
         title: badge.title,
         earnedAt: new Date(badge.earnedAt).toISOString(),
-        iconUrl: badge.iconKey ? `/api/v1/badges/${encodeURIComponent(badge.slug)}/icon` : null,
+        iconUrl: badgeIconUrl(badge.slug, badge.iconKey),
       })),
       attendance: attendance.map((entry) => ({
         title: entry.title,

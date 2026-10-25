@@ -1,4 +1,5 @@
 import { registerMember } from './auth/test-register-member.js';
+import { groupInterestFixture } from './groups/test-group-interests.js';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
@@ -458,7 +459,7 @@ describe('API Phase 15 admin moderation integration', () => {
     const deniedGroup = await groupUser.agent
       .post('/api/v1/groups')
       .set('Origin', ORIGIN)
-      .send(groupBody());
+      .send({ ...groupBody(), ...(await groupInterestFixture(created)) });
     expect(deniedGroup.status).toBe(403);
 
     const eventUser = await signedInAt('eventban');

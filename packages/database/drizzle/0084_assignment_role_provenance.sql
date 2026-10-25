@@ -1,0 +1,2 @@
+ALTER TABLE community_role_assignments ADD COLUMN previous_group_role group_membership_role;
+ALTER TABLE community_role_assignments ADD COLUMN group_role_managed boolean;
