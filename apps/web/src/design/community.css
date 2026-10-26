@@ -4229,6 +4229,10 @@
   text-decoration: none;
 }
 
+.campaign-card a.ss-button--primary {
+  color: #fff;
+}
+
 .bookmark-btn.is-on {
   color: var(--ss-color-brand-600);
 }

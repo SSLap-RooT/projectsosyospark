@@ -47,7 +47,7 @@ describe('Participation rights UI', () => {
     expect(screen.queryByText(/TL bakiye|Bakiye yükle|1 Katılım Hakkı =/)).not.toBeInTheDocument();
     expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('radio', { name: '10 Hak' }));
-    expect(screen.getByText('Ödeme toplamı: 1000,00 TL')).toBeVisible();
+    expect(screen.getByText(/Ödeme toplamı:/)).toHaveTextContent(/1\.000,00\s*₺/);
   });
   it('does not display rights or checkout to unauthorized callers', async () => {
     vi.stubGlobal(

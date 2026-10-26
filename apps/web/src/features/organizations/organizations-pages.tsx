@@ -20,7 +20,7 @@ import type {
 } from '@sosyospark/contracts';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { OrganizationCard } from '../../components/entity-cards';
 import { formatDate, formatFileSize, formatMoney } from '../../components/format';
 import {
@@ -117,6 +117,9 @@ import {
   submitOrganization,
   unfollowOrganization,
   uploadOrganizationDocument,
+  updateOrganization,
+  updateOrganizationProfile,
+  uploadOrganizationLogo,
   OrganizationsApiError,
 } from './organizations-api';
 
@@ -126,6 +129,11 @@ const copy = {
     lead: 'Konumundaki aktif işletmeler ve kurumlar.',
     apply: 'İşletme başvurusu',
     applyLead: 'Başvurun yönetim onayına gider; onaydan sonra profil yayına alınır.',
+    savedApplications: 'Devam edebileceğin başvurular',
+    draftSaved: 'Başvurun taslak olarak kaydedildi. İşletmelerim bölümünden devam edebilirsin.',
+    continueDraft: 'Başvuruya devam et',
+    documentRequired: 'Onaya göndermek için gerekli başvuru belgesini yükle.',
+    logoRequired: 'Onaya göndermek için işletme logosunu yükle.',
     mine: 'İşletmelerim',
     following: 'Takip ettiklerim',
     empty: 'Konumuna uygun aktif işletme yok.',
@@ -228,6 +236,11 @@ const copy = {
     lead: 'Active businesses and institutions in your area.',
     apply: 'Business application',
     applyLead: 'Applications go to admin review; the profile is published after approval.',
+    savedApplications: 'Applications you can continue',
+    draftSaved: 'Your application is saved as a draft. Continue from My organizations at any time.',
+    continueDraft: 'Continue application',
+    documentRequired: 'Upload the required application document before submitting.',
+    logoRequired: 'Upload the organization logo before submitting.',
     mine: 'My businesses',
     following: 'Following',
     empty: 'No active organizations for your location.',
@@ -330,6 +343,12 @@ const copy = {
     lead: 'Aktive Unternehmen und Institutionen an deinem Standort.',
     apply: 'Unternehmensantrag',
     applyLead: 'Anträge werden geprüft, bevor das Profil veröffentlicht wird.',
+    savedApplications: 'Fortsetzbare Anträge',
+    draftSaved:
+      'Dein Antrag ist als Entwurf gespeichert. Du kannst ihn unter Meine Organisationen fortsetzen.',
+    continueDraft: 'Antrag fortsetzen',
+    documentRequired: 'Lade vor dem Einreichen das erforderliche Dokument hoch.',
+    logoRequired: 'Lade vor dem Einreichen das Logo der Organisation hoch.',
     mine: 'Meine Unternehmen',
     following: 'Gefolgt',
     empty: 'Keine aktiven Organisationen für deinen Standort.',
@@ -1418,6 +1437,10 @@ export function OrganizationApplyPage({ locale }: { locale: Locale }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<OrganizationManage | null>(null);
+  const [draft, setDraft] = useState<OrganizationManage | null>(null);
+  const draftRef = useRef<OrganizationManage | null>(null);
+  const [existing, setExisting] = useState<OrganizationManage[]>([]);
+  const [documentSaved, setDocumentSaved] = useState(false);
   const [step, setStep] = useState(0);
   const [orgType, setOrgType] = useState<OrganizationType>(
     preset === 'business' ||
@@ -1431,6 +1454,12 @@ export function OrganizationApplyPage({ locale }: { locale: Locale }) {
   const steps = [t.identity, t.address, t.contact, t.visuals, t.documents, t.review];
 
   useEffect(() => {
+    void fetchMine({ limit: 50 })
+      .then((result) => setExisting(result.organizations))
+      .catch(() => setError(t.error));
+  }, [t.error]);
+
+  useEffect(() => {
     void fetchClientSession().then((session) => {
       if (session.authenticated && session.user.location) {
         setPlace(`${session.user.location.districtName} · ${session.user.location.provinceName}`);
@@ -1440,37 +1469,67 @@ export function OrganizationApplyPage({ locale }: { locale: Locale }) {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (step < steps.length - 1) {
-      setStep((current) => current + 1);
-      return;
-    }
     if (busy) return;
     setBusy(true);
     setError(null);
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     try {
       const session = await fetchClientSession();
       if (!session.authenticated || !session.user.location) {
         setError(t.error);
         return;
       }
-      const organization = await createOrganization({
-        type: orgType,
+      let organization = draftRef.current;
+      if (!organization)
+        organization = await createOrganization({
+          type: orgType,
+          legalName: String(form.get('legalName') ?? ''),
+          registrationNumber: String(form.get('registrationNumber') ?? '') || undefined,
+          taxNumber: String(form.get('taxNumber') ?? '') || undefined,
+          displayName: String(form.get('displayName') ?? ''),
+          description: String(form.get('description') ?? '') || undefined,
+          provinceId: session.user.location.provinceId,
+          districtId: session.user.location.districtId,
+          addressText: String(form.get('addressText') ?? '') || undefined,
+          publicPhone: String(form.get('publicPhone') ?? '') || undefined,
+          publicEmail: String(form.get('publicEmail') ?? '') || undefined,
+          websiteUrl: String(form.get('websiteUrl') ?? '') || undefined,
+        });
+      draftRef.current = organization;
+      setDraft(organization);
+      await updateOrganization(organization.publicId, {
         legalName: String(form.get('legalName') ?? ''),
-        registrationNumber: String(form.get('registrationNumber') ?? '') || undefined,
-        taxNumber: String(form.get('taxNumber') ?? '') || undefined,
-        displayName: String(form.get('displayName') ?? ''),
-        description: String(form.get('description') ?? '') || undefined,
-        provinceId: session.user.location.provinceId,
-        districtId: session.user.location.districtId,
-        addressText: String(form.get('addressText') ?? '') || undefined,
-        publicPhone: String(form.get('publicPhone') ?? '') || undefined,
-        publicEmail: String(form.get('publicEmail') ?? '') || undefined,
-        websiteUrl: String(form.get('websiteUrl') ?? '') || undefined,
+        ...(form.get('registrationNumber')
+          ? { registrationNumber: String(form.get('registrationNumber')) }
+          : {}),
+        ...(form.get('taxNumber') ? { taxNumber: String(form.get('taxNumber')) } : {}),
       });
-      // Preserve the draft if a following upload fails; retrying must not create another organization.
-      setCreated(organization);
-      const file = form.get('document');
+      organization = await updateOrganizationProfile(
+        organization.publicId,
+        organization.profiles[0]!.publicId,
+        {
+          displayName: String(form.get('displayName') ?? ''),
+          description: String(form.get('description') ?? '') || null,
+          addressText: String(form.get('addressText') ?? '') || null,
+          publicPhone: String(form.get('publicPhone') ?? '') || null,
+          publicEmail: String(form.get('publicEmail') ?? '') || null,
+          websiteUrl: String(form.get('websiteUrl') ?? '') || null,
+        },
+      );
+      draftRef.current = organization;
+      setDraft(organization);
+      const logoField = formElement.elements.namedItem('logo');
+      const logo = logoField instanceof HTMLInputElement ? logoField.files?.[0] : null;
+      if (logo instanceof File && logo.size > 0) {
+        organization = await uploadOrganizationLogo(organization.publicId, logo);
+        draftRef.current = organization;
+        setDraft(organization);
+        const input = formElement.elements.namedItem('logo');
+        if (input instanceof HTMLInputElement) input.value = '';
+      }
+      const documentField = formElement.elements.namedItem('document');
+      const file = documentField instanceof HTMLInputElement ? documentField.files?.[0] : null;
       if (file instanceof File && file.size > 0) {
         await uploadOrganizationDocument({
           publicId: organization.publicId,
@@ -1478,14 +1537,26 @@ export function OrganizationApplyPage({ locale }: { locale: Locale }) {
             organization.type === 'business' ? 'tax_certificate' : 'official_authorization',
           file,
         });
+        setDocumentSaved(true);
+        const input = formElement.elements.namedItem('document');
+        if (input instanceof HTMLInputElement) input.value = '';
       }
-      try {
-        setCreated(await submitOrganization(organization.publicId));
-      } catch {
-        setCreated(organization);
+      if (step < steps.length - 1) {
+        setStep((current) => current + 1);
+        return;
       }
-    } catch {
-      setError(t.error);
+      const submitted = await submitOrganization(organization.publicId);
+      if (submitted.status !== 'pending_approval') throw new Error('SUBMISSION_NOT_PENDING');
+      setCreated(submitted);
+    } catch (cause) {
+      setError(
+        cause instanceof OrganizationsApiError &&
+          cause.code === 'ORGANIZATION_REQUIRED_DOCUMENT_MISSING'
+          ? t.documentRequired
+          : cause instanceof OrganizationsApiError && cause.code === 'ORGANIZATION_LOGO_REQUIRED'
+            ? t.logoRequired
+            : t.error,
+      );
     } finally {
       setBusy(false);
     }
@@ -1525,6 +1596,44 @@ export function OrganizationApplyPage({ locale }: { locale: Locale }) {
 
       {created ? null : (
         <>
+          {draft ? (
+            <Note>
+              <p>{t.draftSaved}</p>
+              <Link href={organizationManagePath(locale, draft.publicId)}>{t.continueDraft}</Link>
+            </Note>
+          ) : existing.some(
+              (entry) =>
+                entry.type === orgType &&
+                entry.profiles.some((profile) => profile.viewerRole === 'owner') &&
+                ['draft', 'pending_approval', 'changes_requested', 'rejected'].includes(
+                  entry.status,
+                ),
+            ) ? (
+            <Panel>
+              <PanelHead title={t.savedApplications} />
+              <PanelBody>
+                <ul className="ss-rows">
+                  {existing
+                    .filter(
+                      (entry) =>
+                        entry.type === orgType &&
+                        entry.profiles.some((profile) => profile.viewerRole === 'owner') &&
+                        ['draft', 'pending_approval', 'changes_requested', 'rejected'].includes(
+                          entry.status,
+                        ),
+                    )
+                    .map((entry) => (
+                      <li key={entry.publicId}>
+                        <Link href={organizationManagePath(locale, entry.publicId)}>
+                          {entry.legalName} · {t.continueDraft}
+                        </Link>
+                        <StatusBadge status={entry.status} messages={getMessages(locale)} />
+                      </li>
+                    ))}
+                </ul>
+              </PanelBody>
+            </Panel>
+          ) : null}
           <ol className="ss-steps">
             {steps.map((label, index) => (
               <li
@@ -1547,7 +1656,7 @@ export function OrganizationApplyPage({ locale }: { locale: Locale }) {
                         name="type"
                         value={orgType}
                         suppressHydrationWarning
-                        disabled={preset === 'business'}
+                        disabled={preset === 'business' || Boolean(draft)}
                         onChange={(event) => setOrgType(event.target.value as OrganizationType)}
                       >
                         {preset === 'institution' ? (
@@ -1621,7 +1730,11 @@ export function OrganizationApplyPage({ locale }: { locale: Locale }) {
                   </div>
                 </div>
                 <div hidden={step !== 3}>
-                  <Note>{t.logoLater}</Note>
+                  <label className="ss-label">
+                    {t.visuals}
+                    <input name="logo" type="file" accept="image/jpeg,image/png" />
+                  </label>
+                  <UploadGuidance kind="avatar" locale={locale} />
                 </div>
                 <div hidden={step !== 4}>
                   <div className="ss-form__grid">
@@ -1648,19 +1761,20 @@ export function OrganizationApplyPage({ locale }: { locale: Locale }) {
                       type="file"
                       accept="application/pdf,image/jpeg,image/png"
                       suppressHydrationWarning
+                      required={step === 4 && !documentSaved}
                     />
                   </label>
                   <UploadGuidance kind="document" locale={locale} />
                 </div>
                 <div hidden={step !== 5}>
                   <Note>{t.applyLead}</Note>
-                  <Note>{t.pendingNote}</Note>
                 </div>
                 <div className="ss-form__actions">
                   {step > 0 ? (
                     <button
                       type="button"
                       className="ss-button ss-button--secondary"
+                      disabled={busy}
                       onClick={() => setStep((current) => current - 1)}
                     >
                       {t.back}
@@ -1828,16 +1942,26 @@ export function OrganizationManagePage({
     setError(null);
     const enabled = (section: OrganizationManageSection) => sections.split(',').includes(section);
     try {
-      const [manage, docs, staff, notes, menuItems, facilityItems, images] = await Promise.all([
-        fetchManage(publicId),
+      const manage = await fetchManage(publicId);
+      setItem(manage);
+      const owner = manage.profiles.some((profile) => profile.viewerRole === 'owner');
+      if (
+        owner &&
+        enabled('identity') &&
+        ['draft', 'pending_approval', 'changes_requested', 'rejected'].includes(manage.status)
+      )
+        return;
+      const active = manage.status === 'active';
+      const [docs, staff, notes, menuItems, facilityItems, images] = await Promise.all([
         enabled('documents') ? fetchOrganizationDocuments(publicId) : Promise.resolve([]),
         enabled('staff') ? fetchOrganizationMembers(publicId) : Promise.resolve([]),
-        enabled('announcements') ? fetchManagedAnnouncements(publicId) : Promise.resolve([]),
+        enabled('announcements') && active
+          ? fetchManagedAnnouncements(publicId)
+          : Promise.resolve([]),
         enabled('menu') ? fetchManagedMenu(publicId) : Promise.resolve([]),
         enabled('facilities') ? fetchManagedAmenities(publicId) : Promise.resolve([]),
         enabled('gallery') ? fetchManagedGallery(publicId) : Promise.resolve([]),
       ]);
-      setItem(manage);
       setDocuments(docs);
       setMembers(staff);
       setAnnouncements(notes);
