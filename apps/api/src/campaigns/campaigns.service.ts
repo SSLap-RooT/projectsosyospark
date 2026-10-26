@@ -47,6 +47,7 @@ type CampaignRow = {
   district_slug: string | null;
   starts_at: Date | string;
   ends_at: Date | string;
+  approved_at: Date | string | null;
   status: PromoCampaign['status'];
   rejection_reason: string | null;
   revision: number;
@@ -84,14 +85,24 @@ export class CampaignsService {
 
   async listPublic(scope: ViewerScope, query: PromoCampaignsQuery) {
     await this.refreshStates();
+    const past = query.period === 'past';
     const nearby = query.filter === 'nearby';
-    const endingSoon = query.filter === 'ending_soon';
-    const isNew = query.filter === 'new';
+    const endingSoon = !past && query.filter === 'ending_soon';
+    const isNew = !past && query.filter === 'new';
+    const anchor = query.cursor ? await this.byPublicId(query.cursor, scope.userId) : null;
+    if (
+      query.cursor &&
+      (!anchor ||
+        !inViewerScope(anchor, scope) ||
+        !(past ? isHistoricCampaign(anchor) : isPublicCampaign(anchor)))
+    )
+      throwCampaign('CAMPAIGN_CURSOR_INVALID', 'Campaign cursor is invalid', 400);
+    const cursorAt = anchor ? iso(past ? anchor.ends_at : anchor.starts_at) : null;
     const rows = await this.database.sql<CampaignRow[]>`
       ${this.database.sql.unsafe(CAMPAIGN_SELECT)}
-      where pc.status = 'active'
+      where ((${past} = false and pc.status = 'active' and pc.starts_at <= now() and pc.ends_at > now())
+        or (${past} = true and pc.status = 'expired' and pc.approved_at is not null and pc.ends_at <= now()))
         and o.status = 'active' and op.status = 'active'
-        and pc.starts_at <= now() and pc.ends_at > now()
         and pc.province_id = ${scope.provinceId}
         and (pc.district_id is null or pc.district_id = ${scope.districtId})
         and (${query.category ?? null}::promo_campaign_category is null
@@ -101,8 +112,10 @@ export class CampaignsService {
         and (${endingSoon} = false or pc.ends_at <= now() + interval '7 days')
         and (${isNew} = false or pc.created_at >= now() - interval '14 days')
         and (${query.organizationSlug ?? null}::text is null or op.slug = ${query.organizationSlug ?? null})
-        and (${query.cursor ?? null}::uuid is null or pc.public_id < ${query.cursor ?? null}::uuid)
-      order by pc.starts_at desc, pc.public_id desc
+        and (${query.cursor ?? null}::uuid is null or
+          ((case when ${past} then pc.ends_at else pc.starts_at end), pc.public_id)
+          < (${cursorAt}::timestamptz, ${query.cursor ?? null}::uuid))
+      order by (case when ${past} then pc.ends_at else pc.starts_at end) desc, pc.public_id desc
       limit ${query.limit + 1}
     `;
     const joinedIds = new Set(
@@ -127,7 +140,7 @@ export class CampaignsService {
     await this.refreshStates();
     const row = await this.byPublicId(publicId, scope.userId);
     if (!row) throwCampaign('CAMPAIGN_NOT_FOUND', 'Campaign not found', 404);
-    if (!isPublicCampaign(row) || !inViewerScope(row, scope)) {
+    if (!(isPublicCampaign(row) || isHistoricCampaign(row)) || !inViewerScope(row, scope)) {
       throwCampaign('CAMPAIGN_NOT_FOUND', 'Campaign not found', 404);
     }
     return { campaign: campaignDto(row, scope.userId) };
@@ -466,7 +479,7 @@ export class CampaignsService {
     const row = await this.byPublicId(publicId, scope.userId);
     if (!row?.image_storage_key) throwCampaign('CAMPAIGN_IMAGE_NOT_FOUND', 'Image not found', 404);
     const canSee =
-      (isPublicCampaign(row) && inViewerScope(row, scope)) ||
+      ((isPublicCampaign(row) || isHistoricCampaign(row)) && inViewerScope(row, scope)) ||
       canAdminModerateOrganization(scope, {
         provinceId: row.province_id,
         districtId: row.district_id ?? '',
@@ -906,7 +919,7 @@ const CAMPAIGN_SELECT = `
     pc.title, pc.description, pc.benefit_text, pc.terms_text, pc.category,
     pc.image_storage_key, pc.province_id, pr.name as province_name, pr.slug as province_slug,
     pc.district_id, d.name as district_name, d.slug as district_slug,
-    pc.starts_at, pc.ends_at, pc.status, pc.rejection_reason, pc.revision, pc.created_at,
+    pc.starts_at, pc.ends_at, pc.approved_at, pc.status, pc.rejection_reason, pc.revision, pc.created_at,
     false as viewer_joined,
     (select count(*) from promo_campaign_participations p where p.campaign_id = pc.id) as participant_count,
     (select count(*) from promo_campaign_participations p where p.campaign_id = pc.id and p.status = 'redeemed') as redeemed_count
@@ -991,6 +1004,16 @@ function isPublicCampaign(row: CampaignRow): boolean {
     row.profile_status === 'active' &&
     new Date(row.starts_at).getTime() <= now &&
     new Date(row.ends_at).getTime() > now
+  );
+}
+
+function isHistoricCampaign(row: CampaignRow): boolean {
+  return (
+    row.status === 'expired' &&
+    Boolean(row.approved_at) &&
+    row.organization_status === 'active' &&
+    row.profile_status === 'active' &&
+    new Date(row.ends_at).getTime() <= Date.now()
   );
 }
 

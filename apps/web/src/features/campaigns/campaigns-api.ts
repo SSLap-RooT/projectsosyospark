@@ -39,6 +39,7 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
 export async function fetchCampaigns(query: PromoCampaignsQuery = { limit: 20 }) {
   const params = new URLSearchParams();
   params.set('limit', String(query.limit));
+  if (query.period) params.set('period', query.period);
   if (query.cursor) params.set('cursor', query.cursor);
   if (query.category) params.set('category', query.category);
   if (query.districtId) params.set('districtId', query.districtId);

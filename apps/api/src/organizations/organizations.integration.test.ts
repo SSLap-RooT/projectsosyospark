@@ -431,6 +431,65 @@ describe('API organizations integration technical acceptance', () => {
     expect(afterIds).not.toContain(second.publicId);
   });
 
+  it('resumes the saved draft and submits the organization and all profiles atomically into the admin queue', async () => {
+    const owner = await signedInAt('resumable');
+    const reviewer = await signedInAt('resumereview');
+    await makePlatformRole({ userId: reviewer.userId, role: 'super_admin' });
+    const org = await createOrganization(owner);
+    const profileId = org.profiles[0]!.publicId;
+    const path = `/api/v1/organizations/${org.publicId}`;
+    const saved = await owner.agent
+      .patch(`${path}/profiles/${profileId}`)
+      .set('Origin', ORIGIN)
+      .send({ addressText: 'Saved application address 42', publicPhone: '+905551112233' });
+    expect(saved.status).toBe(200);
+    const resumed = await owner.agent.get(`${path}/manage`);
+    expect(resumed.status).toBe(200);
+    expect(resumed.body.organization).toMatchObject({ publicId: org.publicId, status: 'draft' });
+    expect(resumed.body.organization.profiles[0].addressText).toBe('Saved application address 42');
+    await uploadDocument(owner, org.publicId, 'tax_certificate');
+    const [stored] = await created.db.sql<
+      { id: string }[]
+    >`select id from organizations where public_id = ${org.publicId}`;
+    const trigger = `submit_failure_${RUN_ID}`;
+    await created.db.sql.unsafe(
+      `create function ${trigger}() returns trigger language plpgsql as $$ begin if NEW.organization_id = '${stored!.id}'::uuid and NEW.status = 'pending_approval' then raise exception 'TEST_SUBMISSION_ROLLBACK'; end if; return NEW; end; $$`,
+    );
+    await created.db.sql.unsafe(
+      `create trigger ${trigger} before update on organization_profiles for each row execute function ${trigger}()`,
+    );
+    try {
+      expect((await owner.agent.post(`${path}/submit`).set('Origin', ORIGIN)).status).toBe(500);
+      const unchanged = await owner.agent.get(`${path}/manage`);
+      expect(unchanged.body.organization.status).toBe('draft');
+      expect(
+        unchanged.body.organization.profiles.every(
+          (profile: { status: string }) => profile.status === 'draft',
+        ),
+      ).toBe(true);
+    } finally {
+      await created.db.sql.unsafe(`drop trigger ${trigger} on organization_profiles`);
+      await created.db.sql.unsafe(`drop function ${trigger}()`);
+    }
+    const submitted = await submit(owner, org.publicId);
+    expect(submitted.status).toBe('pending_approval');
+    expect(submitted.profiles.every((profile) => profile.status === 'pending_approval')).toBe(true);
+    const queue = await reviewer.agent
+      .get('/api/v1/admin/organizations/pending')
+      .query({ limit: 50, type: 'business' });
+    expect(queue.status).toBe(200);
+    expect(queue.body.organizations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ publicId: org.publicId, status: 'pending_approval' }),
+      ]),
+    );
+    const history = await created.db.sql<{ count: number; timestamps: number }[]>`
+      select count(*)::int as count, count(distinct created_at)::int as timestamps from organization_status_history
+      where (organization_id = ${stored!.id} or profile_id in (select id from organization_profiles where organization_id = ${stored!.id})) and to_status = 'pending_approval'
+    `;
+    expect(history[0]).toMatchObject({ count: org.profiles.length + 1, timestamps: 1 });
+  });
+
   it('1-18. enforces application state transitions, required documents, body claims and history', async () => {
     const owner = await signedInAt('owner');
     const admin = await signedInAt('super');

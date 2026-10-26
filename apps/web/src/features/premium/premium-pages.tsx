@@ -1,8 +1,9 @@
 'use client';
 import { DirectPurchaseForm } from '../finance/direct-purchases';
+import { Dialog } from '@sosyospark/ui';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatDate, formatDateTime, formatMoney } from '../../components/format';
 import { IconCheck, IconImage, IconGroups, IconSparkle, IconWallet } from '../../components/icons';
 import {
@@ -171,7 +172,12 @@ export function PremiumPage({ locale = 'tr' }: { locale?: Locale }) {
   }, [refresh]);
 
   const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
+  const [purchaseBusy, setPurchaseBusy] = useState(false);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const selected = plans?.find((plan) => plan.publicId === selectedPlan);
   async function buy(planPublicId: string) {
+    returnFocus.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setSelectedPlan(planPublicId);
   }
 
@@ -185,12 +191,36 @@ export function PremiumPage({ locale = 'tr' }: { locale?: Locale }) {
       </header>
 
       <TabNav items={premiumTabs(locale, t, 'plans')} label={t.title} />
-      {selectedPlan ? (
-        <DirectPurchaseForm
-          key={selectedPlan}
-          product={{ purpose: 'premium_purchase', planPublicId: selectedPlan }}
-          totalKurus={plans?.find((p) => p.publicId === selectedPlan)?.priceKurus}
-        />
+      {selected ? (
+        <Dialog
+          open
+          title={`${t.title} · ${selected.code === 'monthly' ? t.monthly : t.yearly}`}
+          description={t.walletNote}
+          closeLabel={messages.shell.close}
+          className="premium-checkout"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            if (returnFocus.current?.isConnected) returnFocus.current.focus();
+          }}
+          onOpenChange={(open) => {
+            if (!open && !purchaseBusy) setSelectedPlan(null);
+          }}
+        >
+          <div className="purchase-checkout__summary">
+            <span>
+              {selected.durationDays} {t.days}
+            </span>
+            <strong>{formatMoney(selected.priceKurus, locale)}</strong>
+          </div>
+          <DirectPurchaseForm
+            key={selected.publicId}
+            locale={locale}
+            onBusyChange={setPurchaseBusy}
+            showTotal={false}
+            product={{ purpose: 'premium_purchase', planPublicId: selected.publicId }}
+            totalKurus={selected.priceKurus}
+          />
+        </Dialog>
       ) : null}
 
       <section className={`premium-hero${status?.isPremium ? ' premium-hero--active' : ''}`}>

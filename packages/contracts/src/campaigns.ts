@@ -83,6 +83,7 @@ export const promoParticipationSchema = z.object({
 });
 
 export const promoCampaignsQuerySchema = z.object({
+  period: z.enum(['active', 'past']).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
   cursor: z.string().uuid().optional(),
   category: promoCampaignCategorySchema.optional(),

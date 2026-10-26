@@ -322,6 +322,67 @@ describe('API campaigns and system messages', () => {
     await checkDecision('rejected', rejection);
   });
 
+  it('lists approved past campaigns with stable pagination and scoped read-only details', async () => {
+    const owner = await signedInAt('pastown');
+    const admin = await signedInAt('pastadm');
+    const member = await signedInAt('pastmem');
+    const outsider = await signedInAt('pastout', antalyaProvinceId, kepezDistrictId);
+    await makeSuperAdmin(admin.userId);
+    const org = await createActiveBusiness(owner, admin);
+    const prefix = randomUUID().slice(0, 24);
+    const identifiers = Array.from(
+      { length: 7 },
+      (_, index) => `${prefix}${String(index + 1).padStart(12, '0')}`,
+    );
+    for (const [index, publicId] of identifiers.entries()) {
+      const status =
+        index === 3 ? 'draft' : index === 5 ? 'cancelled' : index === 6 ? 'active' : 'expired';
+      const approved = index !== 3 && index !== 4;
+      await created.db.sql`
+        insert into promo_campaigns(public_id, organization_id, organization_profile_id, created_by_user_id, title, description, benefit_text, terms_text, category, province_id, district_id, starts_at, ends_at, status, approved_at, approved_by_user_id)
+        select ${publicId}, o.id, op.id, ${owner.userId}, ${`Past campaign ${index}`}, 'Reviewed local offer', 'One coffee', 'Members only', 'beverage', ${antalyaProvinceId}, ${muratpasaDistrictId},
+          now() - interval '10 days', now() + ${index === 6 ? 1 : -(index + 1)} * interval '1 day', ${status},
+          case when ${approved} then now() - interval '11 days' end, case when ${approved} then ${admin.userId}::uuid end
+        from organizations o join organization_profiles op on op.organization_id = o.id where o.public_id = ${org.publicId}
+      `;
+    }
+    const query = { period: 'past', limit: 2, organizationSlug: org.profiles[0]!.slug };
+    const first = await member.agent.get('/api/v1/campaigns').query(query);
+    expect(first.status).toBe(200);
+    expect(first.body.campaigns.map((row: { publicId: string }) => row.publicId)).toEqual(
+      identifiers.slice(0, 2),
+    );
+    const second = await member.agent
+      .get('/api/v1/campaigns')
+      .query({ ...query, cursor: first.body.nextCursor });
+    expect(second.status).toBe(200);
+    expect(second.body.campaigns.map((row: { publicId: string }) => row.publicId)).toEqual([
+      identifiers[2],
+    ]);
+    expect(second.body.nextCursor).toBeNull();
+    const active = await member.agent
+      .get('/api/v1/campaigns')
+      .query({ organizationSlug: org.profiles[0]!.slug });
+    expect(active.body.campaigns.map((row: { publicId: string }) => row.publicId)).toEqual([
+      identifiers[6],
+    ]);
+    const detail = await member.agent.get(`/api/v1/campaigns/${identifiers[0]}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body.campaign.status).toBe('expired');
+    expect(
+      (await member.agent.post(`/api/v1/campaigns/${identifiers[0]}/join`).set('Origin', ORIGIN))
+        .status,
+    ).toBe(404);
+    expect((await member.agent.get(`/api/v1/campaigns/${identifiers[4]}`)).status).toBe(404);
+    expect((await outsider.agent.get(`/api/v1/campaigns/${identifiers[0]}`)).status).toBe(404);
+    const foreign = await outsider.agent.get('/api/v1/campaigns').query({ ...query, limit: 50 });
+    expect(foreign.body.campaigns).toEqual([]);
+    expect(
+      (await outsider.agent.get('/api/v1/campaigns').query({ ...query, cursor: identifiers[0] }))
+        .status,
+    ).toBe(400);
+  });
+
   it('issues unique campaign codes, blocks staff create, and redeems once', async () => {
     const owner = await signedInAt('cown');
     const member = await signedInAt('cmem');

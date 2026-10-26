@@ -2,6 +2,71 @@
    SosyoSpark — Personal Showcase (Kişisel Vitrin) Design System
    ========================================================================== */
 
+.showcase-editor {
+  width: min(calc(100vw - 2rem), 40rem);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 2rem);
+  overflow: hidden;
+}
+
+.showcase-editor > form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  gap: 0;
+}
+
+.showcase-editor__body {
+  min-height: 0;
+  overflow-y: auto;
+  padding-block: 0.75rem;
+}
+
+.showcase-editor > .ss-dialog__head,
+.showcase-editor > .ss-dialog__description,
+.showcase-editor__actions {
+  flex-shrink: 0;
+}
+
+.showcase-editor .ss-field {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.showcase-editor__images > div,
+.showcase-editor__images > label {
+  min-width: 96px;
+  min-height: 96px;
+}
+
+.showcase-editor__images > label {
+  position: relative;
+}
+
+.showcase-editor__images button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.showcase-editor__images > label:focus-within {
+  outline: 2px solid var(--ss-color-brand);
+  outline-offset: 3px;
+}
+
+.showcase-editor__actions {
+  padding-block: 1rem;
+  border-top: 1px solid var(--ss-color-border-subtle);
+  background: var(--ss-color-bg-elevated);
+}
+
+@media (max-width: 767px) {
+  .showcase-editor {
+    width: 100%;
+  }
+}
+
 .showcase-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));

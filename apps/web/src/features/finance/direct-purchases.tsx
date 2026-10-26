@@ -1,12 +1,49 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import type { Locale } from '../locale';
+import { formatMoney } from '../../components/format';
 import { participationAccountResponseSchema } from '@sosyospark/contracts';
 import { directPurchaseSchema, type DirectPurchase } from '@sosyospark/contracts/finance';
 import { IyzicoPaymentBrand } from '../payments/payment-branding';
-import { kurusToTl } from './finance-api';
 import { CheckoutLegal } from '../legal/checkout-legal';
-import { EmptyBlock, Panel, PanelBody, PanelHead } from '../../components/ui';
+import { EmptyBlock, InlineAlert, Panel, PanelBody, PanelHead } from '../../components/ui';
+
+const purchaseCopy = {
+  tr: {
+    total: 'Ödeme toplamı',
+    billing: 'Fatura bilgileri',
+    identity: 'T.C. Kimlik Numarası',
+    phone: 'Cep telefonu',
+    address: 'Fatura adresi',
+    lead: 'Bilgilerini tamamladıktan sonra iyzico ödeme ekranına yönlendirileceksin.',
+    pay: 'iyzico ile Satın Al',
+    invalid: 'Kimlik numarası, telefon ve fatura adresi bilgilerini kontrol et.',
+    failed: 'Ödeme başlatılamadı.',
+  },
+  en: {
+    total: 'Payment total',
+    billing: 'Billing details',
+    identity: 'Turkish identity number',
+    phone: 'Mobile phone',
+    address: 'Billing address',
+    lead: 'Complete your details to continue to the iyzico payment page.',
+    pay: 'Buy with iyzico',
+    invalid: 'Check your identity number, phone and billing address.',
+    failed: 'Payment could not be started.',
+  },
+  de: {
+    total: 'Gesamtbetrag',
+    billing: 'Rechnungsdaten',
+    identity: 'Türkische Identitätsnummer',
+    phone: 'Mobiltelefon',
+    address: 'Rechnungsadresse',
+    lead: 'Ergänze deine Daten, um zur iyzico-Zahlungsseite zu gelangen.',
+    pay: 'Mit iyzico kaufen',
+    invalid: 'Prüfe Identitätsnummer, Telefon und Rechnungsadresse.',
+    failed: 'Zahlung konnte nicht gestartet werden.',
+  },
+};
 
 export async function purchaseJson(path: string, init?: RequestInit) {
   const response = await fetch(path, {
@@ -32,10 +69,17 @@ type Product =
 export function DirectPurchaseForm({
   product,
   totalKurus,
+  locale = 'tr',
+  onBusyChange,
+  showTotal = true,
 }: {
   product: Product;
   totalKurus?: string | undefined;
+  locale?: Locale;
+  onBusyChange?: (busy: boolean) => void;
+  showTotal?: boolean;
 }) {
+  const t = purchaseCopy[locale];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [key] = useState(() => crypto.randomUUID());
@@ -44,9 +88,10 @@ export function DirectPurchaseForm({
     if (busy) return;
     const data = new FormData(event.currentTarget);
     setBusy(true);
+    onBusyChange?.(true);
     setError(null);
     try {
-      const input: DirectPurchase = directPurchaseSchema.parse({
+      const parsed = directPurchaseSchema.safeParse({
         ...product,
         idempotencyKey: key,
         iyzicoBuyer: {
@@ -55,6 +100,8 @@ export function DirectPurchaseForm({
           registrationAddress: data.get('registrationAddress'),
         },
       });
+      if (!parsed.success) throw new Error(t.invalid);
+      const input: DirectPurchase = parsed.data;
       const result = await purchaseJson('/api/v1/purchases', {
         method: 'POST',
         body: JSON.stringify(input),
@@ -67,58 +114,77 @@ export function DirectPurchaseForm({
         throw new Error('Ödeme yönlendirmesi geçersiz.');
       window.location.assign(destination.toString());
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Ödeme başlatılamadı.');
+      setError(caught instanceof Error ? caught.message : t.failed);
       setBusy(false);
+      onBusyChange?.(false);
     }
   }
   return (
-    <form className="ss-form" onSubmit={(event) => void submit(event)}>
-      {totalKurus ? <p>Ödeme toplamı: {kurusToTl(totalKurus)}</p> : null}
-      <label className="ss-label">
-        T.C. Kimlik Numarası
-        <input
-          name="identityNumber"
-          inputMode="numeric"
-          pattern="[0-9]{11}"
-          maxLength={11}
-          autoComplete="off"
-          required
+    <form className="ss-form purchase-checkout" onSubmit={(event) => void submit(event)}>
+      <div className="purchase-checkout__body">
+        <p className="ss-form__note">{t.lead}</p>
+        {totalKurus && showTotal ? (
+          <p className="purchase-checkout__total">
+            {t.total}: <strong>{formatMoney(totalKurus, locale)}</strong>
+          </p>
+        ) : null}
+        <fieldset disabled={busy} className="ss-fieldset ss-form__grid ss-form__grid--2">
+          <legend className="ss-label">{t.billing}</legend>
+          <label className="ss-label">
+            {t.identity}
+            <input
+              name="identityNumber"
+              inputMode="numeric"
+              pattern="[0-9]{11}"
+              maxLength={11}
+              autoComplete="off"
+              required
+            />
+          </label>
+          <label className="ss-label">
+            {t.phone}
+            <input name="gsmNumber" type="tel" autoComplete="tel" required />
+          </label>
+          <label className="ss-label ss-form__span">
+            {t.address}
+            <textarea
+              name="registrationAddress"
+              minLength={10}
+              maxLength={500}
+              autoComplete="street-address"
+              required
+            />
+          </label>
+        </fieldset>
+        {error ? <InlineAlert>{error}</InlineAlert> : null}
+        <CheckoutLegal
+          purchase={{
+            kind: 'digital_service',
+            serviceName:
+              product.purpose === 'participation_purchase'
+                ? 'Katılım Hakkı Paketi'
+                : product.purpose === 'premium_purchase'
+                  ? 'Premium'
+                  : 'Reklam Paketi',
+            amountKurus: totalKurus ?? null,
+          }}
         />
-      </label>
-      <label className="ss-label">
-        Cep telefonu
-        <input name="gsmNumber" type="tel" autoComplete="tel" required />
-      </label>
-      <label className="ss-label">
-        Fatura adresi
-        <textarea
-          name="registrationAddress"
-          minLength={10}
-          maxLength={500}
-          autoComplete="street-address"
-          required
-        />
-      </label>
-      {error ? <p role="alert">{error}</p> : null}
-      <CheckoutLegal
-        purchase={{
-          kind: 'digital_service',
-          serviceName:
-            product.purpose === 'participation_purchase'
-              ? 'Katılım Hakkı Paketi'
-              : product.purpose === 'premium_purchase'
-                ? 'Premium'
-                : 'Reklam Paketi',
-          amountKurus: totalKurus ?? null,
-        }}
-      />
-      {product.purpose === 'ad_purchase' ? (
-        <p>Satın alınan reklam iptal edilemez. Para iadesi yoktur.</p>
-      ) : null}
-      <button className="ss-button ss-button--primary" disabled={busy} type="submit">
-        iyzico ile Satın Al
-      </button>
-      <IyzicoPaymentBrand />
+        {product.purpose === 'ad_purchase' ? (
+          <p>Satın alınan reklam iptal edilemez. Para iadesi yoktur.</p>
+        ) : null}
+      </div>
+      <div className="purchase-checkout__actions">
+        <button className="ss-button ss-button--primary" disabled={busy} type="submit">
+          {busy
+            ? locale === 'tr'
+              ? 'Ödeme hazırlanıyor…'
+              : locale === 'en'
+                ? 'Preparing payment…'
+                : 'Zahlung wird vorbereitet…'
+            : t.pay}
+        </button>
+        <IyzicoPaymentBrand />
+      </div>
     </form>
   );
 }

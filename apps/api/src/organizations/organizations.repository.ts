@@ -590,6 +590,7 @@ export class OrganizationsRepository {
   async transition(params: {
     organizationId?: string;
     profileId?: string;
+    includeProfiles?: boolean;
     actorUserId: string;
     toStatus: OrganizationStatus;
     reason?: string;
@@ -603,6 +604,12 @@ export class OrganizationsRepository {
         `;
         const from = rows[0]?.status;
         if (!from) return false;
+        if (
+          params.includeProfiles &&
+          (params.toStatus !== 'pending_approval' ||
+            !['draft', 'rejected', 'changes_requested'].includes(from))
+        )
+          throw new HttpException({ code: 'ORGANIZATION_INVALID_TRANSITION' }, 409);
         await sql`
           update organizations
           set status = ${params.toStatus},
@@ -617,6 +624,22 @@ export class OrganizationsRepository {
           insert into organization_status_history (organization_id, from_status, to_status, actor_user_id, reason, created_at)
           values (${params.organizationId}, ${from}, ${params.toStatus}, ${params.actorUserId}, ${params.reason ?? null}, ${timestamp})
         `;
+        if (params.includeProfiles) {
+          const profiles = await sql<{ id: string; status: OrganizationStatus }[]>`
+            select id, status from organization_profiles where organization_id = ${params.organizationId} order by id for update
+          `;
+          if (!profiles.length) throw new HttpException({ code: 'ORGANIZATION_NOT_FOUND' }, 404);
+          await sql`
+            insert into organization_status_history(profile_id, from_status, to_status, actor_user_id, reason, created_at)
+            select id, status, ${params.toStatus}, ${params.actorUserId}, ${params.reason ?? null}, ${timestamp}
+            from organization_profiles where organization_id = ${params.organizationId}
+          `;
+          await sql`
+            update organization_profiles set status = ${params.toStatus}, rejection_reason = ${params.reason ?? null},
+              submitted_at = ${timestamp}, updated_at = ${timestamp}
+            where organization_id = ${params.organizationId}
+          `;
+        }
       }
       if (params.profileId) {
         const rows = await sql<{ status: OrganizationStatus }[]>`

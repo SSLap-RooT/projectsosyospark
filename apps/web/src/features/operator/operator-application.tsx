@@ -134,11 +134,20 @@ export function OperatorApplicationPage({
     if (!profile) return;
     const data = new FormData(event.currentTarget);
     await run(async () => {
-      await updateOrganization(publicId, { legalName: String(data.get('legalName') ?? '') });
+      await updateOrganization(publicId, {
+        legalName: String(data.get('legalName') ?? ''),
+        ...(data.get('registrationNumber')
+          ? { registrationNumber: String(data.get('registrationNumber')) }
+          : {}),
+        ...(data.get('taxNumber') ? { taxNumber: String(data.get('taxNumber')) } : {}),
+      });
       const result = await updateOrganizationProfile(publicId, profile.publicId, {
         displayName: String(data.get('displayName') ?? ''),
         addressText: String(data.get('addressText') ?? ''),
         publicPhone: String(data.get('publicPhone') ?? ''),
+        publicEmail: String(data.get('publicEmail') ?? '') || null,
+        websiteUrl: String(data.get('websiteUrl') ?? '') || null,
+        description: String(data.get('description') ?? '') || null,
       });
       setItem(result);
       setIdentityDirty(false);
@@ -251,6 +260,38 @@ export function OperatorApplicationPage({
                     maxLength={500}
                     rows={2}
                     autoComplete="street-address"
+                  />
+                </label>
+                <label className="ss-label">
+                  {t.registrationNumber}
+                  <input
+                    name="registrationNumber"
+                    defaultValue={item.registrationNumber ?? ''}
+                    minLength={2}
+                    maxLength={80}
+                  />
+                </label>
+                {item.type === 'business' ? (
+                  <label className="ss-label">
+                    {t.taxNumber}
+                    <input name="taxNumber" minLength={4} maxLength={64} autoComplete="off" />
+                  </label>
+                ) : null}
+                <label className="ss-label">
+                  {t.email}
+                  <input name="publicEmail" type="email" defaultValue={profile.publicEmail ?? ''} />
+                </label>
+                <label className="ss-label">
+                  {t.website}
+                  <input name="websiteUrl" type="url" defaultValue={profile.websiteUrl ?? ''} />
+                </label>
+                <label className="ss-label ss-form__span">
+                  {t.description}
+                  <textarea
+                    name="description"
+                    rows={3}
+                    maxLength={2000}
+                    defaultValue={profile.description ?? ''}
                   />
                 </label>
                 <label className="ss-label">

@@ -241,18 +241,11 @@ export class OrganizationsService {
     }
     await this.organizations.transition({
       organizationId: org.id,
+      includeProfiles: true,
       actorUserId: userId,
       toStatus: 'pending_approval',
       now: new Date(),
     });
-    for (const profile of manage.profiles) {
-      await this.organizations.transition({
-        profileId: profile.id,
-        actorUserId: userId,
-        toStatus: 'pending_approval',
-        now: new Date(),
-      });
-    }
     return this.mustManage(publicId, userId);
   }
 

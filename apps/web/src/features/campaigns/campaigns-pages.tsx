@@ -35,6 +35,7 @@ import {
   RowSkeleton,
   StatusTag,
   TabNav,
+  TabStrip,
 } from '../../components/ui';
 import { fetchClientSession } from '../auth/client-session';
 import { fetchManage } from '../organizations/organizations-api';
@@ -66,6 +67,14 @@ import {
 const copy = {
   tr: {
     title: 'Kampanyalar',
+    activeTab: 'Aktif',
+    pastTab: 'Geçmiş',
+    emptyPast: 'Konumuna uygun geçmiş kampanya yok.',
+    pastLead: 'Süresi dolan kampanyaları bu bölümden inceleyebilirsin.',
+    ended: 'Sona erdi',
+    endedNote: 'Bu kampanya sona erdi. Yeni katılım ve kod alımı kapalıdır.',
+    more: 'Daha fazla göster',
+    loading: 'Yükleniyor…',
     lead: 'İşletmelerin SosyoSpark üyelerine sunduğu gerçek avantajlar.',
     empty: 'Konumuna uygun aktif kampanya yok.',
     emptyLead: 'Yakınındaki işletmeler teklif yayınladığında burada görünür.',
@@ -188,6 +197,14 @@ const copy = {
   },
   en: {
     title: 'Campaigns',
+    activeTab: 'Active',
+    pastTab: 'Past',
+    emptyPast: 'No past campaigns in your area.',
+    pastLead: 'Expired campaigns can be reviewed here.',
+    ended: 'Ended',
+    endedNote: 'This campaign has ended. New participation and codes are closed.',
+    more: 'Show more',
+    loading: 'Loading…',
     lead: 'Real member offers from local businesses.',
     empty: 'No active campaigns in your area.',
     emptyLead: 'Offers from nearby businesses will appear here.',
@@ -308,6 +325,14 @@ const copy = {
   },
   de: {
     title: 'Kampagnen',
+    activeTab: 'Aktiv',
+    pastTab: 'Vergangen',
+    emptyPast: 'Keine vergangenen Kampagnen in deiner Region.',
+    pastLead: 'Abgelaufene Kampagnen können hier eingesehen werden.',
+    ended: 'Beendet',
+    endedNote: 'Diese Kampagne ist beendet. Neue Teilnahmen und Codes sind nicht mehr verfügbar.',
+    more: 'Mehr anzeigen',
+    loading: 'Wird geladen…',
     lead: 'Echte Vorteile lokaler Unternehmen für Mitglieder.',
     empty: 'Keine aktiven Kampagnen in deiner Umgebung.',
     emptyLead: 'Angebote von Betrieben in deiner Nähe erscheinen hier.',
@@ -602,6 +627,7 @@ export function CampaignCard({
   const href = campaignPath(locale, campaign.publicId);
   const joined = campaign.viewerJoined;
   const live = isCampaignLive(campaign.status);
+  const past = campaign.status === 'expired';
   return (
     <article className={`campaign-card${joined ? ' is-joined' : ''}${live ? ' is-live' : ''}`}>
       <div className={`campaign-card__visual campaign-card__media--${campaign.category}`}>
@@ -614,7 +640,7 @@ export function CampaignCard({
           )}
           <span className="campaign-card__kicker">{t.categories[campaign.category]}</span>
           <span className={`campaign-card__live${live ? ' is-on' : ''}`}>
-            {live ? t.live : t.idle}
+            {past ? t.ended : live ? t.live : t.idle}
           </span>
         </Link>
         <Link
@@ -645,21 +671,23 @@ export function CampaignCard({
           <span>
             <IconMapPin size={14} /> {campaignPlace(campaign)}
           </span>
-          <span>{remainingLabel(campaign.endsAt, t)}</span>
+          <span>{past ? t.ended : remainingLabel(campaign.endsAt, t)}</span>
         </p>
         <div className="campaign-card__foot">
           <Link
             className={`ss-button ${joined ? 'ss-button--secondary' : 'ss-button--primary'}`}
             href={href}
           >
-            {joined ? t.viewDetail : (cta ?? t.getCode)}
+            {joined || past ? t.viewDetail : (cta ?? t.getCode)}
           </Link>
-          <BookmarkButton
-            entityType="campaign"
-            publicId={campaign.publicId}
-            messages={messages}
-            compact
-          />
+          {!past ? (
+            <BookmarkButton
+              entityType="campaign"
+              publicId={campaign.publicId}
+              messages={messages}
+              compact
+            />
+          ) : null}
         </div>
       </div>
     </article>
@@ -668,6 +696,10 @@ export function CampaignCard({
 
 export function CampaignsPage({ locale }: { locale: Locale }) {
   const t = copy[locale];
+  const [period, setPeriod] = useState<'active' | 'past'>('active');
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const requestRef = useRef(0);
   const [campaigns, setCampaigns] = useState<PromoCampaign[] | null>(null);
   const [filter, setFilter] = useState<'all' | 'nearby' | 'new' | 'ending_soon'>('all');
   const [category, setCategory] = useState<PromoCampaignCategory | ''>('');
@@ -676,28 +708,51 @@ export function CampaignsPage({ locale }: { locale: Locale }) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('period') === 'past') setPeriod('past');
     void fetchClientSession().then((session) => {
       if (session.authenticated) setDistrictId(session.user.location?.districtId ?? null);
     });
   }, []);
 
-  const load = useCallback(async () => {
-    try {
-      const result = await fetchCampaigns({
-        limit: 30,
-        ...(filter === 'all' ? {} : { filter }),
-        ...(category ? { category } : {}),
-        ...(districtOnly && districtId ? { districtId } : {}),
-      });
-      setCampaigns(result.campaigns);
-    } catch {
-      setError(t.error);
-      setCampaigns([]);
-    }
-  }, [category, districtId, districtOnly, filter, t.error]);
+  const load = useCallback(
+    async (cursor?: string) => {
+      const request = ++requestRef.current;
+      setError(null);
+      setLoadingMore(Boolean(cursor));
+      if (!cursor) {
+        setCampaigns(null);
+        setNextCursor(null);
+      }
+      try {
+        const result = await fetchCampaigns({
+          limit: 30,
+          period,
+          ...(cursor ? { cursor } : {}),
+          ...(filter === 'all' ? {} : { filter }),
+          ...(category ? { category } : {}),
+          ...(districtOnly && districtId ? { districtId } : {}),
+        });
+        if (request !== requestRef.current) return;
+        setCampaigns((current) =>
+          cursor ? [...(current ?? []), ...result.campaigns] : result.campaigns,
+        );
+        setNextCursor(result.nextCursor);
+      } catch {
+        if (request !== requestRef.current) return;
+        setError(t.error);
+        if (!cursor) setCampaigns([]);
+      } finally {
+        if (request === requestRef.current) setLoadingMore(false);
+      }
+    },
+    [category, districtId, districtOnly, filter, period, t.error],
+  );
 
   useEffect(() => {
     void load();
+    return () => {
+      requestRef.current += 1;
+    };
   }, [load]);
 
   return (
@@ -712,6 +767,22 @@ export function CampaignsPage({ locale }: { locale: Locale }) {
           {t.codesAction}
         </Link>
       </header>
+      <TabStrip
+        label={t.title}
+        items={(['active', 'past'] as const).map((value) => ({
+          id: value,
+          label: value === 'past' ? t.pastTab : t.activeTab,
+          active: period === value,
+          onSelect: () => {
+            setPeriod(value);
+            setFilter('all');
+            const url = new URL(window.location.href);
+            if (value === 'past') url.searchParams.set('period', value);
+            else url.searchParams.delete('period');
+            window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
+          },
+        }))}
+      />
       <div className="campaigns-filters">
         <div className="ss-chips" role="toolbar" aria-label={t.filters.all}>
           {(
@@ -721,16 +792,18 @@ export function CampaignsPage({ locale }: { locale: Locale }) {
               ['new', t.filters.newest],
               ['ending_soon', t.filters.ending],
             ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              className={filter === value ? 'ss-chip is-active' : 'ss-chip'}
-              onClick={() => setFilter(value)}
-            >
-              {label}
-            </button>
-          ))}
+          )
+            .filter(([value]) => period === 'active' || value === 'all' || value === 'nearby')
+            .map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                className={filter === value ? 'ss-chip is-active' : 'ss-chip'}
+                onClick={() => setFilter(value)}
+              >
+                {label}
+              </button>
+            ))}
           <button
             type="button"
             className={districtOnly ? 'ss-chip is-active' : 'ss-chip'}
@@ -753,11 +826,21 @@ export function CampaignsPage({ locale }: { locale: Locale }) {
           ))}
         </div>
       </div>
-      {error ? <InlineAlert>{error}</InlineAlert> : null}
+      {error ? (
+        <InlineAlert>
+          {error}
+          <RetryButton label={getMessages(locale).shell.retry} onClick={() => void load()} />
+        </InlineAlert>
+      ) : null}
       {campaigns === null ? (
         <CampaignListSkeleton />
       ) : campaigns.length === 0 ? (
-        <EmptyBlock title={t.empty} description={t.emptyLead} />
+        error ? null : (
+          <EmptyBlock
+            title={period === 'past' ? t.emptyPast : t.empty}
+            description={period === 'past' ? t.pastLead : t.emptyLead}
+          />
+        )
       ) : (
         <div className="campaign-list">
           {campaigns.map((campaign) => (
@@ -765,6 +848,16 @@ export function CampaignsPage({ locale }: { locale: Locale }) {
           ))}
         </div>
       )}
+      {nextCursor ? (
+        <button
+          type="button"
+          className="ss-button ss-button--secondary"
+          disabled={loadingMore}
+          onClick={() => void load(nextCursor)}
+        >
+          {loadingMore ? t.loading : t.more}
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -806,6 +899,23 @@ export function CampaignDetailPage({ locale, publicId }: { locale: Locale; publi
   const [copied, setCopied] = useState(false);
 
   if (!campaign) {
+    if (error)
+      return (
+        <ErrorBlock
+          title={error}
+          actions={
+            <RetryButton
+              label={messages.shell.retry}
+              onClick={() => {
+                setError(null);
+                void fetchCampaign(publicId)
+                  .then(setCampaign)
+                  .catch(() => setError(t.error));
+              }}
+            />
+          }
+        />
+      );
     return (
       <div className="ss-page">
         <CampaignListSkeleton />
@@ -826,7 +936,10 @@ export function CampaignDetailPage({ locale, publicId }: { locale: Locale; publi
   return (
     <div className="ss-page campaign-detail-page">
       <article className="campaign-detail">
-        <Link className="ss-head__back" href={authPath(locale, 'campaigns')}>
+        <Link
+          className="ss-head__back"
+          href={`${authPath(locale, 'campaigns')}${campaign.status === 'expired' ? '?period=past' : ''}`}
+        >
           {t.title}
         </Link>
 
@@ -867,6 +980,8 @@ export function CampaignDetailPage({ locale, publicId }: { locale: Locale; publi
         </header>
 
         {error ? <InlineAlert>{error}</InlineAlert> : null}
+
+        {campaign.status === 'expired' ? <p className="ss-form__note">{t.endedNote}</p> : null}
 
         {participation ? (
           <section className="campaign-code-panel" aria-label={t.yourCode}>
@@ -949,6 +1064,10 @@ export function CampaignDetailPage({ locale, publicId }: { locale: Locale; publi
                 {t.myCodes}
               </Link>
             </>
+          ) : campaign.status === 'expired' ? (
+            <Link className="ss-button ss-button--secondary" href={orgHref}>
+              {t.visitBusiness}
+            </Link>
           ) : (
             <>
               <button
