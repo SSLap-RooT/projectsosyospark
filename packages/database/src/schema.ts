@@ -4611,7 +4611,68 @@ export const adPackages = pgTable(
   ],
 );
 
+export const eventReviews = pgTable(
+  'event_reviews',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    publicId: uuid('public_id').defaultRandom().notNull(),
+    eventId: uuid('event_id')
+      .notNull()
+      .references(() => events.id),
+    participationId: uuid('participation_id')
+      .notNull()
+      .references(() => eventParticipations.id),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    target: varchar('target', { length: 16 }).$type<'event' | 'business'>().notNull(),
+    organizationProfileId: uuid('organization_profile_id').references(
+      () => organizationProfiles.id,
+    ),
+    officialHostAssignmentId: uuid('official_host_assignment_id').references(
+      () => eventHostAssignments.id,
+    ),
+    provinceId: uuid('province_id')
+      .notNull()
+      .references(() => provinces.id),
+    districtId: uuid('district_id').references(() => districts.id),
+    scope: eventScopeEnum('scope').notNull(),
+    rating: smallint('rating').notNull(),
+    body: text('body').notNull(),
+    status: varchar('status', { length: 16 })
+      .$type<'published' | 'deleted' | 'removed'>()
+      .default('published')
+      .notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('event_reviews_public_id_uq').on(t.publicId),
+    uniqueIndex('event_reviews_user_event_target_uq').on(t.userId, t.eventId, t.target),
+    index('event_reviews_event_published_idx')
+      .on(t.eventId, t.createdAt.desc(), t.publicId.desc())
+      .where(sql`${t.status} = 'published' and ${t.target} = 'event'`),
+    index('event_reviews_business_published_idx')
+      .on(t.organizationProfileId, t.createdAt.desc(), t.publicId.desc())
+      .where(sql`${t.status} = 'published' and ${t.target} = 'business'`),
+    check('event_reviews_target_check', sql`${t.target} in ('event', 'business')`),
+    check('event_reviews_rating_check', sql`${t.rating} between 1 and 5`),
+    check('event_reviews_body_check', sql`char_length(btrim(${t.body})) between 3 and 2000`),
+    check('event_reviews_status_check', sql`${t.status} in ('published', 'deleted', 'removed')`),
+    check(
+      'event_reviews_business_check',
+      sql`(${t.target} = 'business' and ${t.organizationProfileId} is not null and ${t.officialHostAssignmentId} is not null) or (${t.target} = 'event' and ${t.organizationProfileId} is null and ${t.officialHostAssignmentId} is null)`,
+    ),
+    check(
+      'event_reviews_district_check',
+      sql`${t.scope} <> 'district' or ${t.districtId} is not null`,
+    ),
+  ],
+);
+
 export const schema = {
+  eventReviews,
   userOnlineActivity,
   userOnlineSessions,
   userOnlineDays,

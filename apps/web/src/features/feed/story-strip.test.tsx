@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { SessionUser, Story } from '@sosyospark/contracts';
 import { getMessages } from '../locale';
@@ -119,6 +119,34 @@ describe('StoryStrip', () => {
     expect(screen.getByText('4')).toBeInTheDocument();
     expect(screen.getByText('4 / 5 aktif hikâyen var')).toBeInTheDocument();
     expect(screen.queryByText(messages.feed.storyLimitReached)).toBeNull();
+  });
+
+  it('scrolls through arrow buttons and the keyboard while preserving story destinations', () => {
+    const media = vi.fn().mockReturnValue({ matches: true });
+    const previous = window.matchMedia;
+    window.matchMedia = media;
+    const { container } = render(
+      <StoryStrip
+        messages={messages}
+        locale="tr"
+        stories={[story('10000000-0000-4000-8000-000000000001')]}
+        user={user}
+        uploading={false}
+        onPick={() => undefined}
+      />,
+    );
+    const rail = container.querySelector('.stories__track') as HTMLDivElement;
+    const scroll = vi.fn();
+    rail.scrollBy = scroll;
+    fireEvent.click(screen.getByRole('button', { name: 'Sonraki hikâyeler' }));
+    expect(scroll).toHaveBeenLastCalledWith({ left: 180, behavior: 'instant' });
+    fireEvent.keyDown(rail, { key: 'ArrowLeft' });
+    expect(scroll).toHaveBeenLastCalledWith({ left: -180, behavior: 'instant' });
+    expect(rail.querySelector('a')).toHaveAttribute(
+      'href',
+      expect.stringContaining('10000000-0000-4000-8000-000000000001'),
+    );
+    window.matchMedia = previous;
   });
 
   it('blocks new uploads at the active story limit', () => {

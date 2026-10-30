@@ -59,8 +59,8 @@ describe('AppShell', () => {
 
     const sidebar = screen.getByRole('navigation', { name: messages.mainNavLabel });
     expect(sidebar).toBeInTheDocument();
-    const friends = screen.getByRole('link', { name: messages.desktopNav.friends });
-    expect(friends).toHaveAttribute('aria-current', 'page');
+    expect(within(sidebar).queryByRole('link', { name: messages.desktopNav.friends })).toBeNull();
+    expect(within(sidebar).queryByRole('link', { name: messages.desktopNav.profile })).toBeNull();
     const mobileNav = screen.getByRole('navigation', { name: messages.mobileNavLabel });
     expect(
       within(mobileNav).getByRole('link', { name: messages.mobileNav.profile }),

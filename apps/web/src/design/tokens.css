@@ -1,53 +1,92 @@
 /*
  * SosyoSpark design system — product layer.
  *
- * Color primitives and Light/Dark semantic tokens live in @sosyospark/ui.
- * This file only adds social-product extras (type density, avatars, shell,
- * social action colours, solid covers). Do not reintroduce brand green or
- * gradients here.
+ * SocialV 5.2.3 visual reference: work/html/html/assets/css/socialv.css.
+ * These product tokens override the shared primitives without loading the
+ * Bootstrap/jQuery runtime. Light/dark colours intentionally match the supplied
+ * approved demo, with distinct surfaces and readable text/primary labels.
  */
 
 :root {
+  --ss-color-brand-50: #edf7ff;
+  --ss-color-brand-100: #dcf0ff;
+  --ss-color-brand-200: #b9e1ff;
+  --ss-color-brand-300: #96d3ff;
+  --ss-color-brand-400: #73c5ff;
+  --ss-color-brand-500: #50b5ff;
+  --ss-color-brand-600: #50b5ff;
+  --ss-color-brand-700: #449ad9;
+  --ss-color-brand-800: #4091cc;
+  --ss-color-background: #eaf0f7;
+  --ss-color-surface: #ffffff;
+  --ss-color-surface-muted: #f3f7fb;
+  --ss-color-surface-elevated: #ffffff;
+  --ss-color-primary: #50b5ff;
+  --ss-color-primary-hover: #449ad9;
+  --ss-color-primary-soft: #e1f2ff;
+  --ss-color-primary-fg: #10344b;
+  --ss-color-focus: #50b5ff;
+  --ss-color-bg-sunken: #e9ecef;
+  --ss-color-bg-overlay: rgb(0 0 0 / 50%);
+  --ss-color-bg-inverse: #233247;
+  --ss-color-text-primary: #233247;
+  --ss-color-text-secondary: #4f6178;
+  --ss-color-text-muted: #4f6178;
+  --ss-color-text-inverse: #ffffff;
+  --ss-color-text-link: #164b72;
+  --ss-color-border: #dce4ee;
+  --ss-color-border-subtle: #dce4ee;
+  --ss-color-border-strong: #dee2e6;
+  --ss-color-success: #168867;
+  --ss-color-success-bg: #e5f5ee;
+  --ss-color-warning: #a96612;
+  --ss-color-warning-bg: #fff4df;
+  --ss-color-danger: #bd374c;
+  --ss-color-danger-bg: #fff0f1;
+  --ss-color-text-success: #168867;
+  --ss-color-text-warning: #a96612;
+  --ss-color-text-danger: #bd374c;
+  --ss-theme-chrome: #eaf0f7;
   /* Social accents — like stays semantic red; repost shares the blue family */
-  --ss-color-like: #e11d48;
-  --ss-color-like-bg: #fff1f4;
+  --ss-color-like: #bd374c;
+  --ss-color-like-bg: #fff0f1;
   --ss-color-repost: var(--ss-color-primary);
   --ss-color-repost-bg: var(--ss-color-primary-soft);
   --ss-color-comment: var(--ss-color-primary);
   --ss-color-comment-bg: var(--ss-color-primary-soft);
-  --ss-color-premium: #a8630a;
-  --ss-color-premium-bg: #fdf3e3;
-  --ss-color-sponsored: #5b6b8c;
-  --ss-color-sponsored-bg: #eef1f6;
+  --ss-color-premium: #a96612;
+  --ss-color-premium-bg: #fff4df;
+  --ss-color-sponsored: #6c757d;
+  --ss-color-sponsored-bg: #e2e3e5;
 
   /* Radii — softer, card-forward */
   --ss-radius-xs: 0.25rem;
-  --ss-radius-sm: 0.5rem;
-  --ss-radius-md: 0.625rem;
-  --ss-radius-lg: 1rem;
-  --ss-radius-xl: 1.25rem;
+  --ss-radius-sm: 0.25rem;
+  --ss-radius-md: 5px;
+  --ss-radius-lg: 0.5rem;
+  --ss-radius-xl: 1rem;
 
   /* Shadows — barely-there elevation, social surfaces stay flat */
-  --ss-shadow-xs: 0 1px 2px rgba(18, 32, 51, 0.04);
-  --ss-shadow-sm: 0 1px 2px rgba(18, 32, 51, 0.05), 0 1px 3px rgba(18, 32, 51, 0.04);
-  --ss-shadow-md: 0 6px 18px rgba(18, 32, 51, 0.08);
-  --ss-shadow-lg: 0 18px 44px rgba(18, 32, 51, 0.14);
+  --ss-shadow-xs: 0 8px 30px #142b4610;
+  --ss-shadow-sm: 0 8px 30px #142b4610;
+  --ss-shadow-md: 0 4px 20px rgb(0 0 0 / 6%);
+  --ss-shadow-lg: 0 12px 32px rgb(0 0 0 / 12%);
 
-  /* Type — 15px content base keeps feed density social, not enterprise */
+  /* Template type scale; mobile controls retain 16px text to avoid iOS zoom. */
   --ss-font-sans:
     var(--ss-font-jakarta, 'Plus Jakarta Sans'), -apple-system, BlinkMacSystemFont, 'Segoe UI',
     Roboto, 'Helvetica Neue', Arial, sans-serif;
   --ss-font-size-2xs: 0.6875rem;
   --ss-font-size-xs: 0.75rem;
-  --ss-font-size-sm: 0.8125rem;
-  --ss-font-size-base: 0.9375rem;
-  --ss-font-size-md: 0.9375rem;
-  --ss-font-size-lg: 1.0625rem;
+  --ss-font-size-sm: 0.875rem;
+  --ss-font-size-base: 0.875rem;
+  --ss-font-size-md: 0.875rem;
+  --ss-font-size-lg: 1.25rem;
   --ss-font-size-xl: 1.25rem;
   --ss-font-size-2xl: 1.5rem;
   --ss-font-size-3xl: 1.875rem;
-  --ss-tracking-tight: -0.015em;
-  --ss-tracking-heading: -0.025em;
+  --ss-tracking-tight: 0;
+  --ss-tracking-heading: 0;
 
   /* Avatar scale — one map used everywhere */
   --ss-avatar-2xs: 1.5rem;
@@ -59,28 +98,27 @@
   --ss-avatar-2xl: 6.5rem;
 
   /* Shell geometry */
-  --ss-shell-sidebar-width: 15rem;
+  --ss-shell-sidebar-width: 238px;
   --ss-shell-sidebar-collapsed: 4.5rem;
-  --ss-shell-aside-width: 19.5rem;
-  --ss-shell-topbar-height: 3.5rem;
+  --ss-shell-aside-width: 23.125rem;
+  --ss-shell-topbar-height: 72px;
   --ss-shell-bottom-nav-height: 3.5rem;
   --ss-shell-gutter: 1.5rem;
-  --ss-shell-max: 87.5rem;
-  --ss-touch-min: 2.75rem;
+  --ss-shell-max: 114.2857rem;
+  --ss-touch-min: 44px;
 
   /* Content measures — social density, not a stretched dashboard */
   --ss-measure-form: 36rem;
   --ss-measure-manage: 42rem;
   --ss-measure-social: 42rem;
   --ss-measure-page: 72rem;
-  --ss-pad-card: 1rem;
-  --ss-pad-card-compact: 0.75rem;
+  --ss-pad-card: 24px;
+  --ss-pad-card-compact: 1rem;
   --ss-radius-card: var(--ss-radius-lg);
   --ss-radius-control: var(--ss-radius-md);
 
-  /* Controls — filled, not raw browser rectangles */
-  --ss-color-control-bg: var(--ss-color-surface-muted);
-  --ss-color-control-border: transparent;
+  --ss-color-control-bg: var(--ss-color-surface);
+  --ss-color-control-border: var(--ss-color-border);
 
   /* Default covers — solid only, never gradients */
   --ss-cover-brand: var(--ss-color-primary);
@@ -89,8 +127,59 @@
   --ss-cover-premium: var(--ss-color-premium);
 }
 
+:root:not([data-theme='dark']) {
+  --ss-color-accent: #50b5ff;
+  --ss-color-accent-soft: #dcf0ff;
+  --ss-color-accent-strong: #50b5ff;
+}
+
 [data-theme='dark'] {
-  --ss-color-like-bg: #3a1520;
+  --ss-color-brand-50: #102433;
+  --ss-color-brand-100: #203340;
+  --ss-color-brand-200: #304659;
+  --ss-color-brand-300: #96d3ff;
+  --ss-color-brand-400: #73c5ff;
+  --ss-color-brand-500: #50b5ff;
+  --ss-color-brand-600: #50b5ff;
+  --ss-color-brand-700: #96d3ff;
+  --ss-color-brand-800: #a6d9ff;
+  --ss-color-background: #171a20;
+  --ss-color-surface: #22262e;
+  --ss-color-surface-muted: #2b303b;
+  --ss-color-surface-elevated: #22262e;
+  --ss-color-primary: #50b5ff;
+  --ss-color-primary-hover: #449ad9;
+  --ss-color-primary-soft: #17344b;
+  --ss-color-primary-fg: #10344b;
+  --ss-color-focus: #50b5ff;
+  --ss-color-bg-sunken: #3c4350;
+  --ss-color-bg-hover: #171a20;
+  --ss-color-bg-active: #3c4350;
+  --ss-color-bg-inverse: #ffffff;
+  --ss-color-bg-overlay: rgb(0 0 0 / 70%);
+  --ss-color-text-primary: #edf2fb;
+  --ss-color-text-secondary: #becbdd;
+  --ss-color-text-muted: #becbdd;
+  --ss-color-text-inverse: #171a20;
+  --ss-color-text-link: #9bd7ff;
+  --ss-color-border: #3c4350;
+  --ss-color-border-subtle: #3c4350;
+  --ss-color-border-strong: #495057;
+  --ss-color-control-bg: #22262e;
+  --ss-color-control-border: #3c4350;
+  --ss-color-success: #6dd5ac;
+  --ss-color-warning: #f4c26e;
+  --ss-color-danger: #ff99a4;
+  --ss-color-success-bg: #19372e;
+  --ss-color-warning-bg: #3b3222;
+  --ss-color-danger-bg: #432a31;
+  --ss-color-text-success: #6dd5ac;
+  --ss-color-text-warning: #f4c26e;
+  --ss-color-text-danger: #ff99a4;
+  --ss-theme-chrome: #171a20;
+  --ss-color-like: #ff99a4;
+  --ss-color-like-bg: #432a31;
+  --ss-color-premium: #f4c26e;
   --ss-color-repost-bg: var(--ss-color-primary-soft);
   --ss-color-comment-bg: var(--ss-color-primary-soft);
   --ss-color-premium-bg: #2c2112;
@@ -101,4 +190,19 @@
   --ss-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32), 0 1px 3px rgba(0, 0, 0, 0.2);
   --ss-shadow-md: 0 6px 18px rgba(0, 0, 0, 0.36);
   --ss-shadow-lg: 0 18px 44px rgba(0, 0, 0, 0.42);
+}
+
+/* The supplied template uses a 14px rem on desktop through 1600px. Keep
+   mobile/tablet at 16px and use absolute touch sizes independently of rem. */
+@media (min-width: 1200px) and (max-width: 1600px) {
+  html {
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 767px) {
+  :root {
+    --ss-shell-topbar-height: 3.5rem;
+    --ss-pad-card: 1rem;
+  }
 }

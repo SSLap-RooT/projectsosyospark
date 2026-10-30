@@ -409,7 +409,14 @@ export function TabStrip({
   items,
   label,
 }: {
-  items: { id: string; label: ReactNode; count?: number; active?: boolean; onSelect: () => void }[];
+  items: {
+    id: string;
+    label: ReactNode;
+    icon?: ReactNode;
+    count?: number;
+    active?: boolean;
+    onSelect: () => void;
+  }[];
   label: string;
 }) {
   return (
@@ -422,6 +429,7 @@ export function TabStrip({
           aria-pressed={item.active}
           onClick={item.onSelect}
         >
+          {item.icon ? <span className="ss-tabnav__icon">{item.icon}</span> : null}
           {item.label}
           {item.count ? <span className="ss-tabnav__count">{item.count}</span> : null}
         </button>

@@ -1,3 +1,5 @@
+/* Keep shared primitives and product overrides in one ordered CSS import graph. */
+@import '@sosyospark/ui/styles.css';
 @import '../design/index.css';
 @import '../features/messages/messenger.css';
 

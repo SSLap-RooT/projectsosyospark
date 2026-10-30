@@ -1,7 +1,7 @@
 'use client';
 
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { cn } from '../utils/cn.js';
 import { omitUndefined } from '../utils/defined.js';
 import { IconButton } from './IconButton.js';
@@ -31,6 +31,7 @@ export function Dialog({
   closeLabel = 'Kapat',
   className,
 }: DialogProps) {
+  const openerRef = useRef<HTMLElement | null>(null);
   return (
     <DialogPrimitive.Root {...omitUndefined({ open, defaultOpen, onOpenChange })}>
       {trigger ? <DialogPrimitive.Trigger asChild>{trigger}</DialogPrimitive.Trigger> : null}
@@ -38,7 +39,20 @@ export function Dialog({
         <DialogPrimitive.Overlay className="ss-overlay" />
         <DialogPrimitive.Content
           className={cn('ss-dialog', className)}
-          {...omitUndefined({ onCloseAutoFocus })}
+          onOpenAutoFocus={() => {
+            // Controlled dialogs can be opened by a form/action outside a Radix
+            // Trigger. Remember that action before FocusScope moves focus in.
+            openerRef.current =
+              document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          }}
+          onCloseAutoFocus={(event) => {
+            onCloseAutoFocus?.(event);
+            if (event.defaultPrevented || trigger) return;
+            if (openerRef.current?.isConnected) {
+              event.preventDefault();
+              openerRef.current.focus();
+            }
+          }}
         >
           <div className="ss-dialog__head">
             <DialogPrimitive.Title className="ss-dialog__title">{title}</DialogPrimitive.Title>

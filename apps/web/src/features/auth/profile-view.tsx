@@ -19,8 +19,8 @@ import {
   IconGroups,
   IconHash,
   IconImage,
-  IconSettings,
   IconShoppingBag,
+  IconSettings,
 } from '../../components/icons';
 import {
   EmptyBlock,
@@ -30,7 +30,6 @@ import {
   PanelBody,
   PanelHead,
   RowSkeleton,
-  TabStrip,
 } from '../../components/ui';
 import { ProfilePosts } from '../feed/profile-posts';
 import { fetchStoryArchive } from '../feed/feed-api';
@@ -42,6 +41,7 @@ import {
   ProfileHeader,
 } from '../social/social-pages';
 import { ProfileBadgeRow } from '../social/profile-badges';
+import { ProfileTabs } from '../social/profile-tabs';
 import {
   fetchPublicProfile,
   fetchUserFriends,
@@ -49,6 +49,7 @@ import {
   fetchProfileGroups,
 } from '../social/social-api';
 import { fetchPublicShowcase } from '../showcase/showcase-api';
+import { ProfileShowcasePreview } from '../showcase/profile-showcase-preview';
 import { ShowcaseGrid } from '../showcase/showcase-grid';
 import { uploadAvatar, uploadCover } from './api';
 import { authPath, myShowcasePath, storyPath } from './routes';
@@ -283,12 +284,15 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
         avatarUrl={avatarSrc}
         coverUrl={profile.coverUrl ?? null}
         coverSlot={
-          <label className="profile__cover-edit ss-button ss-button--sm">
+          <label className="profile__cover-edit ss-button ss-button--sm" title={coverLabel}>
             <IconImage size={18} />
-            {uploading ? messages.feed.uploading : coverLabel}
+            <span className="profile__cover-edit-text">
+              {uploading ? messages.feed.uploading : coverLabel}
+            </span>
             <input
               className="ss-sr-only"
               type="file"
+              aria-label={coverLabel}
               accept="image/jpeg,image/png,.jpg,.jpeg,.png"
               disabled={uploading}
               onChange={(event) => void onCoverFile(event)}
@@ -314,7 +318,7 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
           </label>
         }
         badges={<ProfileBadgeRow locale={locale} messages={messages} badges={badges} />}
-        tabs={<TabStrip label={m.title} items={tabItems} />}
+        tabs={<ProfileTabs locale={locale} label={m.title} items={tabItems} />}
         actions={
           <div className="profile__self-actions">
             <Link className="ss-button ss-button--sm" href="/pasaport">
@@ -330,13 +334,6 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
             >
               <IconEdit size={16} />
               {m.editLink}
-            </Link>
-            <Link
-              className="ss-button ss-button--secondary ss-button--sm"
-              href={authPath(locale, 'security')}
-            >
-              <IconSettings size={16} />
-              {messages.auth.securityLink}
             </Link>
           </div>
         }
@@ -500,14 +497,37 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
         </Panel>
       ) : null}
       {tab === 'posts' ? (
-        <div className="profile-timeline">
-          <ProfilePosts
-            username={profile.username}
-            messages={messages}
-            locale={locale}
-            emptyTitle={messages.social.postsEmpty}
-            emptyDescription={messages.feed.emptyDescriptionLocked}
-          />
+        <div className="profile-layout">
+          <aside className="profile-aside">
+            <Panel>
+              <PanelHead title={messages.social.aboutTitle} />
+              <PanelBody>
+                <p className="profile__bio">{profile.bio || m.bioEmpty}</p>
+              </PanelBody>
+            </Panel>
+            {friends.length > 0 ? (
+              <ProfileFriendsPanel
+                locale={locale}
+                messages={messages}
+                friends={friends.slice(0, 6)}
+              />
+            ) : null}
+            <ProfileShowcasePreview
+              items={publicShowcaseItems}
+              username={profile.username}
+              locale={locale}
+              messages={messages}
+            />
+          </aside>
+          <div className="profile-timeline">
+            <ProfilePosts
+              username={profile.username}
+              messages={messages}
+              locale={locale}
+              emptyTitle={messages.social.postsEmpty}
+              emptyDescription={messages.feed.emptyDescriptionLocked}
+            />
+          </div>
         </div>
       ) : null}
     </PageContainer>

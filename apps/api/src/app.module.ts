@@ -1,3 +1,4 @@
+import { ReviewsModule } from './reviews/reviews.module.js';
 import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { SupportModule } from './support/support.module.js';
@@ -40,6 +41,7 @@ import { AdminAuditInterceptor } from './common/admin-audit.interceptor.js';
 
 @Module({
   imports: [
+    ReviewsModule,
     SupportModule,
     PassportModule,
     HealthModule,

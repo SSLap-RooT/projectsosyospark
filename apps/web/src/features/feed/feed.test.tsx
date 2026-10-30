@@ -1,4 +1,4 @@
-import { render as renderBase, screen, waitFor } from '@testing-library/react';
+import { render as renderBase, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -202,7 +202,31 @@ describe('FeedExperience interactions', () => {
     vi.mocked(fetchBusinessTagOptions).mockResolvedValue([]);
   });
 
-  it('creates an event post from the inline feed composer and refreshes authoritative data', async () => {
+  it('opens external sharing without creating a new post and inserts comment emoji', async () => {
+    vi.mocked(fetchFeed).mockResolvedValue({ posts: [post()], nextCursor: null });
+    vi.mocked(fetchPostComments).mockResolvedValue({ comments: [], nextCursor: null });
+    render(<FeedExperience messages={messages} locale="en" user={user} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Share post' }));
+    expect(screen.getByRole('dialog', { name: 'Share post' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Facebook' }).getAttribute('href')).toContain(
+      'facebook.com/sharer/sharer.php',
+    );
+    expect(screen.getByRole('link', { name: 'X' }).getAttribute('href')).toContain(
+      'twitter.com/intent/tweet',
+    );
+    expect(createPost).not.toHaveBeenCalled();
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: messages.feed.commentsLabel }));
+    await userEvent.click(screen.getByRole('button', { name: messages.feed.addEmoji }));
+    await userEvent.click(screen.getByRole('button', { name: '😊' }));
+    expect(screen.getByRole('textbox', { name: messages.feed.commentPlaceholder })).toHaveValue(
+      '😊',
+    );
+  });
+
+  it('creates an event post from the feed card dialog and refreshes authoritative data', async () => {
     const eligibleEvent: EligibleEvent = {
       publicId: '50000000-0000-4000-8000-000000000001',
       slug: 'summer-meetup',
@@ -243,6 +267,7 @@ describe('FeedExperience interactions', () => {
     const actor = userEvent.setup();
     render(<FeedExperience messages={messages} locale="en" user={user} />);
 
+    await actor.click(await screen.findByRole('button', { name: messages.feed.composerOpen }));
     await actor.click(await screen.findByRole('button', { name: /Event post/ }));
     await actor.click(await screen.findByRole('button', { name: /Summer Meetup/ }));
     await actor.type(
@@ -269,7 +294,8 @@ describe('FeedExperience interactions', () => {
     vi.mocked(fetchFeed).mockResolvedValue({ posts: [], nextCursor: null });
     render(<FeedExperience messages={messages} locale="en" user={user} />);
 
-    expect(await screen.findByRole('button', { name: /Free post/ })).toBeInTheDocument();
+    const open = await screen.findByRole('button', { name: messages.feed.composerOpen });
+    expect(screen.queryByRole('button', { name: /Free post/ })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('link', { name: messages.feed.composeManageInterests }),
     ).not.toBeInTheDocument();
@@ -280,7 +306,8 @@ describe('FeedExperience interactions', () => {
           .replace('{max}', '1'),
       ),
     ).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /Free post/ }));
+    await userEvent.click(open);
+    await userEvent.click(await screen.findByRole('button', { name: /Free post/ }));
     expect(await screen.findByText(messages.feed.composeInterestSetup)).toBeInTheDocument();
   });
 
@@ -332,12 +359,23 @@ describe('FeedExperience interactions', () => {
     const actor = userEvent.setup();
     render(<FeedExperience messages={messages} locale="en" user={user} />);
 
+    await actor.click(await screen.findByRole('button', { name: messages.feed.composerOpen }));
     await actor.click(await screen.findByRole('button', { name: /Event post/ }));
     await actor.click(await screen.findByRole('button', { name: /Tag Event/ }));
     await actor.type(screen.getByLabelText(messages.feed.composePlaceholder), 'Together');
     await actor.click(screen.getByRole('button', { name: messages.feed.tagFriend }));
+    expect(fetchFriendTagOptions).not.toHaveBeenCalled();
+    await actor.type(
+      screen.getByRole('searchbox', { name: messages.feed.tagSearchPlaceholder }),
+      'Gr',
+    );
     await actor.click(await screen.findByRole('button', { name: /Grace Hopper/ }));
     await actor.click(screen.getByRole('button', { name: messages.feed.tagBusiness }));
+    await actor.clear(screen.getByRole('searchbox', { name: messages.feed.tagSearchPlaceholder }));
+    await actor.type(
+      screen.getByRole('searchbox', { name: messages.feed.tagSearchPlaceholder }),
+      'Lo',
+    );
     await actor.click(await screen.findByRole('button', { name: /Local Coffee/ }));
     await actor.click(screen.getByRole('button', { name: messages.feed.submit }));
 
@@ -467,7 +505,7 @@ describe('FeedExperience interactions', () => {
         interestPostsDailyLimit: limit,
       });
       render(<FeedExperience messages={messages} locale="en" user={user} />);
-      const open = await screen.findByRole('button', { name: /Free post/ });
+      const open = await screen.findByRole('button', { name: messages.feed.composerOpen });
       const quota = messages.feed.composeRemainingInterestPosts
         .replace('{remaining}', String(limit - 1))
         .replace('{max}', String(limit));

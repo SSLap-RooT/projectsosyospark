@@ -1,5 +1,8 @@
 'use client';
 
+import { BusinessReviewsPanel } from '../reviews/reviews-panel';
+import { reviewsCopy } from '../reviews/reviews-copy';
+
 import { UploadGuidance } from '../uploads/upload-guidance';
 
 import { amenityLabels } from './amenity-labels';
@@ -626,7 +629,7 @@ export function FollowingOrganizationsPage({ locale }: { locale: Locale }) {
 }
 
 type BusinessTab =
-  'posts' | 'about' | 'announcements' | 'campaigns' | 'menu' | 'facilities' | 'gallery';
+  'posts' | 'about' | 'announcements' | 'campaigns' | 'menu' | 'facilities' | 'gallery' | 'reviews';
 
 const weekdayLabels: Record<Locale, string[]> = {
   tr: ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'],
@@ -1066,9 +1069,16 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
   useEffect(() => {
     const value = new URLSearchParams(window.location.search).get('tab');
     if (
-      ['posts', 'about', 'announcements', 'campaigns', 'menu', 'facilities', 'gallery'].includes(
-        value ?? '',
-      )
+      [
+        'posts',
+        'about',
+        'announcements',
+        'campaigns',
+        'menu',
+        'facilities',
+        'gallery',
+        'reviews',
+      ].includes(value ?? '')
     )
       setTab(value as BusinessTab);
   }, [slug]);
@@ -1125,14 +1135,15 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
     [slug],
   );
 
-  const remoteTab = tab !== 'about' && tab !== 'facilities';
+  const remoteTab = tab !== 'about' && tab !== 'facilities' && tab !== 'reviews';
   const tabState = tabStates[tab];
   useEffect(() => {
     if (item && remoteTab && !tabState) void loadTab(tab);
   }, [item, remoteTab, tab, tabState, loadTab]);
 
   useEffect(() => {
-    if (item && item.type !== 'business' && tab === 'facilities') setTab('about');
+    if (item && item.type !== 'business' && (tab === 'facilities' || tab === 'reviews'))
+      setTab('about');
   }, [item, tab]);
 
   async function toggle() {
@@ -1194,6 +1205,9 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
     { id: 'menu', label: t.menu },
     ...(item.type === 'business' ? [{ id: 'facilities' as const, label: t.facilities }] : []),
     { id: 'gallery', label: t.gallery },
+    ...(item.type === 'business'
+      ? [{ id: 'reviews' as const, label: reviewsCopy[locale].business }]
+      : []),
   ];
 
   return (
@@ -1320,6 +1334,18 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
         />
       ) : null}
       {remoteTab && (!tabState || tabState === 'loading') ? <RowSkeleton count={3} /> : null}
+
+      {item.type === 'business' && tab === 'posts' ? (
+        <BusinessReviewsPanel
+          locale={locale}
+          slug={slug}
+          preview
+          onShowAll={() => setTab('reviews')}
+        />
+      ) : null}
+      {item.type === 'business' && tab === 'reviews' ? (
+        <BusinessReviewsPanel locale={locale} slug={slug} />
+      ) : null}
 
       {tab === 'posts' && tabState === 'ready' ? (
         posts.length === 0 ? (

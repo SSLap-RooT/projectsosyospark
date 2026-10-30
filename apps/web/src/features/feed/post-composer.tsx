@@ -113,7 +113,7 @@ export function PostComposer({
   viewer,
   mediaLimit,
   showAudience = true,
-  allowPoll = true,
+  allowPoll = false,
   allowEntityTags = false,
   placeholder,
   submitLabel,
@@ -150,16 +150,19 @@ export function PostComposer({
   );
 
   useEffect(() => {
-    if (!tagPanel) return undefined;
+    setFriendOptions([]);
+    setBusinessOptions([]);
+    setTagLoading(false);
+    if (!tagPanel || tagQuery.trim().length < 2) return undefined;
     let active = true;
     const timeout = window.setTimeout(() => {
       setTagLoading(true);
       const request =
         tagPanel === 'friends'
-          ? fetchFriendTagOptions(tagQuery).then((items) => {
+          ? fetchFriendTagOptions(tagQuery.trim()).then((items) => {
               if (active) setFriendOptions(items);
             })
-          : fetchBusinessTagOptions(tagQuery).then((items) => {
+          : fetchBusinessTagOptions(tagQuery.trim()).then((items) => {
               if (active) setBusinessOptions(items);
             });
       void request
@@ -459,7 +462,16 @@ export function PostComposer({
             onChange={(event) => setTagQuery(event.target.value)}
           />
           {tagLoading ? <p>{messages.feed.tagOptionsLoading}</p> : null}
-          {!tagLoading ? (
+          {tagQuery.trim().length < 2 ? (
+            <p>
+              {locale === 'tr'
+                ? 'Aramak için en az 2 karakter yaz.'
+                : locale === 'de'
+                  ? 'Mindestens 2 Zeichen eingeben.'
+                  : 'Type at least 2 characters to search.'}
+            </p>
+          ) : null}
+          {!tagLoading && tagQuery.trim().length >= 2 ? (
             <ul>
               {tagPanel === 'friends'
                 ? friendOptions.map((friend) => {
@@ -505,6 +517,7 @@ export function PostComposer({
             </ul>
           ) : null}
           {!tagLoading &&
+          tagQuery.trim().length >= 2 &&
           (tagPanel === 'friends' ? friendOptions.length === 0 : businessOptions.length === 0) ? (
             <p>{messages.feed.tagOptionsEmpty}</p>
           ) : null}

@@ -12,8 +12,6 @@ import {
   IconShoppingBag,
   IconSparkle,
   IconTag,
-  IconUser,
-  IconUsers,
   IconVerified,
   type IconProps,
 } from '../../components/icons';
@@ -70,7 +68,6 @@ export function mobileNavKeyFor(active: ShellNavKey): MobileNavKey | undefined {
 export const primaryNav: ShellNavItem[] = [
   { key: 'home', Icon: IconHome, label: (m) => m.desktopNav.home },
   { key: 'explore', Icon: IconCompass, label: (m) => m.desktopNav.explore, routeKey: 'explore' },
-  { key: 'friends', Icon: IconUsers, label: (m) => m.desktopNav.friends, routeKey: 'friends' },
   { key: 'groups', Icon: IconGroups, label: (m) => m.desktopNav.groups, routeKey: 'groups' },
   { key: 'events', Icon: IconCalendar, label: (m) => m.desktopNav.events, routeKey: 'events' },
   {
@@ -103,7 +100,6 @@ export const secondaryNav: ShellNavItem[] = [
     routeKey: 'myShowcase',
   },
   { key: 'premium', Icon: IconSparkle, label: (m) => m.desktopNav.premium, routeKey: 'premium' },
-  { key: 'profile', Icon: IconUser, label: (m) => m.desktopNav.profile, routeKey: 'profile' },
   {
     key: 'settings',
     Icon: IconSettings,
