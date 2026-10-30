@@ -92,6 +92,13 @@ export function AuthLayout({
           </div>
         </aside>
         <main className="auth-entry__main">
+          <div className="auth-entry__main-brand">
+            <Link className="auth-entry__brand" href="/" aria-label={messages.brandName}>
+              <BrandMark title={messages.a11y.brandMark} width={38} height={38} />
+              <span>{messages.brandName}</span>
+            </Link>
+            <ThemeToggle locale={locale} variant="icon" />
+          </div>
           <div className="auth-entry__toolbar">
             {mode ? (
               <nav

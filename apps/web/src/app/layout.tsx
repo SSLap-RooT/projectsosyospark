@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Plus_Jakarta_Sans } from 'next/font/google';
 import type { ReactNode } from 'react';
-import '@sosyospark/ui/styles.css';
 import { RegisterServiceWorker } from '../features/pwa/register-sw';
 import { ThemeProvider } from '../features/theme/theme-provider';
 import { THEME_BOOTSTRAP_SCRIPT } from '../features/theme/theme';
@@ -44,7 +43,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#f3f5f8',
+  themeColor: '#eaf0f7',
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',

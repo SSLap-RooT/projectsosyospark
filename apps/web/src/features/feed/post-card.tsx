@@ -2,7 +2,7 @@
 
 import type { Post, PostComment } from '@sosyospark/contracts';
 import Link from 'next/link';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   IconCalendar,
   IconBuilding,
@@ -25,6 +25,8 @@ import type { Locale, Messages } from '../locale';
 import { ReportDialog } from '../moderation/report-dialog';
 import { BookmarkButton } from '../saved/bookmark-button';
 import { useCompose } from './compose-sheet';
+import { ExternalShareDialog } from './external-share-dialog';
+import { SOCIAL_EMOJIS } from '../../components/emoji-options';
 import { newsCopy } from '../news/news-copy';
 import {
   createPostComment,
@@ -33,7 +35,6 @@ import {
   likePost,
   unlikePost,
   updatePostComment,
-  votePoll,
 } from './feed-api';
 
 export interface PostCardProps {
@@ -42,7 +43,7 @@ export interface PostCardProps {
   locale: Locale;
   /** Rendered above the header, e.g. group name for group feeds. */
   context?: ReactNode;
-  /** Reposting is only offered where the API accepts it (city feed). */
+  /** Controls the external sharing action; existing callers retain this prop name. */
   allowRepost?: boolean;
   onDeleted?: (publicId: string) => void;
   /** Hide like/comment/bookmark when the viewer cannot use member social APIs. */
@@ -74,6 +75,9 @@ export function PostCard({
   const [editingBody, setEditingBody] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
   const compose = useCompose();
+  const [shareOpen, setShareOpen] = useState(false);
+  const [commentEmojiOpen, setCommentEmojiOpen] = useState(false);
+  const commentInput = useRef<HTMLTextAreaElement>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [reportTarget, setReportTarget] = useState<{
@@ -111,25 +115,6 @@ export function PostCard({
     } catch {
       setCurrent(previous);
       setActionError(messages.feed.likeError);
-    }
-  }
-
-  function repost() {
-    if (!compose) {
-      setActionError(messages.feed.submitError);
-      return;
-    }
-    compose.openCompose({ repostOfPublicId: current.publicId });
-  }
-
-  async function vote(optionPublicId: string) {
-    const previous = current;
-    setActionError(null);
-    try {
-      setCurrent(await votePoll(current.publicId, optionPublicId));
-    } catch {
-      setCurrent(previous);
-      setActionError(messages.feed.submitError);
     }
   }
 
@@ -374,14 +359,6 @@ export function PostCard({
         </p>
       ) : null}
 
-      {current.poll ? (
-        <PollView
-          poll={current.poll}
-          messages={messages}
-          {...(interactive ? { onVote: (id: string) => void vote(id) } : {})}
-        />
-      ) : null}
-
       {current.media.length > 0 ? (
         <div className={`post__media post__media--${Math.min(current.media.length, 4)}`}>
           {current.media.map((item) =>
@@ -434,8 +411,14 @@ export function PostCard({
               type="button"
               className="post__act post__act--repost"
               disabled={false}
-              aria-label={messages.feed.repostLabel}
-              onClick={() => void repost()}
+              aria-label={
+                locale === 'tr'
+                  ? 'Gönderiyi paylaş'
+                  : locale === 'de'
+                    ? 'Beitrag teilen'
+                    : 'Share post'
+              }
+              onClick={() => setShareOpen(true)}
             >
               <IconRepost />
             </button>
@@ -567,28 +550,77 @@ export function PostCard({
               {messages.feed.loadMoreComments}
             </button>
           ) : null}
-          <form className="comment-form" onSubmit={submitComment}>
-            <textarea
-              rows={1}
-              value={commentBody}
-              maxLength={1000}
-              placeholder={messages.feed.commentPlaceholder}
-              aria-label={messages.feed.commentPlaceholder}
-              suppressHydrationWarning
-              onChange={(event) => setCommentBody(event.target.value)}
-            />
-            <button
-              type="submit"
-              className="comment-form__send"
-              disabled={commentSubmitting || commentBody.trim().length === 0}
-              aria-label={messages.feed.commentSubmit}
-            >
-              <IconSend size={20} />
-            </button>
-          </form>
+          <div className="comment-entry">
+            <form className="comment-form" onSubmit={submitComment}>
+              <textarea
+                ref={commentInput}
+                rows={1}
+                value={commentBody}
+                maxLength={1000}
+                placeholder={messages.feed.commentPlaceholder}
+                aria-label={messages.feed.commentPlaceholder}
+                suppressHydrationWarning
+                onChange={(event) => setCommentBody(event.target.value)}
+              />
+              <button
+                type="button"
+                className="comment-form__emoji"
+                aria-label={messages.feed.addEmoji}
+                aria-expanded={commentEmojiOpen}
+                onClick={() => setCommentEmojiOpen((open) => !open)}
+              >
+                ☺
+              </button>
+              <button
+                type="submit"
+                className="comment-form__send"
+                disabled={commentSubmitting || commentBody.trim().length === 0}
+                aria-label={messages.feed.commentSubmit}
+              >
+                <IconSend size={20} />
+              </button>
+            </form>
+            {commentEmojiOpen ? (
+              <div
+                className="comment-form__emoji-menu"
+                role="group"
+                aria-label={messages.feed.addEmoji}
+              >
+                {SOCIAL_EMOJIS.map((emoji) => (
+                  <button
+                    type="button"
+                    key={emoji}
+                    aria-label={emoji}
+                    onClick={() => {
+                      const input = commentInput.current;
+                      const start = input?.selectionStart ?? commentBody.length;
+                      const end = input?.selectionEnd ?? start;
+                      if (commentBody.length - (end - start) + emoji.length > 1000) return;
+                      setCommentBody(commentBody.slice(0, start) + emoji + commentBody.slice(end));
+                      setCommentEmojiOpen(false);
+                      requestAnimationFrame(() => {
+                        input?.focus();
+                        input?.setSelectionRange(start + emoji.length, start + emoji.length);
+                      });
+                    }}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
         </section>
       ) : null}
 
+      {shareOpen ? (
+        <ExternalShareDialog
+          open
+          onOpenChange={setShareOpen}
+          locale={locale}
+          path={postPath(locale, current.publicId)}
+        />
+      ) : null}
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}

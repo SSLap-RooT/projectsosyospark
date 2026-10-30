@@ -1,5 +1,7 @@
 'use client';
 
+import { EventReviewsPanel } from '../reviews/reviews-panel';
+
 import { UploadGuidance } from '../uploads/upload-guidance';
 
 import { FilterSelect } from '../../components/filter-select';
@@ -2643,6 +2645,8 @@ export function EventDetailPage({ locale, slug }: { locale: Locale; slug: string
               </PanelBody>
             </Panel>
           ) : null}
+
+          <EventReviewsPanel locale={locale} slug={slug} />
 
           <Panel>
             <PanelHead title={t.postsTitle} />

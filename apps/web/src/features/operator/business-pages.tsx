@@ -1,5 +1,7 @@
 'use client';
 
+import { BusinessReviewsPanel } from '../reviews/reviews-panel';
+
 import { UploadGuidance } from '../uploads/upload-guidance';
 
 import {
@@ -219,6 +221,10 @@ export function BusinessProfilePage({ locale, publicId }: { locale: Locale; publ
           </div>
           <span aria-hidden="true">→</span>
         </Link>
+      ) : null}
+
+      {isBusiness && item.status === 'active' ? (
+        <BusinessReviewsPanel locale={locale} slug={profile.slug} />
       ) : null}
 
       <Panel>

@@ -45,7 +45,6 @@ import {
   SearchEmptyBlock,
   StatusTag,
   TabNav,
-  TabStrip,
   ActionMenu,
   UserAvatar,
 } from '../../components/ui';
@@ -59,9 +58,11 @@ import {
 } from '../auth/routes';
 import { fetchPublicShowcase } from '../showcase/showcase-api';
 import { fetchStoryArchive } from '../feed/feed-api';
+import { ProfileShowcasePreview } from '../showcase/profile-showcase-preview';
 import { ShowcaseGrid } from '../showcase/showcase-grid';
 import { StartDmButton } from '../messages/start-dm-button';
 import { ProfilePosts } from '../feed/profile-posts';
+import { ProfileTabs } from './profile-tabs';
 import type { Locale, Messages } from '../locale';
 import {
   acceptFriendRequest,
@@ -498,7 +499,7 @@ export function PublicProfilePage({
           </>
         }
         badges={<ProfileBadgeRow locale={locale} messages={messages} badges={profile.badges} />}
-        tabs={<TabStrip label={messages.profile.title} items={tabItems} />}
+        tabs={<ProfileTabs locale={locale} label={messages.profile.title} items={tabItems} />}
       />
 
       {error ? <InlineAlert>{error}</InlineAlert> : null}
@@ -672,21 +673,43 @@ export function PublicProfilePage({
         </Panel>
       ) : null}
       {tab === 'posts' ? (
-        <div className="profile-timeline">
-          {blockedByThem ? (
-            <EmptyBlock
-              title={messages.social.privateProfile}
-              description={messages.social.postsEmpty}
-            />
-          ) : (
-            <ProfilePosts
-              username={profile.username}
-              messages={messages}
+        <div className="profile-layout">
+          <aside className="profile-aside">
+            <Panel>
+              <PanelHead title={messages.social.aboutTitle} />
+              <PanelBody>
+                <p className="profile__bio">{profile.bio || messages.profile.bioEmpty}</p>
+              </PanelBody>
+            </Panel>
+            <ProfileFriendsPanel
               locale={locale}
-              emptyTitle={messages.social.postsEmpty}
-              emptyDescription={messages.feed.emptyDescriptionLocked}
+              messages={messages}
+              friends={friends}
+              friendCount={profile.friendCount}
             />
-          )}
+            <ProfileShowcasePreview
+              items={publicShowcaseItems}
+              username={profile.username}
+              locale={locale}
+              messages={messages}
+            />
+          </aside>
+          <div className="profile-timeline">
+            {blockedByThem ? (
+              <EmptyBlock
+                title={messages.social.privateProfile}
+                description={messages.social.postsEmpty}
+              />
+            ) : (
+              <ProfilePosts
+                username={profile.username}
+                messages={messages}
+                locale={locale}
+                emptyTitle={messages.social.postsEmpty}
+                emptyDescription={messages.feed.emptyDescriptionLocked}
+              />
+            )}
+          </div>
         </div>
       ) : null}
     </PageContainer>
@@ -754,36 +777,38 @@ export function ProfileHeader({
               {premium ? <StatusTag tone="premium">{messages.premiumRail.badge}</StatusTag> : null}
             </h1>
             <p className="profile__handle">@{username}</p>
-          </div>
-          <div className="profile__facts">
             {location ? (
-              <span className="profile__fact profile__fact--location">
+              <p className="profile__fact profile__fact--location profile__location">
                 <IconMapPin size={15} />
                 {location.districtName} · {location.provinceName}
-              </span>
-            ) : null}
-            {typeof friendCount === 'number' ? (
-              <span className="profile__fact profile__fact--friends">
-                <IconUsers size={15} />
-                <strong>{friendCount}</strong> {messages.social.friendCount}
-              </span>
+              </p>
             ) : null}
             {memberSince ? (
               <span className="profile__fact profile__fact--membership" suppressHydrationWarning>
                 {messages.social.memberSince}: {formatDate(memberSince, locale)}
               </span>
             ) : null}
+          </div>
+          <div className="profile__facts">
+            {badges}
             {socialContextLines(socialContext, messages.social).length > 0 ? (
               <span className="profile__fact profile__fact--context">
                 <SocialContextText context={socialContext} messages={messages} />
               </span>
             ) : null}
           </div>
-          {actions ? <div className="profile__actions">{actions}</div> : null}
+          <div className="profile__side">
+            {typeof friendCount === 'number' ? (
+              <div className="profile__stat">
+                <strong>{formatCount(friendCount, locale)}</strong>
+                <span>{messages.social.friendCount}</span>
+              </div>
+            ) : null}
+            {actions ? <div className="profile__actions">{actions}</div> : null}
+          </div>
         </div>
-        {badges}
-        {tabs ? <div className="profile__tabs">{tabs}</div> : null}
       </div>
+      {tabs ? <div className="profile__tabs">{tabs}</div> : null}
     </section>
   );
 }

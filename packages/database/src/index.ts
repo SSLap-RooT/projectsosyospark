@@ -13,6 +13,7 @@ export {
   consentTypeEnum,
   districts,
   eventCheckIns,
+  eventReviews,
   eventHostAssignments,
   eventHostAssignmentStatusEnum,
   eventHostingModeEnum,

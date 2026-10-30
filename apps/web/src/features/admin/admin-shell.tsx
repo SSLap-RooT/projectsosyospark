@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { IconShield } from '../../components/icons';
+import { BrandMark } from '../shell/brand-mark';
 import { authPath } from '../auth/routes';
 import { requireAuth } from '../auth/require-auth';
 import { buildDistrictPath, getMessages, type Locale } from '../locale';
@@ -61,7 +61,7 @@ export async function AdminShell({
       <header className="adm-topbar">
         <div className="adm-topbar__inner">
           <Link className="adm-topbar__brand" href={authPath(locale, 'adminDashboard')}>
-            <IconShield />
+            <BrandMark className="app-brand__mark" title={messages.a11y.brandMark} />
             <strong>{messages.brandName}</strong>
             <span className="adm-topbar__tag">{labels.tag}</span>
           </Link>

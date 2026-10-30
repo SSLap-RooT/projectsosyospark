@@ -483,6 +483,7 @@ export class ModerationService {
     const config = {
       remove_post: { table: 'posts', label: 'Paylaşım', status: 'deleted' },
       remove_comment: { table: 'post_comments', label: 'Yorum', status: 'deleted' },
+      remove_review: { table: 'event_reviews', label: 'Değerlendirme', status: 'removed' },
       remove_story: { table: 'stories', label: 'Hikâye', status: null },
       remove_showcase_item: { table: 'showcase_items', label: 'Vitrin ilanı', status: 'removed' },
       suspend_group: { table: 'groups', label: 'Grup', status: 'suspended' },
@@ -519,6 +520,8 @@ export class ModerationService {
         if (action === 'remove_comment' && target.status === 'published') {
           await sql`update posts set comment_count = greatest(comment_count - 1, 0), updated_at = now() where id = ${target.post_id!}`;
         }
+      } else if (action === 'remove_review') {
+        await sql`update event_reviews set status = 'removed', deleted_at = coalesce(deleted_at, now()), updated_at = now() where id = ${target.id}`;
       } else if (action === 'remove_showcase_item') {
         await sql`update showcase_items set status = 'removed', removed_at = now(), removed_by_user_id = ${scope.userId}, moderation_note = ${note.slice(0, 1000)}, updated_at = now() where id = ${target.id}`;
       } else {
@@ -1214,6 +1217,30 @@ export class ModerationService {
           and not exists (select 1 from user_mutes mu
             where mu.muter_user_id = ${scope.userId} and mu.muted_user_id = m.sender_user_id)
       `;
+      return row ?? null;
+    }
+    if (type === 'review') {
+      const [row] = await this.database.sql<ResolvedTarget[]>`
+        select r.user_id as "targetUserId", r.province_id as "provinceId", r.district_id as "districtId",
+          r.scope::text as "geoScope", left(r.body, 160) as summary,
+          jsonb_build_object('type', 'review', 'body', r.body, 'rating', r.rating,
+            'eventTitle', e.title, 'businessName', op.display_name,
+            'createdAt', to_char(r.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) as evidence
+        from event_reviews r join events e on e.id = r.event_id
+        join users u on u.id = r.user_id
+        left join organization_profiles op on op.id = r.organization_profile_id
+        left join organizations o on o.id = op.organization_id
+        where r.public_id = ${publicId} and r.status = 'published' and r.user_id <> ${scope.userId}
+          and u.status = 'active' and e.status in ('published', 'completed') and e.ends_at <= now()
+          and not exists (select 1 from user_blocks b where
+            (b.blocker_user_id = ${scope.userId} and b.blocked_user_id = r.user_id)
+            or (b.blocker_user_id = r.user_id and b.blocked_user_id = ${scope.userId}))
+          and ((r.province_id = ${scope.provinceId} and (r.scope = 'province' or r.district_id = ${scope.districtId}) and (r.target = 'event' or (op.status = 'active' and o.status = 'active'
+              and op.province_id = ${scope.provinceId} and op.district_id = ${scope.districtId})))
+            or (r.target = 'business' and (o.owner_user_id = ${scope.userId}
+              or exists (select 1 from organization_memberships om where om.organization_id = o.id
+                and (om.profile_id is null or om.profile_id = op.id) and om.user_id = ${scope.userId} and om.status = 'active'))))
+        limit 1`;
       return row ?? null;
     }
     if (type === 'user') {

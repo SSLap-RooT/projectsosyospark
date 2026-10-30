@@ -4,6 +4,7 @@ export const moderationTargetTypeSchema = z.enum([
   'user',
   'post',
   'comment',
+  'review',
   'group',
   'event',
   'organization_profile',
@@ -136,7 +137,19 @@ export const moderationReportSchema = z.object({
   targetSummary: z.string().nullable().optional(),
   reporterSummary: z.string().nullable().optional(),
   evidence: z
-    .union([eventDmReportEvidenceSchema, messageReportEvidenceSchema, contentReportEvidenceSchema])
+    .union([
+      eventDmReportEvidenceSchema,
+      messageReportEvidenceSchema,
+      contentReportEvidenceSchema,
+      z.object({
+        type: z.literal('review'),
+        body: z.string(),
+        rating: z.number(),
+        eventTitle: z.string(),
+        businessName: z.string().nullable(),
+        createdAt: z.string().datetime(),
+      }),
+    ])
     .nullable()
     .optional(),
 });
@@ -159,6 +172,7 @@ export const moderationActionSchema = z.enum([
   'warn_user',
   'remove_post',
   'remove_comment',
+  'remove_review',
   'remove_message',
   'remove_story',
   'remove_showcase_item',
@@ -175,6 +189,7 @@ export const moderationActionsByTarget: Record<
   user: ['no_violation', 'warn_user'],
   post: ['no_violation', 'remove_post', 'warn_user'],
   comment: ['no_violation', 'remove_comment', 'warn_user'],
+  review: ['no_violation', 'remove_review', 'warn_user'],
   dm_message: ['no_violation', 'remove_message', 'warn_user'],
   group_chat_message: ['no_violation', 'remove_message', 'warn_user'],
   story: ['no_violation', 'remove_story', 'warn_user'],

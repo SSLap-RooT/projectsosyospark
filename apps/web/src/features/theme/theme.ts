@@ -2,8 +2,8 @@ import { normalizeThemePreference, type ThemePreference } from '@sosyospark/cont
 
 export const THEME_COOKIE = 'ss-theme';
 export const THEME_STORAGE_KEY = 'ss-theme';
-export const THEME_CHROME_LIGHT = '#f3f5f8';
-export const THEME_CHROME_DARK = '#121826';
+export const THEME_CHROME_LIGHT = '#eaf0f7';
+export const THEME_CHROME_DARK = '#171a20';
 
 export type { ThemePreference };
 export type ResolvedTheme = ThemePreference;

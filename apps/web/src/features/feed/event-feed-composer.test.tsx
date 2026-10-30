@@ -141,13 +141,16 @@ beforeEach(() => {
 });
 
 describe('daily free posting entry point', () => {
-  it('shows the same three compact sharing entry points on desktop', () => {
+  it('opens the sharing options in a dialog from the desktop card', async () => {
     composer(eligibility([hiking, music]));
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Haber paylaşımı/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Haber paylaşımı/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: messages.feed.composerOpen }));
+    expect(await screen.findByRole('button', { name: /Haber paylaşımı/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Etkinlik paylaşımı/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Serbest paylaşım/ })).toBeInTheDocument();
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
   it('keeps the feed card free of allowance and interest-management controls', async () => {
     composer(eligibility([]));
@@ -155,7 +158,8 @@ describe('daily free posting entry point', () => {
     expect(
       screen.queryByRole('link', { name: messages.feed.composeManageInterests }),
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Serbest paylaşım/ }));
+    fireEvent.click(screen.getByRole('button', { name: messages.feed.composerOpen }));
+    fireEvent.click(await screen.findByRole('button', { name: /Serbest paylaşım/ }));
     await screen.findByRole('dialog');
     await screen.findByText(messages.feed.composeInterestSetup);
     expect(screen.getByText(messages.feed.composeInterestSetup)).toBeInTheDocument();
@@ -163,7 +167,8 @@ describe('daily free posting entry point', () => {
   });
   it('allows posting with the selected interest without an event', async () => {
     composer();
-    fireEvent.click(screen.getByRole('button', { name: /Serbest paylaşım/ }));
+    fireEvent.click(screen.getByRole('button', { name: messages.feed.composerOpen }));
+    fireEvent.click(await screen.findByRole('button', { name: /Serbest paylaşım/ }));
     fireEvent.click(await screen.findByRole('radio', { name: hiking.name }));
     expect(
       screen.queryByRole('button', { name: messages.feed.composeInterestPlaceholder }),
@@ -183,7 +188,8 @@ describe('daily free posting entry point', () => {
   it('keeps quota enforcement inside the composer when the feed allowance is hidden', async () => {
     composer(eligibility([hiking], 1));
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Serbest paylaşım/ }));
+    fireEvent.click(screen.getByRole('button', { name: messages.feed.composerOpen }));
+    fireEvent.click(await screen.findByRole('button', { name: /Serbest paylaşım/ }));
     expect(await screen.findByRole('radio', { name: hiking.name })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Devam et' })).toBeDisabled();
   });

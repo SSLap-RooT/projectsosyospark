@@ -814,6 +814,17 @@ function ReportContent({ publicId, locale }: { publicId: string; locale: Locale 
     );
   if (!report) return <p role="status">{t.loading}</p>;
   if (!evidence) return <p>{m.noEvidence}</p>;
+  if (evidence.type === 'review')
+    return (
+      <div className="adm-evidence">
+        <p className="adm-detail__text">
+          {m.snapshot} · {evidence.rating}/5 · {evidence.eventTitle}
+          {evidence.businessName ? ` · ${evidence.businessName}` : ''}
+        </p>
+        <time dateTime={evidence.createdAt}>{formatDateTime(evidence.createdAt, locale)}</time>
+        <blockquote className="adm-evidence__body">{evidence.body}</blockquote>
+      </div>
+    );
   if ('body' in evidence)
     return (
       <div className="adm-evidence">
