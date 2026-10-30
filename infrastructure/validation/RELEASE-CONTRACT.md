@@ -91,7 +91,7 @@ per-module counts and IDs, and rejects empty/skipped/expected-failure results.
 Only the two installed-host runtime modules are explicitly not applicable.
 Portable browser/mock Node tests reject skips/todo/zero tests too.
 
-The private `REPORT_DIR` contains `result.json`, source manifest, font input hashes,
+The private `REPORT_DIR` contains `result.json`, source manifest, bundled font/license hashes,
 per-suite results and logs. Only `PORTABLE_READY` may become PASS, after all gates
 and owned-resource cleanup. Reports are local evidence, not production approval;
 raw logs must not be published as secret-safe artifacts.
@@ -113,3 +113,8 @@ gate. SIGINT/SIGTERM enter the same exception/cleanup path; SIGKILL or host fail
 cannot guarantee in-process cleanup. Reports and candidate trees remain private
 local evidence, not deployment authorization. A successful later setup does not
 establish why an earlier container stopped.
+
+Font inputs are bundled in `apps/web/src/app/fonts` with their SIL license. The
+validator checks pinned SHA-256 hashes and rejects Google font imports before
+isolation. Production and CI use `next/font/local` with these identical bytes; no
+font transport hook or external font request is needed.
