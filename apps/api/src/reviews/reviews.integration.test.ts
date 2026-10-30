@@ -231,6 +231,7 @@ describe('verified attendance review HTTP integration', () => {
     const event = await fixture({ host: false });
     for (const body of [
       { target: 'event', rating: 6, body: 'Too high' },
+      { target: 'event', rating: 5, body: '😊😊' },
       { target: 'event', rating: 5, body: 'Good', userId: peer.id },
       { target: 'business', rating: 5, body: 'Good', organizationProfileId: business.id },
     ])

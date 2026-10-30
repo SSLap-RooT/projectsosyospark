@@ -4,7 +4,12 @@ export const reviewTargetSchema = z.enum(['event', 'business']);
 export const reviewInputSchema = z
   .object({
     rating: z.number().int().min(1).max(5),
-    body: z.string().trim().min(3).max(2000),
+    body: z
+      .string()
+      .trim()
+      .min(3)
+      .max(2000)
+      .refine((body) => Array.from(body).length >= 3, { message: 'TOO_SMALL' }),
   })
   .strict();
 export const createReviewSchema = reviewInputSchema.extend({ target: reviewTargetSchema }).strict();

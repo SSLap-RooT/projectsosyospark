@@ -27,6 +27,10 @@ describe('review contracts', () => {
       ).toBe(false);
     expect(reviewsQuerySchema.safeParse({ limit: 999 }).success).toBe(false);
   });
+  it('counts Unicode characters consistently with the database minimum', () => {
+    expect(reviewInputSchema.safeParse({ rating: 5, body: '😊😊' }).success).toBe(false);
+    expect(reviewInputSchema.safeParse({ rating: 5, body: '😊😊😊' }).success).toBe(true);
+  });
   it('routes review reports to the existing moderation actions', () => {
     expect(
       createModerationReportSchema.safeParse({

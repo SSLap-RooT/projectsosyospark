@@ -36,11 +36,12 @@ function ReviewForm({
   const id = useId();
   const [rating, setRating] = useState(review?.rating ?? 0);
   const [body, setBody] = useState(review?.body ?? '');
+  const bodyLength = Array.from(body.trim()).length;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || rating < 1 || body.trim().length < 3) return;
+    if (busy || rating < 1 || bodyLength < 3) return;
     setBusy(true);
     setError(false);
     try {
@@ -85,7 +86,7 @@ function ReviewForm({
         required
       />
       <div className="ss-btn-row">
-        <Button type="submit" loading={busy} disabled={rating < 1 || body.trim().length < 3}>
+        <Button type="submit" loading={busy} disabled={rating < 1 || bodyLength < 3}>
           {review ? t.update : t.save}
         </Button>
         {onCancel ? (

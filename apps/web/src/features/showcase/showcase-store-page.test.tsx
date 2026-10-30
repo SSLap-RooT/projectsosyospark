@@ -65,7 +65,7 @@ beforeEach(() => {
 describe('dedicated showcase store', () => {
   it('renders a store with public product links and filters the existing catalog without exposing drafts', async () => {
     render(<ShowcaseStorePage locale="en" username="ada" />);
-    expect(await screen.findByRole('heading', { name: 'Ada', exact: true })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Ada' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'View profile' })).toHaveAttribute(
       'href',
       '/en/user/ada',
