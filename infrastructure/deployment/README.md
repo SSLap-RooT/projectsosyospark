@@ -74,7 +74,10 @@ Systemd sandbox makes filesystem read-only except the staged app, local store an
 private tmp. config -> contracts -> database -> ui -> API -> Web builds are serial,
 under one global flock. UI/config/contracts are required runtime workspace packages,
 not unrelated rebuilds. Staging-only Next config injection sets cpus=1 and disables
-workerThreads. It fails if the expected config structure changes. No live config edit.
+workerThreads, and enables Next webpack memory optimizations to reduce duplicate
+compiler string/buffer retention under MemoryHigh. It fails if the expected config
+structure changes. No live config edit. Fonts are bundled with their license and
+loaded through next/font/local; production and CI require no font download.
 
 Validation checks API entrypoint, workspace exports, Next BUILD_ID/manifests/static
 and required-server-files entries, dependency directory, no secrets/external links,

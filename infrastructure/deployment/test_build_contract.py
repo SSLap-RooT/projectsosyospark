@@ -22,6 +22,7 @@ class BuildContractTests(unittest.TestCase):
             path.chmod(0o640)
             build_config.apply(path)
             self.assertEqual(path.read_text(), build_config.transformed(original))
+            self.assertIn('webpackMemoryOptimizations: true', path.read_text())
             self.assertEqual(path.stat().st_mode & 0o777, 0o640)
             for source in ('invalid', original * 2, path.read_text()):
                 path.write_text(source)

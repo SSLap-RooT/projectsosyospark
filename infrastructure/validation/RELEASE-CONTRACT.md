@@ -118,3 +118,7 @@ Font inputs are bundled in `apps/web/src/app/fonts` with their SIL license. The
 validator checks pinned SHA-256 hashes and rejects Google font imports before
 isolation. Production and CI use `next/font/local` with these identical bytes; no
 font transport hook or external font request is needed.
+
+The shared staged Next config enables `webpackMemoryOptimizations` alongside the
+existing single-worker settings. This reduces compiler memory retention; CPU,
+MemoryHigh/MemoryMax, heap, swap and runtime limits remain unchanged.
