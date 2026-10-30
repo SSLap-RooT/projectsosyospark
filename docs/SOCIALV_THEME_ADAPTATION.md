@@ -32,7 +32,9 @@ Mevcut sayfaların gerçek API, yetki, coğrafya, finans ve gizlilik işleyişi 
 - Profilde paylaşım kartı ve Güvenlik kısayolu yoktur. Üyelik tarihi ortadadır;
   rozetler solda mevcut hover/focus bilgilerini korur. Bilgi alanı daha kompakttır.
   Hakkında/Arkadaşlar altında varsa üç ürünlük Vitrin önizlemesi yer alır.
-- Vitrin ve ürün ayrıntıları temanın mağaza/katalog yüzeyleriyle düzenlenir.
+- Vitrine git bağlantısı TR/EN/DE dillerinde ayrı mağaza sayfasını açar: kapak,
+  satıcı kimliği, hakkında kartı, ürün araması ve katalog ızgarası. Profilin Vitrin
+  sekmesi de korunur. Ürün ayrıntıları temanın katalog yüzeyleriyle düzenlenir.
   Mevcut gerçek mesaj gönderme iletişimi, ürün durumları ve erişim kuralları korunur;
   alışveriş sepeti veya uydurma WhatsApp alıcısı eklenmez.
 - Etkinlik keşfi varsayılan olarak takvimle açılır; liste, katıldıklarım, bilet ve

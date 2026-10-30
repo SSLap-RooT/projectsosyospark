@@ -709,3 +709,99 @@ h4 {
 .profile .profile__tabs .ss-tabnav__item[aria-pressed='true'] {
   color: var(--ss-color-text-link);
 }
+
+.showcase-store {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+.showcase-store__header {
+  border: 1px solid var(--ss-color-border-subtle);
+  border-radius: 8px;
+  background: var(--ss-color-bg-surface);
+  box-shadow: var(--ss-shadow-xs);
+  overflow: hidden;
+}
+.showcase-store__cover {
+  height: 220px;
+  background: var(--ss-cover-brand);
+}
+.showcase-store__cover img {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+}
+.showcase-store__identity {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 24px;
+}
+.showcase-store__identity > .ss-avatar {
+  border: 5px solid var(--ss-color-bg-surface);
+  margin-top: -64px;
+  position: relative;
+}
+.showcase-store__identity h1 {
+  font-size: 26px;
+  overflow-wrap: anywhere;
+}
+.showcase-store__identity > .ss-btn-row {
+  margin-left: auto;
+}
+.showcase-store__location {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--ss-color-text-secondary);
+  font-size: 12px;
+}
+.showcase-store__layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.showcase-store__products {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+.showcase-store__bio {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-bottom: 16px;
+}
+.showcase-store__products .showcase-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 1199px) {
+  .showcase-store__layout {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+  .showcase-store__products .showcase-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767px) {
+  .showcase-store__cover {
+    height: 150px;
+  }
+  .showcase-store__identity {
+    padding: 20px;
+  }
+  .showcase-store__identity h1 {
+    font-size: 22px;
+  }
+  .showcase-store__identity > .ss-btn-row {
+    margin-left: 0;
+    width: 100%;
+  }
+  .showcase-store__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .showcase-store__products .showcase-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
