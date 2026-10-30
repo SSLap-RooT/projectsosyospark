@@ -140,8 +140,8 @@ Baseline capture reuses the held lock instead of taking it recursively.
 No production artifacts are built or overwritten. The unchanged build launcher
 rechecks RAM immediately before its own transient build service.
 
-Limits remain 2816 MiB available; CPUQuota 100%; MemoryHigh 1536 MiB;
-MemoryMax 2048 MiB; build swap 0; Node heap 1280 MiB; Nice 15; idle I/O;
+Limits require 2816 MiB available; CPUQuota 100%; MemoryHigh 1792 MiB;
+MemoryMax 2048 MiB; build swap 0; Node heap 1024 MiB; Nice 15; idle I/O;
 serial shared/API/Worker/Web builds; Next workers 1. The parent orchestrator is
 not given a build timeout that could kill it before application recovery finishes.
 

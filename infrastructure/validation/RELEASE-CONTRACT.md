@@ -121,4 +121,7 @@ font transport hook or external font request is needed.
 
 The shared staged Next config enables `webpackMemoryOptimizations` alongside the
 existing single-worker settings. This reduces compiler memory retention; CPU,
-MemoryHigh/MemoryMax, heap, swap and runtime limits remain unchanged.
+MemoryMax, swap and runtime limits remain unchanged. The build-only Node heap
+is 1024 MiB and MemoryHigh is 1792 MiB, leaving room for native buffers and parent
+processes before reclaim throttling inside the unchanged 2048 MiB hard cap. The
+preflight and CI build use this same heap limit.
