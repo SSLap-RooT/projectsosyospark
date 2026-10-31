@@ -4026,6 +4026,28 @@
   font-size: var(--ss-font-size-xs);
 }
 
+.dm-continue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--ss-color-border-subtle);
+  border-radius: var(--ss-radius-md);
+  background: var(--ss-color-bg-muted);
+}
+
+.dm-continue p {
+  margin: 0;
+  color: var(--ss-color-text);
+  font-size: var(--ss-font-size-sm);
+}
+
+.dm-continue .ss-button {
+  min-height: var(--ss-touch-min);
+}
+
 .irc__cooldown {
   font-size: var(--ss-font-size-sm);
   font-weight: var(--ss-font-weight-bold);
