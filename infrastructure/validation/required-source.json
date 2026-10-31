@@ -9,6 +9,8 @@
   "apps/web/package.json",
   "apps/web/scripts/public-edge-smoke.mjs",
   "apps/web/scripts/public-edge-smoke.test.mjs",
+  "apps/web/src/app/fonts/OFL.txt",
+  "apps/web/src/app/fonts/PlusJakartaSans-Variable.ttf",
   "apps/web/vitest.config.ts",
   "apps/web/vitest.setup.ts",
   "apps/worker/package.json",

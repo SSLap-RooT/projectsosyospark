@@ -6,7 +6,8 @@ import tempfile
 from diagnostics import Failure
 
 NEEDLE = 'const nextConfig: NextConfig = {'
-INJECTION = '\n  experimental: { cpus: 1, workerThreads: false },'
+# Keep the existing process/resource limits while avoiding compiler heap pressure.
+INJECTION = '\n  experimental: { cpus: 1, workerThreads: false, webpackMemoryOptimizations: true },'
 
 
 def transformed(source):

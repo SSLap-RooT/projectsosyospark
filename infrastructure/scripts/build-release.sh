@@ -40,7 +40,7 @@ systemd-run --quiet --wait --pipe --collect \
   --unit="sosyospark-build-$(basename "$(dirname "$APP")")" \
   --property=User=sosyospark --property=Group=sosyospark \
   --property="WorkingDirectory=$APP" --property=CPUQuota=100% \
-  --property=MemoryHigh=1536M --property=MemoryMax=2048M \
+  --property=MemoryHigh=1792M --property=MemoryMax=2048M \
   --property=MemorySwapMax=0 --property=OOMPolicy=kill \
   --property=Nice=15 --property=IOSchedulingClass=idle \
   --property=KillMode=control-group --property=RuntimeMaxSec=3600 \
@@ -48,7 +48,7 @@ systemd-run --quiet --wait --pipe --collect \
   --property=PrivateTmp=true --property=NoNewPrivileges=true \
   --property="ReadWritePaths=$APP /opt/sosyospark/.local/share/pnpm/store" \
   --setenv=COREPACK_ENABLE_NETWORK=0 --setenv=COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
-  --setenv=NODE_OPTIONS=--max-old-space-size=1280 \
+  --setenv=NODE_OPTIONS=--max-old-space-size=1024 \
   --setenv=NEXT_TELEMETRY_DISABLED=1 --setenv=CI=1 \
   /usr/bin/bash "$HERE/../deployment/build-staged.sh" "$APP"
 python3 "$HERE/../deployment/release.py" seal "$APP" --execute

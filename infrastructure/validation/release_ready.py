@@ -383,7 +383,7 @@ def main():
             (tools / 'pnpm').chmod(0o755)
             (tools / 'node').touch()
             DIAGNOSTICS.enter('setup.fonts')
-            font_inputs.prepare(tools)
+            font_inputs.prepare(tools, workspace)
             shutil.copyfile(tools / 'font-inputs.json', report / 'font-inputs.json')
             pid = setup_services(socket_dir, token, containers)
             DIAGNOSTICS.enter('portable')

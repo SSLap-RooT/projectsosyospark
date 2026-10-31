@@ -155,9 +155,8 @@ def main():
     # Exactly the staged-build transformation, after checking unmodified source format.
     step('ATOMIC_BUILD_CONFIG', ['/usr/bin/python3', '-B',
                                 str(ROOT / 'infrastructure/deployment/build_config.py')], env)
-    # Only sanitized fixture env exists here. Pass the real-font transport hook
-    # through Turbo without changing production env or the application source.
-    build_env = dict(env, NEXT_FONT_GOOGLE_MOCKED_RESPONSES='/tools/font-responses.cjs')
+    # The exact bundled font is checked before isolation; no network or font hook.
+    build_env = dict(env, NODE_OPTIONS='--max-old-space-size=1024')
     step('BUILD', ['pnpm', 'build', '--concurrency=1', '--env-mode=loose'], build_env)
     step('AUTH_RUNTIME_BINDING', ['node',
                                  str(ROOT / 'infrastructure/deployment/auth-runtime-bind.mjs'),

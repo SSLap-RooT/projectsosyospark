@@ -152,9 +152,9 @@ class BuildIsolationTests(unittest.TestCase):
         launcher = (here.parent / 'scripts/build-release.sh').read_text()
         helper = (here / 'build-staged.sh').read_text()
         install = (here / 'offline-install.sh').read_text()
-        for token in ('CPUQuota=100%', 'MemoryHigh=1536M', 'MemoryMax=2048M',
+        for token in ('CPUQuota=100%', 'MemoryHigh=1792M', 'MemoryMax=2048M',
                       'MemorySwapMax=0', 'ProtectSystem=strict', 'ProtectHome=true',
-                      'NODE_OPTIONS=--max-old-space-size=1280',
+                      'NODE_OPTIONS=--max-old-space-size=1024',
                       'ReadWritePaths=$APP /opt/sosyospark/.local/share/pnpm/store'):
             self.assertIn(token, launcher)
         for token in ('--offline --frozen-lockfile --ignore-scripts', '--package-import-method=copy'):

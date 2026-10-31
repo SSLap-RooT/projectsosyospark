@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Plus_Jakarta_Sans } from 'next/font/google';
+import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
 import { RegisterServiceWorker } from '../features/pwa/register-sw';
 import { ThemeProvider } from '../features/theme/theme-provider';
@@ -9,13 +9,13 @@ import { CookieConsent } from '../features/legal/cookie-consent';
 import './globals.css';
 
 /*
- * `latin-ext` is required: Turkish is the primary locale and needs İ, ı, ş, ğ.
- * Self-hosted through next/font so the design system font actually loads
- * instead of silently falling back to whatever the device happens to have.
+ * The bundled variable font includes Turkish glyphs and all existing weights.
+ * Both production and CI build from these same bytes without a network fetch.
  */
-const jakarta = Plus_Jakarta_Sans({
-  subsets: ['latin', 'latin-ext'],
-  weight: ['400', '500', '600', '700', '800'],
+const jakarta = localFont({
+  src: './fonts/PlusJakartaSans-Variable.ttf',
+  weight: '400 800',
+  style: 'normal',
   display: 'swap',
   variable: '--ss-font-jakarta',
 });

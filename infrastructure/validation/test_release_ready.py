@@ -269,7 +269,7 @@ class RunnerTests(unittest.TestCase):
                             modules={'test_fixture': 1}, test_ids=['test_fixture.one'])) + '\n')
                     return subprocess.CompletedProcess(args, int(failure == name))
 
-                def fonts(tools):
+                def fonts(tools, source):
                     (tools / 'font-inputs.json').write_text('{}')
 
                 old_umask = runner.os.umask(0o077)
@@ -366,30 +366,55 @@ class RunnerTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'SOURCE_CHANGED_DURING_VALIDATION'):
                     runner.assert_source_unchanged(source, {})
 
-    def test_font_inputs_preserve_real_bytes_and_reject_unknown_requests(self):
+    def test_bundled_font_inputs_match_production_bytes_without_transport_hook(self):
         font = runner.font_inputs
-        url = 'https://fonts.gstatic.com/s/plusjakartasans/v1/fixture.woff2'
-        css = '/* latin */\n/* latin-ext */\n@font-face { src: url(' + url + '); }'
+        source = Path(__file__).resolve().parents[2]
         with tempfile.TemporaryDirectory() as temporary:
             tools = Path(temporary)
-            with patch.object(font, 'fetch', side_effect=[css.encode(), b'wOF2fixture']):
-                font.prepare(tools)
-            files = list(tools.glob('*.woff2'))
-            self.assertEqual(len(files), 1)
-            self.assertEqual(files[0].read_bytes(), b'wOF2fixture')
-            response = (tools / 'font-responses.cjs').read_text()
-            mapping = json.loads(response.removeprefix('module.exports = ').removesuffix(';\n'))
-            self.assertEqual(list(mapping), [font.CSS_URL])
-            self.assertIn('/tools/' + files[0].name, mapping[font.CSS_URL])
-            with patch.object(font, 'fetch', side_effect=[css.encode(), b'not-a-font']):
-                with self.assertRaisesRegex(ValueError, 'FONT_BINARY_REJECTED'):
-                    font.prepare(tools)
-        for url in ('http://fonts.gstatic.com/file.woff2', 'https://example.org/file.woff2',
-                    'https://fonts.gstatic.com@127.0.0.1/file.woff2'):
-            with self.assertRaisesRegex(ValueError, 'FONT_URL_REJECTED'):
-                font.fetch(url)
-        with self.assertRaisesRegex(ValueError, 'FONT_REDIRECT_REJECTED'):
-            font.NoRedirect().redirect_request()
+            font.prepare(tools, source)
+            self.assertEqual(json.loads((tools / 'font-inputs.json').read_text()), font.FILES)
+            self.assertEqual([p.name for p in tools.iterdir()], ['font-inputs.json'])
+
+    def test_bundled_font_inputs_reject_missing_changed_or_symlinked_assets(self):
+        font = runner.font_inputs
+        original = Path(__file__).resolve().parents[2]
+        for name in font.FILES:
+            for failure in ('missing', 'changed', 'symlink'):
+                with self.subTest(name=name, failure=failure), tempfile.TemporaryDirectory() as temporary:
+                    source = Path(temporary) / 'source'
+                    tools = Path(temporary) / 'tools'
+                    tools.mkdir()
+                    for asset in font.FILES:
+                        path = source / asset
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_bytes((original / asset).read_bytes())
+                    path = source / name
+                    if failure == 'changed':
+                        path.write_bytes(path.read_bytes() + b'changed')
+                    else:
+                        path.unlink()
+                        if failure == 'symlink':
+                            path.symlink_to(original / name)
+                    with self.assertRaisesRegex(ValueError, 'FONT_INPUT_'):
+                        font.prepare(tools, source)
+                    self.assertFalse((tools / 'font-inputs.json').exists())
+
+    def test_font_inputs_reject_reintroduced_google_download(self):
+        font = runner.font_inputs
+        original = Path(__file__).resolve().parents[2]
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / 'source'
+            tools = Path(temporary) / 'tools'
+            tools.mkdir()
+            for asset in font.FILES:
+                path = source / asset
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes((original / asset).read_bytes())
+            (source / 'apps/web/src/app/layout.tsx').write_text(
+                "import { Plus_Jakarta_Sans } from 'next/font/google';")
+            with self.assertRaisesRegex(ValueError, 'FONT_NETWORK_IMPORT_REJECTED'):
+                font.prepare(tools, source)
+            self.assertFalse((tools / 'font-inputs.json').exists())
 
     def test_sandbox_exposes_only_disposable_writes(self):
         args = runner.sandbox(Path('/fixture/work'), Path('/fixture/tools'),
