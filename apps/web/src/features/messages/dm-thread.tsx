@@ -15,14 +15,20 @@ import {
 } from '../chat/chat-safety';
 import { useChatCooldownRemaining } from '../chat/use-chat-cooldown';
 import { EmptyBlock, InlineAlert, Note, Panel, RowSkeleton, UserAvatar } from '../../components/ui';
-import { authPath, publicUserPath } from '../auth/routes';
+import { authPath, conversationPath, publicUserPath } from '../auth/routes';
 import type { Locale } from '../locale';
 import {
   createEventConversationMessageReport,
   createEventConversationPeerReport,
 } from '../moderation/moderation-api';
 import { ReportDialog } from '../moderation/report-dialog';
-import { fetchConversation, fetchDmMessages, markConversationRead, sendDmMessage } from './dm-api';
+import {
+  fetchConversation,
+  fetchDmMessages,
+  markConversationRead,
+  openConversation,
+  sendDmMessage,
+} from './dm-api';
 import { acquireRealtimeStream } from './realtime-stream';
 import { messengerCopy } from './messenger-copy';
 
@@ -41,6 +47,10 @@ const copy = {
     eventEmpty:
       'Henüz mesaj yok. Buluşma yeri veya etkinlikle ilgili bir detayı organizatöre sorabilirsin.',
     eventUnavailable: 'Bu etkinlik sohbetinde artık yeni mesaj gönderemezsin.',
+    eventClosed: 'Etkinlik sona erdiği için bu sohbet kapandı.',
+    continueInDm: 'Normal sohbette devam et',
+    dmOpened: 'Normal sohbet açıldı, buradan yazabilirsin.',
+    dmFailed: 'Normal sohbet açılamadı.',
     actions: 'Sohbet işlemleri',
     messageActions: 'Mesaj işlemleri',
     reportUser: 'Kullanıcıyı Şikayet Et',
@@ -60,6 +70,10 @@ const copy = {
     eventTitle: 'Event Chat',
     eventEmpty: 'No messages yet. Ask the organizer about the meeting point or event details.',
     eventUnavailable: 'You can no longer send new messages in this event chat.',
+    eventClosed: 'This chat closed when the event ended.',
+    continueInDm: 'Continue in a direct chat',
+    dmOpened: 'Direct chat opened, you can write there.',
+    dmFailed: 'The direct chat could not be opened.',
     actions: 'Chat actions',
     messageActions: 'Message actions',
     reportUser: 'Report User',
@@ -81,6 +95,10 @@ const copy = {
       'Noch keine Nachrichten. Frage den Organisator nach dem Treffpunkt oder Veranstaltungsdetails.',
     eventUnavailable:
       'Du kannst in diesem Veranstaltungs-Chat keine neuen Nachrichten mehr senden.',
+    eventClosed: 'Dieser Chat wurde mit dem Ende der Veranstaltung geschlossen.',
+    continueInDm: 'Im Direktchat fortsetzen',
+    dmOpened: 'Direktchat geöffnet, du kannst dort schreiben.',
+    dmFailed: 'Der Direktchat konnte nicht geöffnet werden.',
     actions: 'Chat-Aktionen',
     messageActions: 'Nachrichtenaktionen',
     reportUser: 'Benutzer melden',
@@ -137,6 +155,9 @@ export function DmThread({
   const composerId = useId();
   const embeddedForEvent = Boolean(eventTitle);
   const [conversation, setConversation] = useState<DmConversation | null>(null);
+  // The thread can move to a direct chat when an event chat closes; every fetch
+  // below follows this id, not the (unchanged) prop.
+  const [threadId, setThreadId] = useState(publicId);
   const [items, setItems] = useState<DmMessage[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -162,6 +183,7 @@ export function DmThread({
     kind: 'peer' | 'message';
     publicId: string;
   } | null>(null);
+  const [openingDm, setOpeningDm] = useState(false);
 
   const load = useCallback(async () => {
     const generation = ++requestRef.current;
@@ -170,8 +192,8 @@ export function DmThread({
     const newest = baseline.at(-1)?.publicId;
     try {
       const [thread, initial] = await Promise.all([
-        fetchConversation(publicId),
-        fetchDmMessages(publicId),
+        fetchConversation(threadId),
+        fetchDmMessages(threadId),
       ]);
       let page = initial;
       let fresh = page.messages;
@@ -182,7 +204,7 @@ export function DmThread({
         (fresh.length < baseline.length ||
           (newest && !fresh.some((item) => item.publicId === newest)))
       ) {
-        page = await fetchDmMessages(publicId, page.nextCursor);
+        page = await fetchDmMessages(threadId, page.nextCursor);
         if (generation !== requestRef.current) return;
         fresh = [...page.messages, ...fresh];
       }
@@ -216,7 +238,7 @@ export function DmThread({
     } catch {
       if (generation === requestRef.current) setError(t.error);
     }
-  }, [publicId, t.error]);
+  }, [threadId, t.error]);
 
   // iOS keeps the layout viewport behind the keyboard. Size only the mobile
   // full-screen thread to its visible viewport, without changing desktop panels.
@@ -268,7 +290,7 @@ export function DmThread({
     if (!latest || readMarker.current === latest.publicId) return;
     readPending.current = true;
     try {
-      await markConversationRead(publicId, latest.publicId);
+      await markConversationRead(threadId, latest.publicId);
       readMarker.current = latest.publicId;
     } catch {
       /* Retry on the next visibility, focus, scroll or connection event. */
@@ -280,7 +302,7 @@ export function DmThread({
       )
         void markVisible();
     }
-  }, [publicId]);
+  }, [threadId]);
 
   useEffect(() => {
     const node = scroller.current;
@@ -321,7 +343,7 @@ export function DmThread({
           conversationPublicId?: string;
           message?: DmMessage;
         };
-        if (data.conversationPublicId !== publicId || !data.message) return;
+        if (data.conversationPublicId !== threadId || !data.message) return;
         const message = dmMessageSchema.parse(data.message);
         setItems((current) => {
           const next = current.some((item) => item.publicId === message.publicId)
@@ -337,7 +359,7 @@ export function DmThread({
     stream.addEventListener('message.created', onCreated);
     const refresh = (event: Event) => {
       try {
-        if (JSON.parse(String((event as MessageEvent).data)).conversationPublicId === publicId)
+        if (JSON.parse(String((event as MessageEvent).data)).conversationPublicId === threadId)
           void load();
       } catch {
         void load();
@@ -347,7 +369,7 @@ export function DmThread({
     stream.addEventListener('message.read', (event: Event) => {
       try {
         const data = JSON.parse(String((event as MessageEvent).data));
-        if (data.conversationPublicId !== publicId) return;
+        if (data.conversationPublicId !== threadId) return;
         const boundary = itemsRef.current.findIndex(
           (item) => item.publicId === data.messagePublicId,
         );
@@ -376,14 +398,14 @@ export function DmThread({
       void markVisible();
     });
     return () => stream.close();
-  }, [load, publicId, markVisible]);
+  }, [load, threadId, markVisible]);
 
   async function loadHistory() {
     if (!cursorRef.current || loadingHistory) return;
     const generation = requestRef.current;
     setLoadingHistory(true);
     try {
-      const page = await fetchDmMessages(publicId, cursorRef.current);
+      const page = await fetchDmMessages(threadId, cursorRef.current);
       if (generation !== requestRef.current) return;
       const node = scroller.current;
       if (node) scrollRestore.current = { height: node.scrollHeight, top: node.scrollTop };
@@ -404,6 +426,34 @@ export function DmThread({
     composerRef.current?.focus({ preventScroll: true });
   }
 
+  // Event chats are closed for good once the event ends. Without this the only
+  // way to keep talking was hunting the peer's profile for the message button.
+  async function continueInDirectChat() {
+    if (openingDm || !conversation) return;
+    setOpeningDm(true);
+    setNotice(null);
+    try {
+      const direct = await openConversation(conversation.peer.username);
+      if (dock) {
+        window.location.assign(conversationPath(locale, direct.publicId));
+        return;
+      }
+      setItems([]);
+      setCursor(null);
+      cursorRef.current = null;
+      itemsRef.current = [];
+      setConversation(direct);
+      // Changing the thread id re-runs the loader, which fetches the DM history.
+      setThreadId(direct.publicId);
+      setNotice(t.dmOpened);
+      focusComposer();
+    } catch {
+      setNotice(t.dmFailed);
+    } finally {
+      setOpeningDm(false);
+    }
+  }
+
   async function submitMessage() {
     if (!conversation?.canSend || sendingRef.current || !body.trim()) return;
     const left = clientChatCooldownRemaining();
@@ -416,7 +466,7 @@ export function DmThread({
     setError(null);
     setNotice(null);
     try {
-      const message = await sendDmMessage(publicId, body);
+      const message = await sendDmMessage(threadId, body);
       atBottom.current = true;
       startClientChatCooldown(CHAT_COOLDOWN_SECONDS);
       setItems((current) =>
@@ -425,7 +475,7 @@ export function DmThread({
           : [...current, message],
       );
       setBody('');
-      void fetchConversation(publicId)
+      void fetchConversation(threadId)
         .then(setConversation)
         .catch(() => undefined);
     } catch (caught) {
@@ -439,7 +489,7 @@ export function DmThread({
             : chatSafetyMessage(locale, caught.code, caught.retryAfterSeconds),
         );
         if (embeddedForEvent && caught.code === 'EVENT_DM_NOT_ALLOWED') {
-          void fetchConversation(publicId)
+          void fetchConversation(threadId)
             .then(setConversation)
             .catch(() => undefined);
         }
@@ -482,9 +532,13 @@ export function DmThread({
     );
   }
 
+  // After "continue in direct chat" the panel keeps its event chrome, but the
+  // thread is a plain DM: the event read-only banner no longer applies.
+  const onEventThread = embeddedForEvent && conversation.context?.type === 'event';
   const reason =
-    readOnlyMessage ?? (conversation.cannotSendReason ? t[conversation.cannotSendReason] : null);
-  const canReportFromEventChat = embeddedForEvent && conversation.context?.type === 'event';
+    (onEventThread ? readOnlyMessage : null) ??
+    (conversation.cannotSendReason ? t[conversation.cannotSendReason] : null);
+  const canReportFromEventChat = onEventThread;
 
   return (
     <div
@@ -530,7 +584,10 @@ export function DmThread({
             <details className="event-chat-actions">
               <summary aria-label={t.actions}>…</summary>
               <div className="event-chat-actions__menu">
-                <button type="button" onClick={() => setReportTarget({ kind: 'peer', publicId })}>
+                <button
+                  type="button"
+                  onClick={() => setReportTarget({ kind: 'peer', publicId: threadId })}
+                >
                   {t.reportUser}
                 </button>
               </div>
@@ -640,8 +697,21 @@ export function DmThread({
         </button>
       ) : null}
       {reason ? <Note>{reason}</Note> : null}
+      {embeddedForEvent && conversation.context?.type === 'event' && !conversation.canSend ? (
+        <div className="dm-continue">
+          <p>{t.eventClosed}</p>
+          <button
+            type="button"
+            className="ss-button ss-button--primary ss-button--sm"
+            disabled={openingDm}
+            onClick={() => void continueInDirectChat()}
+          >
+            {openingDm ? mt.loading : t.continueInDm}
+          </button>
+        </div>
+      ) : null}
       {notice ? <p className="dm-composer__notice">{notice}</p> : null}
-      {readOnlyMessage ? null : (
+      {onEventThread && readOnlyMessage ? null : (
         <form
           className="dm-composer"
           onSubmit={(event) => {
@@ -690,8 +760,8 @@ export function DmThread({
           successMessage={t.reportSuccess}
           onSubmitReport={(input) =>
             reportTarget.kind === 'peer'
-              ? createEventConversationPeerReport(publicId, input)
-              : createEventConversationMessageReport(publicId, reportTarget.publicId, input)
+              ? createEventConversationPeerReport(threadId, input)
+              : createEventConversationMessageReport(threadId, reportTarget.publicId, input)
           }
         />
       ) : null}

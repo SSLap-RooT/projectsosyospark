@@ -9,6 +9,7 @@ vi.mock('./dm-api', () => ({
   fetchConversation: vi.fn(),
   fetchDmMessages: vi.fn(),
   markConversationRead: vi.fn(),
+  openConversation: vi.fn(),
   sendDmMessage: vi.fn(),
 }));
 vi.mock('../chat/chat-rules-hint', () => ({ ChatRulesHint: () => null }));
@@ -205,5 +206,41 @@ describe('DM thread', () => {
       'Mesaj 1',
       'Mesaj 2',
     ]);
+  });
+
+  it('offers a direct chat from a closed event thread and keeps writing there', async () => {
+    const closedEvent: DmConversation = {
+      ...conversation,
+      context: { type: 'event', eventId: '00000000-0000-4000-8000-0000000000ff' },
+      canSend: false,
+      cannotSendReason: 'unavailable',
+    };
+    const directId = '00000000-0000-4000-8000-000000000002';
+    const direct: DmConversation = { ...conversation, publicId: directId };
+    vi.mocked(api.fetchConversation).mockImplementation(async (conversationId) =>
+      conversationId === directId ? direct : closedEvent,
+    );
+    vi.mocked(api.openConversation).mockResolvedValue(direct);
+
+    render(<DmThread locale="tr" publicId={id} eventTitle="Etkinlik" />);
+    expect(await screen.findByText('Bu kişiye mesaj gönderilemiyor.')).toBeInTheDocument();
+    expect(screen.getByRole('textbox')).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Normal sohbette devam et' }));
+    await waitFor(() => expect(api.openConversation).toHaveBeenCalledWith('bob'));
+    await waitFor(() => expect(api.fetchDmMessages).toHaveBeenCalledWith(directId));
+    expect(await screen.findByRole('textbox')).toBeEnabled();
+  });
+
+  it('does not offer a direct chat on a thread that is still open', async () => {
+    vi.mocked(api.fetchConversation).mockResolvedValue({
+      ...conversation,
+      context: { type: 'event', eventId: '00000000-0000-4000-8000-0000000000ff' },
+    });
+    render(<DmThread locale="tr" publicId={id} eventTitle="Etkinlik" />);
+    await screen.findByRole('textbox');
+    expect(
+      screen.queryByRole('button', { name: 'Normal sohbette devam et' }),
+    ).not.toBeInTheDocument();
   });
 });
