@@ -47,7 +47,7 @@ export interface ShellNavItem {
   label: (messages: Messages) => string;
   routeKey?: AuthRouteKey;
   /** Only rendered when the viewer can actually reach the section. */
-  gate?: 'admin' | 'organizations' | 'auctions';
+  gate?: 'admin' | 'auctions';
 }
 
 /** The tab bar carries fewer destinations, so sidebar keys collapse onto it. */
@@ -109,13 +109,6 @@ export const secondaryNav: ShellNavItem[] = [
 ];
 
 export const manageNav: ShellNavItem[] = [
-  {
-    key: 'myOrganizations',
-    Icon: IconBuilding,
-    label: (m) => m.shell.myOrganizations,
-    routeKey: 'myOrganizations',
-    gate: 'organizations',
-  },
   {
     key: 'auctions',
     Icon: IconGavel,

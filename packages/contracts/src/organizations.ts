@@ -38,6 +38,13 @@ export const organizationDocumentStatusSchema = z.enum([
 
 export const organizationMembershipRoleSchema = z.enum(['owner', 'admin', 'staff']);
 
+/** Optional target for existing cover/gallery endpoints; omission preserves the primary profile. */
+export const organizationProfileTargetQuerySchema = z
+  .object({
+    profilePublicId: z.string().uuid().optional(),
+  })
+  .strict();
+
 export const organizationMembershipStatusSchema = z.enum([
   'pending',
   'active',

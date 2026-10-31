@@ -304,8 +304,12 @@ export async function publishOrganizationAnnouncement(
   ).announcement;
 }
 
-export async function fetchOrganizationPosts(slug: string) {
-  return feedResponseSchema.parse(await json(`/api/v1/organizations/${slug}/posts`)).posts;
+export async function fetchOrganizationPosts(slug: string, cursor?: string) {
+  const query = new URLSearchParams({ limit: '10' });
+  if (cursor) query.set('cursor', cursor);
+  return feedResponseSchema.parse(
+    await json(`/api/v1/organizations/${encodeURIComponent(slug)}/posts?${query}`),
+  );
 }
 
 export async function fetchManagedOrganizationPosts(publicId: string, cursor?: string) {
@@ -440,37 +444,64 @@ export async function fetchOrganizationGallery(slug: string) {
   ).images;
 }
 
-export async function fetchManagedGallery(publicId: string) {
+function profileTargetQuery(profilePublicId?: string) {
+  return profilePublicId ? `?${new URLSearchParams({ profilePublicId })}` : '';
+}
+
+export async function fetchManagedGallery(publicId: string, profilePublicId?: string) {
   return organizationGalleryResponseSchema.parse(
-    await json(`/api/v1/organizations/${publicId}/gallery/manage`),
+    await json(
+      `/api/v1/organizations/${publicId}/gallery/manage${profileTargetQuery(profilePublicId)}`,
+    ),
   ).images;
 }
 
-export async function uploadOrganizationCover(publicId: string, file: File) {
-  const response = await fetch(`/api/v1/organizations/${publicId}/cover`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': file.type, 'X-Upload-Filename': encodeURIComponent(file.name) },
-    body: file,
-  });
+export async function uploadOrganizationCover(
+  publicId: string,
+  file: File,
+  profilePublicId?: string,
+) {
+  const response = await fetch(
+    `/api/v1/organizations/${publicId}/cover${profileTargetQuery(profilePublicId)}`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': file.type, 'X-Upload-Filename': encodeURIComponent(file.name) },
+      body: file,
+    },
+  );
   if (!response.ok) throw await parseError(response);
   return organizationManageResponseSchema.parse(await response.json()).organization;
 }
 
-export async function uploadOrganizationGalleryImage(publicId: string, file: File) {
-  const response = await fetch(`/api/v1/organizations/${publicId}/gallery`, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': file.type, 'X-Upload-Filename': encodeURIComponent(file.name) },
-    body: file,
-  });
+export async function uploadOrganizationGalleryImage(
+  publicId: string,
+  file: File,
+  profilePublicId?: string,
+) {
+  const response = await fetch(
+    `/api/v1/organizations/${publicId}/gallery${profileTargetQuery(profilePublicId)}`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': file.type, 'X-Upload-Filename': encodeURIComponent(file.name) },
+      body: file,
+    },
+  );
   if (!response.ok) throw await parseError(response);
   return organizationGalleryResponseSchema.parse(await response.json()).images;
 }
 
-export async function deleteOrganizationGalleryImage(publicId: string, imagePublicId: string) {
+export async function deleteOrganizationGalleryImage(
+  publicId: string,
+  imagePublicId: string,
+  profilePublicId?: string,
+) {
   return organizationGalleryResponseSchema.parse(
-    await json(`/api/v1/organizations/${publicId}/gallery/${imagePublicId}`, { method: 'DELETE' }),
+    await json(
+      `/api/v1/organizations/${publicId}/gallery/${imagePublicId}${profileTargetQuery(profilePublicId)}`,
+      { method: 'DELETE' },
+    ),
   ).images;
 }
 

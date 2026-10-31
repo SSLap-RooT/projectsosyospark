@@ -29,7 +29,7 @@ export function SiteFooter() {
           </ul>
         </nav>
         <div className={styles.payment}>
-          <IyzicoPaymentBrand />
+          <IyzicoPaymentBrand compact />
         </div>
       </div>
     </footer>

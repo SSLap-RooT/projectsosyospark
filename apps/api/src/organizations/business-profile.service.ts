@@ -421,9 +421,13 @@ export class BusinessProfileService {
     return this.listGallery(profile.id, slug);
   }
 
-  async manageGallery(publicId: string, userId: string): Promise<OrganizationGalleryImage[]> {
-    const manage = await this.requireManager(publicId, userId);
-    return this.listGallery(manage.profileId, publicId, true);
+  async manageGallery(
+    publicId: string,
+    userId: string,
+    profilePublicId?: string,
+  ): Promise<OrganizationGalleryImage[]> {
+    const manage = await this.requireManager(publicId, userId, profilePublicId);
+    return this.listGallery(manage.profileId, publicId, true, profilePublicId);
   }
 
   async uploadGalleryImage(
@@ -431,8 +435,9 @@ export class BusinessProfileService {
     userId: string,
     body: Buffer,
     contentType: string | undefined,
+    profilePublicId?: string,
   ) {
-    const manage = await this.requireMutableManager(publicId, userId);
+    const manage = await this.requireMutableManager(publicId, userId, false, profilePublicId);
     const key = await this.putImage(publicId, body, contentType, 'gallery');
     const now = new Date().toISOString();
     await this.database.sql`
@@ -441,11 +446,16 @@ export class BusinessProfileService {
       )
       values (${manage.profileId}, ${key}, 0, ${userId}, ${now}, ${now})
     `;
-    return this.listGallery(manage.profileId, publicId, true);
+    return this.listGallery(manage.profileId, publicId, true, profilePublicId);
   }
 
-  async deleteGalleryImage(publicId: string, userId: string, imagePublicId: string) {
-    const manage = await this.requireMutableManager(publicId, userId);
+  async deleteGalleryImage(
+    publicId: string,
+    userId: string,
+    imagePublicId: string,
+    profilePublicId?: string,
+  ) {
+    const manage = await this.requireMutableManager(publicId, userId, false, profilePublicId);
     const rows = await this.database.sql<{ storage_key: string }[]>`
       delete from organization_gallery_images
       where public_id = ${imagePublicId} and organization_profile_id = ${manage.profileId}
@@ -453,7 +463,7 @@ export class BusinessProfileService {
     `;
     if (!rows[0]) throw businessError('GALLERY_IMAGE_NOT_FOUND', HttpStatus.NOT_FOUND);
     await this.storage.deleteObject(rows[0].storage_key).catch(() => undefined);
-    return this.listGallery(manage.profileId, publicId, true);
+    return this.listGallery(manage.profileId, publicId, true, profilePublicId);
   }
 
   async galleryImageContent(scope: ViewerScope, slug: string, imagePublicId: string) {
@@ -467,8 +477,13 @@ export class BusinessProfileService {
     return this.storage.getObject(rows[0].storage_key);
   }
 
-  async managedGalleryImageContent(publicId: string, userId: string, imagePublicId: string) {
-    const manage = await this.requireManager(publicId, userId);
+  async managedGalleryImageContent(
+    publicId: string,
+    userId: string,
+    imagePublicId: string,
+    profilePublicId?: string,
+  ) {
+    const manage = await this.requireManager(publicId, userId, profilePublicId);
     const [image] = await this.database.sql<{ storage_key: string }[]>`
       select storage_key from organization_gallery_images
       where public_id = ${imagePublicId} and organization_profile_id = ${manage.profileId}
@@ -479,7 +494,7 @@ export class BusinessProfileService {
   }
 
   async managedCover(publicId: string, userId: string, profilePublicId: string) {
-    const manage = await this.requireManager(publicId, userId);
+    const manage = await this.requireManager(publicId, userId, profilePublicId);
     const [profile] = await this.database.sql<{ cover_key: string | null }[]>`
       select cover_key from organization_profiles
       where public_id = ${profilePublicId} and organization_id = ${manage.organizationId}
@@ -508,8 +523,9 @@ export class BusinessProfileService {
     userId: string,
     body: Buffer,
     contentType: string | undefined,
+    profilePublicId?: string,
   ) {
-    const manage = await this.requireMutableManager(publicId, userId);
+    const manage = await this.requireMutableManager(publicId, userId, false, profilePublicId);
     const key = await this.putImage(publicId, body, contentType, 'cover');
     const previous = (
       await this.database.sql<{ cover_key: string | null }[]>`
@@ -613,7 +629,12 @@ export class BusinessProfileService {
       }));
   }
 
-  private async listGallery(profileId: string, slugOrPublicId: string, managed = false) {
+  private async listGallery(
+    profileId: string,
+    slugOrPublicId: string,
+    managed = false,
+    profilePublicId?: string,
+  ) {
     const rows = await this.database.sql<
       { public_id: string; alt_text: string | null; position: number }[]
     >`
@@ -624,7 +645,7 @@ export class BusinessProfileService {
     `;
     return rows.map((row) => ({
       publicId: row.public_id,
-      imageUrl: `/api/v1/organizations/${slugOrPublicId}/gallery/${row.public_id}${managed ? '/manage' : ''}`,
+      imageUrl: `/api/v1/organizations/${slugOrPublicId}/gallery/${row.public_id}${managed ? '/manage' : ''}${managed && profilePublicId ? `?${new URLSearchParams({ profilePublicId })}` : ''}`,
       altText: row.alt_text,
       position: row.position,
     }));
@@ -692,9 +713,12 @@ export class BusinessProfileService {
     return this.requirePublicProfile(scope, slug);
   }
 
-  private async requireManager(publicId: string, userId: string) {
+  private async requireManager(publicId: string, userId: string, profilePublicId?: string) {
     const manage = await this.organizations.manage(publicId, userId);
-    const profile = manage.profiles[0];
+    const profile =
+      profilePublicId !== undefined
+        ? manage.profiles.find((entry) => entry.publicId === profilePublicId)
+        : manage.profiles[0];
     if (!profile || !canManageOrganization(profile.viewerRole)) {
       throw businessError('ORGANIZATION_NOT_FOUND', HttpStatus.NOT_FOUND);
     }
@@ -703,6 +727,7 @@ export class BusinessProfileService {
       from organization_profiles op
       join organizations o on o.id = op.organization_id
       where o.public_id = ${publicId}
+        and (${profilePublicId ?? null}::uuid is null or op.public_id = ${profilePublicId ?? null})
       order by op.created_at asc
       limit 1
     `;
@@ -711,16 +736,22 @@ export class BusinessProfileService {
       profileId: rows[0].id,
       organizationId: rows[0].organization_id,
       slug: rows[0].slug,
+      profileStatus: profile.status,
       manage,
     };
   }
 
-  private async requireMutableManager(publicId: string, userId: string, businessOnly = false) {
+  private async requireMutableManager(
+    publicId: string,
+    userId: string,
+    businessOnly = false,
+    profilePublicId?: string,
+  ) {
     await this.moderation.assertMutationAllowed(userId, 'organization_actions');
     const result = businessOnly
       ? await this.requireBusinessManager(publicId, userId)
-      : await this.requireManager(publicId, userId);
-    if (result.manage.status !== 'active' || result.manage.profiles[0]?.status !== 'active') {
+      : await this.requireManager(publicId, userId, profilePublicId);
+    if (result.manage.status !== 'active' || result.profileStatus !== 'active') {
       throw businessError('ORGANIZATION_NOT_ACTIVE', HttpStatus.FORBIDDEN);
     }
     return result;

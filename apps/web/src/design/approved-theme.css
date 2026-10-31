@@ -301,6 +301,9 @@ h4 {
   min-height: 108px;
   text-align: left;
   align-content: start;
+  color: var(--ss-color-text);
+  background: var(--ss-color-bg-surface);
+  border: 1px solid color-mix(in srgb, var(--ss-color-text) 28%, var(--ss-color-bg-surface));
 }
 .event-cal__num {
   display: inline-flex;
@@ -312,7 +315,44 @@ h4 {
   padding: 3px 7px;
   margin-bottom: 8px;
   background: var(--ss-color-bg-muted);
-  font-size: 12px;
+  color: var(--ss-color-text);
+  border: 1px solid var(--ss-color-border-subtle);
+  font-size: 14px;
+  font-weight: 700;
+  align-self: start;
+}
+.event-cal__grid {
+  background: var(--ss-color-bg-muted);
+}
+.event-cal__dow {
+  color: var(--ss-color-text);
+  font-weight: 700;
+}
+.event-cal__strip-day {
+  color: var(--ss-color-text);
+  font-size: 15px;
+  font-weight: 600;
+}
+.event-cal__strip-day.is-active,
+.event-cal__count {
+  color: var(--ss-color-primary-fg);
+}
+.event-cal__day.is-muted {
+  opacity: 1;
+  background: var(--ss-color-bg-muted);
+}
+.event-cal__day.is-muted .event-cal__num {
+  color: var(--ss-color-text-secondary);
+}
+.event-cal__day.is-active .event-cal__num {
+  background: #f4f9ff;
+  color: #10344b;
+  border-color: #f4f9ff;
+}
+.event-cal__day:focus-visible,
+.event-cal__strip-day:focus-visible {
+  outline: 2px solid var(--ss-color-brand-500);
+  outline-offset: 2px;
 }
 .event-cal__pills {
   margin-top: 5px;
@@ -514,7 +554,7 @@ h4 {
     min-height: 24px;
     padding: 2px 5px;
     margin-bottom: 7px;
-    font-size: 10px;
+    font-size: 12px;
   }
   .event-cal__pill {
     font-size: 8px;

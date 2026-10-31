@@ -966,8 +966,27 @@ export class PostsRepository {
       : undefined;
     const filters = [
       eq(posts.authorUserId, params.authorUserId),
-      sql`${posts.groupId} IS NULL`,
       sql`${posts.organizationId} IS NULL`,
+      // Group content on a person's profile requires active membership of the
+      // viewer, an active group and its regional scope. No author/admin bypass.
+      // Existing audience, interest and block checks remain mandatory below.
+      or(
+        isNull(posts.groupId),
+        sql`EXISTS (
+          SELECT 1 FROM ${groups}
+          INNER JOIN ${groupMemberships}
+            ON ${groupMemberships.groupId} = ${groups.id}
+          WHERE ${groups.id} = ${posts.groupId}
+            AND ${groups.status} = 'active'
+            AND ${groupMemberships.userId} = ${params.scope.userId}
+            AND ${groupMemberships.status} = 'active'
+            AND ${groups.provinceId} = ${params.scope.provinceId}
+            AND (
+              ${groups.scope} = 'province'
+              OR (${groups.scope} = 'district' AND ${groups.districtId} = ${params.scope.districtId})
+            )
+        )`,
+      ),
       this.visibleWhere(params.scope, 'read'),
     ];
     const where = cursorWhere ? and(...filters, cursorWhere) : and(...filters);

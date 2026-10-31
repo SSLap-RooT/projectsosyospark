@@ -22,3 +22,14 @@
   height: auto;
   object-fit: contain;
 }
+
+.compact {
+  min-height: 1.125rem;
+  padding: 0.125rem 0.25rem;
+  border: 0;
+  background: transparent;
+}
+
+.compact .logo {
+  width: 214.5px;
+}

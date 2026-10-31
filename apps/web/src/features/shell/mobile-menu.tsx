@@ -18,18 +18,21 @@ export function MobileMenu({
   messages,
   active,
   isAdmin,
+  canAccessAuctions,
 }: {
   locale: Locale;
   messages: Messages;
   active: ShellNavKey;
   isAdmin: boolean;
+  canAccessAuctions: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const t = copy[locale];
   const items = [...primaryNav, ...secondaryNav, ...manageNav].filter(
     (item) =>
       ['groups', 'organizations', 'campaigns', 'myShowcase', 'settings'].includes(item.key) ||
-      (item.key === 'admin' && isAdmin),
+      (item.key === 'admin' && isAdmin) ||
+      (item.key === 'auctions' && canAccessAuctions),
   );
 
   useEffect(() => {

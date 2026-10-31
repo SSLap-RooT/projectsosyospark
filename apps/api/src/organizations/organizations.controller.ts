@@ -29,6 +29,7 @@ import {
   organizationMembersResponseSchema,
   organizationMineResponseSchema,
   organizationOkResponseSchema,
+  organizationProfileTargetQuerySchema,
   organizationProfileResponseSchema,
   organizationsCursorQuerySchema,
   organizationsResponseSchema,
@@ -263,12 +264,17 @@ export class OrganizationsController {
   @UseGuards(SessionGuard)
   async manageGallery(
     @Param('publicId') publicId: string,
+    @Query(new ZodValidationPipe(organizationProfileTargetQuerySchema)) query: unknown,
     @CurrentAuth() auth: { user: { id: string } },
     @Res({ passthrough: true }) res: Response,
   ) {
     setNoStore(res);
     return organizationGalleryResponseSchema.parse({
-      images: await this.business.manageGallery(publicId, auth.user.id),
+      images: await this.business.manageGallery(
+        publicId,
+        auth.user.id,
+        organizationProfileTargetQuerySchema.parse(query).profilePublicId,
+      ),
     });
   }
 
@@ -816,6 +822,7 @@ export class OrganizationsController {
   @UseGuards(OriginGuard, SessionGuard)
   async uploadGallery(
     @Param('publicId') publicId: string,
+    @Query(new ZodValidationPipe(organizationProfileTargetQuerySchema)) query: unknown,
     @Req() req: Request,
     @CurrentAuth() auth: { user: { id: string } },
     @Res({ passthrough: true }) res: Response,
@@ -828,6 +835,7 @@ export class OrganizationsController {
         auth.user.id,
         body,
         req.header('content-type'),
+        organizationProfileTargetQuerySchema.parse(query).profilePublicId,
       ),
     });
   }
@@ -836,13 +844,19 @@ export class OrganizationsController {
   @UseGuards(OriginGuard, SessionGuard)
   async deleteGallery(
     @Param('publicId') publicId: string,
+    @Query(new ZodValidationPipe(organizationProfileTargetQuerySchema)) query: unknown,
     @Param('imagePublicId') imagePublicId: string,
     @CurrentAuth() auth: { user: { id: string } },
     @Res({ passthrough: true }) res: Response,
   ) {
     setNoStore(res);
     return organizationGalleryResponseSchema.parse({
-      images: await this.business.deleteGalleryImage(publicId, auth.user.id, imagePublicId),
+      images: await this.business.deleteGalleryImage(
+        publicId,
+        auth.user.id,
+        imagePublicId,
+        organizationProfileTargetQuerySchema.parse(query).profilePublicId,
+      ),
     });
   }
 
@@ -850,6 +864,7 @@ export class OrganizationsController {
   @UseGuards(SessionGuard)
   async managedGalleryImage(
     @Param('publicId') publicId: string,
+    @Query(new ZodValidationPipe(organizationProfileTargetQuerySchema)) query: unknown,
     @Param('imagePublicId') imagePublicId: string,
     @CurrentAuth() auth: { user: { id: string } },
     @Res({ passthrough: true }) res: Response,
@@ -859,6 +874,7 @@ export class OrganizationsController {
       publicId,
       auth.user.id,
       imagePublicId,
+      organizationProfileTargetQuerySchema.parse(query).profilePublicId,
     );
     res.setHeader('Content-Type', result.contentType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -885,6 +901,7 @@ export class OrganizationsController {
   @UseGuards(OriginGuard, SessionGuard)
   async uploadCover(
     @Param('publicId') publicId: string,
+    @Query(new ZodValidationPipe(organizationProfileTargetQuerySchema)) query: unknown,
     @Req() req: Request,
     @CurrentAuth() auth: { user: { id: string } },
     @Res({ passthrough: true }) res: Response,
@@ -897,6 +914,7 @@ export class OrganizationsController {
         auth.user.id,
         body,
         req.header('content-type'),
+        organizationProfileTargetQuerySchema.parse(query).profilePublicId,
       ),
     });
   }

@@ -104,10 +104,12 @@ function ReviewList({
   reviews,
   locale,
   reload,
+  compact = false,
 }: {
   reviews: Review[];
   locale: Locale;
   reload: () => Promise<void>;
+  compact?: boolean;
 }) {
   const t = reviewsCopy[locale];
   const [editing, setEditing] = useState<Review | null>(null);
@@ -116,9 +118,16 @@ function ReviewList({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   return (
-    <div className="review-list">
+    <div
+      className="review-list"
+      tabIndex={compact ? 0 : undefined}
+      aria-label={compact ? t.latest : undefined}
+    >
       {reviews.map((review) => (
-        <article key={review.publicId} className="review-card">
+        <article
+          key={review.publicId}
+          className={`review-card${compact ? ' review-card--compact' : ''}`}
+        >
           <div className="review-card__head">
             <Link href={publicUserPath(locale, review.author.username)}>
               {review.author.displayName}
@@ -372,7 +381,7 @@ export function BusinessReviewsPanel({
     void load();
   }, [load]);
   return (
-    <Panel>
+    <Panel className={preview ? 'business-reviews-preview' : undefined}>
       <PanelHead title={preview ? t.latest : t.business} />
       <PanelBody>
         <div className="ss-stack">
@@ -403,7 +412,12 @@ export function BusinessReviewsPanel({
                 </div>
               ) : null}
               {data.reviews.length ? (
-                <ReviewList reviews={data.reviews} locale={locale} reload={load} />
+                <ReviewList
+                  reviews={data.reviews}
+                  locale={locale}
+                  reload={load}
+                  compact={preview}
+                />
               ) : (
                 <p className="ss-muted-text">{t.empty}</p>
               )}

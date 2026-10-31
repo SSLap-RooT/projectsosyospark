@@ -9,7 +9,15 @@ describe('mobile section menu', () => {
     'opens real destinations and closes with Escape in %s',
     async (locale) => {
       const messages = getMessages(locale);
-      render(<MobileMenu locale={locale} messages={messages} active="groups" isAdmin={false} />);
+      render(
+        <MobileMenu
+          locale={locale}
+          messages={messages}
+          active="groups"
+          isAdmin={false}
+          canAccessAuctions={false}
+        />,
+      );
       const trigger = screen.getByRole('button', { name: locale === 'en' ? 'Menu' : 'Menü' });
       trigger.focus();
       fireEvent.click(trigger);
@@ -33,7 +41,7 @@ describe('mobile section menu', () => {
 
   it('exposes the management panel only when the session allows it', () => {
     const messages = getMessages('tr');
-    render(<MobileMenu locale="tr" messages={messages} active="admin" isAdmin />);
+    render(<MobileMenu locale="tr" messages={messages} active="admin" isAdmin canAccessAuctions />);
     fireEvent.click(screen.getByRole('button', { name: 'Menü' }));
     expect(
       within(screen.getByRole('dialog')).getByRole('link', { name: messages.shell.adminConsole }),

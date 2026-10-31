@@ -753,6 +753,7 @@ export {
   organizationMembershipStatusSchema,
   organizationMineResponseSchema,
   organizationOkResponseSchema,
+  organizationProfileTargetQuerySchema,
   organizationProfileManageSchema,
   organizationProfileResponseSchema,
   publicOrganizationPreviewResponseSchema,

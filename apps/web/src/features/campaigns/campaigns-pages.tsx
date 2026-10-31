@@ -1092,10 +1092,15 @@ export function CampaignDetailPage({ locale, publicId }: { locale: Locale; publi
 export function OrganizationCampaignsPage({
   locale,
   publicId,
+  embedded = false,
+  profilePublicId,
 }: {
   locale: Locale;
   publicId: string;
+  embedded?: boolean;
+  profilePublicId?: string;
 }) {
+  const Heading = embedded ? 'h2' : 'h1';
   const t = copy[locale];
   const messages = getMessages(locale);
   const links = usePanelLinks(locale);
@@ -1119,7 +1124,9 @@ export function OrganizationCampaignsPage({
   const load = useCallback(async () => {
     try {
       const manage = await fetchManage(publicId);
-      const profile = manage.profiles.find((item) => item.viewerRole) ?? manage.profiles[0] ?? null;
+      const profile = profilePublicId
+        ? (manage.profiles.find((item) => item.publicId === profilePublicId) ?? null)
+        : (manage.profiles.find((item) => item.viewerRole) ?? manage.profiles[0] ?? null);
       const role = profile?.viewerRole ?? null;
       setCanManage(role === 'owner' || role === 'admin');
       setProfileId(profile?.publicId ?? null);
@@ -1131,12 +1138,17 @@ export function OrganizationCampaignsPage({
           districtName: profile.district.name,
         });
       }
-      setCampaigns(await fetchManagedCampaigns(publicId));
+      const managed = await fetchManagedCampaigns(publicId);
+      setCampaigns(
+        profilePublicId
+          ? managed.filter((campaign) => campaign.organizationProfilePublicId === profilePublicId)
+          : managed,
+      );
     } catch {
       setError(t.error);
       setCampaigns([]);
     }
-  }, [publicId, t.error]);
+  }, [publicId, profilePublicId, t.error]);
 
   useEffect(() => {
     void load();
@@ -1238,13 +1250,18 @@ export function OrganizationCampaignsPage({
     ].includes(campaign.status);
 
   return (
-    <div className="ss-page campaign-manage" aria-busy={busy}>
+    <div
+      className={`${embedded ? 'biz-embedded-editor' : 'ss-page'} campaign-manage`}
+      aria-busy={busy}
+    >
       <header className="ss-head">
         <div className="ss-head__text">
-          <Link className="ss-head__back" href={links.home}>
-            {messages.shell.myOrganizations}
-          </Link>
-          <h1 className="ss-head__title">{t.manage}</h1>
+          {!embedded ? (
+            <Link className="ss-head__back" href={links.home}>
+              {messages.shell.myOrganizations}
+            </Link>
+          ) : null}
+          <Heading className="ss-head__title">{t.manage}</Heading>
           <p className="ss-head__lead">{t.createLead}</p>
         </div>
         <Link

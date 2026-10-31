@@ -22,6 +22,7 @@ import type {
   BusinessFacilities,
 } from '@sosyospark/contracts';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { OrganizationCard } from '../../components/entity-cards';
@@ -106,6 +107,7 @@ import {
   uploadOrganizationGalleryImage,
   deleteOrganizationGalleryImage,
   createOrganizationPost,
+  deleteOrganizationPost,
   updateOpeningHours,
   fetchManagedAnnouncements,
   createOrganizationAnnouncement,
@@ -1046,13 +1048,60 @@ function OrganizationMenuTab({
   );
 }
 
+const InlineBusinessGallery = dynamic(
+  () => import('../operator/business-pages').then((module) => module.BusinessGalleryPage),
+  { loading: () => <RowSkeleton count={2} /> },
+);
+const InlineBusinessAnnouncements = dynamic(
+  () => import('../operator/business-pages').then((module) => module.BusinessAnnouncementsPage),
+  { loading: () => <RowSkeleton count={2} /> },
+);
+const InlineBusinessCampaigns = dynamic(
+  () => import('../campaigns/campaigns-pages').then((module) => module.OrganizationCampaignsPage),
+  { loading: () => <RowSkeleton count={2} /> },
+);
+
+const profileToolsCopy = {
+  tr: {
+    cover: 'Kapak görselini değiştir',
+    uploading: 'Yükleniyor…',
+    coverSaved: 'Kapak görseli güncellendi.',
+    coverError: 'Kapak yüklenemedi. Lütfen yeniden deneyin.',
+    announcements: 'Tüm duyurular',
+    campaigns: 'Tüm kampanyalar',
+  },
+  en: {
+    cover: 'Change cover image',
+    uploading: 'Uploading…',
+    coverSaved: 'Cover image updated.',
+    coverError: 'The cover could not be uploaded. Please try again.',
+    announcements: 'All announcements',
+    campaigns: 'All campaigns',
+  },
+  de: {
+    cover: 'Titelbild ändern',
+    uploading: 'Wird hochgeladen…',
+    coverSaved: 'Titelbild aktualisiert.',
+    coverError: 'Das Titelbild konnte nicht hochgeladen werden. Bitte erneut versuchen.',
+    announcements: 'Alle Ankündigungen',
+    campaigns: 'Alle Aktionen',
+  },
+} as const;
+
 export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug: string }) {
   const t = copy[locale];
+  const tools = profileToolsCopy[locale];
   const messages = getMessages(locale);
   const links = usePanelLinks(locale);
   const [item, setItem] = useState<PublicOrganizationProfile | null>(null);
   const [announcements, setAnnouncements] = useState<OrganizationAnnouncement[]>([]);
   const [posts, setPosts] = useState<Post[]>([]);
+  const [postsCursor, setPostsCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [coverBusy, setCoverBusy] = useState(false);
+  const [coverNotice, setCoverNotice] = useState<string | null>(null);
+  const [coverError, setCoverError] = useState<string | null>(null);
+  const generation = useRef(0);
   const [campaigns, setCampaigns] = useState<PromoCampaign[]>([]);
   const [menu, setMenu] = useState<OrganizationMenuCategory[]>([]);
   const [gallery, setGallery] = useState<OrganizationGalleryImage[]>([]);
@@ -1081,6 +1130,7 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
       ].includes(value ?? '')
     )
       setTab(value as BusinessTab);
+    else setTab('posts');
   }, [slug]);
 
   useEffect(() => {
@@ -1091,51 +1141,95 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
   }, [tab, announcements]);
 
   const load = useCallback(async () => {
+    const request = ++generation.current;
+    setItem(null);
+    setPosts([]);
+    setPostsCursor(null);
+    setLoadingMore(false);
+    setBusy(false);
+    setError(null);
+    setCoverBusy(false);
+    setAnnouncements([]);
+    setCampaigns([]);
+    setCoverNotice(null);
+    setCoverError(null);
     setNotFound(false);
     setProfileLoadError(false);
     try {
       const [org, session] = await Promise.all([fetchOrganization(slug), fetchClientSession()]);
+      if (request !== generation.current) return;
       setItem(org);
       setTabStates({});
       setIsMember(session.authenticated ? session.user.accountKind === 'member' : true);
     } catch (cause) {
+      if (request !== generation.current) return;
       if (cause instanceof OrganizationsApiError && cause.status === 404) setNotFound(true);
       else setProfileLoadError(true);
     }
   }, [slug]);
 
-  useEffect(() => void load(), [load]);
+  useEffect(() => {
+    void load();
+    return () => {
+      generation.current += 1;
+    };
+  }, [load]);
 
   const loadTab = useCallback(
     async (selected: BusinessTab) => {
+      const request = generation.current;
       setTabStates((current) => ({ ...current, [selected]: 'loading' }));
       try {
         switch (selected) {
-          case 'posts':
-            setPosts(await fetchOrganizationPosts(slug));
+          case 'posts': {
+            const page = await fetchOrganizationPosts(slug);
+            if (request !== generation.current) return;
+            setPosts(page.posts);
+            setPostsCursor(page.nextCursor);
             break;
-          case 'announcements':
-            setAnnouncements(await fetchOrganizationAnnouncements(slug));
+          }
+          case 'announcements': {
+            const result = await fetchOrganizationAnnouncements(slug);
+            if (request !== generation.current) return;
+            setAnnouncements(result);
             break;
-          case 'campaigns':
-            setCampaigns((await fetchCampaigns({ limit: 20, organizationSlug: slug })).campaigns);
+          }
+          case 'campaigns': {
+            const result = await fetchCampaigns({
+              limit: 20,
+              organizationSlug: slug,
+              period: 'active',
+            });
+            if (request !== generation.current) return;
+            setCampaigns(result.campaigns);
             break;
-          case 'menu':
-            setMenu(await fetchOrganizationMenu(slug));
+          }
+          case 'menu': {
+            const result = await fetchOrganizationMenu(slug);
+            if (request !== generation.current) return;
+            setMenu(result);
             break;
-          case 'gallery':
-            setGallery(await fetchOrganizationGallery(slug));
+          }
+          case 'gallery': {
+            const result = await fetchOrganizationGallery(slug);
+            if (request !== generation.current) return;
+            setGallery(result);
             break;
+          }
         }
         setTabStates((current) => ({ ...current, [selected]: 'ready' }));
       } catch {
+        if (request !== generation.current) return;
         setTabStates((current) => ({ ...current, [selected]: 'error' }));
       }
     },
     [slug],
   );
 
-  const remoteTab = tab !== 'about' && tab !== 'facilities' && tab !== 'reviews';
+  const ownerEditor = Boolean(
+    item?.viewerCanManage && ['gallery', 'announcements', 'campaigns'].includes(tab),
+  );
+  const remoteTab = !ownerEditor && tab !== 'about' && tab !== 'facilities' && tab !== 'reviews';
   const tabState = tabStates[tab];
   useEffect(() => {
     if (item && remoteTab && !tabState) void loadTab(tab);
@@ -1146,18 +1240,76 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
       setTab('about');
   }, [item, tab]);
 
+  const sidebarProfileId = item?.type === 'business' ? item.publicId : null;
+  useEffect(() => {
+    if (sidebarProfileId && tab === 'posts') {
+      void loadTab('announcements');
+      void loadTab('campaigns');
+    }
+  }, [sidebarProfileId, tab, loadTab]);
+
+  async function morePosts() {
+    if (!postsCursor || loadingMore) return;
+    const request = generation.current;
+    setLoadingMore(true);
+    setError(null);
+    try {
+      const page = await fetchOrganizationPosts(slug, postsCursor);
+      if (request !== generation.current) return;
+      setPosts((current) => [
+        ...current,
+        ...page.posts.filter(
+          (post) => !current.some((existing) => existing.publicId === post.publicId),
+        ),
+      ]);
+      setPostsCursor(page.nextCursor);
+    } catch {
+      if (request === generation.current) setError(t.tabLoadError);
+    } finally {
+      if (request === generation.current) setLoadingMore(false);
+    }
+  }
+
+  async function changeCover(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !item?.viewerCanManage || coverBusy) return;
+    const profileId = item.publicId;
+    const request = generation.current;
+    setCoverBusy(true);
+    setCoverNotice(null);
+    setCoverError(null);
+    try {
+      const updated = await uploadOrganizationCover(item.organizationPublicId, file, profileId);
+      if (request !== generation.current) return;
+      const profile = updated.profiles.find((entry) => entry.publicId === profileId);
+      if (!profile) throw new Error('Profile missing');
+      const coverUrl = profile.coverUrl
+        ? `${profile.coverUrl}${profile.coverUrl.includes('?') ? '&' : '?'}v=${Date.now()}`
+        : null;
+      setItem((current) => (current ? { ...current, coverUrl } : current));
+      setCoverNotice(tools.coverSaved);
+    } catch {
+      if (request === generation.current) setCoverError(tools.coverError);
+    } finally {
+      if (request === generation.current) setCoverBusy(false);
+    }
+  }
+
   async function toggle() {
     if (!item || busy) return;
+    const request = generation.current;
     setBusy(true);
     setError(null);
     try {
-      setItem(
-        item.followedByViewer ? await unfollowOrganization(slug) : await followOrganization(slug),
-      );
+      const updated = item.followedByViewer
+        ? await unfollowOrganization(slug)
+        : await followOrganization(slug);
+      if (request === generation.current) setItem(updated);
     } catch {
-      setError(t.error);
+      if (request === generation.current) setError(t.error);
     } finally {
-      setBusy(false);
+      if (request === generation.current) setBusy(false);
     }
   }
 
@@ -1217,6 +1369,20 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
           className="biz-header__cover"
           style={item.coverUrl ? { backgroundImage: `url(${item.coverUrl})` } : undefined}
         />
+        {item.viewerCanManage ? (
+          <label className={`biz-cover-picker${coverBusy ? ' is-busy' : ''}`}>
+            <IconImage size={18} />
+            <span>{coverBusy ? tools.uploading : tools.cover}</span>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+              className="ss-sr-only"
+              aria-label={tools.cover}
+              disabled={coverBusy}
+              onChange={(event) => void changeCover(event)}
+            />
+          </label>
+        ) : null}
         <div className="biz-header__body">
           <div className="biz-header__top">
             <div className="biz-header__logo-wrap">
@@ -1314,6 +1480,8 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
         </div>
       </header>
       {error ? <InlineAlert>{error}</InlineAlert> : null}
+      {coverError ? <InlineAlert>{coverError}</InlineAlert> : null}
+      {coverNotice ? <InlineAlert tone="success">{coverNotice}</InlineAlert> : null}
 
       <div className="biz-tabs-wrap">
         <TabStrip
@@ -1327,46 +1495,196 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
         />
       </div>
 
-      {remoteTab && tabState === 'error' ? (
+      {tab !== 'posts' && remoteTab && tabState === 'error' ? (
         <ErrorBlock
           title={t.tabLoadError}
           actions={<RetryButton label={messages.shell.retry} onClick={() => void loadTab(tab)} />}
         />
       ) : null}
-      {remoteTab && (!tabState || tabState === 'loading') ? <RowSkeleton count={3} /> : null}
-
-      {item.type === 'business' && tab === 'posts' ? (
-        <BusinessReviewsPanel
-          locale={locale}
-          slug={slug}
-          preview
-          onShowAll={() => setTab('reviews')}
-        />
+      {tab !== 'posts' && remoteTab && (!tabState || tabState === 'loading') ? (
+        <RowSkeleton count={3} />
       ) : null}
+
       {item.type === 'business' && tab === 'reviews' ? (
         <BusinessReviewsPanel locale={locale} slug={slug} />
       ) : null}
-
-      {tab === 'posts' && tabState === 'ready' ? (
-        posts.length === 0 ? (
-          <div className="biz-empty-card">
-            <div className="biz-empty-card__icon">
-              <IconSparkle size={26} />
-            </div>
-            <h3 className="biz-empty-card__title">{t.emptyPosts}</h3>
+      {tab === 'posts' ? (
+        <div className={item.type === 'business' ? 'profile-layout biz-profile-layout' : undefined}>
+          {item.type === 'business' ? (
+            <aside className="profile-aside biz-profile-aside" aria-label={item.displayName}>
+              <BusinessReviewsPanel
+                locale={locale}
+                slug={slug}
+                preview
+                onShowAll={() => setTab('reviews')}
+              />
+              <Panel>
+                <PanelHead title={t.announcements} />
+                <PanelBody>
+                  {tabStates.announcements === 'error' ? (
+                    <ErrorBlock
+                      title={t.tabLoadError}
+                      actions={
+                        <RetryButton
+                          label={messages.shell.retry}
+                          onClick={() => void loadTab('announcements')}
+                        />
+                      }
+                    />
+                  ) : tabStates.announcements !== 'ready' ? (
+                    <RowSkeleton count={1} />
+                  ) : announcements.length ? (
+                    <div className="biz-sidebar-items">
+                      {announcements.slice(0, 3).map((announcement) => (
+                        <article key={announcement.publicId} className="biz-sidebar-note">
+                          <small>
+                            {formatDate(announcement.publishedAt ?? announcement.createdAt, locale)}
+                          </small>
+                          <h3>{announcement.title}</h3>
+                          <p>{announcement.body}</p>
+                        </article>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="ss-muted-text">{t.emptyAnnouncements}</p>
+                  )}
+                  <button
+                    type="button"
+                    className="ss-button ss-button--secondary ss-button--sm"
+                    onClick={() => setTab('announcements')}
+                  >
+                    {tools.announcements}
+                  </button>
+                </PanelBody>
+              </Panel>
+              <Panel>
+                <PanelHead title={t.campaigns} />
+                <PanelBody>
+                  {tabStates.campaigns === 'error' ? (
+                    <ErrorBlock
+                      title={t.tabLoadError}
+                      actions={
+                        <RetryButton
+                          label={messages.shell.retry}
+                          onClick={() => void loadTab('campaigns')}
+                        />
+                      }
+                    />
+                  ) : tabStates.campaigns !== 'ready' ? (
+                    <RowSkeleton count={1} />
+                  ) : campaigns.length ? (
+                    <div className="biz-sidebar-items">
+                      {campaigns.slice(0, 3).map((campaign) => (
+                        <Link
+                          key={campaign.publicId}
+                          href={campaignPath(locale, campaign.publicId)}
+                          className="biz-sidebar-campaign"
+                        >
+                          <h3>{campaign.title}</h3>
+                          <p>{campaign.benefitText}</p>
+                        </Link>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="ss-muted-text">{t.emptyCampaigns}</p>
+                  )}
+                  <button
+                    type="button"
+                    className="ss-button ss-button--secondary ss-button--sm"
+                    onClick={() => setTab('campaigns')}
+                  >
+                    {tools.campaigns}
+                  </button>
+                </PanelBody>
+              </Panel>
+            </aside>
+          ) : null}
+          <div className="profile-timeline">
+            {tabState === 'error' ? (
+              <ErrorBlock
+                title={t.tabLoadError}
+                actions={
+                  <RetryButton label={messages.shell.retry} onClick={() => void loadTab('posts')} />
+                }
+              />
+            ) : tabState !== 'ready' ? (
+              <RowSkeleton count={3} />
+            ) : posts.length ? (
+              <div className="feed__list">
+                {posts.map((post) => (
+                  <PostCard
+                    key={post.publicId}
+                    post={post}
+                    messages={messages}
+                    locale={locale}
+                    onDeleted={(publicId) => {
+                      const request = generation.current;
+                      setError(null);
+                      void deleteOrganizationPost(item.organizationPublicId, publicId)
+                        .then(() => {
+                          if (request === generation.current)
+                            setPosts((current) =>
+                              current.filter((entry) => entry.publicId !== publicId),
+                            );
+                        })
+                        .catch(() => {
+                          if (request === generation.current) setError(t.tabLoadError);
+                        });
+                    }}
+                  />
+                ))}
+                {postsCursor ? (
+                  <button
+                    type="button"
+                    className="ss-button ss-button--secondary"
+                    disabled={loadingMore}
+                    onClick={() => void morePosts()}
+                  >
+                    {loadingMore ? messages.feed.loadingMore : messages.feed.loadMore}
+                  </button>
+                ) : null}
+              </div>
+            ) : (
+              <div className="biz-empty-card">
+                <div className="biz-empty-card__icon">
+                  <IconSparkle size={26} />
+                </div>
+                <h3 className="biz-empty-card__title">{t.emptyPosts}</h3>
+              </div>
+            )}
           </div>
-        ) : (
-          <div className="ss-stack">
-            {posts.map((post) => (
-              <PostCard key={post.publicId} post={post} messages={messages} locale={locale} />
-            ))}
-          </div>
-        )
+        </div>
+      ) : null}
+      {ownerEditor && tab === 'gallery' ? (
+        <InlineBusinessGallery
+          key={item.publicId}
+          locale={locale}
+          publicId={item.organizationPublicId}
+          profilePublicId={item.publicId}
+          embedded
+        />
+      ) : null}
+      {ownerEditor && tab === 'announcements' ? (
+        <InlineBusinessAnnouncements
+          key={item.publicId}
+          locale={locale}
+          publicId={item.organizationPublicId}
+          embedded
+        />
+      ) : null}
+      {ownerEditor && tab === 'campaigns' ? (
+        <InlineBusinessCampaigns
+          key={item.publicId}
+          locale={locale}
+          publicId={item.organizationPublicId}
+          profilePublicId={item.publicId}
+          embedded
+        />
       ) : null}
 
       {tab === 'about' ? <OrganizationAboutTab item={item} locale={locale} /> : null}
 
-      {tab === 'announcements' && tabState === 'ready' ? (
+      {!ownerEditor && tab === 'announcements' && tabState === 'ready' ? (
         announcements.length === 0 ? (
           <div className="biz-empty-card">
             <div className="biz-empty-card__icon">
@@ -1394,7 +1712,7 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
         )
       ) : null}
 
-      {tab === 'campaigns' && tabState === 'ready' ? (
+      {!ownerEditor && tab === 'campaigns' && tabState === 'ready' ? (
         campaigns.length === 0 ? (
           <div className="biz-empty-card">
             <div className="biz-empty-card__icon">
@@ -1434,7 +1752,7 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
         )
       ) : null}
 
-      {tab === 'gallery' && tabState === 'ready' ? (
+      {!ownerEditor && tab === 'gallery' && tabState === 'ready' ? (
         gallery.length === 0 ? (
           <div className="biz-empty-card">
             <div className="biz-empty-card__icon">

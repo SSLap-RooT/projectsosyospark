@@ -9,7 +9,6 @@ import {
 import { useOnlinePresence } from './use-online-presence';
 import { ComposeProvider } from '../feed/compose-sheet';
 import { authPath } from '../auth/routes';
-import { cachedRequest } from '../auth/client-request-cache';
 import { fetchUnreadCount, primeUnreadCount, NOTIFICATION_COUNT_CHANGED } from '../feed/feed-api';
 import { fetchUnreadCounts } from '../messages/dm-api';
 import { acquireRealtimeStream } from '../messages/realtime-stream';
@@ -21,6 +20,17 @@ import { RightRail } from './right-rail';
 import { SideNav } from './side-nav';
 import { Topbar, type TopbarUser } from './topbar';
 import type { ShellNavKey } from './shell-nav';
+
+async function fetchAuctionAccess(): Promise<boolean> {
+  const response = await fetch('/api/v1/auctions/access', {
+    headers: { Accept: 'application/json' },
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  if (!response.ok) return false;
+  const payload = (await response.json()) as { allowed?: boolean };
+  return Boolean(payload.allowed);
+}
 
 export interface ShellFrameProps {
   messages: Messages;
@@ -37,32 +47,6 @@ export interface ShellFrameProps {
   isAdmin?: boolean;
   composeUser?: SessionUser;
   children: ReactNode;
-}
-
-async function fetchManagesOrganization(): Promise<boolean> {
-  return cachedRequest('shell:manages-organization', 60_000, async () => {
-    const response = await fetch('/api/v1/organizations/mine?limit=1', {
-      headers: { Accept: 'application/json' },
-      credentials: 'include',
-      cache: 'no-store',
-    });
-    if (!response.ok) return false;
-    const payload = (await response.json()) as { organizations?: unknown[] };
-    return (payload.organizations?.length ?? 0) > 0;
-  });
-}
-
-async function fetchAuctionAccess(): Promise<boolean> {
-  return cachedRequest('shell:auction-access', 60_000, async () => {
-    const response = await fetch('/api/v1/auctions/access', {
-      headers: { Accept: 'application/json' },
-      credentials: 'include',
-      cache: 'no-store',
-    });
-    if (!response.ok) return false;
-    const payload = (await response.json()) as { allowed?: boolean };
-    return Boolean(payload.allowed);
-  });
 }
 
 /**
@@ -93,7 +77,6 @@ export function ShellFrame({
   const [notificationRevision, setNotificationRevision] = useState(0);
   const [messageRevision, setMessageRevision] = useState(0);
   const [isAdmin, setIsAdmin] = useState(Boolean(isAdminFromSession));
-  const [managesOrganization, setManagesOrganization] = useState(false);
   const [canAccessAuctions, setCanAccessAuctions] = useState(false);
 
   useEffect(() => {
@@ -142,6 +125,11 @@ export function ShellFrame({
             setIsAdmin(session.data.user.platformRole !== 'standard_user');
         })
         .catch(() => undefined);
+      void fetchAuctionAccess()
+        .then((allowed) => {
+          if (mounted && generation === accessGeneration) setCanAccessAuctions(allowed);
+        })
+        .catch(() => undefined);
     };
     const queueAccessRefresh = () => {
       clearTimeout(accessTimer);
@@ -164,22 +152,6 @@ export function ShellFrame({
       window.removeEventListener('focus', refreshAccess);
       clearTimeout(accessTimer);
     };
-
-    /*
-     * Organization management is only a real destination once the viewer owns or
-     * staffs an organization, so ask the API instead of showing a dead entry.
-     */
-    void fetchManagesOrganization()
-      .then((allowed) => {
-        if (mounted) setManagesOrganization(allowed);
-      })
-      .catch(() => undefined);
-
-    void fetchAuctionAccess()
-      .then((allowed) => {
-        if (mounted) setCanAccessAuctions(allowed);
-      })
-      .catch(() => undefined);
 
     if (typeof EventSource === 'undefined')
       return () => {
@@ -260,7 +232,13 @@ export function ShellFrame({
         notificationsActive={active === 'notifications'}
         mobileMenu={
           authenticated ? (
-            <MobileMenu locale={locale} messages={messages} active={active} isAdmin={isAdmin} />
+            <MobileMenu
+              locale={locale}
+              messages={messages}
+              active={active}
+              isAdmin={isAdmin}
+              canAccessAuctions={canAccessAuctions}
+            />
           ) : null
         }
         {...(user !== undefined ? { user } : {})}
@@ -279,7 +257,6 @@ export function ShellFrame({
               active={active}
               unreadCount={messageUnreadCount}
               isAdmin={isAdmin}
-              managesOrganization={managesOrganization}
               canAccessAuctions={canAccessAuctions}
             />
           </div>

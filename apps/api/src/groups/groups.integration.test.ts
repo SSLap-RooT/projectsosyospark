@@ -893,6 +893,62 @@ describe('API groups integration technical acceptance', () => {
     ).not.toContain(post.publicId);
   });
 
+  it('profile timelines include group posts only for active in-scope members and preserve block/status rules', async () => {
+    const admin = await superAdmin('profileadm');
+    const owner = await signedInAt('profileown');
+    const member = await signedInAt('profilemem');
+    const outsider = await signedInAt('profilestr');
+    const otherDistrict = await signedInAt('profiledist', antalyaProvinceId, kepezDistrictId);
+    const otherProvince = await signedInAt('profileprov', izmirProvinceId, konakDistrictId);
+    const group = await createApprovedGroup(owner, admin, nextGroupName('Profile Timeline'));
+    await joinGroup(member, group.slug);
+    const first = await createGroupPost(owner, group.slug, `First profile group post ${RUN_ID}`);
+    const second = await createGroupPost(owner, group.slug, `Second profile group post ${RUN_ID}`);
+    const path = `/api/v1/posts/profile/${owner.username}`;
+    const ids = (response: { body: { posts: { publicId: string }[] } }) =>
+      response.body.posts.map((post) => post.publicId);
+
+    const own = await owner.agent.get(path);
+    expect(own.status).toBe(200);
+    expect(ids(own)).toEqual(expect.arrayContaining([first.publicId, second.publicId]));
+    const page = await member.agent.get(`${path}?limit=1`);
+    expect(page.status).toBe(200);
+    expect(page.headers['cache-control']).toContain('no-store');
+    expect(page.body.posts).toHaveLength(1);
+    expect(page.body.nextCursor).toBeTruthy();
+    const next = await member.agent.get(
+      `${path}?limit=1&cursor=${encodeURIComponent(page.body.nextCursor)}`,
+    );
+    expect(new Set([...ids(page), ...ids(next)])).toEqual(
+      new Set([first.publicId, second.publicId]),
+    );
+    expect(ids(await outsider.agent.get(path))).toEqual([]);
+
+    // Active memberships from a prior location must not bypass current geo scope.
+    for (const reader of [otherDistrict, otherProvince]) {
+      await created.db.sql`
+        insert into group_memberships (group_id, user_id, role, status, joined_at, created_at, updated_at)
+        values ((select id from groups where public_id = ${group.publicId}), ${reader.userId}, 'member', 'active', now(), now(), now())
+      `;
+      expect(ids(await reader.agent.get(path))).toEqual([]);
+    }
+    for (const status of ['left', 'removed', 'banned']) {
+      await created.db
+        .sql`update group_memberships set status = ${status}, ended_at = now() where user_id = ${member.userId}`;
+      expect(ids(await member.agent.get(path))).toEqual([]);
+    }
+    await created.db
+      .sql`update group_memberships set status = 'active', ended_at = null where user_id = ${member.userId}`;
+    await created.db
+      .sql`insert into user_blocks (blocker_user_id, blocked_user_id) values (${member.userId}, ${owner.userId})`;
+    expect(ids(await member.agent.get(path))).toEqual([]);
+    await created.db
+      .sql`delete from user_blocks where blocker_user_id = ${member.userId} and blocked_user_id = ${owner.userId}`;
+    await setGroupStatus(group.publicId, 'suspended');
+    expect(ids(await owner.agent.get(path))).toEqual([]);
+    expect(ids(await member.agent.get(path))).toEqual([]);
+  });
+
   it('late-joining member can read historical group posts', async () => {
     const admin = await superAdmin('histadm');
     const owner = await signedInAt('histown');
