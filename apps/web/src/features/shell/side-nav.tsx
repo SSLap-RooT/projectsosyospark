@@ -20,7 +20,6 @@ export interface SideNavProps {
   active: ShellNavKey;
   unreadCount: number;
   isAdmin: boolean;
-  managesOrganization: boolean;
   canAccessAuctions: boolean;
 }
 
@@ -31,13 +30,11 @@ export function SideNav({
   active,
   unreadCount,
   isAdmin,
-  managesOrganization,
   canAccessAuctions,
 }: SideNavProps) {
   function renderGroup(items: ShellNavItem[], caption?: string) {
     const visible = items.filter((item) => {
       if (item.gate === 'admin') return isAdmin;
-      if (item.gate === 'organizations') return managesOrganization;
       if (item.gate === 'auctions') return canAccessAuctions;
       return true;
     });

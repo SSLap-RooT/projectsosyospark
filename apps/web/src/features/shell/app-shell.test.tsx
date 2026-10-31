@@ -61,6 +61,10 @@ describe('AppShell', () => {
     expect(sidebar).toBeInTheDocument();
     expect(within(sidebar).queryByRole('link', { name: messages.desktopNav.friends })).toBeNull();
     expect(within(sidebar).queryByRole('link', { name: messages.desktopNav.profile })).toBeNull();
+    expect(within(sidebar).queryByRole('link', { name: messages.desktopNav.auctions })).toBeNull();
+    expect(
+      within(sidebar).queryByRole('link', { name: messages.shell.myOrganizations }),
+    ).toBeNull();
     const mobileNav = screen.getByRole('navigation', { name: messages.mobileNavLabel });
     expect(
       within(mobileNav).getByRole('link', { name: messages.mobileNav.profile }),

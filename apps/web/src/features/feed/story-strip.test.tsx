@@ -117,7 +117,7 @@ describe('StoryStrip', () => {
 
     expect(screen.getAllByText('Samet')).toHaveLength(1);
     expect(screen.getByText('4')).toBeInTheDocument();
-    expect(screen.getByText('4 / 5 aktif hikâyen var')).toBeInTheDocument();
+    expect(screen.queryByText('4 / 5 aktif hikâyen var')).not.toBeInTheDocument();
     expect(screen.queryByText(messages.feed.storyLimitReached)).toBeNull();
   });
 

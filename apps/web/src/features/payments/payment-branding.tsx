@@ -5,11 +5,11 @@ import { useState } from 'react';
 import styles from './payment-branding.module.css';
 
 /** Use the official combined logo; never substitute individual or imitation brand marks. */
-export function IyzicoPaymentBrand() {
+export function IyzicoPaymentBrand({ compact = false }: { compact?: boolean }) {
   const [failed, setFailed] = useState(false);
 
   return (
-    <span className={styles.brand}>
+    <span className={`${styles.brand}${compact ? ` ${styles.compact}` : ''}`}>
       {failed ? (
         <span>Ödeme sağlayıcısı: iyzico</span>
       ) : (

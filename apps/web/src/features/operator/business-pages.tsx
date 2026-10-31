@@ -677,10 +677,13 @@ export function BusinessPostsPage({ locale, publicId }: { locale: Locale; public
 export function BusinessAnnouncementsPage({
   locale,
   publicId,
+  embedded = false,
 }: {
   locale: Locale;
   publicId: string;
+  embedded?: boolean;
 }) {
+  const Heading = embedded ? 'h2' : 'h1';
   const [items, setItems] = useState<OrganizationAnnouncement[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -714,10 +717,12 @@ export function BusinessAnnouncementsPage({
   }
 
   return (
-    <div className="ss-page">
+    <div className={embedded ? 'biz-embedded-editor' : 'ss-page'}>
       <header className="ss-head">
         <div className="ss-head__text">
-          <h1 className="ss-head__title">{locale === 'en' ? 'Announcements' : 'Duyurular'}</h1>
+          <Heading className="ss-head__title">
+            {locale === 'en' ? 'Announcements' : 'Duyurular'}
+          </Heading>
           <p className="ss-head__lead">
             {locale === 'en'
               ? 'Published notes appear on your public profile.'
@@ -1334,7 +1339,18 @@ export function BusinessFacilitiesPage({ locale, publicId }: { locale: Locale; p
   );
 }
 
-export function BusinessGalleryPage({ locale, publicId }: { locale: Locale; publicId: string }) {
+export function BusinessGalleryPage({
+  locale,
+  publicId,
+  embedded = false,
+  profilePublicId,
+}: {
+  locale: Locale;
+  publicId: string;
+  embedded?: boolean;
+  profilePublicId?: string;
+}) {
+  const Heading = embedded ? 'h2' : 'h1';
   const [images, setImages] = useState<OrganizationGalleryImage[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -1342,22 +1358,22 @@ export function BusinessGalleryPage({ locale, publicId }: { locale: Locale; publ
 
   const load = useCallback(async () => {
     try {
-      setImages(await fetchManagedGallery(publicId));
+      setImages(await fetchManagedGallery(publicId, profilePublicId));
     } catch {
       setError(locale === 'en' ? 'Gallery could not be loaded.' : 'Galeri yüklenemedi.');
       setImages([]);
     }
-  }, [locale, publicId]);
+  }, [locale, publicId, profilePublicId]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
   return (
-    <div className="ss-page">
+    <div className={embedded ? 'biz-embedded-editor' : 'ss-page'}>
       <header className="ss-head">
         <div className="ss-head__text">
-          <h1 className="ss-head__title">{locale === 'en' ? 'Gallery' : 'Galeri'}</h1>
+          <Heading className="ss-head__title">{locale === 'en' ? 'Gallery' : 'Galeri'}</Heading>
           <p className="ss-head__lead">
             {locale === 'en'
               ? 'Photos appear on the public Gallery tab.'
@@ -1379,7 +1395,7 @@ export function BusinessGalleryPage({ locale, publicId }: { locale: Locale; publ
           setError(null);
           setNotice(null);
           setBusy(true);
-          void uploadOrganizationGalleryImage(publicId, file)
+          void uploadOrganizationGalleryImage(publicId, file, profilePublicId)
             .then((next) => {
               setImages(next);
               form.reset();
@@ -1420,7 +1436,7 @@ export function BusinessGalleryPage({ locale, publicId }: { locale: Locale; publ
                 disabled={busy}
                 onClick={() => {
                   setBusy(true);
-                  void deleteOrganizationGalleryImage(publicId, image.publicId)
+                  void deleteOrganizationGalleryImage(publicId, image.publicId, profilePublicId)
                     .then(setImages)
                     .catch(() =>
                       setError(

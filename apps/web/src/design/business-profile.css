@@ -1,0 +1,231 @@
+.biz-header {
+  position: relative;
+}
+
+.biz-cover-picker {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: var(--ss-touch-min);
+  max-width: calc(100% - 2rem);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--ss-color-border-subtle);
+  border-radius: var(--ss-radius-md);
+  background: var(--ss-color-bg-surface);
+  color: var(--ss-color-text);
+  box-shadow: var(--ss-shadow-xs);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.biz-cover-picker:focus-within {
+  outline: 2px solid var(--ss-color-brand-500);
+  outline-offset: 3px;
+}
+
+.biz-cover-picker.is-busy {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.biz-profile-layout {
+  align-items: start;
+}
+
+.biz-profile-aside .ss-panel__head {
+  padding: 1rem;
+}
+
+.biz-profile-aside .ss-panel__title {
+  font-size: 1rem;
+}
+
+.biz-profile-aside .ss-panel__body {
+  padding: 1rem;
+}
+
+.biz-profile-aside .ss-panel__body > .ss-button {
+  width: 100%;
+  margin-top: 0.75rem;
+}
+
+.biz-sidebar-items {
+  display: grid;
+  gap: 0.875rem;
+  min-width: 0;
+}
+
+.biz-sidebar-note,
+.biz-sidebar-campaign {
+  min-width: 0;
+  padding-bottom: 0.875rem;
+  border-bottom: 1px solid var(--ss-color-border-subtle);
+  color: var(--ss-color-text);
+  overflow-wrap: anywhere;
+}
+
+.biz-sidebar-items > :last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.biz-sidebar-note small {
+  color: var(--ss-color-text-secondary);
+  font-size: 0.6875rem;
+}
+
+.biz-sidebar-note h3,
+.biz-sidebar-campaign h3 {
+  margin: 0.25rem 0;
+  font-size: 0.875rem;
+}
+
+.biz-sidebar-note p,
+.biz-sidebar-campaign p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 0.75rem;
+  line-height: 1.6;
+}
+
+.biz-sidebar-campaign {
+  display: block;
+  text-decoration: none;
+}
+
+.biz-sidebar-campaign:hover h3 {
+  text-decoration: underline;
+}
+
+.business-reviews-preview {
+  display: flex;
+  flex-direction: column;
+  aspect-ratio: 1;
+  min-height: 280px;
+  max-height: 440px;
+  min-width: 0;
+}
+
+.business-reviews-preview > .ss-panel__head {
+  flex-shrink: 0;
+}
+
+.business-reviews-preview > .ss-panel__body {
+  flex: 1;
+  min-height: 0;
+}
+
+.business-reviews-preview .ss-stack {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 0.625rem;
+}
+
+.business-reviews-preview .review-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.business-reviews-preview .review-list:focus-visible {
+  outline: 2px solid var(--ss-color-brand-500);
+  outline-offset: 2px;
+}
+
+.business-reviews-preview .ss-stack > :not(.review-list) {
+  flex-shrink: 0;
+}
+
+.review-card--compact {
+  padding: 0.625rem;
+  font-size: 0.75rem;
+}
+
+.review-card--compact .review-card__body {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.biz-about-grid {
+  gap: 1.25rem;
+}
+
+.biz-about-main,
+.biz-about-sidebar {
+  gap: 1.25rem;
+}
+
+.biz-about-grid .biz-about-section,
+.biz-about-grid .biz-info-card {
+  min-width: 0;
+  padding: 1.25rem;
+  border: 1px solid var(--ss-color-border-subtle);
+  border-radius: var(--ss-radius-md);
+  background: var(--ss-color-bg-surface);
+  box-shadow: var(--ss-shadow-xs);
+  overflow-wrap: anywhere;
+}
+
+.biz-about-section__title,
+.biz-about-section__subtitle,
+.biz-info-card__title {
+  color: var(--ss-color-text);
+}
+
+.biz-about-section__title {
+  font-size: 1.125rem;
+}
+
+.biz-info-card__title {
+  font-size: 0.875rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.biz-info-row__icon {
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0.25rem;
+  border-radius: var(--ss-radius-md);
+  background: var(--ss-color-bg-muted);
+  color: var(--ss-color-text);
+}
+
+.biz-embedded-editor {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.biz-embedded-editor > .ss-form {
+  padding: 1.25rem;
+  border: 1px solid var(--ss-color-border-subtle);
+  border-radius: var(--ss-radius-md);
+  background: var(--ss-color-bg-surface);
+}
+
+.biz-embedded-editor .ss-head__title {
+  font-size: 1.125rem;
+}
+
+@media (max-width: 1023px) {
+  .biz-profile-layout > .profile-timeline {
+    order: 0;
+  }
+
+  .biz-profile-layout > .biz-profile-aside {
+    order: 1;
+  }
+}

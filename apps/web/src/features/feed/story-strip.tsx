@@ -59,17 +59,10 @@ export function StoryStrip({
   const quotaUsed =
     activeCount ?? rings.find((ring) => ring.author.userId === user.id)?.storyCount ?? 0;
   const atLimit = quotaUsed >= maxActive;
-  const quotaLabel = messages.feed.storyQuota
-    .replace('{active}', String(quotaUsed))
-    .replace('{max}', String(maxActive));
   const initial = user.profile.displayName.trim().slice(0, 1).toUpperCase() || '?';
 
   return (
     <section className="stories" aria-label={messages.shell.storiesTitle}>
-      <p className="stories__quota">
-        {messages.shell.storiesTitle}
-        <span>{quotaLabel}</span>
-      </p>
       <div className="stories__controls">
         <button
           type="button"
@@ -144,7 +137,7 @@ export function StoryStrip({
                 </span>
               )}
             </span>
-            <span className="story--create__label">
+            <span className="ss-sr-only" aria-live="polite">
               {uploading ? messages.feed.storyUploading : messages.shell.addStory}
             </span>
             <input

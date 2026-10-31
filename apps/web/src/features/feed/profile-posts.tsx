@@ -1,7 +1,7 @@
 'use client';
 
 import type { Post } from '@sosyospark/contracts';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { EmptyBlock, ErrorBlock, PostSkeleton, RetryButton } from '../../components/ui';
 import type { Locale, Messages } from '../locale';
 import { deletePost, fetchProfilePosts } from './feed-api';
@@ -20,42 +20,58 @@ export function ProfilePosts({
   emptyTitle: string;
   emptyDescription: string;
 }) {
+  const generation = useRef(0);
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
 
-  async function load() {
+  const load = useCallback(async () => {
+    const request = ++generation.current;
+    setNextCursor(null);
+    setLoadingMore(false);
     setError(null);
     setPosts(null);
     try {
       const feed = await fetchProfilePosts(username);
+      if (request !== generation.current) return;
       setPosts(feed.posts);
       setNextCursor(feed.nextCursor);
     } catch {
+      if (request !== generation.current) return;
       setPosts([]);
       setError(messages.feed.loadError);
     }
-  }
+  }, [username, messages.feed.loadError]);
 
   async function loadMore() {
     if (!nextCursor || loadingMore) return;
+    const request = generation.current;
     setLoadingMore(true);
+    setError(null);
     try {
       const feed = await fetchProfilePosts(username, nextCursor);
-      setPosts((current) => [...(current ?? []), ...feed.posts]);
+      if (request !== generation.current) return;
+      setPosts((current) => [
+        ...(current ?? []),
+        ...feed.posts.filter(
+          (post) => !(current ?? []).some((existing) => existing.publicId === post.publicId),
+        ),
+      ]);
       setNextCursor(feed.nextCursor);
     } catch {
-      setError(messages.feed.loadError);
+      if (request === generation.current) setError(messages.feed.loadError);
     } finally {
-      setLoadingMore(false);
+      if (request === generation.current) setLoadingMore(false);
     }
   }
 
   useEffect(() => {
     void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [username]);
+    return () => {
+      generation.current += 1;
+    };
+  }, [load]);
 
   if (posts === null) {
     return (
@@ -82,6 +98,13 @@ export function ProfilePosts({
 
   return (
     <div className="feed__list">
+      {error ? (
+        <ErrorBlock
+          title={messages.shell.errorTitle}
+          description={error}
+          actions={<RetryButton label={messages.shell.retry} onClick={() => void load()} />}
+        />
+      ) : null}
       {posts.map((post) => (
         <PostCard
           key={post.publicId}
@@ -89,8 +112,17 @@ export function ProfilePosts({
           messages={messages}
           locale={locale}
           onDeleted={(publicId) => {
-            setPosts((current) => (current ?? []).filter((item) => item.publicId !== publicId));
-            void deletePost(publicId).catch(() => undefined);
+            const request = generation.current;
+            void deletePost(publicId)
+              .then(() => {
+                if (request === generation.current)
+                  setPosts((current) =>
+                    (current ?? []).filter((item) => item.publicId !== publicId),
+                  );
+              })
+              .catch(() => {
+                if (request === generation.current) setError(messages.feed.loadError);
+              });
           }}
         />
       ))}

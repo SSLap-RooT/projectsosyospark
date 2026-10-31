@@ -28,6 +28,7 @@ type OrganizationManage = {
     viewerRole: string | null;
     followerCount: number;
     followedByViewer: boolean;
+    coverUrl: string | null;
   }>;
 };
 type OrganizationDocument = {
@@ -1233,6 +1234,99 @@ describe('API organizations integration technical acceptance', () => {
           .send(pngImage())
       ).status,
     ).toBe(404);
+  });
+
+  it('targets cover/gallery by an authorized active profile without crossing profiles or organizations', async () => {
+    const owner = await signedInAt('targetown');
+    const admin = await signedInAt('targetadm');
+    const outsider = await signedInAt('targetout');
+    const organizationAdmin = await signedInAt('targetrole');
+    await makePlatformRole({ userId: admin.userId, role: 'super_admin' });
+    const org = await createActiveOrganization(owner, admin);
+    const foreign = await createActiveOrganization(outsider, admin);
+    const first = org.profiles[0]!;
+    const create = await owner.agent
+      .post(`/api/v1/organizations/${org.publicId}/profiles`)
+      .set('Origin', ORIGIN)
+      .send({
+        displayName: nextOrgName('Second Profile'),
+        provinceId: antalyaProvinceId,
+        districtId: muratpasaDistrictId,
+      });
+    expect(create.status).toBe(201);
+    const second = (create.body.organization as OrganizationManage).profiles.find(
+      (profile) => profile.publicId !== first.publicId,
+    )!;
+    const root = `/api/v1/organizations/${org.publicId}`;
+    const target = `?profilePublicId=${second.publicId}`;
+    const image = await sharp({
+      create: { width: 64, height: 48, channels: 3, background: '#2368ba' },
+    })
+      .png()
+      .toBuffer();
+    const upload = (actor: SignedInUser, suffix: string) =>
+      actor.agent
+        .post(root + suffix)
+        .set('Origin', ORIGIN)
+        .set('Content-Type', 'image/png')
+        .send(image);
+    expect((await upload(owner, '/cover' + target)).status).toBe(403);
+    // Setup only: the separate approval workflow is already covered elsewhere.
+    await created.db
+      .sql`update organization_profiles set status = 'active' where public_id = ${second.publicId}`;
+    await created.db.sql`
+      insert into organization_memberships (organization_id, profile_id, user_id, role, status)
+      values ((select id from organizations where public_id = ${org.publicId}), (select id from organization_profiles where public_id = ${first.publicId}), ${organizationAdmin.userId}, 'admin', 'active')
+    `;
+    expect((await upload(outsider, '/cover' + target)).status).toBe(404);
+    // Membership roles are organization-wide in the existing authorization model.
+    expect((await upload(organizationAdmin, '/cover' + target)).status).toBe(200);
+    await created.db
+      .sql`update organization_memberships set status = 'revoked', revoked_at = now() where user_id = ${organizationAdmin.userId}`;
+    expect((await upload(organizationAdmin, '/cover' + target)).status).toBe(404);
+    expect((await owner.agent.get(root + '/gallery/manage?profilePublicId=invalid')).status).toBe(
+      400,
+    );
+    expect((await owner.agent.get(root + '/gallery/manage' + target + '&role=owner')).status).toBe(
+      400,
+    );
+    const missingTarget = '00000000-0000-4000-8000-000000000099';
+    expect((await upload(owner, '/cover?profilePublicId=' + missingTarget)).status).toBe(404);
+    expect(
+      (await upload(owner, '/cover?profilePublicId=' + foreign.profiles[0]!.publicId)).status,
+    ).toBe(404);
+
+    const cover = await upload(owner, '/cover' + target);
+    expect(cover.status).toBe(200);
+    const updated = cover.body.organization as OrganizationManage;
+    expect(
+      updated.profiles.find((profile) => profile.publicId === first.publicId)?.coverUrl,
+    ).toBeNull();
+    const secondCover = updated.profiles.find(
+      (profile) => profile.publicId === second.publicId,
+    )?.coverUrl;
+    expect(secondCover).toBeTruthy();
+    expect((await owner.agent.get(secondCover!)).status).toBe(200);
+    expect((await organizationAdmin.agent.get(secondCover!)).status).toBe(404);
+    const gallery = await upload(owner, '/gallery' + target);
+    expect(gallery.status).toBe(201);
+    expect(gallery.body.images).toHaveLength(1);
+    const photo = gallery.body.images[0] as { publicId: string; imageUrl: string };
+    expect(photo.imageUrl).toContain('profilePublicId=' + second.publicId);
+    expect((await owner.agent.get(photo.imageUrl)).status).toBe(200);
+    expect((await organizationAdmin.agent.get(photo.imageUrl)).status).toBe(404);
+    expect((await owner.agent.get(root + '/gallery/manage')).body.images).toEqual([]);
+    expect((await owner.agent.get(root + '/gallery/manage' + target)).body.images).toHaveLength(1);
+    const wrongDelete = await owner.agent
+      .delete(root + '/gallery/' + photo.publicId + '?profilePublicId=' + first.publicId)
+      .set('Origin', ORIGIN);
+    expect(wrongDelete.status).toBe(404);
+    expect((await owner.agent.get(root + '/gallery/manage' + target)).body.images).toHaveLength(1);
+    const deleted = await owner.agent
+      .delete(root + '/gallery/' + photo.publicId + target)
+      .set('Origin', ORIGIN);
+    expect(deleted.status).toBe(200);
+    expect(deleted.body.images).toEqual([]);
   });
 
   it('notifies followers once on announcement publication and respects notification preferences', async () => {
