@@ -40,6 +40,8 @@ export default async function Sitemap() {
       push('/gruplar', data.groups);
       push('/isletmeler', data.organizations);
       push('/kampanyalar', data.campaigns);
+      push('/kullanici', data.profiles);
+      push('/gonderi', data.posts);
       for (const entry of data.events) {
         urls.push(
           `<url><loc>${esc(`${site}/en/events/${encodeURIComponent(entry.slug)}`)}</loc><lastmod>${esc(entry.updatedAt)}</lastmod><changefreq>daily</changefreq></url>`,
@@ -70,6 +72,22 @@ export default async function Sitemap() {
         );
         urls.push(
           `<url><loc>${esc(`${site}/de/kampagnen/${encodeURIComponent(entry.slug)}`)}</loc><lastmod>${esc(entry.updatedAt)}</lastmod><changefreq>daily</changefreq></url>`,
+        );
+      }
+      for (const entry of data.profiles) {
+        urls.push(
+          `<url><loc>${esc(`${site}/en/user/${encodeURIComponent(entry.slug)}`)}</loc><lastmod>${esc(entry.updatedAt)}</lastmod><changefreq>weekly</changefreq></url>`,
+        );
+        urls.push(
+          `<url><loc>${esc(`${site}/de/benutzer/${encodeURIComponent(entry.slug)}`)}</loc><lastmod>${esc(entry.updatedAt)}</lastmod><changefreq>weekly</changefreq></url>`,
+        );
+      }
+      for (const entry of data.posts) {
+        urls.push(
+          `<url><loc>${esc(`${site}/en/posts/${encodeURIComponent(entry.slug)}`)}</loc><lastmod>${esc(entry.updatedAt)}</lastmod><changefreq>weekly</changefreq></url>`,
+        );
+        urls.push(
+          `<url><loc>${esc(`${site}/de/beitraege/${encodeURIComponent(entry.slug)}`)}</loc><lastmod>${esc(entry.updatedAt)}</lastmod><changefreq>weekly</changefreq></url>`,
         );
       }
     }

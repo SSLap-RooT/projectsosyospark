@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DatabaseClient } from '@sosyospark/database';
 import type { ObjectStorageService } from '../posts/object-storage.service.js';
+import type { BadgesService } from '../badges/badges.service.js';
 import { PublicService } from './public.service.js';
 
 const provinceId = 'd024a4f4-3af1-4d91-8278-55651b4280e3';
@@ -23,6 +24,7 @@ function setup(rows: unknown[], district = false) {
   const service = new PublicService(
     { sql } as unknown as DatabaseClient,
     {} as ObjectStorageService,
+    { listForUser: vi.fn() } as unknown as BadgesService,
   );
   return { service, sql };
 }

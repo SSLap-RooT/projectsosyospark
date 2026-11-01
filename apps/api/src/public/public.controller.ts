@@ -5,6 +5,8 @@ import {
   publicGroupPreviewResponseSchema,
   publicOrganizationPreviewResponseSchema,
   publicSitemapResponseSchema,
+  publicPostPreviewResponseSchema,
+  publicProfilePreviewResponseSchema,
   authDiscoveryQuerySchema,
   authDiscoveryResponseSchema,
 } from '@sosyospark/contracts';
@@ -117,6 +119,62 @@ export class PublicController {
     return publicCampaignPreviewResponseSchema.parse({
       campaign: await this.publicService.campaignPreview(publicId),
     });
+  }
+
+  @Get('profiles/:username')
+  async profile(@Param('username') username: string, @Res({ passthrough: true }) res: Response) {
+    setPublicCache(res);
+    return publicProfilePreviewResponseSchema.parse({
+      profile: await this.publicService.profilePreview(username),
+    });
+  }
+
+  @Get('profiles/:username/avatar')
+  async profileAvatar(
+    @Param('username') username: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setPublicCache(res);
+    const result = await this.publicService.profileImage(username, 'avatar');
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.status(HttpStatus.OK);
+    return result.file;
+  }
+
+  @Get('profiles/:username/cover')
+  async profileCover(
+    @Param('username') username: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setPublicCache(res);
+    const result = await this.publicService.profileImage(username, 'cover');
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.status(HttpStatus.OK);
+    return result.file;
+  }
+
+  @Get('posts/:publicId')
+  async post(@Param('publicId') publicId: string, @Res({ passthrough: true }) res: Response) {
+    setPublicCache(res);
+    return publicPostPreviewResponseSchema.parse({
+      post: await this.publicService.postPreview(publicId),
+    });
+  }
+
+  @Get('posts/:publicId/media/:mediaId')
+  async postMedia(
+    @Param('publicId') publicId: string,
+    @Param('mediaId') mediaId: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setPublicCache(res);
+    const result = await this.publicService.postMediaFile(publicId, mediaId);
+    res.setHeader('Content-Type', result.contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.status(HttpStatus.OK);
+    return result.file;
   }
 
   @Get('campaigns/:publicId/image')

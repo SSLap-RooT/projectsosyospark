@@ -1,8 +1,15 @@
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { DatabaseClient } from '@sosyospark/database';
-import type { AuthDiscoveryQuery, AuthDiscoveryResponse } from '@sosyospark/contracts';
+import type {
+  AuthDiscoveryQuery,
+  AuthDiscoveryResponse,
+  PublicPostPreview,
+  PublicProfilePreview,
+} from '@sosyospark/contracts';
 import { DATABASE_CLIENT } from '../tokens.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
+import { BadgesService } from '../badges/badges.service.js';
+import { normalizeUsername } from '../auth/lib/normalize-username.js';
 
 export interface PublicEventPreview {
   publicId: string;
@@ -100,6 +107,50 @@ export interface PublicCampaignPreview {
   endsAt: string;
   createdAt: string;
 }
+
+type ProfilePreviewRow = {
+  userId: string;
+  username: string;
+  firstName: string;
+  lastName: string;
+  hideLastName: boolean;
+  bio: string | null;
+  avatarKey: string | null;
+  coverKey: string | null;
+  friendListVisibility: 'public' | 'friends' | 'private';
+  memberSince: Date | string;
+  provinceSlug: string | null;
+  provinceName: string | null;
+  districtSlug: string | null;
+  districtName: string | null;
+};
+
+type PostPreviewRow = {
+  id: string;
+  publicId: string;
+  authorUserId: string;
+  username: string;
+  firstName: string;
+  lastName: string;
+  hideLastName: boolean;
+  avatarKey: string | null;
+  organizationPublicId: string | null;
+  organizationSlug: string | null;
+  organizationName: string | null;
+  organizationLogoKey: string | null;
+  organizationVerified: boolean | null;
+  scope: 'province' | 'district';
+  visibility: 'public' | 'same_city' | 'friends';
+  kind: 'standard' | 'repost' | 'poll';
+  provinceName: string;
+  districtName: string | null;
+  body: string | null;
+  publishedAt: Date | string;
+  likeCount: number;
+  commentCount: number;
+  eventSlug: string | null;
+  eventTitle: string | null;
+};
 
 type EventPreviewRow = {
   id: string;
@@ -213,6 +264,7 @@ export class PublicService {
   constructor(
     @Inject(DATABASE_CLIENT) private readonly database: DatabaseClient,
     @Inject(ObjectStorageService) private readonly storage: ObjectStorageService,
+    @Inject(BadgesService) private readonly badges: BadgesService,
   ) {}
 
   async discoveryEvents(input: AuthDiscoveryQuery): Promise<AuthDiscoveryResponse> {
@@ -277,8 +329,10 @@ export class PublicService {
     groups: Array<{ slug: string; updatedAt: string }>;
     organizations: Array<{ slug: string; updatedAt: string }>;
     campaigns: Array<{ slug: string; updatedAt: string }>;
+    profiles: Array<{ slug: string; updatedAt: string }>;
+    posts: Array<{ slug: string; updatedAt: string }>;
   }> {
-    const [events, groups, organizations, campaigns] = await Promise.all([
+    const [events, groups, organizations, campaigns, profiles, posts] = await Promise.all([
       this.database.sql<Array<{ slug: string; updatedAt: Date | string }>>`
         select e.slug, greatest(e.updated_at, e.published_at) as "updatedAt"
         from events e
@@ -315,6 +369,26 @@ export class PublicService {
         order by pc.updated_at desc
         limit 5000
       `,
+      // Profiles are indexed by username; only active member accounts are listed.
+      this.database.sql<Array<{ slug: string; updatedAt: Date | string }>>`
+        select up.username as slug, up.updated_at as "updatedAt"
+        from user_profiles up
+        join users u on u.id = up.user_id
+        where u.status = 'active'
+          and u.account_kind = 'member'
+        order by up.updated_at desc
+        limit 5000
+      `,
+      // Only already-public posts: anything narrower is viewer-dependent and would
+      // render as not found for a crawler.
+      this.database.sql<Array<{ slug: string; updatedAt: Date | string }>>`
+        select p.public_id as slug, greatest(p.updated_at, p.published_at) as "updatedAt"
+        from posts p
+        where p.status = 'published'
+          and p.visibility = 'public'
+        order by 2 desc
+        limit 5000
+      `,
     ]);
     const map = (rows: Array<{ slug: string; updatedAt: Date | string }>) =>
       rows.map((row) => ({ slug: row.slug, updatedAt: iso(row.updatedAt) }));
@@ -323,6 +397,8 @@ export class PublicService {
       groups: map(groups),
       organizations: map(organizations),
       campaigns: map(campaigns),
+      profiles: map(profiles),
+      posts: map(posts),
     };
   }
 
@@ -637,6 +713,230 @@ export class PublicService {
     if (!key) throw notFound('CAMPAIGN_IMAGE_NOT_FOUND');
     return this.storage.getObject(key);
   }
+
+  /**
+   * Anonymous profile preview. No viewer relation is available, so friendship
+   * status, blocks and social context stay out of the payload. The friend count
+   * follows the profile's own visibility setting.
+   */
+  async profilePreview(username: string): Promise<PublicProfilePreview> {
+    const rows = await this.database.sql<ProfilePreviewRow[]>`
+      select
+        up.user_id as "userId",
+        up.username,
+        up.first_name as "firstName",
+        up.last_name as "lastName",
+        up.hide_last_name as "hideLastName",
+        up.bio,
+        up.avatar_key as "avatarKey",
+        up.cover_key as "coverKey",
+        up.friend_list_visibility as "friendListVisibility",
+        up.created_at as "memberSince",
+        pr.slug as "provinceSlug",
+        pr.name as "provinceName",
+        d.slug as "districtSlug",
+        d.name as "districtName"
+      from user_profiles up
+      join users u on u.id = up.user_id
+      left join user_locations ul on ul.user_id = u.id and ul.is_active = true
+      left join provinces pr on pr.id = ul.province_id
+      left join districts d on d.id = ul.district_id
+      where up.normalized_username = ${normalizeUsername(username)}
+        and u.status = 'active'
+        and u.account_kind = 'member'
+      limit 1
+    `;
+    const row = rows[0];
+    if (!row) throw notFound('PROFILE_NOT_FOUND');
+
+    const [friendCount, badges, interests] = await Promise.all([
+      row.friendListVisibility === 'public' ? friendCountFor(this.database, row.userId) : null,
+      this.badges.listForUser(row.userId),
+      this.database.sql<{ publicId: string; name: string; slug: string }[]>`
+        select i.public_id as "publicId", i.name, i.slug
+        from user_interests ui
+        join interests i on i.id = ui.interest_id
+        where ui.user_id = ${row.userId} and i.active = true
+        order by i.position asc, i.name asc
+      `,
+    ]);
+
+    const lastName = row.hideLastName ? null : row.lastName;
+    const displayName = row.hideLastName
+      ? `${row.firstName}${row.lastName.trim() ? ` ${maskLastName(row.lastName)}` : ''}`
+      : `${row.firstName} ${row.lastName}`.trim();
+
+    return {
+      username: row.username,
+      displayName,
+      firstName: row.firstName,
+      lastName,
+      bio: row.bio,
+      coverUrl: row.coverKey ? `/api/v1/public/profiles/${row.username}/cover` : null,
+      avatar: {
+        kind: 'placeholder',
+        initials: `${row.firstName.charAt(0)}${row.lastName.charAt(0)}`.toLocaleUpperCase('tr-TR'),
+        avatarKey: null,
+        avatarUrl: row.avatarKey ? `/api/v1/public/profiles/${row.username}/avatar` : null,
+      },
+      memberSince: iso(row.memberSince),
+      location:
+        row.provinceSlug && row.districtSlug
+          ? {
+              provinceSlug: row.provinceSlug,
+              provinceName: row.provinceName ?? '',
+              districtSlug: row.districtSlug,
+              districtName: row.districtName ?? '',
+            }
+          : null,
+      friendCount,
+      badges,
+      interests,
+    };
+  }
+
+  async profileImage(username: string, kind: 'avatar' | 'cover') {
+    const rows = await this.database.sql<{ avatarKey: string | null; coverKey: string | null }[]>`
+      select up.avatar_key as "avatarKey", up.cover_key as "coverKey"
+      from user_profiles up
+      join users u on u.id = up.user_id
+      where up.normalized_username = ${normalizeUsername(username)}
+        and u.status = 'active'
+        and u.account_kind = 'member'
+      limit 1
+    `;
+    const key = kind === 'avatar' ? rows[0]?.avatarKey : rows[0]?.coverKey;
+    if (!key) throw notFound('PROFILE_IMAGE_NOT_FOUND');
+    return this.storage.getObject(key);
+  }
+
+  /**
+   * Anonymous post preview. Only posts that are public already are exposed —
+   * same_city and friends posts would depend on a viewer and render as not found.
+   */
+  async postPreview(publicId: string): Promise<PublicPostPreview> {
+    const rows = await this.database.sql<PostPreviewRow[]>`
+      select
+        p.id,
+        p.public_id as "publicId",
+        p.author_user_id as "authorUserId",
+        up.username,
+        up.first_name as "firstName",
+        up.last_name as "lastName",
+        up.hide_last_name as "hideLastName",
+        up.avatar_key as "avatarKey",
+        o.public_id as "organizationPublicId",
+        op.slug as "organizationSlug",
+        op.display_name as "organizationName",
+        op.logo_key as "organizationLogoKey",
+        o.verified as "organizationVerified",
+        p.scope,
+        p.visibility,
+        p.kind,
+        pr.name as "provinceName",
+        d.name as "districtName",
+        p.body,
+        p.published_at as "publishedAt",
+        p.like_count as "likeCount",
+        p.comment_count as "commentCount",
+        e.slug as "eventSlug",
+        e.title as "eventTitle"
+      from posts p
+      join user_profiles up on up.user_id = p.author_user_id
+      join provinces pr on pr.id = p.province_id
+      left join districts d on d.id = p.district_id
+      left join organizations o on o.id = p.organization_id
+      left join organization_profiles op on op.organization_id = o.id and op.status = 'active'
+      left join events e on e.id = p.event_id
+      where p.public_id = ${publicId}
+        and p.status = 'published'
+        and p.visibility = 'public'
+      limit 1
+    `;
+    const row = rows[0];
+    if (!row) throw notFound('POST_NOT_FOUND');
+
+    const media = await this.database.sql<
+      {
+        id: string;
+        mediaType: 'image' | 'video';
+        mimeType: string;
+        width: number | null;
+        height: number | null;
+        sizeBytes: number;
+        position: number;
+      }[]
+    >`
+      select pm.id, pm.media_type as "mediaType", pm.mime_type as "mimeType",
+        pm.width, pm.height, pm.size_bytes as "sizeBytes", pm.position
+      from post_media pm
+      where pm.post_id = ${row.id}
+      order by pm.position asc
+    `;
+
+    return {
+      publicId: row.publicId,
+      author: {
+        userId: row.authorUserId,
+        username: row.username,
+        displayName: row.hideLastName
+          ? `${row.firstName}${row.lastName.trim() ? ` ${maskLastName(row.lastName)}` : ''}`
+          : `${row.firstName} ${row.lastName}`.trim(),
+        avatarKey: null,
+        avatarUrl: row.avatarKey ? `/api/v1/public/profiles/${row.username}/avatar` : null,
+      },
+      organization:
+        row.organizationPublicId && row.organizationSlug && row.organizationName
+          ? {
+              publicId: row.organizationPublicId,
+              slug: row.organizationSlug,
+              name: row.organizationName,
+              logoUrl: row.organizationLogoKey
+                ? `/api/v1/public/organizations/${row.organizationSlug}/media/logo`
+                : null,
+              verified: row.organizationVerified ?? false,
+            }
+          : null,
+      scope: row.scope,
+      visibility: row.visibility,
+      kind: row.kind,
+      provinceName: row.provinceName,
+      districtName: row.districtName,
+      body: row.body,
+      publishedAt: iso(row.publishedAt),
+      media: media.map((item) => ({
+        id: item.id,
+        mediaType: item.mediaType,
+        mimeType: item.mimeType,
+        width: item.width,
+        height: item.height,
+        sizeBytes: item.sizeBytes,
+        position: item.position,
+        url: `/api/v1/public/posts/${row.publicId}/media/${item.id}`,
+      })),
+      likeCount: Number(row.likeCount),
+      commentCount: Number(row.commentCount),
+      event:
+        row.eventSlug && row.eventTitle ? { slug: row.eventSlug, title: row.eventTitle } : null,
+    };
+  }
+
+  async postMediaFile(publicId: string, mediaId: string) {
+    const rows = await this.database.sql<{ storageKey: string; mediaType: string }[]>`
+      select pm.storage_key as "storageKey", pm.media_type as "mediaType"
+      from post_media pm
+      join posts p on p.id = pm.post_id
+      where p.public_id = ${publicId}
+        and pm.id = ${mediaId}
+        and p.status = 'published'
+        and p.visibility = 'public'
+      limit 1
+    `;
+    const row = rows[0];
+    if (!row) throw notFound('POST_MEDIA_NOT_FOUND');
+    // Videos keep their original bytes; images go through the derivative pipeline.
+    return this.storage.getObject(row.storageKey, { original: row.mediaType === 'video' });
+  }
 }
 
 function iso(value: Date | string): string {
@@ -645,4 +945,18 @@ function iso(value: Date | string): string {
 
 function notFound(code: string): HttpException {
   return new HttpException({ code, message: code }, HttpStatus.NOT_FOUND);
+}
+
+function maskLastName(lastName: string): string {
+  const trimmed = lastName.trim();
+  return trimmed ? `${trimmed.charAt(0)}${'*'.repeat(Math.max(1, trimmed.length - 1))}` : '';
+}
+
+async function friendCountFor(database: DatabaseClient, userId: string): Promise<number> {
+  const rows = await database.sql<{ count: string }[]>`
+    select count(*)::text as count
+    from friendships
+    where user_low_id = ${userId} or user_high_id = ${userId}
+  `;
+  return Number(rows[0]?.count ?? 0);
 }

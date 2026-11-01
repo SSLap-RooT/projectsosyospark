@@ -634,6 +634,8 @@ export const publicSitemapResponseSchema = z.object({
   groups: z.array(publicSitemapEntrySchema),
   organizations: z.array(publicSitemapEntrySchema),
   campaigns: z.array(publicSitemapEntrySchema),
+  profiles: z.array(publicSitemapEntrySchema).default([]),
+  posts: z.array(publicSitemapEntrySchema).default([]),
 });
 export type PublicSitemapEntry = z.infer<typeof publicSitemapEntrySchema>;
 export type PublicSitemapResponse = z.infer<typeof publicSitemapResponseSchema>;
