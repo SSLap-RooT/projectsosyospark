@@ -60,6 +60,8 @@ export interface PublicGroupPreview {
   categorySlug: string;
   categoryNameKey: string;
   scope: string;
+  provinceName: string;
+  districtName: string | null;
   memberCount: number;
   postCount: number;
   avatarUrl: string | null;
@@ -98,6 +100,7 @@ export interface PublicCampaignPreview {
   benefitText: string;
   termsText: string;
   category: string;
+  status: string;
   imageUrl: string | null;
   provinceName: string;
   provinceSlug: string;
@@ -205,6 +208,8 @@ type GroupPreviewRow = {
   categorySlug: string;
   categoryNameKey: string;
   scope: string;
+  provinceName: string;
+  districtName: string | null;
   memberCount: number;
   postCount: number;
   avatarKey: string | null;
@@ -243,6 +248,7 @@ type CampaignPreviewRow = {
   benefit_text: string;
   terms_text: string;
   category: string;
+  status: string;
   image_storage_key: string | null;
   province_name: string;
   province_slug: string;
@@ -528,6 +534,8 @@ export class PublicService {
         gc.slug as "categorySlug",
         gc.name_key as "categoryNameKey",
         g.scope,
+        pv.name as "provinceName",
+        dt.name as "districtName",
         g.member_count as "memberCount",
         g.post_count as "postCount",
         g.avatar_key as "avatarKey",
@@ -535,6 +543,8 @@ export class PublicService {
         g.created_at as "createdAt"
       from groups g
       join group_categories gc on gc.id = g.category_id
+      join provinces pv on pv.id = g.province_id
+      left join districts dt on dt.id = g.district_id
       where g.slug = ${slug}
         and g.status = 'active'
       limit 1
@@ -549,6 +559,8 @@ export class PublicService {
       categorySlug: row.categorySlug,
       categoryNameKey: row.categoryNameKey,
       scope: row.scope,
+      provinceName: row.provinceName,
+      districtName: row.districtName,
       memberCount: Number(row.memberCount),
       postCount: Number(row.postCount),
       avatarUrl: row.avatarKey ? `/api/v1/public/groups/${row.slug}/avatar` : null,
@@ -653,7 +665,7 @@ export class PublicService {
     const rows = await this.database.sql<CampaignPreviewRow[]>`
       select pc.public_id, op.slug as organization_slug, op.display_name as organization_name,
         op.logo_key as organization_logo_key,
-        pc.title, pc.description, pc.benefit_text, pc.terms_text, pc.category,
+        pc.title, pc.description, pc.benefit_text, pc.terms_text, pc.category, pc.status,
         pc.image_storage_key, pr.name as province_name, pr.slug as province_slug,
         d.name as district_name, d.slug as district_slug,
         pc.starts_at, pc.ends_at, pc.created_at
@@ -684,6 +696,7 @@ export class PublicService {
       benefitText: row.benefit_text,
       termsText: row.terms_text,
       category: row.category,
+      status: row.status,
       imageUrl: row.image_storage_key ? `/api/v1/public/campaigns/${row.public_id}/image` : null,
       provinceName: row.province_name,
       provinceSlug: row.province_slug,

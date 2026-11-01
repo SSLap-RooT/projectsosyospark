@@ -77,7 +77,7 @@ export function Topbar({
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
   const [mobileSearch, setMobileSearch] = useState(false);
-  const location = `${provinceLabel} · ${districtLabel}`;
+  const location = [provinceLabel, districtLabel].filter(Boolean).join(' · ');
   const authenticated = Boolean(user && profileHref && settingsHref);
 
   return (

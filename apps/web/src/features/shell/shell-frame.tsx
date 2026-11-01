@@ -248,19 +248,18 @@ export function ShellFrame({
       />
 
       <div className={`app-body${rail ? '' : ' app-body--wide'}`}>
-        {authenticated ? (
-          <div className="app-nav">
-            <SideNav
-              messages={messages}
-              locale={locale}
-              homeHref={homeHref}
-              active={active}
-              unreadCount={messageUnreadCount}
-              isAdmin={isAdmin}
-              canAccessAuctions={canAccessAuctions}
-            />
-          </div>
-        ) : null}
+        {/* Misafirde de aynı iskelet görünür; bağlantılar giriş ekranına düşer. */}
+        <div className="app-nav">
+          <SideNav
+            messages={messages}
+            locale={locale}
+            homeHref={homeHref}
+            active={active}
+            unreadCount={messageUnreadCount}
+            isAdmin={isAdmin}
+            canAccessAuctions={canAccessAuctions}
+          />
+        </div>
 
         <main id="main-content" className="app-main" tabIndex={-1}>
           {children}

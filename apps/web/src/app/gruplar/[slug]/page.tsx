@@ -62,8 +62,8 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
         if (!response.ok) throw new Error('Grup şu anda yüklenemiyor.');
         const data = publicGroupPreviewResponseSchema.parse(await response.json());
         return {
-          provinceLabel: '',
-          districtLabel: '',
+          provinceLabel: data.group.provinceName,
+          districtLabel: data.group.districtName ?? '',
           node: <PublicGroupPreviewPage locale="tr" preview={data.group} />,
         };
       }}

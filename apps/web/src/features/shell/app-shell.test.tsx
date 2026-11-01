@@ -34,7 +34,8 @@ describe('AppShell', () => {
     expect(
       within(main).getByRole('link', { name: messages.auth.goToRegister }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('navigation', { name: messages.mainNavLabel })).toBeNull();
+    // Visitors see the same frame; only the actions fall back to the login screen.
+    expect(screen.getByRole('navigation', { name: messages.mainNavLabel })).toBeInTheDocument();
   });
 
   it('exposes the active scope as a link to the district feed', () => {
