@@ -205,6 +205,38 @@ export type PostOrganization = z.infer<typeof postOrganizationSchema>;
 
 export const postBusinessTagSchema = postOrganizationSchema;
 
+/**
+ * Girişsiz ziyaretçiler için salt-okunur gönderi önizlemesi (SEO).
+ * Viewer'a bağlı alanlar (beğeni, silme yetkisi, anket oyu) dışarıda kalır.
+ */
+export const publicPostPreviewSchema = z.object({
+  publicId: z.string().uuid(),
+  author: postAuthorSchema,
+  organization: postOrganizationSchema.nullable(),
+  scope: postScopeSchema,
+  visibility: postVisibilitySchema,
+  kind: postKindSchema,
+  provinceName: z.string(),
+  districtName: z.string().nullable(),
+  body: z.string().nullable(),
+  publishedAt: z.string().datetime(),
+  media: z.array(postMediaSchema).max(POST_MEDIA_MAX_ITEMS),
+  likeCount: z.number().int().nonnegative(),
+  commentCount: z.number().int().nonnegative(),
+  event: z
+    .object({
+      slug: z.string(),
+      title: z.string(),
+    })
+    .nullable(),
+});
+
+export const publicPostPreviewResponseSchema = z.object({
+  post: publicPostPreviewSchema,
+});
+
+export type PublicPostPreview = z.infer<typeof publicPostPreviewSchema>;
+
 export interface Post {
   news?: NewsPostMetadata | null | undefined;
   publicId: string;

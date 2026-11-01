@@ -71,6 +71,49 @@ export const publicUserProfileSchema = z.object({
     .default([]),
 });
 
+/**
+ * Girişsiz ziyaretçiler için salt-okunur profil önizlemesi (SEO).
+ * Viewer'a bağlı alanlar (arkadaşlık durumu, engel, sosyal bağlam) dışarıda kalır.
+ */
+export const publicProfilePreviewSchema = z.object({
+  username: z.string(),
+  displayName: z.string(),
+  firstName: z.string(),
+  lastName: z.string().nullable(),
+  bio: z.string().nullable(),
+  coverUrl: z.string().nullable(),
+  avatar: z.object({
+    kind: z.literal('placeholder'),
+    initials: z.string().min(1).max(2),
+    avatarKey: z.string().nullable(),
+    avatarUrl: z.string().nullable(),
+  }),
+  memberSince: z.string().datetime(),
+  location: z
+    .object({
+      provinceSlug: z.string(),
+      provinceName: z.string(),
+      districtSlug: z.string(),
+      districtName: z.string(),
+    })
+    .nullable(),
+  friendCount: z.number().int().nonnegative().nullable(),
+  badges: z.array(userBadgeSchema),
+  interests: z.array(
+    z.object({
+      publicId: z.string().uuid(),
+      name: z.string(),
+      slug: z.string(),
+    }),
+  ),
+});
+
+export const publicProfilePreviewResponseSchema = z.object({
+  profile: publicProfilePreviewSchema,
+});
+
+export type PublicProfilePreview = z.infer<typeof publicProfilePreviewSchema>;
+
 export const userSummarySchema = z.object({
   username: z.string(),
   displayName: z.string(),

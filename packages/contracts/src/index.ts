@@ -218,6 +218,9 @@ export {
   type UpdateOrganizationPostRequest,
   type UploadPostMediaQuery,
   type UploadPostMediaResponse,
+  publicPostPreviewSchema,
+  publicPostPreviewResponseSchema,
+  type PublicPostPreview,
 } from './posts.js';
 
 export {
@@ -617,6 +620,9 @@ export {
   friendshipStatusSchema,
   getPublicUserProfileResponseSchema,
   publicUserProfileSchema,
+  publicProfilePreviewSchema,
+  publicProfilePreviewResponseSchema,
+  type PublicProfilePreview,
   socialCursorQuerySchema,
   socialOkResponseSchema,
   userSummarySchema,

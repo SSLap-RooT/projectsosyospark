@@ -4,6 +4,8 @@ import type {
   PublicEventPreview,
   PublicGroupPreview,
   PublicOrganizationPreview,
+  PublicPostPreview,
+  PublicProfilePreview,
 } from '@sosyospark/contracts';
 import { authPath } from '../auth/routes';
 import type { Locale } from '../locale';
@@ -18,9 +20,17 @@ type LabelKey =
   | 'verified'
   | 'phone'
   | 'website'
-  | 'dates';
+  | 'dates'
+  | 'friends'
+  | 'interests'
+  | 'badges'
+  | 'likes'
+  | 'comments'
+  | 'event'
+  | 'memberSince';
 
-const LABELS: Record<Locale, Record<LabelKey, string>> = {
+const LABELS: Record<Locale, Record<Exclude<LabelKey, 'memberSince'>, string>> &
+  Record<Locale, { memberSince: (value: string) => string }> = {
   tr: {
     loginCta: 'Katılmak, takip etmek ve yer almak için giriş yap',
     venue: 'Mekan',
@@ -32,6 +42,13 @@ const LABELS: Record<Locale, Record<LabelKey, string>> = {
     phone: 'Telefon',
     website: 'Web sitesi',
     dates: 'Tarih',
+    friends: 'arkadaş',
+    interests: 'İlgi alanları',
+    badges: 'Rozetler',
+    likes: 'beğeni',
+    comments: 'yorum',
+    event: 'Etkinlik',
+    memberSince: (value: string) => `Üyelik başlangıcı: ${value}`,
   },
   en: {
     loginCta: 'Log in to join, follow and participate',
@@ -44,6 +61,13 @@ const LABELS: Record<Locale, Record<LabelKey, string>> = {
     phone: 'Phone',
     website: 'Website',
     dates: 'Dates',
+    friends: 'friends',
+    interests: 'Interests',
+    badges: 'Badges',
+    likes: 'likes',
+    comments: 'comments',
+    event: 'Event',
+    memberSince: (value: string) => `Member since ${value}`,
   },
   de: {
     loginCta: 'Melde dich an, um beizutreten, zu folgen und teilzunehmen',
@@ -56,13 +80,31 @@ const LABELS: Record<Locale, Record<LabelKey, string>> = {
     phone: 'Telefon',
     website: 'Webseite',
     dates: 'Termine',
+    friends: 'Freunde',
+    interests: 'Interessen',
+    badges: 'Abzeichen',
+    likes: 'Gefällt-mir-Angaben',
+    comments: 'Kommentare',
+    event: 'Veranstaltung',
+    memberSince: (value: string) => `Mitglied seit ${value}`,
   },
 };
 
-function LoginCta({ locale }: { locale: Locale }) {
+/**
+ * Logged-out visitors keep reading the page; every action funnels into the
+ * login screen and returns here afterwards.
+ */
+export function loginWithReturn(locale: Locale, returnPath: string): string {
+  return `${authPath(locale, 'login')}?returnUrl=${encodeURIComponent(returnPath)}`;
+}
+
+function LoginCta({ locale, returnPath }: { locale: Locale; returnPath: string }) {
   return (
     <p className="ss-note">
-      <Link className="ss-button ss-button--primary ss-button--sm" href={authPath(locale, 'login')}>
+      <Link
+        className="ss-button ss-button--primary ss-button--sm"
+        href={loginWithReturn(locale, returnPath)}
+      >
         {LABELS[locale].loginCta}
       </Link>
     </p>
@@ -119,7 +161,7 @@ export function PublicEventPreviewPage({
               [t.capacity, `${preview.confirmedCount}/${preview.capacity}`],
             ]}
           />
-          <LoginCta locale={locale} />
+          <LoginCta locale={locale} returnPath={`/etkinlikler/${preview.slug}`} />
         </div>
       </section>
     </div>
@@ -148,7 +190,7 @@ export function PublicGroupPreviewPage({
             {preview.memberCount} {t.members} · {preview.postCount} {t.posts}
           </Meta>
           <p>{preview.description}</p>
-          <LoginCta locale={locale} />
+          <LoginCta locale={locale} returnPath={`/gruplar/${preview.slug}`} />
         </div>
       </section>
     </div>
@@ -198,7 +240,7 @@ export function PublicOrganizationPreviewPage({
                 : []),
             ]}
           />
-          <LoginCta locale={locale} />
+          <LoginCta locale={locale} returnPath={`/isletmeler/${preview.slug}`} />
         </div>
       </section>
     </div>
@@ -238,7 +280,91 @@ export function PublicCampaignPreviewPage({
               ],
             ]}
           />
-          <LoginCta locale={locale} />
+          <LoginCta locale={locale} returnPath={`/kampanyalar/${preview.publicId}`} />
+        </div>
+      </section>
+    </div>
+  );
+}
+
+export function PublicProfilePreviewPage({
+  locale,
+  preview,
+}: {
+  locale: Locale;
+  preview: PublicProfilePreview;
+}) {
+  const t = LABELS[locale];
+  return (
+    <div className="ss-page event-page">
+      <section className="event-hero">
+        {preview.coverUrl ? (
+          <div className="event-hero__cover-image">
+            <img src={preview.coverUrl} alt={preview.displayName} loading="eager" />
+          </div>
+        ) : null}
+        <div className="event-hero__body">
+          <h1 className="event-hero__title">{preview.displayName}</h1>
+          <Meta>
+            @{preview.username}
+            {preview.location
+              ? ` · ${preview.location.provinceName} · ${preview.location.districtName}`
+              : ''}
+            {preview.friendCount !== null ? ` · ${preview.friendCount} ${t.friends}` : ''}
+          </Meta>
+          {preview.bio ? <p>{preview.bio}</p> : null}
+          {preview.interests.length ? (
+            <Facts rows={[[t.interests, preview.interests.map((item) => item.name).join(', ')]]} />
+          ) : null}
+          {preview.badges.length ? (
+            <Facts
+              rows={[[t.badges, preview.badges.map((badge) => badge.name[locale]).join(', ')]]}
+            />
+          ) : null}
+          <Meta>{t.memberSince(new Date(preview.memberSince).toLocaleDateString(locale))}</Meta>
+          <LoginCta locale={locale} returnPath={`/kullanici/${preview.username}`} />
+        </div>
+      </section>
+    </div>
+  );
+}
+
+export function PublicPostPreviewPage({
+  locale,
+  preview,
+}: {
+  locale: Locale;
+  preview: PublicPostPreview;
+}) {
+  const t = LABELS[locale];
+  return (
+    <div className="ss-page event-page">
+      <section className="event-hero">
+        <div className="event-hero__body">
+          <h1 className="event-hero__title">{preview.author.displayName}</h1>
+          <Meta>
+            @{preview.author.username} · {new Date(preview.publishedAt).toLocaleString(locale)} ·{' '}
+            {preview.provinceName}
+            {preview.districtName ? ` · ${preview.districtName}` : ''}
+            {preview.organization ? ` · ${preview.organization.name}` : ''}
+          </Meta>
+          {preview.body ? <p>{preview.body}</p> : null}
+          {preview.event ? (
+            <Meta>
+              {t.event}: {preview.event.title}
+            </Meta>
+          ) : null}
+          {preview.media.map((item) =>
+            item.mediaType === 'image' ? (
+              <img key={item.id} src={item.url} alt="" loading="lazy" />
+            ) : (
+              <video key={item.id} src={item.url} controls preload="metadata" />
+            ),
+          )}
+          <Meta>
+            {preview.likeCount} {t.likes} · {preview.commentCount} {t.comments}
+          </Meta>
+          <LoginCta locale={locale} returnPath={`/gonderi/${preview.publicId}`} />
         </div>
       </section>
     </div>
