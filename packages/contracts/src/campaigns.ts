@@ -150,8 +150,10 @@ export const publicCampaignPreviewSchema = z.object({
   title: z.string(),
   description: z.string(),
   benefitText: z.string(),
+
   termsText: z.string(),
   category: promoCampaignCategorySchema,
+  status: promoCampaignStatusSchema,
   imageUrl: z.string().nullable(),
   provinceName: z.string(),
   provinceSlug: z.string(),

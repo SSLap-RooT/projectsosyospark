@@ -231,6 +231,8 @@ export const publicGroupPreviewSchema = z.object({
   categorySlug: z.string(),
   categoryNameKey: z.string(),
   scope: groupScopeSchema,
+  provinceName: z.string(),
+  districtName: z.string().nullable(),
   memberCount: z.number().int().nonnegative(),
   postCount: z.number().int().nonnegative(),
   avatarUrl: z.string().nullable(),
