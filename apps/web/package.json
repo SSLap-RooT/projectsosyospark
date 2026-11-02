@@ -12,7 +12,8 @@
     "test:unit": "vitest run",
     "smoke:responsive": "node ./scripts/responsive-smoke.mjs",
     "smoke:auth": "node ./scripts/auth-smoke.mjs",
-    "clean": "rm -rf .next"
+    "clean": "rm -rf .next",
+    "smoke:hydration": "node ./scripts/hydration-smoke.mjs"
   },
   "dependencies": {
     "@sosyospark/config": "workspace:*",

@@ -59,7 +59,17 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang="tr" className={jakarta.variable} suppressHydrationWarning>
       <head>
-        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP_SCRIPT }} />
+        {/*
+          Browsers hide the nonce value once the script has run, so the client
+          reads back an empty attribute and React reports a hydration mismatch
+          on every page. The value is per request and cannot be reconciled, so
+          the attribute is exempted from the comparison.
+        */}
+        <script
+          nonce={nonce}
+          suppressHydrationWarning
+          dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP_SCRIPT }}
+        />
       </head>
       <body style={{ fontFamily: 'var(--ss-font-sans)' }}>
         <ThemeProvider persistRemote>
