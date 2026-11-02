@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
+import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
 import { RegisterServiceWorker } from '../features/pwa/register-sw';
 import { ThemeProvider } from '../features/theme/theme-provider';
@@ -50,11 +51,15 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // Set by middleware on every rendered request. Reading it also makes the page
+  // dynamic, which these pages already are (`no-store` HTML), so nothing is lost.
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
+
   return (
     <html lang="tr" className={jakarta.variable} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP_SCRIPT }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP_SCRIPT }} />
       </head>
       <body style={{ fontFamily: 'var(--ss-font-sans)' }}>
         <ThemeProvider persistRemote>
