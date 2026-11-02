@@ -541,6 +541,7 @@ export class PublicService {
       join provinces pv on pv.id = g.province_id
       left join districts d on d.id = g.district_id
       where g.status = 'active'
+        and (${input.province ?? null}::text is null or pv.slug = ${input.province ?? null})
         and (${input.cursor ?? null}::text is null or g.slug > ${input.cursor ?? null})
       order by g.member_count desc, g.slug asc
       limit ${input.limit + 1}
