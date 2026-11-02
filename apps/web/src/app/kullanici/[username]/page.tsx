@@ -6,7 +6,11 @@ import { AuthenticatedAppShell } from '../../../features/shell/authenticated-app
 import { PublicDetailGate, publicApiBase } from '../../../features/public/public-detail-gate';
 import { PublicProfilePreviewPage } from '../../../features/public/public-preview';
 import { publicUserPath } from '../../../features/auth/routes';
-import { buildEntityMetadata, profileJsonLd } from '../../../features/seo/public-metadata';
+import {
+  buildEntityMetadata,
+  profileDescription,
+  profileJsonLd,
+} from '../../../features/seo/public-metadata';
 import { JsonLd } from '../../../features/seo/json-ld';
 import { siteOrigin } from '../../../features/public/site-origin';
 
@@ -38,7 +42,13 @@ export async function generateMetadata({
     locale: 'tr',
     slug: username,
     title: data.profile.displayName,
-    description: (data.profile.bio ?? '').slice(0, 160) || data.profile.displayName,
+    description: profileDescription({
+      locale: 'tr',
+      displayName: data.profile.displayName,
+      bio: data.profile.bio,
+      provinceName: data.profile.location?.provinceName ?? null,
+      memberSince: data.profile.memberSince ?? null,
+    }),
     image: data.profile.coverUrl ?? data.profile.avatar.avatarUrl,
     type: 'profile',
   });

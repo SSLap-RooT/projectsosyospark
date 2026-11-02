@@ -187,6 +187,47 @@ export function buildEntityMetadata(input: {
   };
 }
 
+/**
+ * Profile pages without a bio used to fall back to the bare display name, which
+ * gives a crawler nothing to distinguish one profile from another. A member's
+ * city and join year are public on the page already, so they can carry the
+ * description until the member writes a real bio.
+ */
+export function profileDescription(input: {
+  locale: Locale;
+  displayName: string;
+  bio: string | null;
+  provinceName?: string | null;
+  memberSince?: string | null;
+}): string {
+  const bio = (input.bio ?? '').trim();
+  if (bio) return bio.slice(0, 160);
+  const year = input.memberSince ? new Date(input.memberSince).getUTCFullYear() : null;
+  const place = input.provinceName ?? null;
+  if (input.locale === 'en') {
+    const tail = place ? ` from ${place}` : '';
+    const since = year ? ` Member since ${year}.` : '';
+    return `${input.displayName} is on SosyoSpark${tail}.${since} See their public posts, events and communities.`.slice(
+      0,
+      160,
+    );
+  }
+  if (input.locale === 'de') {
+    const tail = place ? ` aus ${place}` : '';
+    const since = year ? ` Mitglied seit ${year}.` : '';
+    return `${input.displayName} ist auf SosyoSpark${tail}.${since} Öffentliche Beiträge, Veranstaltungen und Gruppen ansehen.`.slice(
+      0,
+      160,
+    );
+  }
+  const tail = place ? `, ${place}` : '';
+  const since = year ? ` ${year} yılından beri üye.` : '';
+  return `${input.displayName}${tail} SosyoSpark'ta.${since} Herkese açık gönderilerini, etkinliklerini ve topluluklarını keşfet.`.slice(
+    0,
+    160,
+  );
+}
+
 type JsonLd = Record<string, unknown>;
 
 /** Strip undefined/null so the emitted JSON-LD carries no empty fields. */
