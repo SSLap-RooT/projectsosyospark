@@ -8,6 +8,8 @@ import {
   publicSitemapResponseSchema,
   publicPostPreviewResponseSchema,
   publicProfilePreviewResponseSchema,
+  publicListQuerySchema,
+  publicEventListResponseSchema,
   authDiscoveryQuerySchema,
   authDiscoveryResponseSchema,
 } from '@sosyospark/contracts';
@@ -44,6 +46,50 @@ export class PublicController {
   async sitemap(@Res({ passthrough: true }) res: Response) {
     setPublicCache(res);
     return publicSitemapResponseSchema.parse(await this.publicService.sitemap());
+  }
+
+  @Get('lists/events')
+  async listEvents(
+    @Query(new ZodValidationPipe(publicListQuerySchema)) query: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setPublicCache(res);
+    return publicEventListResponseSchema.parse(
+      await this.publicService.eventList(publicListQuerySchema.parse(query)),
+    );
+  }
+
+  @Get('lists/groups')
+  async listGroups(
+    @Query(new ZodValidationPipe(publicListQuerySchema)) query: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setPublicCache(res);
+    return publicEventListResponseSchema.parse(
+      await this.publicService.groupList(publicListQuerySchema.parse(query)),
+    );
+  }
+
+  @Get('lists/organizations')
+  async listOrganizations(
+    @Query(new ZodValidationPipe(publicListQuerySchema)) query: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setPublicCache(res);
+    return publicEventListResponseSchema.parse(
+      await this.publicService.organizationList(publicListQuerySchema.parse(query)),
+    );
+  }
+
+  @Get('lists/campaigns')
+  async listCampaigns(
+    @Query(new ZodValidationPipe(publicListQuerySchema)) query: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setPublicCache(res);
+    return publicEventListResponseSchema.parse(
+      await this.publicService.campaignList(publicListQuerySchema.parse(query)),
+    );
   }
 
   @Get('events/:slug')

@@ -35,6 +35,23 @@ const STATIC_PAGES: Array<{
   { path: '/teslimat-ve-iade', changefreq: 'monthly', priority: '0.3' },
 ];
 
+/**
+ * The four list hubs. They render publicly in all three locales, so each is
+ * listed in each language with the full alternate set — without them the
+ * homepage → list → detail chain has no middle rung for a crawler to follow.
+ */
+const LIST_PAGES: Array<{ tr: string; en: string; de: string; priority: string }> = [
+  { tr: '/etkinlikler', en: '/en/events', de: '/de/veranstaltungen', priority: '0.9' },
+  { tr: '/gruplar', en: '/en/groups', de: '/de/gruppen', priority: '0.8' },
+  {
+    tr: '/isletmeler',
+    en: '/en/organizations',
+    de: '/de/organisationen',
+    priority: '0.8',
+  },
+  { tr: '/kampanyalar', en: '/en/campaigns', de: '/de/kampagnen', priority: '0.7' },
+];
+
 function urlNode(
   loc: string,
   lastmod: string | null,
@@ -60,6 +77,18 @@ export async function GET() {
   // honest option — a fabricated or build-time value would be a lie to crawlers.
   for (const page of STATIC_PAGES) {
     nodes.push(urlNode(`${site}${page.path}`, null, page.changefreq, page.priority));
+  }
+
+  for (const list of LIST_PAGES) {
+    const alternates = {
+      tr: `${site}${list.tr}`,
+      en: `${site}${list.en}`,
+      de: `${site}${list.de}`,
+      'x-default': `${site}${list.tr}`,
+    };
+    for (const prefix of [list.tr, list.en, list.de]) {
+      nodes.push(urlNode(`${site}${prefix}`, null, 'daily', list.priority, alternates));
+    }
   }
 
   try {

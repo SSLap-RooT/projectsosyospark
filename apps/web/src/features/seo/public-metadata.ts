@@ -57,6 +57,56 @@ function languagesFor(kind: PublicEntityKind, slug: string): Record<string, stri
   };
 }
 
+/** List kinds that have a real public route in every locale. */
+export type PublicListKind = 'events' | 'groups' | 'organizations' | 'campaigns';
+
+const LIST_PATH: Record<PublicListKind, Record<Locale, string>> = {
+  events: { tr: '/etkinlikler', en: '/en/events', de: '/de/veranstaltungen' },
+  groups: { tr: '/gruplar', en: '/en/groups', de: '/de/gruppen' },
+  organizations: {
+    tr: '/isletmeler',
+    en: '/en/organizations',
+    de: '/de/organisationen',
+  },
+  campaigns: { tr: '/kampanyalar', en: '/en/campaigns', de: '/de/kampanyalar' },
+};
+
+/**
+ * Metadata for a paginated list. `page` is the opaque cursor: page one is the
+ * canonical list URL, later pages canonicalise to themselves so their entries
+ * are not folded into the first page.
+ */
+export function buildListMetadata(input: {
+  kind: PublicListKind;
+  locale: Locale;
+  title: string;
+  description: string;
+  page?: string | undefined;
+}): Metadata {
+  const base = LIST_PATH[input.kind][input.locale];
+  const canonical = input.page ? `${base}?cursor=${encodeURIComponent(input.page)}` : base;
+  const languages = {
+    tr: LIST_PATH[input.kind].tr,
+    en: LIST_PATH[input.kind].en,
+    de: LIST_PATH[input.kind].de,
+    'x-default': LIST_PATH[input.kind].tr,
+  };
+  return {
+    title: input.title,
+    description: input.description,
+    alternates: { canonical, languages },
+    openGraph: {
+      title: input.title,
+      description: input.description,
+      url: canonical,
+      siteName: 'SosyoSpark',
+      type: 'website',
+      locale: OG_LOCALE[input.locale],
+    },
+    twitter: { card: 'summary', title: input.title, description: input.description },
+  };
+}
+
 export function buildEntityMetadata(input: {
   kind: PublicEntityKind;
   locale: Locale;

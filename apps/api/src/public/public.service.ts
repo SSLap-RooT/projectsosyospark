@@ -5,6 +5,8 @@ import type {
   AuthDiscoveryResponse,
   PublicHomeItem,
   PublicHomeResponse,
+  PublicListQuery,
+  PublicListResponse,
   PublicPostPreview,
   PublicProfilePreview,
 } from '@sosyospark/contracts';
@@ -460,6 +462,146 @@ export class PublicService {
         profiles: 0,
       },
     };
+  }
+
+  /**
+   * Anonymous, cursor-paginated list pages. Same visibility rules as the detail
+   * previews, so every slug a list emits resolves to a 200 detail page — a card
+   * that leads to a redirect or a 404 would be a doorway.
+   */
+  private async listPage(
+    rows: Array<{
+      slug: string;
+      title: string;
+      meta: string | null;
+      hasCover: boolean;
+      startsAt?: Date | string | null;
+    }>,
+    imagePath: (slug: string) => string,
+    limit: number,
+  ): Promise<PublicListResponse> {
+    const page = rows.slice(0, limit);
+    return {
+      entries: page.map((row) => ({
+        slug: row.slug,
+        title: row.title,
+        meta: row.meta,
+        imageUrl: row.hasCover ? imagePath(row.slug) : null,
+        startsAt: row.startsAt ? iso(row.startsAt) : null,
+      })),
+      // Cursor is the last slug of the page; the next query resumes after it.
+      // Slug is stable and unique, so a list ordered by slug cannot skip a row.
+      nextCursor: rows.length > limit ? (page[page.length - 1]?.slug ?? null) : null,
+    };
+  }
+
+  async eventList(input: PublicListQuery): Promise<PublicListResponse> {
+    type Row = {
+      slug: string;
+      title: string;
+      meta: string | null;
+      hasCover: boolean;
+      startsAt: Date | string;
+    };
+    const rows = await this.database.sql<Row[]>`
+      select e.slug, e.title, e.starts_at as "startsAt",
+        coalesce(e.venue_name, d.name, pv.name) as meta,
+        (e.cover_key is not null) as "hasCover"
+      from events e
+      join provinces pv on pv.id = e.province_id
+      left join districts d on d.id = e.district_id
+      where e.status = 'published'
+        and (${input.cursor ?? null}::text is null or e.slug > ${input.cursor ?? null})
+      order by e.slug asc
+      limit ${input.limit + 1}
+    `;
+    return this.listPage(
+      rows,
+      (slug) => `/api/v1/public/events/${encodeURIComponent(slug)}/cover`,
+      input.limit,
+    );
+  }
+
+  async groupList(input: PublicListQuery): Promise<PublicListResponse> {
+    type Row = {
+      slug: string;
+      title: string;
+      meta: string | null;
+      hasCover: boolean;
+    };
+    const rows = await this.database.sql<Row[]>`
+      select g.slug, g.name as title,
+        concat_ws(' · ', d.name, pv.name) as meta,
+        (g.cover_key is not null) as "hasCover"
+      from groups g
+      join provinces pv on pv.id = g.province_id
+      left join districts d on d.id = g.district_id
+      where g.status = 'active'
+        and (${input.cursor ?? null}::text is null or g.slug > ${input.cursor ?? null})
+      order by g.member_count desc, g.slug asc
+      limit ${input.limit + 1}
+    `;
+    return this.listPage(
+      rows,
+      (slug) => `/api/v1/public/groups/${encodeURIComponent(slug)}/cover`,
+      input.limit,
+    );
+  }
+
+  async organizationList(input: PublicListQuery): Promise<PublicListResponse> {
+    type Row = {
+      slug: string;
+      title: string;
+      meta: string | null;
+      hasCover: boolean;
+    };
+    const rows = await this.database.sql<Row[]>`
+      select op.slug, op.display_name as title,
+        concat_ws(' · ', d.name, pv.name) as meta,
+        (op.cover_key is not null) as "hasCover"
+      from organization_profiles op
+      join organizations o on o.id = op.organization_id
+      join provinces pv on pv.id = op.province_id
+      join districts d on d.id = op.district_id
+      where op.status = 'active' and o.status = 'active'
+        and (${input.cursor ?? null}::text is null or op.slug > ${input.cursor ?? null})
+      order by op.follower_count desc, op.slug asc
+      limit ${input.limit + 1}
+    `;
+    return this.listPage(
+      rows,
+      (slug) => `/api/v1/public/organizations/${encodeURIComponent(slug)}/media/cover`,
+      input.limit,
+    );
+  }
+
+  async campaignList(input: PublicListQuery): Promise<PublicListResponse> {
+    type Row = {
+      slug: string;
+      title: string;
+      meta: string | null;
+      hasCover: boolean;
+    };
+    const rows = await this.database.sql<Row[]>`
+      select pc.public_id as slug, pc.title,
+        concat_ws(' · ', op.display_name, d.name, pv.name) as meta,
+        (pc.image_storage_key is not null) as "hasCover"
+      from promo_campaigns pc
+      join organization_profiles op on op.id = pc.organization_profile_id
+      join organizations o on o.id = pc.organization_id
+      join provinces pv on pv.id = pc.province_id
+      left join districts d on d.id = pc.district_id
+      where pc.status = 'active' and o.status = 'active' and op.status = 'active'
+        and pc.starts_at <= now() and pc.ends_at > now()
+        and (${input.cursor ?? null}::text is null or pc.public_id::text > ${input.cursor ?? null})
+      order by pc.public_id asc
+      limit ${input.limit + 1}
+    `;
+    return this.listPage(
+      rows,
+      (slug) => `/api/v1/public/campaigns/${encodeURIComponent(slug)}/image`,
+      input.limit,
+    );
   }
 
   async sitemap(): Promise<{

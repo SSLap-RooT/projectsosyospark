@@ -1,0 +1,69 @@
+.plist-page {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.plist-grid {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.plist-card {
+  background: var(--ss-color-surface);
+  border: 1px solid var(--ss-color-border);
+  border-radius: var(--ss-radius-lg);
+  overflow: hidden;
+}
+
+.plist-card__link {
+  display: grid;
+  gap: 0.5rem;
+  text-decoration: none;
+}
+
+.plist-card__img {
+  aspect-ratio: 16 / 9;
+  display: block;
+  object-fit: cover;
+  width: 100%;
+}
+
+.plist-card__img--empty {
+  background: var(--ss-color-surface-muted);
+}
+
+.plist-card__body {
+  display: grid;
+  gap: 0.125rem;
+  padding: 0 0.75rem 0.75rem;
+}
+
+.plist-card__title {
+  color: var(--ss-color-text);
+  font-weight: var(--ss-font-weight-semibold);
+}
+
+.plist-card__meta {
+  color: var(--ss-color-text-secondary);
+  font-size: var(--ss-font-size-sm);
+}
+
+.plist-empty {
+  color: var(--ss-color-text-secondary);
+}
+
+.plist-pager {
+  display: flex;
+  justify-content: center;
+  padding-block: 0.5rem;
+}
+
+@media (max-width: 640px) {
+  .plist-grid {
+    grid-template-columns: 1fr;
+  }
+}
