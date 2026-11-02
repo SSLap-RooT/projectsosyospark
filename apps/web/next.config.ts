@@ -7,6 +7,15 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   async redirects() {
     return [
+      // One host for the whole site. Both hosts serve identical HTML today, which
+      // is a duplicate-content split; the canonical already points at the apex,
+      // and this makes the redirect agree with it.
+      {
+        source: '/:path*',
+        has: [{ type: 'host', value: 'www.sosyospark.com' }],
+        destination: 'https://sosyospark.com/:path*',
+        permanent: true,
+      },
       { source: '/kuruluslar', destination: '/isletmeler', permanent: false },
       { source: '/kuruluslar/:slug', destination: '/isletmeler/:slug', permanent: false },
     ];
