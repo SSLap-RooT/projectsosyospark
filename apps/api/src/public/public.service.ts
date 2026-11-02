@@ -842,7 +842,7 @@ export class PublicService {
         op.slug as "organizationSlug",
         op.display_name as "organizationName",
         op.logo_key as "organizationLogoKey",
-        o.verified as "organizationVerified",
+        op.verified as "organizationVerified",
         p.scope,
         p.visibility,
         p.kind,
