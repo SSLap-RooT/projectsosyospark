@@ -74,6 +74,18 @@
   color: var(--ss-color-brand-700);
 }
 
+/* Inline crawlable link inside public previews — a real <a>, unlike GuestLink. */
+.ss-link {
+  color: var(--ss-color-brand-700);
+  font-weight: var(--ss-font-weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ss-link:hover {
+  color: var(--ss-color-brand-800);
+}
+
 .ss-head__eyebrow {
   color: var(--ss-color-brand-600);
   font-size: var(--ss-font-size-2xs);

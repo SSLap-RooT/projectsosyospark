@@ -8,7 +8,10 @@ export const revalidate = 3600;
 type Entry = { slug: string; updatedAt: string };
 
 type Section = {
+  /** Turkish prefix, used as the canonical form and as the base for locales. */
   path: string;
+  /** Localized prefixes, or null when only the Turkish route renders publicly. */
+  localized: { tr: string; en: string; de: string } | null;
   changefreq: 'daily' | 'weekly' | 'monthly';
   priority: string;
   entries: Entry[];
@@ -37,9 +40,16 @@ function urlNode(
   lastmod: string | null,
   changefreq: string,
   priority: string,
+  alternates: Record<string, string> = {},
 ): string {
   const lastmodNode = lastmod ? `<lastmod>${xmlEscape(lastmod)}</lastmod>` : '';
-  return `<url><loc>${xmlEscape(loc)}</loc>${lastmodNode}<changefreq>${changefreq}</changefreq><priority>${priority}</priority></url>`;
+  const links = Object.entries(alternates)
+    .map(
+      ([hreflang, href]) =>
+        `<xhtml:link rel="alternate" hreflang="${hreflang}" href="${xmlEscape(href)}"/>`,
+    )
+    .join('');
+  return `<url><loc>${xmlEscape(loc)}</loc>${lastmodNode}${links}<changefreq>${changefreq}</changefreq><priority>${priority}</priority></url>`;
 }
 
 export async function GET() {
@@ -61,36 +71,44 @@ export async function GET() {
       const sections: Section[] = [
         {
           path: '/etkinlikler',
+          localized: { tr: '/etkinlikler', en: '/en/events', de: '/de/veranstaltungen' },
           changefreq: 'daily',
           priority: '0.9',
           entries: data.events,
         },
         {
           path: '/gruplar',
+          localized: { tr: '/gruplar', en: '/en/groups', de: '/de/gruppen' },
           changefreq: 'weekly',
           priority: '0.7',
           entries: data.groups,
         },
         {
           path: '/isletmeler',
+          localized: { tr: '/isletmeler', en: '/en/organizations', de: '/de/organisationen' },
           changefreq: 'weekly',
           priority: '0.8',
           entries: data.organizations,
         },
         {
           path: '/kampanyalar',
+          localized: { tr: '/kampanyalar', en: '/en/campaigns', de: '/de/kampagnen' },
           changefreq: 'weekly',
           priority: '0.7',
           entries: data.campaigns,
         },
+        // Profile and post detail routes still answer 307 on /en and /de, so they
+        // are listed once, in Turkish, with no hreflang to advertise.
         {
           path: '/kullanici',
+          localized: null,
           changefreq: 'weekly',
           priority: '0.6',
           entries: data.profiles,
         },
         {
           path: '/gonderi',
+          localized: null,
           changefreq: 'weekly',
           priority: '0.6',
           entries: data.posts,
@@ -98,25 +116,47 @@ export async function GET() {
       ];
       for (const section of sections) {
         for (const entry of section.entries) {
-          nodes.push(
-            urlNode(
-              `${site}${section.path}/${encodeURIComponent(entry.slug)}`,
-              entry.updatedAt,
-              section.changefreq,
-              section.priority,
-            ),
-          );
+          const slug = encodeURIComponent(entry.slug);
+          if (!section.localized) {
+            nodes.push(
+              urlNode(
+                `${site}${section.path}/${slug}`,
+                entry.updatedAt,
+                section.changefreq,
+                section.priority,
+              ),
+            );
+            continue;
+          }
+          const { tr, en, de } = section.localized;
+          const alternates = {
+            tr: `${site}${tr}/${slug}`,
+            en: `${site}${en}/${slug}`,
+            de: `${site}${de}/${slug}`,
+            'x-default': `${site}${tr}/${slug}`,
+          };
+          // Every locale gets its own <url> node carrying the same alternate set,
+          // so a crawler can enter at any language and still see all three.
+          for (const prefix of [tr, en, de]) {
+            nodes.push(
+              urlNode(
+                `${site}${prefix}/${slug}`,
+                entry.updatedAt,
+                section.changefreq,
+                section.priority,
+                alternates,
+              ),
+            );
+          }
         }
       }
-      // The /en and /de detail routes still require a session, so they answer 307
-      // for crawlers. Listing them here would advertise URLs that never render.
     }
   } catch {
     // A failing API must not take the sitemap down; static pages still ship.
   }
 
   return new Response(
-    `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${nodes.join('')}</urlset>`,
+    `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${nodes.join('')}</urlset>`,
     {
       headers: {
         'Content-Type': 'application/xml; charset=utf-8',

@@ -22,6 +22,26 @@ import {
 } from './guest-login-dialog';
 import type { Locale } from '../locale';
 
+/**
+ * Real <a> to another public entity. GuestLink is a button that opens the login
+ * dialog, so on its own it gives a crawler no edge to follow.
+ */
+function EntityLink({
+  href,
+  children,
+  className,
+}: {
+  href: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <a className={className ?? 'ss-link'} href={href}>
+      {children}
+    </a>
+  );
+}
+
 type Copy = {
   about: string;
   agenda: string;
@@ -383,7 +403,17 @@ export function PublicEventPreviewPage({
             <h1 className="event-hero__title">{preview.title}</h1>
             <div className="event-hero__meta">
               <span>
-                <strong>{preview.organizerDisplayName}</strong>
+                {preview.organizerGroupSlug ? (
+                  <EntityLink href={`/gruplar/${preview.organizerGroupSlug}`}>
+                    <strong>{preview.organizerDisplayName}</strong>
+                  </EntityLink>
+                ) : preview.organizerUsername ? (
+                  <EntityLink href={`/kullanici/${preview.organizerUsername}`}>
+                    <strong>{preview.organizerDisplayName}</strong>
+                  </EntityLink>
+                ) : (
+                  <strong>{preview.organizerDisplayName}</strong>
+                )}
               </span>
               <span>{formatDateTime(preview.startsAt, locale)}</span>
               <span>{preview.venueName ?? preview.provinceName}</span>
@@ -454,7 +484,17 @@ export function PublicEventPreviewPage({
               <ul className="event-people">
                 <li>
                   <UserAvatar name={preview.organizerDisplayName} size="sm" />
-                  <span>{preview.organizerDisplayName}</span>
+                  {preview.organizerGroupSlug ? (
+                    <EntityLink href={`/gruplar/${preview.organizerGroupSlug}`}>
+                      {preview.organizerDisplayName}
+                    </EntityLink>
+                  ) : preview.organizerUsername ? (
+                    <EntityLink href={`/kullanici/${preview.organizerUsername}`}>
+                      {preview.organizerDisplayName}
+                    </EntityLink>
+                  ) : (
+                    <span>{preview.organizerDisplayName}</span>
+                  )}
                 </li>
               </ul>
             </Panel>
@@ -688,7 +728,9 @@ export function PublicCampaignPreviewPage({
                     {preview.organizationName.slice(0, 2).toUpperCase()}
                   </span>
                 )}
-                <span>{preview.organizationName}</span>
+                <EntityLink href={`/isletmeler/${preview.organizationSlug}`}>
+                  {preview.organizationName}
+                </EntityLink>
               </span>
               <StatusBadge status={preview.status} messages={getMessages(locale)} />
             </div>
@@ -867,7 +909,11 @@ export function PublicPostPreviewPage({
                 size="sm"
               />
               <div>
-                <strong>{preview.author.displayName}</strong>
+                <strong>
+                  <EntityLink href={`/kullanici/${preview.author.username}`}>
+                    {preview.author.displayName}
+                  </EntityLink>
+                </strong>
                 <p className="ss-caption" style={{ margin: 0 }}>
                   @{preview.author.username} · {formatDateTime(preview.publishedAt, locale)} ·{' '}
                   {preview.provinceName}

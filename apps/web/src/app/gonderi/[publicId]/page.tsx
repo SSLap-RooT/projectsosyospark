@@ -5,9 +5,28 @@ import { PostDetailPage } from '../../../features/feed/post-detail-page';
 import { AuthenticatedAppShell } from '../../../features/shell/authenticated-app-shell';
 import { PublicDetailGate, publicApiBase } from '../../../features/public/public-detail-gate';
 import { PublicPostPreviewPage } from '../../../features/public/public-preview';
+import { buildEntityMetadata, articleJsonLd } from '../../../features/seo/public-metadata';
+import { JsonLd } from '../../../features/seo/json-ld';
+import { siteOrigin } from '../../../features/public/site-origin';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 300;
+
+async function loadPost(publicId: string) {
+  try {
+    const response = await fetch(`${publicApiBase()}/posts/${encodeURIComponent(publicId)}`, {
+      next: { revalidate: 300 },
+    });
+    if (!response.ok) return null;
+    return publicPostPreviewResponseSchema.parse(await response.json());
+  } catch {
+    return null;
+  }
+}
+
+function firstImage(post: { media: { mediaType: string; url: string }[] }): string | null {
+  return post.media.find((item) => item.mediaType === 'image')?.url ?? null;
+}
 
 export async function generateMetadata({
   params,
@@ -15,59 +34,68 @@ export async function generateMetadata({
   params: Promise<{ publicId: string }>;
 }): Promise<Metadata> {
   const { publicId } = await params;
-  try {
-    const response = await fetch(`${publicApiBase()}/posts/${encodeURIComponent(publicId)}`, {
-      next: { revalidate: 300 },
-    });
-    if (!response.ok) return { title: 'Gönderi' };
-    const data = publicPostPreviewResponseSchema.parse(await response.json());
-    const description =
-      (data.post.body ?? '').slice(0, 160) || `${data.post.author.displayName} gönderisi`;
-    const image = data.post.media.find((item) => item.mediaType === 'image')?.url;
-    return {
-      title: `${data.post.author.displayName} · Gönderi`,
-      description,
-      openGraph: {
-        title: `${data.post.author.displayName} · Gönderi`,
-        description,
-        ...(image ? { images: [image] } : {}),
-      },
-    };
-  } catch {
-    return { title: 'Gönderi' };
-  }
+  const data = await loadPost(publicId);
+  if (!data) return { title: 'Gönderi' };
+  return buildEntityMetadata({
+    kind: 'post',
+    locale: 'tr',
+    slug: publicId,
+    title: `${data.post.author.displayName} · Gönderi`,
+    description:
+      (data.post.body ?? '').slice(0, 160) || `${data.post.author.displayName} gönderisi`,
+    image: firstImage(data.post),
+    type: 'article',
+  });
 }
 
 export default async function Page({ params }: { params: Promise<{ publicId: string }> }) {
   const { publicId } = await params;
   const messages = getMessages('tr');
+  const data = await loadPost(publicId);
+  const origin = await siteOrigin();
   return (
-    <PublicDetailGate
-      locale="tr"
-      active="home"
-      authed={
-        <AuthenticatedAppShell
-          locale="tr"
-          messages={messages}
-          returnPath={`/gonderi/${publicId}`}
-          active="home"
-        >
-          <PostDetailPage publicId={publicId} locale="tr" messages={messages} backHref="/" />
-        </AuthenticatedAppShell>
-      }
-      fetchPreview={async () => {
-        const response = await fetch(`${publicApiBase()}/posts/${encodeURIComponent(publicId)}`, {
-          next: { revalidate: 300 },
-        });
-        if (response.status === 404) return null;
-        if (!response.ok) throw new Error('Gönderi şu anda yüklenemiyor.');
-        const data = publicPostPreviewResponseSchema.parse(await response.json());
-        return {
-          provinceLabel: data.post.provinceName,
-          districtLabel: data.post.districtName ?? '',
-          node: <PublicPostPreviewPage locale="tr" preview={data.post} />,
-        };
-      }}
-    />
+    <>
+      {data ? (
+        <JsonLd
+          data={articleJsonLd({
+            origin,
+            locale: 'tr',
+            publicId,
+            headline: `${data.post.author.displayName} · Gönderi`,
+            body: data.post.body ?? '',
+            publishedAt: data.post.publishedAt,
+            authorName: data.post.author.displayName,
+            image: firstImage(data.post),
+          })}
+        />
+      ) : null}
+      <PublicDetailGate
+        locale="tr"
+        active="home"
+        authed={
+          <AuthenticatedAppShell
+            locale="tr"
+            messages={messages}
+            returnPath={`/gonderi/${publicId}`}
+            active="home"
+          >
+            <PostDetailPage publicId={publicId} locale="tr" messages={messages} backHref="/" />
+          </AuthenticatedAppShell>
+        }
+        fetchPreview={async () => {
+          const response = await fetch(`${publicApiBase()}/posts/${encodeURIComponent(publicId)}`, {
+            next: { revalidate: 300 },
+          });
+          if (response.status === 404) return null;
+          if (!response.ok) throw new Error('Gönderi şu anda yüklenemiyor.');
+          const preview = publicPostPreviewResponseSchema.parse(await response.json());
+          return {
+            provinceLabel: preview.post.provinceName,
+            districtLabel: preview.post.districtName ?? '',
+            node: <PublicPostPreviewPage locale="tr" preview={preview.post} />,
+          };
+        }}
+      />
+    </>
   );
 }

@@ -21,6 +21,7 @@ const jakarta = localFont({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://sosyospark.com'),
   title: {
     default: 'SosyoSpark',
     template: '%s · SosyoSpark',
