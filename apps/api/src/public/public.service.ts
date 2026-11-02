@@ -8,6 +8,9 @@ import type {
   PublicCity,
   PublicCityListResponse,
   PublicCityResponse,
+  PublicDistrict,
+  PublicDistrictListResponse,
+  PublicDistrictResponse,
   PublicListQuery,
   PublicListResponse,
   PublicPostPreview,
@@ -515,6 +518,7 @@ export class PublicService {
       left join districts d on d.id = e.district_id
       where e.status = 'published'
         and (${input.province ?? null}::text is null or pv.slug = ${input.province ?? null})
+        and (${input.district ?? null}::text is null or d.slug = ${input.district ?? null})
         and (${input.cursor ?? null}::text is null or e.slug > ${input.cursor ?? null})
       order by e.slug asc
       limit ${input.limit + 1}
@@ -542,6 +546,7 @@ export class PublicService {
       left join districts d on d.id = g.district_id
       where g.status = 'active'
         and (${input.province ?? null}::text is null or pv.slug = ${input.province ?? null})
+        and (${input.district ?? null}::text is null or d.slug = ${input.district ?? null})
         and (${input.cursor ?? null}::text is null or g.slug > ${input.cursor ?? null})
       order by g.member_count desc, g.slug asc
       limit ${input.limit + 1}
@@ -570,6 +575,7 @@ export class PublicService {
       join districts d on d.id = op.district_id
       where op.status = 'active' and o.status = 'active'
         and (${input.province ?? null}::text is null or pv.slug = ${input.province ?? null})
+        and (${input.district ?? null}::text is null or d.slug = ${input.district ?? null})
         and (${input.cursor ?? null}::text is null or op.slug > ${input.cursor ?? null})
       order by op.follower_count desc, op.slug asc
       limit ${input.limit + 1}
@@ -600,6 +606,7 @@ export class PublicService {
       where pc.status = 'active' and o.status = 'active' and op.status = 'active'
         and pc.starts_at <= now() and pc.ends_at > now()
         and (${input.province ?? null}::text is null or pv.slug = ${input.province ?? null})
+        and (${input.district ?? null}::text is null or d.slug = ${input.district ?? null})
         and (${input.cursor ?? null}::text is null or pc.public_id::text > ${input.cursor ?? null})
       order by pc.public_id asc
       limit ${input.limit + 1}
@@ -700,6 +707,115 @@ export class PublicService {
     if (!row) return null;
     const city = this.cityNode(row);
     return city.total > 0 ? { city } : null;
+  }
+
+  /**
+   * Districts that hold at least one public item, with the same per-kind counts
+   * the city hubs use. A district is only reachable through its province, so the
+   * province slug travels with each row.
+   */
+  private async districtRows(): Promise<
+    Array<{
+      provinceSlug: string;
+      provinceName: string;
+      slug: string;
+      name: string;
+      events: number;
+      groups: number;
+      organizations: number;
+      campaigns: number;
+      posts: number;
+    }>
+  > {
+    return this.database.sql<
+      Array<{
+        provinceSlug: string;
+        provinceName: string;
+        slug: string;
+        name: string;
+        events: number;
+        groups: number;
+        organizations: number;
+        campaigns: number;
+        posts: number;
+      }>
+    >`
+      select pv.slug as "provinceSlug", pv.name as "provinceName", d.slug, d.name,
+        (select count(*)::int from events e
+          where e.district_id = d.id and e.status = 'published') as events,
+        (select count(*)::int from groups g
+          where g.district_id = d.id and g.status = 'active') as groups,
+        (select count(*)::int from organization_profiles op
+          join organizations o on o.id = op.organization_id
+          where op.district_id = d.id and op.status = 'active' and o.status = 'active') as organizations,
+        (select count(*)::int from promo_campaigns pc
+          join organizations o on o.id = pc.organization_id
+          join organization_profiles op on op.id = pc.organization_profile_id
+          where pc.district_id = d.id and pc.status = 'active'
+            and o.status = 'active' and op.status = 'active'
+            and pc.starts_at <= now() and pc.ends_at > now()) as campaigns,
+        (select count(*)::int from posts p
+          where p.district_id = d.id) as posts
+      from districts d
+      join provinces pv on pv.id = d.province_id
+      order by pv.name asc, d.name asc
+    `;
+  }
+
+  private districtNode(row: {
+    provinceSlug: string;
+    provinceName: string;
+    slug: string;
+    name: string;
+    events: number;
+    groups: number;
+    organizations: number;
+    campaigns: number;
+    posts: number;
+  }): PublicDistrict {
+    return {
+      slug: row.slug,
+      name: row.name,
+      provinceSlug: row.provinceSlug,
+      provinceName: row.provinceName,
+      counts: {
+        events: row.events,
+        groups: row.groups,
+        organizations: row.organizations,
+        campaigns: row.campaigns,
+        posts: row.posts,
+      },
+      total: row.events + row.groups + row.organizations + row.campaigns + row.posts,
+    };
+  }
+
+  /** Districts worth indexing. Empty districts never appear here. */
+  async districtList(): Promise<PublicDistrictListResponse> {
+    const rows = await this.districtRows();
+    return {
+      districts: rows
+        .map((row) => this.districtNode(row))
+        .filter((district) => district.total > 0)
+        .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name)),
+    };
+  }
+
+  /**
+   * One district hub, or null when it holds nothing and should 404. Addressing it
+   * through its province keeps the URL honest: the same district slug exists in
+   * many provinces, so a bare district slug would be ambiguous.
+   */
+  async districtHub(
+    provinceSlug: string,
+    districtSlug: string,
+  ): Promise<PublicDistrictResponse | null> {
+    const rows = await this.districtRows();
+    const row = rows.find(
+      (item) => item.provinceSlug === provinceSlug && item.slug === districtSlug,
+    );
+    if (!row) return null;
+    const district = this.districtNode(row);
+    return district.total > 0 ? { district } : null;
   }
 
   async sitemap(): Promise<{

@@ -152,6 +152,59 @@ export function buildCityMetadata(input: {
   };
 }
 
+const DISTRICT_PATH: Record<Locale, (province: string, district: string) => string> = {
+  tr: (province, district) =>
+    `/sehir/${encodeURIComponent(province)}/${encodeURIComponent(district)}`,
+  en: (province, district) =>
+    `/en/city/${encodeURIComponent(province)}/${encodeURIComponent(district)}`,
+  de: (province, district) =>
+    `/de/stadt/${encodeURIComponent(province)}/${encodeURIComponent(district)}`,
+};
+
+/**
+ * Metadata for a district hub. Nested under its province in every locale, and
+ * carrying the same full alternate set as the province hub above it, so the two
+ * levels cannot disagree about which URL is canonical.
+ */
+export function buildDistrictMetadata(input: {
+  locale: Locale;
+  provinceSlug: string;
+  provinceName: string;
+  slug: string;
+  name: string;
+  counts: { events: number; groups: number; organizations: number; campaigns: number };
+}): Metadata {
+  const canonical = DISTRICT_PATH[input.locale](input.provinceSlug, input.slug);
+  const languages = {
+    tr: DISTRICT_PATH.tr(input.provinceSlug, input.slug),
+    en: DISTRICT_PATH.en(input.provinceSlug, input.slug),
+    de: DISTRICT_PATH.de(input.provinceSlug, input.slug),
+    'x-default': DISTRICT_PATH.tr(input.provinceSlug, input.slug),
+  };
+  const parts: string[] = [];
+  if (input.counts.events) parts.push(`${input.counts.events} etkinlik`);
+  if (input.counts.groups) parts.push(`${input.counts.groups} topluluk`);
+  if (input.counts.organizations) parts.push(`${input.counts.organizations} işletme`);
+  if (input.counts.campaigns) parts.push(`${input.counts.campaigns} kampanya`);
+  const place = `${input.name}, ${input.provinceName}`;
+  const title = `${place} etkinlik, topluluk ve işletmeler`;
+  const description = `${place} için SosyoSpark'ta ${parts.join(', ')}. Yaklaşan etkinlikleri, toplulukları ve yerel işletmeleri keşfet.`;
+  return {
+    title,
+    description: description.slice(0, 160),
+    alternates: { canonical, languages },
+    openGraph: {
+      title,
+      description: description.slice(0, 160),
+      url: canonical,
+      siteName: 'SosyoSpark',
+      type: 'website',
+      locale: OG_LOCALE[input.locale],
+    },
+    twitter: { card: 'summary', title, description: description.slice(0, 160) },
+  };
+}
+
 export function buildEntityMetadata(input: {
   kind: PublicEntityKind;
   locale: Locale;

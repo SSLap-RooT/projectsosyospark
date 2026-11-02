@@ -2,7 +2,11 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { PublicListGate } from '../../../../features/public/public-list-gate';
 import { PublicCityPage } from '../../../../features/public/public-city-page';
-import { loadCity, loadPublicList } from '../../../../features/public/public-list-fetch';
+import {
+  loadCity,
+  loadDistrictList,
+  loadPublicList,
+} from '../../../../features/public/public-list-fetch';
 import { buildCityMetadata } from '../../../../features/seo/public-metadata';
 
 export const dynamic = 'force-dynamic';
@@ -23,12 +27,16 @@ export default async function Page({ params }: { params: Promise<{ province: str
   const { province } = await params;
   const city = await loadCity(province);
   if (!city) notFound();
-  const [events, groups, organizations, campaigns] = await Promise.all([
+  const [events, groups, organizations, campaigns, allDistricts] = await Promise.all([
     loadPublicList('events', undefined, city.slug),
     loadPublicList('groups', undefined, city.slug),
     loadPublicList('organizations', undefined, city.slug),
     loadPublicList('campaigns', undefined, city.slug),
+    loadDistrictList(),
   ]);
+  // The API already drops districts with no content; this scopes the list to
+  // the province the hub is for, so no district link can cross provinces.
+  const districts = allDistricts.filter((item) => item.provinceSlug === city.slug);
   const body = (
     <PublicCityPage
       locale="de"
@@ -37,6 +45,7 @@ export default async function Page({ params }: { params: Promise<{ province: str
       groups={groups}
       organizations={organizations}
       campaigns={campaigns}
+      districts={districts}
     />
   );
   return <PublicListGate locale="de" active="explore" authed={body} node={body} />;

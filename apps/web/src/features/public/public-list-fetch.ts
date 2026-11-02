@@ -2,7 +2,10 @@ import {
   publicEventListResponseSchema,
   publicCityListResponseSchema,
   publicCityResponseSchema,
+  publicDistrictListResponseSchema,
+  publicDistrictResponseSchema,
   type PublicCity,
+  type PublicDistrict,
   type PublicListResponse,
 } from '@sosyospark/contracts';
 import { publicApiBase } from './public-detail-gate';
@@ -18,16 +21,19 @@ const ENDPOINT: Record<PublicListKind, string> = {
 
 /**
  * Server-side fetch for an anonymous list page. Returns an empty page on any
- * failure. `province` narrows the same endpoint to one city hub.
+ * failure. `province` narrows the same endpoint to one city hub, and `district`
+ * (always paired with a province) narrows it to a district hub.
  */
 export async function loadPublicList(
   kind: PublicListKind,
   cursor: string | undefined,
   province?: string,
+  district?: string,
 ): Promise<PublicListResponse> {
   const params = new URLSearchParams();
   if (cursor) params.set('cursor', cursor);
   if (province) params.set('province', province);
+  if (province && district) params.set('district', district);
   const query = params.toString() ? `?${params.toString()}` : '';
   try {
     const response = await fetch(`${publicApiBase()}/${ENDPOINT[kind]}${query}`, {
@@ -59,6 +65,34 @@ export async function loadCity(slug: string): Promise<PublicCity | null> {
     });
     if (!response.ok) return null;
     return publicCityResponseSchema.parse(await response.json()).city;
+  } catch {
+    return null;
+  }
+}
+
+/** Districts that hold content, for the sitemap. */
+export async function loadDistrictList(): Promise<PublicDistrict[]> {
+  try {
+    const response = await fetch(`${publicApiBase()}/districts`, { next: { revalidate: 300 } });
+    if (!response.ok) return [];
+    return publicDistrictListResponseSchema.parse(await response.json()).districts;
+  } catch {
+    return [];
+  }
+}
+
+/** One district hub, or null when the district holds nothing. */
+export async function loadDistrict(
+  provinceSlug: string,
+  districtSlug: string,
+): Promise<PublicDistrict | null> {
+  try {
+    const response = await fetch(
+      `${publicApiBase()}/districts/${encodeURIComponent(provinceSlug)}/${encodeURIComponent(districtSlug)}`,
+      { next: { revalidate: 300 } },
+    );
+    if (!response.ok) return null;
+    return publicDistrictResponseSchema.parse(await response.json()).district;
   } catch {
     return null;
   }

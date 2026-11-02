@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import type { PublicCity, PublicListResponse } from '@sosyospark/contracts';
+import type { PublicCity, PublicDistrict, PublicListResponse } from '@sosyospark/contracts';
 import type { Locale } from '../locale';
 import { GuestActionProvider, GuestLink } from './guest-login-dialog';
 
@@ -14,6 +14,7 @@ type Copy = {
   posts: string;
   all: string;
   empty: string;
+  districts: string;
 };
 
 const COPY: Record<Locale, Copy> = {
@@ -26,6 +27,7 @@ const COPY: Record<Locale, Copy> = {
     posts: 'Gönderiler',
     all: 'Tümünü gör',
     empty: 'Bu şehirde henüz içerik yok.',
+    districts: 'İlçeler',
   },
   en: {
     join: 'Join for free',
@@ -36,6 +38,7 @@ const COPY: Record<Locale, Copy> = {
     posts: 'Posts',
     all: 'See all',
     empty: 'Nothing in this city yet.',
+    districts: 'Districts',
   },
   de: {
     join: 'Kostenlos mitmachen',
@@ -46,6 +49,7 @@ const COPY: Record<Locale, Copy> = {
     posts: 'Beiträge',
     all: 'Alle ansehen',
     empty: 'In dieser Stadt gibt es noch nichts.',
+    districts: 'Bezirke',
   },
 };
 
@@ -142,6 +146,7 @@ export function PublicCityPage({
   groups,
   organizations,
   campaigns,
+  districts,
 }: {
   locale: Locale;
   city: PublicCity;
@@ -149,6 +154,8 @@ export function PublicCityPage({
   groups: PublicListResponse;
   organizations: PublicListResponse;
   campaigns: PublicListResponse;
+  /** Districts of this province that hold content. Empty districts have no hub. */
+  districts?: PublicDistrict[];
 }) {
   const copy = COPY[locale];
   const base = BASE[locale];
@@ -202,6 +209,26 @@ export function PublicCityPage({
           entries={campaigns.entries}
           base={DETAIL[locale].campaigns}
         />
+
+        {districts?.length ? (
+          <section className="plist-page">
+            <div className="pcity-head">
+              <h2 className="pcity-h2">{copy.districts}</h2>
+            </div>
+            <ul className="plist-districts">
+              {districts.map((district) => (
+                <li key={district.slug}>
+                  <Link
+                    className="ss-link"
+                    href={`${base}/${encodeURIComponent(city.slug)}/${encodeURIComponent(district.slug)}`}
+                  >
+                    {district.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
       </div>
     </GuestActionProvider>
   );

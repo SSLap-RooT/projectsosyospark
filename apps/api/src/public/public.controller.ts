@@ -12,6 +12,8 @@ import {
   publicEventListResponseSchema,
   publicCityListResponseSchema,
   publicCityResponseSchema,
+  publicDistrictListResponseSchema,
+  publicDistrictResponseSchema,
   authDiscoveryQuerySchema,
   authDiscoveryResponseSchema,
 } from '@sosyospark/contracts';
@@ -109,6 +111,27 @@ export class PublicController {
       return { city: null };
     }
     return publicCityResponseSchema.parse(hub);
+  }
+
+  @Get('districts')
+  async districts(@Res({ passthrough: true }) res: Response) {
+    setPublicCache(res);
+    return publicDistrictListResponseSchema.parse(await this.publicService.districtList());
+  }
+
+  @Get('districts/:province/:district')
+  async district(
+    @Param('province') province: string,
+    @Param('district') district: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setPublicCache(res);
+    const hub = await this.publicService.districtHub(province, district);
+    if (!hub) {
+      res.status(HttpStatus.NOT_FOUND);
+      return { district: null };
+    }
+    return publicDistrictResponseSchema.parse(hub);
   }
 
   @Get('events/:slug')

@@ -1,4 +1,8 @@
-import { publicSitemapResponseSchema, publicCityListResponseSchema } from '@sosyospark/contracts';
+import {
+  publicSitemapResponseSchema,
+  publicCityListResponseSchema,
+  publicDistrictListResponseSchema,
+} from '@sosyospark/contracts';
 import { publicApiBase } from '../../features/public/public-detail-gate';
 import { siteOrigin, xmlEscape } from '../../features/public/site-origin';
 
@@ -112,6 +116,36 @@ export async function GET() {
     }
   } catch {
     // A failing city list must not take the sitemap down.
+  }
+
+  // District hubs, one level below the city hubs and under the same doorway rule:
+  // a district with no public content has no route, so it never appears here.
+  try {
+    const districtResponse = await fetch(`${publicApiBase()}/districts`, {
+      next: { revalidate: 3600 },
+    });
+    if (districtResponse.ok) {
+      const { districts } = publicDistrictListResponseSchema.parse(await districtResponse.json());
+      for (const district of districts) {
+        const province = encodeURIComponent(district.provinceSlug);
+        const slug = encodeURIComponent(district.slug);
+        const alternates = {
+          tr: `${site}/sehir/${province}/${slug}`,
+          en: `${site}/en/city/${province}/${slug}`,
+          de: `${site}/de/stadt/${province}/${slug}`,
+          'x-default': `${site}/sehir/${province}/${slug}`,
+        };
+        for (const prefix of [
+          `/sehir/${province}/${slug}`,
+          `/en/city/${province}/${slug}`,
+          `/de/stadt/${province}/${slug}`,
+        ]) {
+          nodes.push(urlNode(`${site}${prefix}`, null, 'weekly', '0.5', alternates));
+        }
+      }
+    }
+  } catch {
+    // A failing district list must not take the sitemap down.
   }
 
   try {

@@ -75,6 +75,24 @@
   margin: 0;
 }
 
+/* District links under a province hub. Simple inline list — these are navigation,
+   not content cards, so they should not compete with the sections above. */
+.plist-districts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.plist-districts a {
+  /* 44px touch target, per the mobile-first rule for tappable elements. */
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
 @media (max-width: 640px) {
   .plist-grid {
     grid-template-columns: 1fr;
