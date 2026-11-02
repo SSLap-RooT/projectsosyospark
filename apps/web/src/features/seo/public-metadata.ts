@@ -17,17 +17,16 @@ import {
 export type PublicEntityKind = 'event' | 'group' | 'organization' | 'campaign' | 'profile' | 'post';
 
 /**
- * Kinds whose /en and /de routes already render for an anonymous visitor. Only
- * these may advertise themselves as alternates; profile and post still answer
- * 307 on /en and /de, so they stay TR-canonical without hreflang.
+ * Kinds whose /en and /de routes render for an anonymous visitor. All six do
+ * now, so each may advertise itself as an alternate in every locale.
  */
 const LOCALIZED: Record<PublicEntityKind, boolean> = {
   event: true,
   group: true,
   organization: true,
   campaign: true,
-  profile: false,
-  post: false,
+  profile: true,
+  post: true,
 };
 
 const OG_LOCALE: Record<Locale, string> = { tr: 'tr_TR', en: 'en_US', de: 'de_DE' };

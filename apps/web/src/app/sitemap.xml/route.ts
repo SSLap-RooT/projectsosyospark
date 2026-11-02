@@ -10,8 +10,8 @@ type Entry = { slug: string; updatedAt: string };
 type Section = {
   /** Turkish prefix, used as the canonical form and as the base for locales. */
   path: string;
-  /** Localized prefixes, or null when only the Turkish route renders publicly. */
-  localized: { tr: string; en: string; de: string } | null;
+  /** Localized prefixes for the three routes this entity renders on. */
+  localized: { tr: string; en: string; de: string };
   changefreq: 'daily' | 'weekly' | 'monthly';
   priority: string;
   entries: Entry[];
@@ -126,18 +126,16 @@ export async function GET() {
           priority: '0.7',
           entries: data.campaigns,
         },
-        // Profile and post detail routes still answer 307 on /en and /de, so they
-        // are listed once, in Turkish, with no hreflang to advertise.
         {
           path: '/kullanici',
-          localized: null,
+          localized: { tr: '/kullanici', en: '/en/user', de: '/de/benutzer' },
           changefreq: 'weekly',
           priority: '0.6',
           entries: data.profiles,
         },
         {
           path: '/gonderi',
-          localized: null,
+          localized: { tr: '/gonderi', en: '/en/posts', de: '/de/beitraege' },
           changefreq: 'weekly',
           priority: '0.6',
           entries: data.posts,
