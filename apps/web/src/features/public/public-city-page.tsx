@@ -107,7 +107,14 @@ function Section({
           <li key={entry.slug} className="plist-card">
             <Link className="plist-card__link" href={`${base}/${entry.slug}`}>
               {entry.imageUrl ? (
-                <img className="plist-card__img" src={entry.imageUrl} alt="" loading="lazy" />
+                <img
+                  className="plist-card__img"
+                  src={entry.imageUrl}
+                  alt=""
+                  loading="lazy"
+                  width={1200}
+                  height={675}
+                />
               ) : (
                 <span className="plist-card__img plist-card__img--empty" aria-hidden="true" />
               )}

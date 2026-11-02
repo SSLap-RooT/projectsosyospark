@@ -123,7 +123,14 @@ function Section({
           <li key={item.slug} className="home-card">
             <Link className="home-card__link" href={hrefFor(kind, locale, item.slug)}>
               {item.imageUrl ? (
-                <img className="home-card__img" src={item.imageUrl} alt="" loading="lazy" />
+                <img
+                  className="home-card__img"
+                  src={item.imageUrl}
+                  alt=""
+                  loading="lazy"
+                  width={1200}
+                  height={675}
+                />
               ) : (
                 <span className="home-card__img home-card__img--empty" aria-hidden="true" />
               )}

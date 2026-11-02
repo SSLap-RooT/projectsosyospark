@@ -390,7 +390,12 @@ export function PublicEventPreviewPage({
       <div className="ss-page event-page">
         <section className="event-hero">
           <div className="event-hero__cover-image">
-            <img src={preview.coverUrl || DEFAULT_EVENT_COVER} alt={preview.title} />
+            <img
+              src={preview.coverUrl || DEFAULT_EVENT_COVER}
+              alt={preview.title}
+              width={1200}
+              height={525}
+            />
           </div>
           <div className="event-hero__body">
             <div className="event-hero__tags">
@@ -519,7 +524,9 @@ export function PublicGroupPreviewPage({
         <section className="detail">
           <div className="detail__hero">
             <div className="detail__cover">
-              {preview.coverUrl ? <img src={preview.coverUrl} alt="" /> : null}
+              {preview.coverUrl ? (
+                <img src={preview.coverUrl} alt="" width={1200} height={200} />
+              ) : null}
             </div>
             <div className="detail__main">
               <div className="detail__topline">
@@ -600,6 +607,8 @@ export function PublicOrganizationPreviewPage({
                     className="biz-header__logo"
                     src={preview.logoUrl}
                     alt={preview.displayName}
+                    width={104}
+                    height={104}
                   />
                 ) : (
                   <div className="biz-header__avatar-fallback">
@@ -714,7 +723,7 @@ export function PublicCampaignPreviewPage({
 
           {preview.imageUrl ? (
             <div className="campaign-detail__hero">
-              <img src={preview.imageUrl} alt={preview.title} />
+              <img src={preview.imageUrl} alt={preview.title} width={1200} height={675} />
             </div>
           ) : null}
 
@@ -722,7 +731,7 @@ export function PublicCampaignPreviewPage({
             <div className="campaign-detail__intro-row">
               <span className="campaign-detail__org">
                 {preview.organizationLogoUrl ? (
-                  <img src={preview.organizationLogoUrl} alt="" />
+                  <img src={preview.organizationLogoUrl} alt="" width={36} height={36} />
                 ) : (
                   <span className="campaign-card__initials" aria-hidden="true">
                     {preview.organizationName.slice(0, 2).toUpperCase()}
@@ -801,7 +810,9 @@ export function PublicProfilePreviewPage({
       <div className="ss-page">
         <section className="profile" aria-label={preview.displayName}>
           <div className="profile__cover">
-            {preview.coverUrl ? <img src={preview.coverUrl} alt="" /> : null}
+            {preview.coverUrl ? (
+              <img src={preview.coverUrl} alt="" width={1200} height={136} />
+            ) : null}
           </div>
           <div className="profile__main">
             <div className="profile__topline">
@@ -933,7 +944,17 @@ export function PublicPostPreviewPage({
 
             {preview.media.map((item) =>
               item.mediaType === 'image' ? (
-                <img key={item.id} src={item.url} alt="" loading="lazy" />
+                // width/height come from the stored media row, so the browser can
+                // reserve the right box before the image arrives. Only set when the
+                // API actually recorded a size; guessing would misreport the ratio.
+                <img
+                  key={item.id}
+                  src={item.url}
+                  alt=""
+                  loading="lazy"
+                  width={item.width && item.height ? item.width : undefined}
+                  height={item.width && item.height ? item.height : undefined}
+                />
               ) : (
                 <video key={item.id} src={item.url} controls preload="metadata" />
               ),
