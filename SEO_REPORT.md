@@ -94,12 +94,15 @@ Başlangıç denetimleri `rapor.md` ve `rapor-fix.md` dosyalarındadır; bu rapo
 - Tek yardımcı sistem: canonical/hreflang (`x-default`=TR)/OG/Twitter — 18 rota bu iki yardımcıyı kullanıyor; ikinci bir sistem yok.
 - İçerik türüne göre: etkinlik (Event+Place+PostalAddress JSON-LD), işletme (LocalBusiness + gerçek adres), profil (ProfilePage), gönderi (yazarlı), grup, kampanya — hepsi gerçek veriden.
 - Şehir programatiği: 81 il, yalnız içerik taşıyanlar hub alır (`total > 0`), diğerleri 404 — kapı sayfası güvenli. Hub'da 4 list bölümünün tamamı gerçek `<Link>`, başlıklar liste sayfalarına gider.
-- Konum veri modeli incelemesi: `provinces/districts` unique index + URL-safe slug check + `restrict` FK; `user_locations` tek aktif kaydı kısıtlı unique index + geçmiş + değişiklik talebi tablosu — model sağlam, ek migration gerekmedi. District hub'ları bilinçli olarak açılmadı (içerik kritik eşiğe ulaşmadı).
+- Konum veri modeli incelemesi: `provinces/districts` unique index + URL-safe slug check + `restrict` FK; `user_locations` tek aktif kaydı kısıtlı unique index + geçmiş + değişiklik talebi tablosu — model sağlam, ek migration gerekmedi.
+- İlçe hub'ları: `/sehir/{il}/{ilçe}` (+ `/en/city`, `/de/stadt`) eklendi. Aynı doorway kuralı bir kademe aşağıda: 973 ilçeden yalnız içerik taşıyanlar hub alır (bugün 2: mersin/akdeniz, amasya/merkez), diğerleri 404. İl hub'ı kendi ilçelerine, ilçe hub'ı iline link veriyor. Yeni API yüzeyi: `districts` listesi ve `districts/{il}/{ilçe}`; liste uç noktaları artık `district` filtresi de kabul ediyor.
 - Şehir keşfi/arama: anonim keşif uç noktası (`discoveryEvents`) zaten `provinceId`/`districtId` ile çalışıyor; `people/discover` `same_province` filtresine sahip. Eksik olan yalnız **grup listesindeki** il filtresiydi — eklendi ve doğrulandı.
 
 **P2 — Performans ve güvenlik:**
 
-- Güvenlik başlıkları: `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, HSTS, `Permissions-Policy`. CSP nonce işi ayrı açık madde.
+- Güvenlik başlıkları: `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, HSTS, `Permissions-Policy`.
+- CSP: `middleware.ts` istek başına nonce üretiyor (`script-src 'self' 'nonce-…' 'strict-dynamic'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`). Next kendi ürettiği inline RSC script'lerine aynı nonce'u `content-security-policy` istek başlığından okuyup basıyor; tema bootstrap'ı ve JSON-LD `x-nonce`'dan alıyor. `style-src` bilinçli olarak `'unsafe-inline'` içeriyor: uygulama birçok öğeyi `style` özniteliğiyle boyuyor ve nonce öznitelikleri kapsamıyor. `'unsafe-eval'` ve `ws:` yalnız geliştirmede (React Refresh + HMR soketi).
+- CSP nonce'u bir hydration uyarısı doğurdu: tarayıcı script çalıştıktan sonra nonce değerini gizlediği için istemci boş okuyor, React her sayfada mismatch raporluyordu. Öznitelik karşılaştırmadan muaf tutuldu ve `smoke:hydration` ile kalıcı teste bağlandı (tip denetimi ve birim testleri bu sınıfı göremiyor).
 - www→apex 308: iki host aynı HTML'i 200 ile veriyordu (çift içerik); canonical zaten apex'i gösteriyordu.
 - Önbellek ayrımı zaten doğru: genel API `public, max-age=300`, oturumlu API `no-store`; oturumlu HTML `no-store, must-revalidate`. Ek kazanç: çerezi hiç olmayan isteklerde oturum API turu tamamen atlandı — her anonim sayfa açılışında garantili boş cevap için yapılan çağrı gitti.
 - Gerçek CWV ölçümü kuruldu (Playwright), Aş. 11'deki tabloda.
@@ -127,9 +130,9 @@ Başlangıç denetimleri `rapor.md` ve `rapor-fix.md` dosyalarındadır; bu rapo
 
 ## 7. Sitemap Yapısı
 
-- 64 URL: ana sayfa + 6 yasal/hakkında + 4 liste hub'ı ×3 dil + 2 şehir ×3 dil + her entity ×3 dil.
-- Tümü gerçek: 64/64 HTTP 200 (T8).
-- Şehir bölümünde yalnız içerik taşıyan iller var (doorway-safety); profil/gönderi bölümleri 3 dil önekli; `Section.localized` zorunlu.
+- 70 URL: ana sayfa + 6 yasal/hakkında + 4 liste hub'ı ×3 dil + 2 şehir ×3 dil + 2 ilçe ×3 dil + her entity ×3 dil.
+- Tümü gerçek: 64/64 entity/liste URL 200 (T8); ilçe bölümü doorway kapısından geçen 2 ilçeyle sınırlı.
+- Şehir bölümünde yalnız içerik taşıyan iller var (doorway-safety); aynı kural ilçeler için de geçerli. Profil/gönderi bölümleri 3 dil önekli; `Section.localized` zorunlu.
 - Entity'ler `greatest(updated_at, published_at)` ile truthful `lastmod` taşır. Şehir hub'ları `lastmod` **yazmaz** (`null` → etiket tamamen atlanır): hub'ın gerçek bir değişim zamanı yok ve uydurma tarih basmak truthful kuralını ihlal ederdi. Doğrusu, hub'ın içeriğinin en güncel `updated_at`'ını taşımak — **açık madde** (Aş. 13).
 
 ---
@@ -139,7 +142,7 @@ Başlangıç denetimleri `rapor.md` ve `rapor-fix.md` dosyalarındadır; bu rapo
 - Şehir hub'ları: Mersin (9 içerik) ve Amasya (5 içerik) 200; İstanbul, Ankara, İzmir vb. içerik yoksa 404 (T16, T19) — 81 ilden yalnız 2'si indeksleniyor.
 - Filtre doğrulaması (T15): Mersin filtresi etkinlik 2/2, grup 1/2, işletme 1/2, kampanya 1/1 — DB sayılarıyla eşleşiyor; grup il filtresi eklendikten sonra (önce şehir hub'ı Türkiye genelinden grup gösteriyordu — `a3eb58c`).
 - İçerik türü meta özetleri Aş. 6'da; JSON-LD doğrulaması Aş. 9 (T13, T14).
-- İlçe hub'ları: model hazır, içerik yetersiz — kapsam dışı bırakıldı (boş kapı sayfası üretmemek için).
+- İlçe hub'ları: `/sehir/mersin/akdeniz` 200 ve gerçek içerik (1 işletme + 1 kampanya + 2 gönderi), `/sehir/amasya/merkez` 200 (1 işletme + 1 gönderi), `/sehir/mersin/toroslar` 404 (içerik yok). Üç dilde canonical ve hreflang doğrulandı. 973 ilçenin 971'i içeriksiz olduğu için hub almıyor — kapı sayfası riski yok.
 
 ---
 
@@ -236,25 +239,29 @@ Hesap erişimi olmadığı için hiçbir şey "yapıldı" olarak raporlanmaz. Ya
 ## 13. Açık Kalan Problemler
 
 1. **Üretim CWV ölçümü yok** — dev ortam ölçümleri geçici; `next build` + `next start` ile tekrarlanmalı, özellikle ana sayfa LCP (~5 s) ve herkes için TTFB.
-2. **CSP nonce'lu sürüm yok** — başlıklar eklendi, CSP hâlâ eksik (Next inline bootstrap nedeniyle önceden bilinçli olarak atlanmıştı; nonce üretimi ayrı iş).
-3. **Kapak görselinde `width`/`height` yok** — etkinlik fallback görselinde (`/default-event-cover.svg`) öznitelik eksik; diğer görseller liste kartında CSS boyutlu. Ölçümde CLS 0, yine de öznitelikler eklenmeli.
-4. **Şehir hub sitemap `lastmod`** — şu an hiç yazılmıyor (uydurma tarih yerine alan atlanıyor). Doğrusu, hub'ın içeriğinin en güncel `updated_at`'ından türetmek; API `cities` yanıtına bir `updatedAt` eklemek gerekir.
-5. **Ana sayfa LCP metin öğesi ~5 s** — font takası şüphesi; üretimde teyit edilip gerekiyorsa `preload`/boyut ölçer çözülecek.
-6. **İlçe hub'ları yok** — bilinçli; içerik kritik eşiğe ulaşınca ilçe düzeyi eklenir.
-7. **`auth-smoke.mjs` 2 adımlı formu desteklemiyor** — T4'ün otomatik kanıtı yok; betik form akışına göre güncellenmeli.
-8. **Ölçüm betikleri kalıcı değil** — kullanılan `cwv-tmp.mjs` ve `seo-mobile-tmp.mjs` iş bitiminde silindi; ölçümü tekrarlamak için yeniden yazılması gerekir. Kalıcı bir `smoke:seo` betiği eklemek ayrı bir iş.
-9. **GSC/Bing kaydı yapılmadı** (Aş. 12 sırasıyla).
-10. **`document-safety.test.ts` zaman aşımı** — tam paket koşusunda 5 s varsayılan `testTimeout`'u aşıyor (tek başına geçiyor). Test/CI tarafında zaman aşımı ayarlanmalı; üretim kodunu etkilemez.
-11. **Ana sayfa search snippet kalitesi** — profil listesi/etkinlik kartı açıklamaları `title` + konum ile kuruluyor; anahtar kelime derinliği brief'teki "içerik kalitesi" maddesi için ayrı içerik işi olarak duruyor (uydurma içerik yasak).
+2. **Şehir/ilçe hub sitemap `lastmod`** — hiç yazılmıyor (uydurma tarih yerine alan atlanıyor). Doğrusu, hub'ın içeriğinin en güncel `updated_at`'ından türetmek; API `cities`/`districts` yanıtına bir `updatedAt` eklemek gerekir.
+3. **Ana sayfa LCP metin öğesi ~5 s (dev)** — font takası şüphesi; üretimde teyit edilip gerekiyorsa `preload`/boyut ölçer çözülecek.
+4. **`auth-smoke.mjs` 2 adımlı formu desteklemiyor** — T4'ün otomatik kanıtı yok; betik form akışına göre güncellenmeli.
+5. **`document-safety.test.ts` zaman aşımı** — tam paket koşusunda 5 s varsayılan `testTimeout`'u aşıyor (tek başına geçiyor). Test/CI tarafında zaman aşımı ayarlanmalı; üretim kodunu etkilemez.
+6. **Ana sayfa search snippet kalitesi** — profil listesi/etkinlik kartı açıklamaları `title` + konum ile kuruluyor; anahtar kelime derinliği brief'teki "içerik kalitesi" maddesi için ayrı içerik işi olarak duruyor (uydurma içerik yasak).
+7. **İl/ilçe sayaç sorguları her istekte alt sorgu** — `cityRows`/`districtRows` 973 ilçe için korelasyonlu alt sorgu çalıştırıyor. Bugün küçük veriyle sorunsuz; içerik hacmi artınca materialized view veya sayaç tablosu gerekir.
+8. **GSC/Bing kaydı yapılmadı** (Aş. 12) — kullanıcı manuel yapacak.
+
+### Bu turda kapatılan maddeler
+
+- **CSP nonce'lu sürüm** — `middleware.ts` istek başına nonce üretiyor, tema bootstrap'ı ve JSON-LD onu taşıyor. Yol boyunca çıkan hydration uyarısı da düzeltildi ve `smoke:hydration` ile kalıcı teste bağlandı.
+- **`width`/`height` eksikliği** — public yüzeydeki tüm görsellerde tamamlandı; post medyasında API'nin kayıtlı boyutu kullanılıyor.
+- **İlçe hub'ları** — `/sehir/{il}/{ilçe}` (+ en/de) eklendi. İçeriği olmayan ilçe 404; sitemap'e yalnız içerikli ilçeler giriyor; il hub'ı kendi ilçelerine link veriyor.
+- **Ölçüm betikleri kalıcı değil** — kısmen: `smoke:hydration` kalıcı olarak eklendi. CWV betiği hâlâ kalıcı değil (Madde 1 ile birlikte ele alınacak).
 
 ---
 
 ## 14. Geri Dönüş Adımları
 
-Herkisi tek tek, geri alınabilir (9 commit, `main`'e basılmadı):
+Her biri tek tek, geri alınabilir (18 commit, `main`'e basılmadı):
 
 ```bash
-git log --oneline 55fd6c6..HEAD      # bu oturumdaki 9 commit
+git log --oneline 55fd6c6..HEAD      # bu oturumdaki 18 commit
 git revert <sha>                     # örn. git revert 5df376a
 ```
 
@@ -269,6 +276,10 @@ git revert <sha>                     # örn. git revert 5df376a
 | 3 dilde detail           | `git revert 126bd70` | EN/DE profil/gönderi tekrar 307                                    |
 | Listeler anonim 200      | `git revert 0c7eef2` | liste sayfaları tekrar 307                                         |
 | Ana sayfa linkleri       | `git revert f3749d7` | iç bağlantılar kalkar                                              |
+| Görsel boyutları (CLS)   | `git revert 36ecc3e` | public görsellerde width/height kalkar                             |
+| CSP (nonce'lu)           | `git revert eb8d794` | CSP başlığı kalkar; site çalışmaya devam eder                      |
+| CSP hydration düzeltmesi | `git revert b337b8b` | yalnız konsol uyarısı geri gelir (işlevsel etki yok)               |
+| İlçe hub'ları            | `git revert 355d6bb` | `/ilçe` rotaları kalkar, sitemap ilçe bölümü düşer                 |
 
 Migration değişikliği yapılmadı (geri alma için migration gerekmez); veri silinmedi; `.env.local` commit edilmedi.
 
@@ -293,5 +304,8 @@ Migration değişikliği yapılmadı (geri alma için migration gerekmez); veri 
 | Gizli alan koruma             | İddia edilmiş                             | 8 yol anonimde 307 ile kanıtlandı                                                 |
 | Mobil                         | Ölçülmemiş                                | 29/29 yatay taşma yok                                                             |
 | CWV                           | Ölçülmemiş                                | Lab dev: TTFB 0.9–1.8 s, FCP 1.2–2.4 s, LCP 1.9–5.0 s, CLS 0 (üretim ölçümü açık) |
+| CSP                           | Yok                                       | Nonce'lu sıkı politika, 8 public sayfada ihlal yok                                |
+| İlçe hub'ları                 | Yok                                       | İçerikli 2 ilçe 200, diğerleri 404, sitemap'te                                    |
+| Hydration                     | Doğrulanmamış                             | `smoke:hydration` ile 8 sayfada temiz                                             |
 
-**Sonuç:** P0 hedefi (indeksleme engeli) kapatıldı; P1'in tamamı (merkezi meta + içerik türü SEO + şehir programatiği + konum modeli incelemesi) uygulandı ve gerçek HTTP/DB ile doğrulandı; P2'nin önbellek/güvenlik/CWV ölçüm altyapısı tamamlandı, üretim CWV + CSP nonce + anahtar kelime kalitesi açık maddeler. 20 brief testinin 20'si bu raporda gerçek çıktılarla raporlandı; 1 otomatik betik başarısızlığı (önceden var) ve 2 ortam kaynaklı geçici hata belgelendi.
+**Sonuç:** P0 hedefi (indeksleme engeli) kapatıldı; P1'in tamamı (merkezi meta + içerik türü SEO + şehir programatiği + ilçe programatiği + konum modeli incelemesi) uygulandı ve gerçek HTTP/DB ile doğrulandı; P2'nin önbellek/güvenlik/CSP/CWV ölçüm altyapısı tamamlandı; üretim CWV ölçümü ve anahtar kelime kalitesi açık madde. 20 brief testinin 20'si bu raporda gerçek çıktılarla raporlandı; 1 otomatik betik başarısızlığı (önceden var) ve 2 ortam kaynaklı geçici hata belgelendi.
