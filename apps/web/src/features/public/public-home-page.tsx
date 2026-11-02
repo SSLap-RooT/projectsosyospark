@@ -4,7 +4,7 @@ import Link from 'next/link';
 import type { PublicHomeItem, PublicHomeResponse } from '@sosyospark/contracts';
 import { IconCalendar, IconGroups, IconMapPin } from '../../components/icons';
 import { campaignPath, eventPath, groupPath, organizationPath } from '../auth/routes';
-import type { Locale } from '../locale';
+import { buildProvincePath, type Locale } from '../locale';
 import { GuestActionProvider, GuestLink } from './guest-login-dialog';
 
 type Copy = {
@@ -82,6 +82,16 @@ const COPY: Record<Locale, Copy> = {
   },
 };
 
+const LIST_HREF: Record<
+  'events' | 'groups' | 'organizations' | 'campaigns',
+  Record<Locale, string>
+> = {
+  events: { tr: '/etkinlikler', en: '/en/events', de: '/de/veranstaltungen' },
+  groups: { tr: '/gruplar', en: '/en/groups', de: '/de/gruppen' },
+  organizations: { tr: '/isletmeler', en: '/en/organizations', de: '/de/organisationen' },
+  campaigns: { tr: '/kampanyalar', en: '/en/campaigns', de: '/de/kampagnen' },
+};
+
 function hrefFor(kind: keyof PublicHomeResponse, locale: Locale, slug: string): string {
   if (kind === 'events') return eventPath(locale, slug);
   if (kind === 'groups') return groupPath(locale, slug);
@@ -97,13 +107,17 @@ function Section({
 }: {
   title: string;
   items: PublicHomeItem[];
-  kind: keyof PublicHomeResponse;
+  kind: 'events' | 'groups' | 'organizations' | 'campaigns';
   locale: Locale;
 }) {
   if (!items.length) return null;
   return (
     <section className="home-section">
-      <h2 className="home-section__title">{title}</h2>
+      <h2 className="home-section__title">
+        <Link className="home-section__more" href={LIST_HREF[kind][locale]}>
+          {title}
+        </Link>
+      </h2>
       <ul className="home-grid">
         {items.map((item) => (
           <li key={item.slug} className="home-card">
@@ -164,11 +178,11 @@ export function PublicHomePage({ locale, data }: { locale: Locale; data: PublicH
             <ul className="home-cities">
               {data.cities.map((city) => (
                 <li key={city.provinceSlug}>
-                  <span className="home-city">
+                  <Link className="home-city" href={buildProvincePath(locale, city.provinceSlug)}>
                     <IconCalendar size={13} />
                     <span>{city.provinceName}</span>
                     <span className="home-city__count">{city.total}</span>
-                  </span>
+                  </Link>
                 </li>
               ))}
             </ul>
