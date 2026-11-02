@@ -52,13 +52,18 @@ try {
   await noHorizontalOverflowAtWidths(page, '/kayit');
   await page.setViewportSize({ width: 390, height: 844 });
 
+  // Registration is a two-step form: the account fields live in step 1, the
+  // personal details in step 2, and each fieldset is `hidden` until its step is
+  // current. Filling in that order is what a real visitor does.
+  await page.getByRole('textbox', { name: 'E-posta' }).fill(email);
+  await page.getByRole('textbox', { name: /Telefon/i }).fill('+90 555 123 45 67');
+  await page.locator('input[name="password"]').fill(password);
+  await page.getByRole('textbox', { name: 'Kullanıcı adı' }).fill(username);
+  await page.getByRole('button', { name: 'Devam et' }).click();
+
   await page.getByRole('textbox', { name: 'Ad', exact: true }).fill('Smoke');
   await page.getByRole('textbox', { name: 'Soyad', exact: true }).fill('Tester');
-  await page.getByRole('textbox', { name: 'Kullanıcı adı' }).fill(username);
-  await page.getByRole('textbox', { name: 'E-posta' }).fill(email);
   await page.locator('input[name="birthDate"]').fill('1995-06-15');
-  await page.locator('input[name="password"]').fill(password);
-
   await page.getByRole('checkbox', { name: /Kullanım koşulları/i }).check();
   await page.getByRole('checkbox', { name: /Gizlilik/i }).check();
 
