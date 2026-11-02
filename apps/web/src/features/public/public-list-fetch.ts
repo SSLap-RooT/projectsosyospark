@@ -1,4 +1,10 @@
-import { publicEventListResponseSchema, type PublicListResponse } from '@sosyospark/contracts';
+import {
+  publicEventListResponseSchema,
+  publicCityListResponseSchema,
+  publicCityResponseSchema,
+  type PublicCity,
+  type PublicListResponse,
+} from '@sosyospark/contracts';
 import { publicApiBase } from './public-detail-gate';
 
 export type PublicListKind = 'events' | 'groups' | 'organizations' | 'campaigns';
@@ -10,12 +16,19 @@ const ENDPOINT: Record<PublicListKind, string> = {
   campaigns: 'lists/campaigns',
 };
 
-/** Server-side fetch for an anonymous list page. Returns an empty page on any failure. */
+/**
+ * Server-side fetch for an anonymous list page. Returns an empty page on any
+ * failure. `province` narrows the same endpoint to one city hub.
+ */
 export async function loadPublicList(
   kind: PublicListKind,
   cursor: string | undefined,
+  province?: string,
 ): Promise<PublicListResponse> {
-  const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+  const params = new URLSearchParams();
+  if (cursor) params.set('cursor', cursor);
+  if (province) params.set('province', province);
+  const query = params.toString() ? `?${params.toString()}` : '';
   try {
     const response = await fetch(`${publicApiBase()}/${ENDPOINT[kind]}${query}`, {
       next: { revalidate: 300 },
@@ -24,5 +37,29 @@ export async function loadPublicList(
     return publicEventListResponseSchema.parse(await response.json());
   } catch {
     return { entries: [], nextCursor: null };
+  }
+}
+
+/** Cities that hold content, for the hub index and the sitemap. */
+export async function loadCityList(): Promise<PublicCity[]> {
+  try {
+    const response = await fetch(`${publicApiBase()}/cities`, { next: { revalidate: 300 } });
+    if (!response.ok) return [];
+    return publicCityListResponseSchema.parse(await response.json()).cities;
+  } catch {
+    return [];
+  }
+}
+
+/** One city hub, or null when the province holds nothing. */
+export async function loadCity(slug: string): Promise<PublicCity | null> {
+  try {
+    const response = await fetch(`${publicApiBase()}/cities/${encodeURIComponent(slug)}`, {
+      next: { revalidate: 300 },
+    });
+    if (!response.ok) return null;
+    return publicCityResponseSchema.parse(await response.json()).city;
+  } catch {
+    return null;
   }
 }

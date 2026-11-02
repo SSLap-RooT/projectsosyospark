@@ -1,4 +1,4 @@
-import { publicSitemapResponseSchema } from '@sosyospark/contracts';
+import { publicSitemapResponseSchema, publicCityListResponseSchema } from '@sosyospark/contracts';
 import { publicApiBase } from '../../features/public/public-detail-gate';
 import { siteOrigin, xmlEscape } from '../../features/public/site-origin';
 
@@ -89,6 +89,29 @@ export async function GET() {
     for (const prefix of [list.tr, list.en, list.de]) {
       nodes.push(urlNode(`${site}${prefix}`, null, 'daily', list.priority, alternates));
     }
+  }
+
+  // City hubs: only provinces that actually hold public content, so the city set
+  // cannot grow into 81 thin pages. A province with zero items has no route.
+  try {
+    const cityResponse = await fetch(`${publicApiBase()}/cities`, { next: { revalidate: 3600 } });
+    if (cityResponse.ok) {
+      const { cities } = publicCityListResponseSchema.parse(await cityResponse.json());
+      for (const city of cities) {
+        const slug = encodeURIComponent(city.slug);
+        const alternates = {
+          tr: `${site}/sehir/${slug}`,
+          en: `${site}/en/city/${slug}`,
+          de: `${site}/de/stadt/${slug}`,
+          'x-default': `${site}/sehir/${slug}`,
+        };
+        for (const prefix of [`/sehir/${slug}`, `/en/city/${slug}`, `/de/stadt/${slug}`]) {
+          nodes.push(urlNode(`${site}${prefix}`, null, 'daily', '0.7', alternates));
+        }
+      }
+    }
+  } catch {
+    // A failing city list must not take the sitemap down.
   }
 
   try {

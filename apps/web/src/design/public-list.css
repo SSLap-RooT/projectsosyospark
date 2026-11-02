@@ -62,6 +62,19 @@
   padding-block: 0.5rem;
 }
 
+.pcity-head {
+  align-items: baseline;
+  display: flex;
+  gap: 0.75rem;
+  justify-content: space-between;
+}
+
+.pcity-h2 {
+  font-size: var(--ss-font-size-lg);
+  font-weight: var(--ss-font-weight-semibold);
+  margin: 0;
+}
+
 @media (max-width: 640px) {
   .plist-grid {
     grid-template-columns: 1fr;

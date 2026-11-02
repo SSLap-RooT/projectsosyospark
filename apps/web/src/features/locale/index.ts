@@ -1,5 +1,6 @@
 export {
   buildDistrictPath,
+  buildProvincePath,
   defaultLocale,
   htmlLang,
   isLocale,

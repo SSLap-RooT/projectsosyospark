@@ -5,6 +5,9 @@ import type {
   AuthDiscoveryResponse,
   PublicHomeItem,
   PublicHomeResponse,
+  PublicCity,
+  PublicCityListResponse,
+  PublicCityResponse,
   PublicListQuery,
   PublicListResponse,
   PublicPostPreview,
@@ -511,6 +514,7 @@ export class PublicService {
       join provinces pv on pv.id = e.province_id
       left join districts d on d.id = e.district_id
       where e.status = 'published'
+        and (${input.province ?? null}::text is null or pv.slug = ${input.province ?? null})
         and (${input.cursor ?? null}::text is null or e.slug > ${input.cursor ?? null})
       order by e.slug asc
       limit ${input.limit + 1}
@@ -564,6 +568,7 @@ export class PublicService {
       join provinces pv on pv.id = op.province_id
       join districts d on d.id = op.district_id
       where op.status = 'active' and o.status = 'active'
+        and (${input.province ?? null}::text is null or pv.slug = ${input.province ?? null})
         and (${input.cursor ?? null}::text is null or op.slug > ${input.cursor ?? null})
       order by op.follower_count desc, op.slug asc
       limit ${input.limit + 1}
@@ -593,6 +598,7 @@ export class PublicService {
       left join districts d on d.id = pc.district_id
       where pc.status = 'active' and o.status = 'active' and op.status = 'active'
         and pc.starts_at <= now() and pc.ends_at > now()
+        and (${input.province ?? null}::text is null or pv.slug = ${input.province ?? null})
         and (${input.cursor ?? null}::text is null or pc.public_id::text > ${input.cursor ?? null})
       order by pc.public_id asc
       limit ${input.limit + 1}
@@ -602,6 +608,97 @@ export class PublicService {
       (slug) => `/api/v1/public/campaigns/${encodeURIComponent(slug)}/image`,
       input.limit,
     );
+  }
+
+  /**
+   * Provinces that hold at least one public item, with per-kind counts. The
+   * counts are what keeps the city set doorway-safe: a province with zero
+   * content never gets a hub page.
+   */
+  private async cityRows(): Promise<
+    Array<{
+      slug: string;
+      name: string;
+      events: number;
+      groups: number;
+      organizations: number;
+      campaigns: number;
+      posts: number;
+    }>
+  > {
+    return this.database.sql<
+      Array<{
+        slug: string;
+        name: string;
+        events: number;
+        groups: number;
+        organizations: number;
+        campaigns: number;
+        posts: number;
+      }>
+    >`
+      select pv.slug, pv.name,
+        (select count(*)::int from events e
+          where e.province_id = pv.id and e.status = 'published') as events,
+        (select count(*)::int from groups g
+          where g.province_id = pv.id and g.status = 'active') as groups,
+        (select count(*)::int from organization_profiles op
+          join organizations o on o.id = op.organization_id
+          where op.province_id = pv.id and op.status = 'active' and o.status = 'active') as organizations,
+        (select count(*)::int from promo_campaigns pc
+          join organizations o on o.id = pc.organization_id
+          join organization_profiles op on op.id = pc.organization_profile_id
+          where pc.province_id = pv.id and pc.status = 'active'
+            and o.status = 'active' and op.status = 'active'
+            and pc.starts_at <= now() and pc.ends_at > now()) as campaigns,
+        (select count(*)::int from posts p
+          where p.province_id = pv.id) as posts
+      from provinces pv
+      order by pv.name asc
+    `;
+  }
+
+  private cityNode(row: {
+    slug: string;
+    name: string;
+    events: number;
+    groups: number;
+    organizations: number;
+    campaigns: number;
+    posts: number;
+  }): PublicCity {
+    return {
+      slug: row.slug,
+      name: row.name,
+      counts: {
+        events: row.events,
+        groups: row.groups,
+        organizations: row.organizations,
+        campaigns: row.campaigns,
+        posts: row.posts,
+      },
+      total: row.events + row.groups + row.organizations + row.campaigns + row.posts,
+    };
+  }
+
+  /** Cities worth indexing, busiest first. */
+  async cityList(): Promise<PublicCityListResponse> {
+    const rows = await this.cityRows();
+    return {
+      cities: rows
+        .map((row) => this.cityNode(row))
+        .filter((city) => city.total > 0)
+        .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name)),
+    };
+  }
+
+  /** One city hub, or null when it holds nothing and should 404. */
+  async cityHub(slug: string): Promise<PublicCityResponse | null> {
+    const rows = await this.cityRows();
+    const row = rows.find((item) => item.slug === slug);
+    if (!row) return null;
+    const city = this.cityNode(row);
+    return city.total > 0 ? { city } : null;
   }
 
   async sitemap(): Promise<{

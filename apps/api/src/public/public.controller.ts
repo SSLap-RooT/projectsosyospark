@@ -10,6 +10,8 @@ import {
   publicProfilePreviewResponseSchema,
   publicListQuerySchema,
   publicEventListResponseSchema,
+  publicCityListResponseSchema,
+  publicCityResponseSchema,
   authDiscoveryQuerySchema,
   authDiscoveryResponseSchema,
 } from '@sosyospark/contracts';
@@ -90,6 +92,23 @@ export class PublicController {
     return publicEventListResponseSchema.parse(
       await this.publicService.campaignList(publicListQuerySchema.parse(query)),
     );
+  }
+
+  @Get('cities')
+  async cities(@Res({ passthrough: true }) res: Response) {
+    setPublicCache(res);
+    return publicCityListResponseSchema.parse(await this.publicService.cityList());
+  }
+
+  @Get('cities/:slug')
+  async city(@Param('slug') slug: string, @Res({ passthrough: true }) res: Response) {
+    setPublicCache(res);
+    const hub = await this.publicService.cityHub(slug);
+    if (!hub) {
+      res.status(HttpStatus.NOT_FOUND);
+      return { city: null };
+    }
+    return publicCityResponseSchema.parse(hub);
   }
 
   @Get('events/:slug')

@@ -106,6 +106,52 @@ export function buildListMetadata(input: {
   };
 }
 
+const CITY_PATH: Record<Locale, (slug: string) => string> = {
+  tr: (slug) => `/sehir/${encodeURIComponent(slug)}`,
+  en: (slug) => `/en/city/${encodeURIComponent(slug)}`,
+  de: (slug) => `/de/stadt/${encodeURIComponent(slug)}`,
+};
+
+/**
+ * Metadata for a province hub. Each city is localized in all three locales, so
+ * it carries its own canonical plus the full alternate set.
+ */
+export function buildCityMetadata(input: {
+  locale: Locale;
+  slug: string;
+  name: string;
+  counts: { events: number; groups: number; organizations: number; campaigns: number };
+}): Metadata {
+  const canonical = CITY_PATH[input.locale](input.slug);
+  const languages = {
+    tr: CITY_PATH.tr(input.slug),
+    en: CITY_PATH.en(input.slug),
+    de: CITY_PATH.de(input.slug),
+    'x-default': CITY_PATH.tr(input.slug),
+  };
+  const parts: string[] = [];
+  if (input.counts.events) parts.push(`${input.counts.events} etkinlik`);
+  if (input.counts.groups) parts.push(`${input.counts.groups} topluluk`);
+  if (input.counts.organizations) parts.push(`${input.counts.organizations} işletme`);
+  if (input.counts.campaigns) parts.push(`${input.counts.campaigns} kampanya`);
+  const title = `${input.name} etkinlik, topluluk ve işletmeler`;
+  const description = `${input.name} için SosyoSpark'ta ${parts.join(', ')}. Yaklaşan etkinlikleri, toplulukları ve yerel işletmeleri keşfet.`;
+  return {
+    title,
+    description: description.slice(0, 160),
+    alternates: { canonical, languages },
+    openGraph: {
+      title,
+      description: description.slice(0, 160),
+      url: canonical,
+      siteName: 'SosyoSpark',
+      type: 'website',
+      locale: OG_LOCALE[input.locale],
+    },
+    twitter: { card: 'summary', title, description: description.slice(0, 160) },
+  };
+}
+
 export function buildEntityMetadata(input: {
   kind: PublicEntityKind;
   locale: Locale;
