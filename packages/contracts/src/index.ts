@@ -1137,3 +1137,5 @@ export { fixedBadgeRequirementTypes, isFixedBadgeRequirement } from './badges.js
 export * from './news.js';
 
 export * from './reviews.js';
+
+export * from './public-home.js';

@@ -1,0 +1,199 @@
+/*
+ * Public homepage. Reuses the discover card language so the logged-out and
+ * logged-in surfaces stay visually one product.
+ */
+.home-page {
+  display: grid;
+  gap: 1.5rem;
+  min-width: 0;
+  overflow-x: clip;
+}
+
+.home-hero {
+  display: grid;
+  gap: 0.65rem;
+  padding: 1.25rem;
+  border: 1px solid var(--ss-color-border-subtle);
+  border-radius: var(--ss-radius-lg);
+  background: linear-gradient(160deg, var(--ss-color-brand-50), var(--ss-color-bg-surface) 62%);
+}
+
+.home-hero__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  color: var(--ss-color-brand-700);
+  font-size: var(--ss-font-size-xs);
+  font-weight: var(--ss-font-weight-semibold);
+  letter-spacing: var(--ss-tracking-caps);
+  text-transform: uppercase;
+}
+
+.home-hero__title {
+  margin: 0;
+  max-width: 24ch;
+  font-size: clamp(1.5rem, 4.5vw, 2.1rem);
+  font-weight: var(--ss-font-weight-bold);
+  letter-spacing: var(--ss-tracking-heading);
+  line-height: 1.12;
+}
+
+.home-hero__lead {
+  margin: 0;
+  max-width: 46ch;
+  color: var(--ss-color-text-secondary);
+  font-size: var(--ss-font-size-sm);
+  line-height: 1.45;
+}
+
+.home-hero > .ss-button {
+  justify-self: start;
+}
+
+.home-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin: 0.25rem 0 0;
+}
+
+.home-stat {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3rem;
+}
+
+.home-stat dt {
+  order: 2;
+  color: var(--ss-color-text-secondary);
+  font-size: var(--ss-font-size-xs);
+}
+
+.home-stat dd {
+  margin: 0;
+  font-size: var(--ss-font-size-lg);
+  font-weight: var(--ss-font-weight-bold);
+}
+
+.home-section {
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.home-section__title {
+  margin: 0;
+  font-size: var(--ss-font-size-md);
+  font-weight: var(--ss-font-weight-bold);
+  letter-spacing: var(--ss-tracking-heading);
+}
+
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-card {
+  min-width: 0;
+}
+
+.home-card__link {
+  display: grid;
+  grid-template-rows: 6.5rem auto;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--ss-color-border-subtle);
+  border-radius: var(--ss-radius-lg);
+  background: var(--ss-color-bg-surface);
+  color: inherit;
+  text-decoration: none;
+}
+
+.home-card__link:hover {
+  border-color: var(--ss-color-border-strong);
+}
+
+.home-card__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.home-card__img--empty {
+  display: block;
+  background: var(--ss-color-bg-muted);
+}
+
+.home-card__body {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.6rem 0.7rem 0.75rem;
+  min-width: 0;
+}
+
+.home-card__title {
+  font-weight: var(--ss-font-weight-semibold);
+  font-size: var(--ss-font-size-sm);
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.home-card__meta {
+  color: var(--ss-color-text-secondary);
+  font-size: var(--ss-font-size-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-cities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-city {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--ss-color-border-subtle);
+  border-radius: var(--ss-radius-full);
+  background: var(--ss-color-bg-surface);
+  font-size: var(--ss-font-size-xs);
+  font-weight: var(--ss-font-weight-semibold);
+}
+
+.home-city__count {
+  color: var(--ss-color-brand-700);
+}
+
+.home-empty {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  color: var(--ss-color-text-secondary);
+  font-size: var(--ss-font-size-sm);
+}
+
+@media (max-width: 40rem) {
+  .home-grid {
+    grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  }
+
+  .home-card__link {
+    grid-template-rows: 5.5rem auto;
+  }
+}

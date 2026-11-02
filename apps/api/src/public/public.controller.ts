@@ -4,6 +4,7 @@ import {
   publicEventPreviewResponseSchema,
   publicGroupPreviewResponseSchema,
   publicOrganizationPreviewResponseSchema,
+  publicHomeResponseSchema,
   publicSitemapResponseSchema,
   publicPostPreviewResponseSchema,
   publicProfilePreviewResponseSchema,
@@ -31,6 +32,12 @@ export class PublicController {
     return authDiscoveryResponseSchema.parse(
       await this.publicService.discoveryEvents(authDiscoveryQuerySchema.parse(query)),
     );
+  }
+
+  @Get('home')
+  async home(@Res({ passthrough: true }) res: Response) {
+    setPublicCache(res);
+    return publicHomeResponseSchema.parse(await this.publicService.home());
   }
 
   @Get('sitemap')

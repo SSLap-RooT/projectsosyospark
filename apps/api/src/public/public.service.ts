@@ -3,6 +3,8 @@ import type { DatabaseClient } from '@sosyospark/database';
 import type {
   AuthDiscoveryQuery,
   AuthDiscoveryResponse,
+  PublicHomeItem,
+  PublicHomeResponse,
   PublicPostPreview,
   PublicProfilePreview,
 } from '@sosyospark/contracts';
@@ -327,6 +329,136 @@ export class PublicService {
           : null,
       })),
       expandedToProvince,
+    };
+  }
+
+  /**
+   * Anonymous homepage payload. Every list applies the same visibility rules as
+   * the matching detail preview, so the homepage can never advertise a URL that
+   * answers 404 or 307 for a crawler.
+   */
+  async home(): Promise<PublicHomeResponse> {
+    type HomeRow = {
+      slug: string;
+      title: string;
+      meta: string | null;
+      hasCover: boolean;
+      startsAt?: Date | string | null;
+    };
+    const [events, groups, organizations, campaigns, cities, totals] = await Promise.all([
+      this.database.sql<HomeRow[]>`
+        select e.slug, e.title, e.starts_at as "startsAt",
+          coalesce(e.venue_name, d.name, pv.name) as meta,
+          (e.cover_key is not null) as "hasCover"
+        from events e
+        join provinces pv on pv.id = e.province_id
+        left join districts d on d.id = e.district_id
+        where e.status = 'published' and e.starts_at > now()
+        order by e.starts_at asc, e.id asc
+        limit 6
+      `,
+      this.database.sql<HomeRow[]>`
+        select g.slug, g.name as title,
+          concat_ws(' · ', d.name, pv.name) as meta,
+          (g.cover_key is not null) as "hasCover"
+        from groups g
+        join provinces pv on pv.id = g.province_id
+        left join districts d on d.id = g.district_id
+        where g.status = 'active'
+        order by g.member_count desc, g.updated_at desc, g.id asc
+        limit 6
+      `,
+      this.database.sql<HomeRow[]>`
+        select op.slug, op.display_name as title,
+          concat_ws(' · ', d.name, pv.name) as meta,
+          (op.cover_key is not null) as "hasCover"
+        from organization_profiles op
+        join organizations o on o.id = op.organization_id
+        join provinces pv on pv.id = op.province_id
+        join districts d on d.id = op.district_id
+        where op.status = 'active' and o.status = 'active'
+        order by op.follower_count desc, op.updated_at desc, op.id asc
+        limit 6
+      `,
+      this.database.sql<HomeRow[]>`
+        select pc.public_id as slug, pc.title,
+          concat_ws(' · ', op.display_name, d.name, pv.name) as meta,
+          (pc.image_storage_key is not null) as "hasCover"
+        from promo_campaigns pc
+        join organization_profiles op on op.id = pc.organization_profile_id
+        join organizations o on o.id = pc.organization_id
+        join provinces pv on pv.id = pc.province_id
+        left join districts d on d.id = pc.district_id
+        where pc.status = 'active' and o.status = 'active' and op.status = 'active'
+          and pc.starts_at <= now() and pc.ends_at > now()
+        order by pc.ends_at asc, pc.id asc
+        limit 6
+      `,
+      this.database.sql<{ provinceSlug: string; provinceName: string; total: number }[]>`
+        select pv.slug as "provinceSlug", pv.name as "provinceName", count(*)::int as total
+        from (
+          select province_id from events where status = 'published' and starts_at > now()
+          union all
+          select province_id from groups where status = 'active'
+          union all
+          select province_id from organization_profiles where status = 'active'
+        ) source
+        join provinces pv on pv.id = source.province_id
+        group by pv.slug, pv.name
+        order by count(*) desc, pv.name asc
+        limit 12
+      `,
+      this.database.sql<
+        {
+          events: number;
+          groups: number;
+          organizations: number;
+          campaigns: number;
+          profiles: number;
+        }[]
+      >`
+        select
+          (select count(*) from events where status = 'published' and starts_at > now())::int as events,
+          (select count(*) from groups where status = 'active')::int as groups,
+          (select count(*) from organization_profiles op
+             join organizations o on o.id = op.organization_id
+             where op.status = 'active' and o.status = 'active')::int as organizations,
+          (select count(*) from promo_campaigns
+             where status = 'active' and starts_at <= now() and ends_at > now())::int as campaigns,
+          (select count(*) from users
+             where status = 'active' and account_kind = 'member')::int as profiles
+      `,
+    ]);
+
+    const toItem = (row: HomeRow, imagePath: string | null): PublicHomeItem => ({
+      slug: row.slug,
+      title: row.title,
+      meta: row.meta,
+      imageUrl: row.hasCover && imagePath ? imagePath : null,
+      startsAt: row.startsAt ? iso(row.startsAt) : null,
+    });
+
+    return {
+      events: events.map((row) =>
+        toItem(row, `/api/v1/public/events/${encodeURIComponent(row.slug)}/cover`),
+      ),
+      groups: groups.map((row) =>
+        toItem(row, `/api/v1/public/groups/${encodeURIComponent(row.slug)}/cover`),
+      ),
+      organizations: organizations.map((row) =>
+        toItem(row, `/api/v1/public/organizations/${encodeURIComponent(row.slug)}/media/cover`),
+      ),
+      campaigns: campaigns.map((row) =>
+        toItem(row, `/api/v1/public/campaigns/${encodeURIComponent(row.slug)}/image`),
+      ),
+      cities,
+      totals: totals[0] ?? {
+        events: 0,
+        groups: 0,
+        organizations: 0,
+        campaigns: 0,
+        profiles: 0,
+      },
     };
   }
 
