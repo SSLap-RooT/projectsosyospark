@@ -6,9 +6,24 @@ import { getMessages } from '../../../../features/locale';
 import { GroupDetailPage } from '../../../../features/groups/groups-pages';
 import { PublicDetailGate, publicApiBase } from '../../../../features/public/public-detail-gate';
 import { PublicGroupPreviewPage } from '../../../../features/public/public-preview';
+import { buildEntityMetadata, groupJsonLd } from '../../../../features/seo/public-metadata';
+import { JsonLd } from '../../../../features/seo/json-ld';
+import { siteOrigin } from '../../../../features/public/site-origin';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 300;
+
+async function loadGroup(slug: string) {
+  try {
+    const response = await fetch(`${publicApiBase()}/groups/${encodeURIComponent(slug)}`, {
+      next: { revalidate: 300 },
+    });
+    if (!response.ok) return null;
+    return publicGroupPreviewResponseSchema.parse(await response.json());
+  } catch {
+    return null;
+  }
+}
 
 export async function generateMetadata({
   params,
@@ -16,57 +31,64 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  try {
-    const response = await fetch(`${publicApiBase()}/groups/${encodeURIComponent(slug)}`, {
-      next: { revalidate: 300 },
-    });
-    if (!response.ok) return { title: 'Group' };
-    const data = publicGroupPreviewResponseSchema.parse(await response.json());
-    const description = data.group.description.slice(0, 160);
-    return {
-      title: data.group.name,
-      description,
-      openGraph: {
-        title: data.group.name,
-        description,
-        ...(data.group.coverUrl ? { images: [data.group.coverUrl] } : {}),
-      },
-    };
-  } catch {
-    return { title: 'Group' };
-  }
+  const data = await loadGroup(slug);
+  if (!data) return { title: 'Group' };
+  return buildEntityMetadata({
+    kind: 'group',
+    locale: 'en',
+    slug,
+    title: data.group.name,
+    description: data.group.description,
+    image: data.group.coverUrl,
+  });
 }
 
 export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const messages = getMessages('en');
+  const data = await loadGroup(slug);
+  const origin = await siteOrigin();
   return (
-    <PublicDetailGate
-      locale="en"
-      active="groups"
-      authed={
-        <AuthenticatedAppShell
-          locale="en"
-          messages={messages}
-          returnPath={groupPath('en', slug)}
-          active="groups"
-        >
-          <GroupDetailPage locale="en" messages={messages} slug={slug} />
-        </AuthenticatedAppShell>
-      }
-      fetchPreview={async () => {
-        const response = await fetch(`${publicApiBase()}/groups/${encodeURIComponent(slug)}`, {
-          next: { revalidate: 300 },
-        });
-        if (response.status === 404) return null;
-        if (!response.ok) throw new Error('This group cannot be loaded right now.');
-        const data = publicGroupPreviewResponseSchema.parse(await response.json());
-        return {
-          provinceLabel: data.group.provinceName,
-          districtLabel: data.group.districtName ?? '',
-          node: <PublicGroupPreviewPage locale="en" preview={data.group} />,
-        };
-      }}
-    />
+    <>
+      {data ? (
+        <JsonLd
+          data={groupJsonLd({
+            origin,
+            locale: 'en',
+            slug,
+            name: data.group.name,
+            description: data.group.description,
+            image: data.group.coverUrl,
+          })}
+        />
+      ) : null}
+      <PublicDetailGate
+        locale="en"
+        active="groups"
+        authed={
+          <AuthenticatedAppShell
+            locale="en"
+            messages={messages}
+            returnPath={groupPath('en', slug)}
+            active="groups"
+          >
+            <GroupDetailPage locale="en" messages={messages} slug={slug} />
+          </AuthenticatedAppShell>
+        }
+        fetchPreview={async () => {
+          const response = await fetch(`${publicApiBase()}/groups/${encodeURIComponent(slug)}`, {
+            next: { revalidate: 300 },
+          });
+          if (response.status === 404) return null;
+          if (!response.ok) throw new Error('This group cannot be loaded right now.');
+          const preview = publicGroupPreviewResponseSchema.parse(await response.json());
+          return {
+            provinceLabel: preview.group.provinceName,
+            districtLabel: preview.group.districtName ?? '',
+            node: <PublicGroupPreviewPage locale="en" preview={preview.group} />,
+          };
+        }}
+      />
+    </>
   );
 }

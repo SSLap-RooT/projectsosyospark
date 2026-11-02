@@ -3,6 +3,16 @@ import type { DatabaseClient } from '@sosyospark/database';
 import type {
   AuthDiscoveryQuery,
   AuthDiscoveryResponse,
+  PublicHomeItem,
+  PublicHomeResponse,
+  PublicCity,
+  PublicCityListResponse,
+  PublicCityResponse,
+  PublicDistrict,
+  PublicDistrictListResponse,
+  PublicDistrictResponse,
+  PublicListQuery,
+  PublicListResponse,
   PublicPostPreview,
   PublicProfilePreview,
 } from '@sosyospark/contracts';
@@ -328,6 +338,484 @@ export class PublicService {
       })),
       expandedToProvince,
     };
+  }
+
+  /**
+   * Anonymous homepage payload. Every list applies the same visibility rules as
+   * the matching detail preview, so the homepage can never advertise a URL that
+   * answers 404 or 307 for a crawler.
+   */
+  async home(): Promise<PublicHomeResponse> {
+    type HomeRow = {
+      slug: string;
+      title: string;
+      meta: string | null;
+      hasCover: boolean;
+      startsAt?: Date | string | null;
+    };
+    const [events, groups, organizations, campaigns, cities, totals] = await Promise.all([
+      this.database.sql<HomeRow[]>`
+        select e.slug, e.title, e.starts_at as "startsAt",
+          coalesce(e.venue_name, d.name, pv.name) as meta,
+          (e.cover_key is not null) as "hasCover"
+        from events e
+        join provinces pv on pv.id = e.province_id
+        left join districts d on d.id = e.district_id
+        where e.status = 'published' and e.starts_at > now()
+        order by e.starts_at asc, e.id asc
+        limit 6
+      `,
+      this.database.sql<HomeRow[]>`
+        select g.slug, g.name as title,
+          concat_ws(' · ', d.name, pv.name) as meta,
+          (g.cover_key is not null) as "hasCover"
+        from groups g
+        join provinces pv on pv.id = g.province_id
+        left join districts d on d.id = g.district_id
+        where g.status = 'active'
+        order by g.member_count desc, g.updated_at desc, g.id asc
+        limit 6
+      `,
+      this.database.sql<HomeRow[]>`
+        select op.slug, op.display_name as title,
+          concat_ws(' · ', d.name, pv.name) as meta,
+          (op.cover_key is not null) as "hasCover"
+        from organization_profiles op
+        join organizations o on o.id = op.organization_id
+        join provinces pv on pv.id = op.province_id
+        join districts d on d.id = op.district_id
+        where op.status = 'active' and o.status = 'active'
+        order by op.follower_count desc, op.updated_at desc, op.id asc
+        limit 6
+      `,
+      this.database.sql<HomeRow[]>`
+        select pc.public_id as slug, pc.title,
+          concat_ws(' · ', op.display_name, d.name, pv.name) as meta,
+          (pc.image_storage_key is not null) as "hasCover"
+        from promo_campaigns pc
+        join organization_profiles op on op.id = pc.organization_profile_id
+        join organizations o on o.id = pc.organization_id
+        join provinces pv on pv.id = pc.province_id
+        left join districts d on d.id = pc.district_id
+        where pc.status = 'active' and o.status = 'active' and op.status = 'active'
+          and pc.starts_at <= now() and pc.ends_at > now()
+        order by pc.ends_at asc, pc.id asc
+        limit 6
+      `,
+      this.database.sql<{ provinceSlug: string; provinceName: string; total: number }[]>`
+        select pv.slug as "provinceSlug", pv.name as "provinceName", count(*)::int as total
+        from (
+          select province_id from events where status = 'published' and starts_at > now()
+          union all
+          select province_id from groups where status = 'active'
+          union all
+          select province_id from organization_profiles where status = 'active'
+        ) source
+        join provinces pv on pv.id = source.province_id
+        group by pv.slug, pv.name
+        order by count(*) desc, pv.name asc
+        limit 12
+      `,
+      this.database.sql<
+        {
+          events: number;
+          groups: number;
+          organizations: number;
+          campaigns: number;
+          profiles: number;
+        }[]
+      >`
+        select
+          (select count(*) from events where status = 'published' and starts_at > now())::int as events,
+          (select count(*) from groups where status = 'active')::int as groups,
+          (select count(*) from organization_profiles op
+             join organizations o on o.id = op.organization_id
+             where op.status = 'active' and o.status = 'active')::int as organizations,
+          (select count(*) from promo_campaigns
+             where status = 'active' and starts_at <= now() and ends_at > now())::int as campaigns,
+          (select count(*) from users
+             where status = 'active' and account_kind = 'member')::int as profiles
+      `,
+    ]);
+
+    const toItem = (row: HomeRow, imagePath: string | null): PublicHomeItem => ({
+      slug: row.slug,
+      title: row.title,
+      meta: row.meta,
+      imageUrl: row.hasCover && imagePath ? imagePath : null,
+      startsAt: row.startsAt ? iso(row.startsAt) : null,
+    });
+
+    return {
+      events: events.map((row) =>
+        toItem(row, `/api/v1/public/events/${encodeURIComponent(row.slug)}/cover`),
+      ),
+      groups: groups.map((row) =>
+        toItem(row, `/api/v1/public/groups/${encodeURIComponent(row.slug)}/cover`),
+      ),
+      organizations: organizations.map((row) =>
+        toItem(row, `/api/v1/public/organizations/${encodeURIComponent(row.slug)}/media/cover`),
+      ),
+      campaigns: campaigns.map((row) =>
+        toItem(row, `/api/v1/public/campaigns/${encodeURIComponent(row.slug)}/image`),
+      ),
+      cities,
+      totals: totals[0] ?? {
+        events: 0,
+        groups: 0,
+        organizations: 0,
+        campaigns: 0,
+        profiles: 0,
+      },
+    };
+  }
+
+  /**
+   * Anonymous, cursor-paginated list pages. Same visibility rules as the detail
+   * previews, so every slug a list emits resolves to a 200 detail page — a card
+   * that leads to a redirect or a 404 would be a doorway.
+   */
+  private async listPage(
+    rows: Array<{
+      slug: string;
+      title: string;
+      meta: string | null;
+      hasCover: boolean;
+      startsAt?: Date | string | null;
+    }>,
+    imagePath: (slug: string) => string,
+    limit: number,
+  ): Promise<PublicListResponse> {
+    const page = rows.slice(0, limit);
+    return {
+      entries: page.map((row) => ({
+        slug: row.slug,
+        title: row.title,
+        meta: row.meta,
+        imageUrl: row.hasCover ? imagePath(row.slug) : null,
+        startsAt: row.startsAt ? iso(row.startsAt) : null,
+      })),
+      // Cursor is the last slug of the page; the next query resumes after it.
+      // Slug is stable and unique, so a list ordered by slug cannot skip a row.
+      nextCursor: rows.length > limit ? (page[page.length - 1]?.slug ?? null) : null,
+    };
+  }
+
+  async eventList(input: PublicListQuery): Promise<PublicListResponse> {
+    type Row = {
+      slug: string;
+      title: string;
+      meta: string | null;
+      hasCover: boolean;
+      startsAt: Date | string;
+    };
+    const rows = await this.database.sql<Row[]>`
+      select e.slug, e.title, e.starts_at as "startsAt",
+        coalesce(e.venue_name, d.name, pv.name) as meta,
+        (e.cover_key is not null) as "hasCover"
+      from events e
+      join provinces pv on pv.id = e.province_id
+      left join districts d on d.id = e.district_id
+      where e.status = 'published'
+        and (${input.province ?? null}::text is null or pv.slug = ${input.province ?? null})
+        and (${input.district ?? null}::text is null or d.slug = ${input.district ?? null})
+        and (${input.cursor ?? null}::text is null or e.slug > ${input.cursor ?? null})
+      order by e.slug asc
+      limit ${input.limit + 1}
+    `;
+    return this.listPage(
+      rows,
+      (slug) => `/api/v1/public/events/${encodeURIComponent(slug)}/cover`,
+      input.limit,
+    );
+  }
+
+  async groupList(input: PublicListQuery): Promise<PublicListResponse> {
+    type Row = {
+      slug: string;
+      title: string;
+      meta: string | null;
+      hasCover: boolean;
+    };
+    const rows = await this.database.sql<Row[]>`
+      select g.slug, g.name as title,
+        concat_ws(' · ', d.name, pv.name) as meta,
+        (g.cover_key is not null) as "hasCover"
+      from groups g
+      join provinces pv on pv.id = g.province_id
+      left join districts d on d.id = g.district_id
+      where g.status = 'active'
+        and (${input.province ?? null}::text is null or pv.slug = ${input.province ?? null})
+        and (${input.district ?? null}::text is null or d.slug = ${input.district ?? null})
+        and (${input.cursor ?? null}::text is null or g.slug > ${input.cursor ?? null})
+      order by g.member_count desc, g.slug asc
+      limit ${input.limit + 1}
+    `;
+    return this.listPage(
+      rows,
+      (slug) => `/api/v1/public/groups/${encodeURIComponent(slug)}/cover`,
+      input.limit,
+    );
+  }
+
+  async organizationList(input: PublicListQuery): Promise<PublicListResponse> {
+    type Row = {
+      slug: string;
+      title: string;
+      meta: string | null;
+      hasCover: boolean;
+    };
+    const rows = await this.database.sql<Row[]>`
+      select op.slug, op.display_name as title,
+        concat_ws(' · ', d.name, pv.name) as meta,
+        (op.cover_key is not null) as "hasCover"
+      from organization_profiles op
+      join organizations o on o.id = op.organization_id
+      join provinces pv on pv.id = op.province_id
+      join districts d on d.id = op.district_id
+      where op.status = 'active' and o.status = 'active'
+        and (${input.province ?? null}::text is null or pv.slug = ${input.province ?? null})
+        and (${input.district ?? null}::text is null or d.slug = ${input.district ?? null})
+        and (${input.cursor ?? null}::text is null or op.slug > ${input.cursor ?? null})
+      order by op.follower_count desc, op.slug asc
+      limit ${input.limit + 1}
+    `;
+    return this.listPage(
+      rows,
+      (slug) => `/api/v1/public/organizations/${encodeURIComponent(slug)}/media/cover`,
+      input.limit,
+    );
+  }
+
+  async campaignList(input: PublicListQuery): Promise<PublicListResponse> {
+    type Row = {
+      slug: string;
+      title: string;
+      meta: string | null;
+      hasCover: boolean;
+    };
+    const rows = await this.database.sql<Row[]>`
+      select pc.public_id as slug, pc.title,
+        concat_ws(' · ', op.display_name, d.name, pv.name) as meta,
+        (pc.image_storage_key is not null) as "hasCover"
+      from promo_campaigns pc
+      join organization_profiles op on op.id = pc.organization_profile_id
+      join organizations o on o.id = pc.organization_id
+      join provinces pv on pv.id = pc.province_id
+      left join districts d on d.id = pc.district_id
+      where pc.status = 'active' and o.status = 'active' and op.status = 'active'
+        and pc.starts_at <= now() and pc.ends_at > now()
+        and (${input.province ?? null}::text is null or pv.slug = ${input.province ?? null})
+        and (${input.district ?? null}::text is null or d.slug = ${input.district ?? null})
+        and (${input.cursor ?? null}::text is null or pc.public_id::text > ${input.cursor ?? null})
+      order by pc.public_id asc
+      limit ${input.limit + 1}
+    `;
+    return this.listPage(
+      rows,
+      (slug) => `/api/v1/public/campaigns/${encodeURIComponent(slug)}/image`,
+      input.limit,
+    );
+  }
+
+  /**
+   * Provinces that hold at least one public item, with per-kind counts. The
+   * counts are what keeps the city set doorway-safe: a province with zero
+   * content never gets a hub page.
+   */
+  private async cityRows(): Promise<
+    Array<{
+      slug: string;
+      name: string;
+      events: number;
+      groups: number;
+      organizations: number;
+      campaigns: number;
+      posts: number;
+    }>
+  > {
+    return this.database.sql<
+      Array<{
+        slug: string;
+        name: string;
+        events: number;
+        groups: number;
+        organizations: number;
+        campaigns: number;
+        posts: number;
+      }>
+    >`
+      select pv.slug, pv.name,
+        (select count(*)::int from events e
+          where e.province_id = pv.id and e.status = 'published') as events,
+        (select count(*)::int from groups g
+          where g.province_id = pv.id and g.status = 'active') as groups,
+        (select count(*)::int from organization_profiles op
+          join organizations o on o.id = op.organization_id
+          where op.province_id = pv.id and op.status = 'active' and o.status = 'active') as organizations,
+        (select count(*)::int from promo_campaigns pc
+          join organizations o on o.id = pc.organization_id
+          join organization_profiles op on op.id = pc.organization_profile_id
+          where pc.province_id = pv.id and pc.status = 'active'
+            and o.status = 'active' and op.status = 'active'
+            and pc.starts_at <= now() and pc.ends_at > now()) as campaigns,
+        (select count(*)::int from posts p
+          where p.province_id = pv.id) as posts
+      from provinces pv
+      order by pv.name asc
+    `;
+  }
+
+  private cityNode(row: {
+    slug: string;
+    name: string;
+    events: number;
+    groups: number;
+    organizations: number;
+    campaigns: number;
+    posts: number;
+  }): PublicCity {
+    return {
+      slug: row.slug,
+      name: row.name,
+      counts: {
+        events: row.events,
+        groups: row.groups,
+        organizations: row.organizations,
+        campaigns: row.campaigns,
+        posts: row.posts,
+      },
+      total: row.events + row.groups + row.organizations + row.campaigns + row.posts,
+    };
+  }
+
+  /** Cities worth indexing, busiest first. */
+  async cityList(): Promise<PublicCityListResponse> {
+    const rows = await this.cityRows();
+    return {
+      cities: rows
+        .map((row) => this.cityNode(row))
+        .filter((city) => city.total > 0)
+        .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name)),
+    };
+  }
+
+  /** One city hub, or null when it holds nothing and should 404. */
+  async cityHub(slug: string): Promise<PublicCityResponse | null> {
+    const rows = await this.cityRows();
+    const row = rows.find((item) => item.slug === slug);
+    if (!row) return null;
+    const city = this.cityNode(row);
+    return city.total > 0 ? { city } : null;
+  }
+
+  /**
+   * Districts that hold at least one public item, with the same per-kind counts
+   * the city hubs use. A district is only reachable through its province, so the
+   * province slug travels with each row.
+   */
+  private async districtRows(): Promise<
+    Array<{
+      provinceSlug: string;
+      provinceName: string;
+      slug: string;
+      name: string;
+      events: number;
+      groups: number;
+      organizations: number;
+      campaigns: number;
+      posts: number;
+    }>
+  > {
+    return this.database.sql<
+      Array<{
+        provinceSlug: string;
+        provinceName: string;
+        slug: string;
+        name: string;
+        events: number;
+        groups: number;
+        organizations: number;
+        campaigns: number;
+        posts: number;
+      }>
+    >`
+      select pv.slug as "provinceSlug", pv.name as "provinceName", d.slug, d.name,
+        (select count(*)::int from events e
+          where e.district_id = d.id and e.status = 'published') as events,
+        (select count(*)::int from groups g
+          where g.district_id = d.id and g.status = 'active') as groups,
+        (select count(*)::int from organization_profiles op
+          join organizations o on o.id = op.organization_id
+          where op.district_id = d.id and op.status = 'active' and o.status = 'active') as organizations,
+        (select count(*)::int from promo_campaigns pc
+          join organizations o on o.id = pc.organization_id
+          join organization_profiles op on op.id = pc.organization_profile_id
+          where pc.district_id = d.id and pc.status = 'active'
+            and o.status = 'active' and op.status = 'active'
+            and pc.starts_at <= now() and pc.ends_at > now()) as campaigns,
+        (select count(*)::int from posts p
+          where p.district_id = d.id) as posts
+      from districts d
+      join provinces pv on pv.id = d.province_id
+      order by pv.name asc, d.name asc
+    `;
+  }
+
+  private districtNode(row: {
+    provinceSlug: string;
+    provinceName: string;
+    slug: string;
+    name: string;
+    events: number;
+    groups: number;
+    organizations: number;
+    campaigns: number;
+    posts: number;
+  }): PublicDistrict {
+    return {
+      slug: row.slug,
+      name: row.name,
+      provinceSlug: row.provinceSlug,
+      provinceName: row.provinceName,
+      counts: {
+        events: row.events,
+        groups: row.groups,
+        organizations: row.organizations,
+        campaigns: row.campaigns,
+        posts: row.posts,
+      },
+      total: row.events + row.groups + row.organizations + row.campaigns + row.posts,
+    };
+  }
+
+  /** Districts worth indexing. Empty districts never appear here. */
+  async districtList(): Promise<PublicDistrictListResponse> {
+    const rows = await this.districtRows();
+    return {
+      districts: rows
+        .map((row) => this.districtNode(row))
+        .filter((district) => district.total > 0)
+        .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name)),
+    };
+  }
+
+  /**
+   * One district hub, or null when it holds nothing and should 404. Addressing it
+   * through its province keeps the URL honest: the same district slug exists in
+   * many provinces, so a bare district slug would be ambiguous.
+   */
+  async districtHub(
+    provinceSlug: string,
+    districtSlug: string,
+  ): Promise<PublicDistrictResponse | null> {
+    const rows = await this.districtRows();
+    const row = rows.find(
+      (item) => item.provinceSlug === provinceSlug && item.slug === districtSlug,
+    );
+    if (!row) return null;
+    const district = this.districtNode(row);
+    return district.total > 0 ? { district } : null;
   }
 
   async sitemap(): Promise<{
@@ -842,7 +1330,7 @@ export class PublicService {
         op.slug as "organizationSlug",
         op.display_name as "organizationName",
         op.logo_key as "organizationLogoKey",
-        o.verified as "organizationVerified",
+        op.verified as "organizationVerified",
         p.scope,
         p.visibility,
         p.kind,

@@ -1,26 +1,31 @@
-import { headers } from 'next/headers';
+import { siteOrigin } from '../../features/public/site-origin';
 
 export const dynamic = 'force-dynamic';
 
 /*
- * Only the public preview surfaces are meant for search engines: entity detail
- * pages and member profiles. Session-scoped areas stay out so crawl budget is
- * not spent on pages that redirect to the login screen.
+ * Only the public surfaces are meant for search engines: the homepage, entity
+ * detail pages, member profiles and the legal/about pages. Session-scoped areas
+ * stay out so crawl budget is not spent on pages that redirect to the login
+ * screen.
  */
-export default async function Robots() {
-  const store = await headers();
-  const proto = store.get('x-forwarded-proto') ?? 'https';
-  const host = store.get('x-forwarded-host') ?? store.get('host') ?? '127.0.0.1:3000';
-  const site = `${proto}://${host}`.replace(/\/$/, '');
+export async function GET() {
+  const site = await siteOrigin();
   return new Response(
     [
       `User-agent: *`,
+      `Allow: /$`,
       `Allow: /etkinlikler/`,
       `Allow: /gruplar/`,
       `Allow: /isletmeler/`,
       `Allow: /kampanyalar/`,
       `Allow: /kullanici/`,
       `Allow: /gonderi/`,
+      `Allow: /hakkimizda`,
+      `Allow: /yardim`,
+      `Allow: /gizlilik`,
+      `Allow: /cerez-politikasi`,
+      `Allow: /mesafeli-satis-sozlesmesi`,
+      `Allow: /teslimat-ve-iade`,
       `Allow: /en/events/`,
       `Allow: /en/groups/`,
       `Allow: /en/organizations/`,
@@ -64,6 +69,11 @@ export default async function Robots() {
       `Sitemap: ${site}/sitemap.xml`,
       ``,
     ].join('\n'),
-    { headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'public, max-age=3600' } },
+    {
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'public, max-age=3600',
+      },
+    },
   );
 }

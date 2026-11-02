@@ -4,9 +4,16 @@ import {
   publicEventPreviewResponseSchema,
   publicGroupPreviewResponseSchema,
   publicOrganizationPreviewResponseSchema,
+  publicHomeResponseSchema,
   publicSitemapResponseSchema,
   publicPostPreviewResponseSchema,
   publicProfilePreviewResponseSchema,
+  publicListQuerySchema,
+  publicEventListResponseSchema,
+  publicCityListResponseSchema,
+  publicCityResponseSchema,
+  publicDistrictListResponseSchema,
+  publicDistrictResponseSchema,
   authDiscoveryQuerySchema,
   authDiscoveryResponseSchema,
 } from '@sosyospark/contracts';
@@ -33,10 +40,98 @@ export class PublicController {
     );
   }
 
+  @Get('home')
+  async home(@Res({ passthrough: true }) res: Response) {
+    setPublicCache(res);
+    return publicHomeResponseSchema.parse(await this.publicService.home());
+  }
+
   @Get('sitemap')
   async sitemap(@Res({ passthrough: true }) res: Response) {
     setPublicCache(res);
     return publicSitemapResponseSchema.parse(await this.publicService.sitemap());
+  }
+
+  @Get('lists/events')
+  async listEvents(
+    @Query(new ZodValidationPipe(publicListQuerySchema)) query: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setPublicCache(res);
+    return publicEventListResponseSchema.parse(
+      await this.publicService.eventList(publicListQuerySchema.parse(query)),
+    );
+  }
+
+  @Get('lists/groups')
+  async listGroups(
+    @Query(new ZodValidationPipe(publicListQuerySchema)) query: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setPublicCache(res);
+    return publicEventListResponseSchema.parse(
+      await this.publicService.groupList(publicListQuerySchema.parse(query)),
+    );
+  }
+
+  @Get('lists/organizations')
+  async listOrganizations(
+    @Query(new ZodValidationPipe(publicListQuerySchema)) query: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setPublicCache(res);
+    return publicEventListResponseSchema.parse(
+      await this.publicService.organizationList(publicListQuerySchema.parse(query)),
+    );
+  }
+
+  @Get('lists/campaigns')
+  async listCampaigns(
+    @Query(new ZodValidationPipe(publicListQuerySchema)) query: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setPublicCache(res);
+    return publicEventListResponseSchema.parse(
+      await this.publicService.campaignList(publicListQuerySchema.parse(query)),
+    );
+  }
+
+  @Get('cities')
+  async cities(@Res({ passthrough: true }) res: Response) {
+    setPublicCache(res);
+    return publicCityListResponseSchema.parse(await this.publicService.cityList());
+  }
+
+  @Get('cities/:slug')
+  async city(@Param('slug') slug: string, @Res({ passthrough: true }) res: Response) {
+    setPublicCache(res);
+    const hub = await this.publicService.cityHub(slug);
+    if (!hub) {
+      res.status(HttpStatus.NOT_FOUND);
+      return { city: null };
+    }
+    return publicCityResponseSchema.parse(hub);
+  }
+
+  @Get('districts')
+  async districts(@Res({ passthrough: true }) res: Response) {
+    setPublicCache(res);
+    return publicDistrictListResponseSchema.parse(await this.publicService.districtList());
+  }
+
+  @Get('districts/:province/:district')
+  async district(
+    @Param('province') province: string,
+    @Param('district') district: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setPublicCache(res);
+    const hub = await this.publicService.districtHub(province, district);
+    if (!hub) {
+      res.status(HttpStatus.NOT_FOUND);
+      return { district: null };
+    }
+    return publicDistrictResponseSchema.parse(hub);
   }
 
   @Get('events/:slug')

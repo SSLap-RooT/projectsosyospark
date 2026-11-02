@@ -7,6 +7,15 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   async redirects() {
     return [
+      // One host for the whole site. Both hosts serve identical HTML today, which
+      // is a duplicate-content split; the canonical already points at the apex,
+      // and this makes the redirect agree with it.
+      {
+        source: '/:path*',
+        has: [{ type: 'host', value: 'www.sosyospark.com' }],
+        destination: 'https://sosyospark.com/:path*',
+        permanent: true,
+      },
       { source: '/kuruluslar', destination: '/isletmeler', permanent: false },
       { source: '/kuruluslar/:slug', destination: '/isletmeler/:slug', permanent: false },
     ];
@@ -21,7 +30,24 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     const noStore = [{ key: 'Cache-Control', value: 'no-store' }];
+
+    // Baseline security headers. `DENY` for framing because nothing in this app
+    // is meant to be embedded; HSTS is safe because the site is HTTPS-only at the
+    // edge. CSP is deliberately absent: the app still relies on Next's inline
+    // bootstrap script, and a wrong policy would break it silently.
+    const security = [
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'X-Frame-Options', value: 'DENY' },
+      { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+      { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
+      {
+        key: 'Permissions-Policy',
+        value: 'camera=(), microphone=(), geolocation=(self), payment=(self)',
+      },
+    ];
+
     return [
+      { source: '/:path*', headers: security },
       {
         source: '/sw.js',
         headers: [

@@ -29,6 +29,14 @@ export const fetchSession = cache(async (): Promise<SessionState> => {
   const env = loadWebEnv();
   const headerStore = await headers();
   const cookie = headerStore.get('cookie') ?? '';
+
+  // No Cookie header at all means no session token can exist, so the API round
+  // trip would only confirm what we already know. Crawlers and logged-out
+  // visitors land here on every page view, so this is the common path.
+  if (!cookie) {
+    return { authenticated: false };
+  }
+
   const url = `${env.API_INTERNAL_URL}/api/v1/auth/session`;
 
   try {

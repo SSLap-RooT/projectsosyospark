@@ -5,9 +5,24 @@ import { getMessages } from '../../../features/locale';
 import { OrganizationDetailPage } from '../../../features/organizations/organizations-pages';
 import { PublicDetailGate, publicApiBase } from '../../../features/public/public-detail-gate';
 import { PublicOrganizationPreviewPage } from '../../../features/public/public-preview';
+import { buildEntityMetadata, placeJsonLd } from '../../../features/seo/public-metadata';
+import { JsonLd } from '../../../features/seo/json-ld';
+import { siteOrigin } from '../../../features/public/site-origin';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 300;
+
+async function loadOrganization(slug: string) {
+  try {
+    const response = await fetch(`${publicApiBase()}/organizations/${encodeURIComponent(slug)}`, {
+      next: { revalidate: 300 },
+    });
+    if (!response.ok) return null;
+    return publicOrganizationPreviewResponseSchema.parse(await response.json());
+  } catch {
+    return null;
+  }
+}
 
 export async function generateMetadata({
   params,
@@ -15,59 +30,71 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  try {
-    const response = await fetch(`${publicApiBase()}/organizations/${encodeURIComponent(slug)}`, {
-      next: { revalidate: 300 },
-    });
-    if (!response.ok) return { title: 'İşletme' };
-    const data = publicOrganizationPreviewResponseSchema.parse(await response.json());
-    const description =
-      (data.organization.description ?? '').slice(0, 160) || data.organization.displayName;
-    return {
-      title: data.organization.displayName,
-      description,
-      openGraph: {
-        title: data.organization.displayName,
-        description,
-        ...(data.organization.coverUrl ? { images: [data.organization.coverUrl] } : {}),
-      },
-    };
-  } catch {
-    return { title: 'İşletme' };
-  }
+  const data = await loadOrganization(slug);
+  if (!data) return { title: 'İşletme' };
+  return buildEntityMetadata({
+    kind: 'organization',
+    locale: 'tr',
+    slug,
+    title: data.organization.displayName,
+    description:
+      (data.organization.description ?? '').slice(0, 160) || data.organization.displayName,
+    image: data.organization.coverUrl,
+  });
 }
 
 export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const messages = getMessages('tr');
+  const data = await loadOrganization(slug);
+  const origin = await siteOrigin();
   return (
-    <PublicDetailGate
-      locale="tr"
-      active="organizations"
-      authed={
-        <AccountPageShell
-          locale="tr"
-          messages={messages}
-          returnPath={`/isletmeler/${slug}`}
-          active="organizations"
-        >
-          <OrganizationDetailPage locale="tr" slug={slug} />
-        </AccountPageShell>
-      }
-      fetchPreview={async () => {
-        const response = await fetch(
-          `${publicApiBase()}/organizations/${encodeURIComponent(slug)}`,
-          { next: { revalidate: 300 } },
-        );
-        if (response.status === 404) return null;
-        if (!response.ok) throw new Error('İşletme şu anda yüklenemiyor.');
-        const data = publicOrganizationPreviewResponseSchema.parse(await response.json());
-        return {
-          provinceLabel: data.organization.provinceName,
-          districtLabel: data.organization.districtName,
-          node: <PublicOrganizationPreviewPage locale="tr" preview={data.organization} />,
-        };
-      }}
-    />
+    <>
+      {data ? (
+        <JsonLd
+          data={placeJsonLd({
+            origin,
+            locale: 'tr',
+            slug,
+            name: data.organization.displayName,
+            description: data.organization.description,
+            addressText: data.organization.addressText,
+            provinceName: data.organization.provinceName,
+            districtName: data.organization.districtName,
+            image: data.organization.coverUrl,
+            phone: data.organization.publicPhone,
+            website: data.organization.websiteUrl,
+          })}
+        />
+      ) : null}
+      <PublicDetailGate
+        locale="tr"
+        active="organizations"
+        authed={
+          <AccountPageShell
+            locale="tr"
+            messages={messages}
+            returnPath={`/isletmeler/${slug}`}
+            active="organizations"
+          >
+            <OrganizationDetailPage locale="tr" slug={slug} />
+          </AccountPageShell>
+        }
+        fetchPreview={async () => {
+          const response = await fetch(
+            `${publicApiBase()}/organizations/${encodeURIComponent(slug)}`,
+            { next: { revalidate: 300 } },
+          );
+          if (response.status === 404) return null;
+          if (!response.ok) throw new Error('İşletme şu anda yüklenemiyor.');
+          const preview = publicOrganizationPreviewResponseSchema.parse(await response.json());
+          return {
+            provinceLabel: preview.organization.provinceName,
+            districtLabel: preview.organization.districtName,
+            node: <PublicOrganizationPreviewPage locale="tr" preview={preview.organization} />,
+          };
+        }}
+      />
+    </>
   );
 }
