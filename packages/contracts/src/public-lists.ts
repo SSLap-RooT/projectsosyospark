@@ -50,6 +50,12 @@ export const publicCitySchema = z.object({
     posts: z.number().int(),
   }),
   total: z.number().int(),
+  /**
+   * Newest `updated_at` among the province's public items, or null when nothing
+   * is public. The sitemap uses it as `<lastmod>`; a null stays an omitted tag
+   * rather than a fabricated date.
+   */
+  updatedAt: z.string().datetime().nullable(),
 });
 
 export const publicCityListResponseSchema = z.object({
@@ -82,6 +88,8 @@ export const publicDistrictSchema = z.object({
     posts: z.number().int(),
   }),
   total: z.number().int(),
+  /** Same rule as the city hub: newest public item, or null when there is none. */
+  updatedAt: z.string().datetime().nullable(),
 });
 
 export const publicDistrictListResponseSchema = z.object({

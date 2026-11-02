@@ -632,6 +632,7 @@ export class PublicService {
       organizations: number;
       campaigns: number;
       posts: number;
+      updatedAt: Date | null;
     }>
   > {
     return this.database.sql<
@@ -643,6 +644,7 @@ export class PublicService {
         organizations: number;
         campaigns: number;
         posts: number;
+        updatedAt: Date | null;
       }>
     >`
       select pv.slug, pv.name,
@@ -660,7 +662,27 @@ export class PublicService {
             and o.status = 'active' and op.status = 'active'
             and pc.starts_at <= now() and pc.ends_at > now()) as campaigns,
         (select count(*)::int from posts p
-          where p.province_id = pv.id) as posts
+          where p.province_id = pv.id) as posts,
+        -- Newest change among the province's public items. The sitemap turns
+        -- this into <lastmod>; GREATEST ignores NULLs, so a province whose
+        -- content is only one kind still carries that kind's timestamp.
+        greatest(
+          (select max(e.updated_at) from events e
+            where e.province_id = pv.id and e.status = 'published'),
+          (select max(g.updated_at) from groups g
+            where g.province_id = pv.id and g.status = 'active'),
+          (select max(op.updated_at) from organization_profiles op
+            join organizations o on o.id = op.organization_id
+            where op.province_id = pv.id and op.status = 'active' and o.status = 'active'),
+          (select max(pc.updated_at) from promo_campaigns pc
+            join organizations o on o.id = pc.organization_id
+            join organization_profiles op on op.id = pc.organization_profile_id
+            where pc.province_id = pv.id and pc.status = 'active'
+              and o.status = 'active' and op.status = 'active'
+              and pc.starts_at <= now() and pc.ends_at > now()),
+          (select max(p.updated_at) from posts p
+            where p.province_id = pv.id)
+        ) as "updatedAt"
       from provinces pv
       order by pv.name asc
     `;
@@ -674,6 +696,7 @@ export class PublicService {
     organizations: number;
     campaigns: number;
     posts: number;
+    updatedAt: Date | null;
   }): PublicCity {
     return {
       slug: row.slug,
@@ -686,6 +709,7 @@ export class PublicService {
         posts: row.posts,
       },
       total: row.events + row.groups + row.organizations + row.campaigns + row.posts,
+      updatedAt: row.updatedAt ? iso(row.updatedAt) : null,
     };
   }
 
@@ -725,6 +749,7 @@ export class PublicService {
       organizations: number;
       campaigns: number;
       posts: number;
+      updatedAt: Date | null;
     }>
   > {
     return this.database.sql<
@@ -738,6 +763,7 @@ export class PublicService {
         organizations: number;
         campaigns: number;
         posts: number;
+        updatedAt: Date | null;
       }>
     >`
       select pv.slug as "provinceSlug", pv.name as "provinceName", d.slug, d.name,
@@ -755,7 +781,25 @@ export class PublicService {
             and o.status = 'active' and op.status = 'active'
             and pc.starts_at <= now() and pc.ends_at > now()) as campaigns,
         (select count(*)::int from posts p
-          where p.district_id = d.id) as posts
+          where p.district_id = d.id) as posts,
+        -- Same rule as the province hubs, scoped to the district.
+        greatest(
+          (select max(e.updated_at) from events e
+            where e.district_id = d.id and e.status = 'published'),
+          (select max(g.updated_at) from groups g
+            where g.district_id = d.id and g.status = 'active'),
+          (select max(op.updated_at) from organization_profiles op
+            join organizations o on o.id = op.organization_id
+            where op.district_id = d.id and op.status = 'active' and o.status = 'active'),
+          (select max(pc.updated_at) from promo_campaigns pc
+            join organizations o on o.id = pc.organization_id
+            join organization_profiles op on op.id = pc.organization_profile_id
+            where pc.district_id = d.id and pc.status = 'active'
+              and o.status = 'active' and op.status = 'active'
+              and pc.starts_at <= now() and pc.ends_at > now()),
+          (select max(p.updated_at) from posts p
+            where p.district_id = d.id)
+        ) as "updatedAt"
       from districts d
       join provinces pv on pv.id = d.province_id
       order by pv.name asc, d.name asc
@@ -772,6 +816,7 @@ export class PublicService {
     organizations: number;
     campaigns: number;
     posts: number;
+    updatedAt: Date | null;
   }): PublicDistrict {
     return {
       slug: row.slug,
@@ -786,6 +831,7 @@ export class PublicService {
         posts: row.posts,
       },
       total: row.events + row.groups + row.organizations + row.campaigns + row.posts,
+      updatedAt: row.updatedAt ? iso(row.updatedAt) : null,
     };
   }
 
