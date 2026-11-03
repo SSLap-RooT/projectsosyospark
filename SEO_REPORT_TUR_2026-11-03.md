@@ -186,14 +186,17 @@ Sitemap ana sayfa düzeltmesi ve `route.test.ts` bu koşulardan sonra eklendi. �
 
 ## 9. Geri dönüş
 
-Üç commit, hepsi `fix/seo-audit-fixes` dalında ve `main`'e basılmadı:
+Altı commit, hepsi `fix/seo-audit-fixes` dalında ve `main`'e basılmadı:
 
 | Commit    | İçerik                                                                                            |
 | --------- | ------------------------------------------------------------------------------------------------- |
 | `a3b0267` | Yönlendirme/meta, middleware, yapılandırılmış veri, sitemap `lastmod` + `ETag`, etkinlik filtresi |
 | `160450c` | Sitemap ana sayfaları + `route.test.ts` + bu turun raporu                                         |
-| `5db2f17` | Yalnız rapor güncellemesi                                                                         |
+| `5db2f17` | Rapor: CI ve build sonuçları                                                                      |
+| `7759e2b` | Rapor: uçtan uca doğrulama ve DEPLOY READY hükmü                                                  |
+| `1e94a36` | Rapor: test sayılarının düzeltilmesi                                                              |
+| `540a819` | Rapor: CI ifadesinin koşu sayısından bağımsız hâle getirilmesi                                    |
 
-Toptan geri alma: `git revert 5db2f17 160450c a3b0267`. Tek tek geri almak da mümkün; her commit bağımsız uygulanabilir durumda.
+**Kod değişikliği yalnız ilk iki commit'te**; son dördü yalnız belge. Yalnız kodu geri almak için `git revert 160450c a3b0267` yeterli, belgeler kalabilir. Toptan geri alma: `git revert 540a819 1e94a36 7759e2b 5db2f17 160450c a3b0267`.
 
 Migration yok, veri silinmedi, `.env.local` commit edilmedi. Canlıya hiç dokunulmadı: çalışma izole worktree'de, doğrulama 3100 portunda yapıldı ve o süreç kapatıldı.
