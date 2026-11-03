@@ -7,6 +7,12 @@
 
 Önceki turun kaydı `SEO_REPORT.md` dosyasında duruyor ve geçerliliğini koruyor. Bu belge yalnız bu turu kapsar.
 
+## DEPLOY READY — evet
+
+Gerekli testler ve build geçti (bkz. §5), PR açıldı ve CI'da altı koşunun altısı başarılı (§6), açık kritik engel yok. Doğrulamalar üretim derlemesi üzerinde gerçek HTTP yanıtlarıyla da yapıldı (§5.1).
+
+Kalan adımlar teknik engel değil, operatöre ait: merge, deploy, Cloudflare robots.txt ve GSC/Bing kaydı (§8). **Merge ve deploy bu turda yapılmadı.**
+
 ---
 
 ## 1. Çalışma zemini (canlıya dokunmadan)
@@ -108,6 +114,25 @@ Her düzeltme için önce testin düzeltme olmadan kırmızıya düştüğü, so
 
 `packages/ui`, `packages/contracts`, `packages/config`, `packages/database` dist'leri eksik olduğu için bir kez yeniden derlendi; bunlar kaynak değişikliği değil.
 
+### 5.1 Üretim derlemesi üzerinde uçtan uca doğrulama
+
+`next build` çıktısı ayrı bir portta (3100) ayağa kaldırılıp proxy başlıkları (`x-forwarded-host`, `x-forwarded-proto`) verilerek gerçek yanıtlar okundu. **Canlıya (port 3000) dokunulmadı**; yerel süreç iş bitiminde kapatıldı.
+
+| Kontrol               | Beklenen                                       | Gerçek                                                    |
+| --------------------- | ---------------------------------------------- | --------------------------------------------------------- |
+| `/`, `/en`, `/de`     | üçü de 200                                     | 200 / 200 / 200                                           |
+| `<html lang>`         | `tr` / `en` / `de`                             | `tr` / `en` / `de`                                        |
+| Canonical             | `https://sosyospark.com` / `/en` / `/de`       | birebir eşleşti                                           |
+| hreflang              | üç dilde tam set + `x-default`                 | üç ana sayfada da tam set                                 |
+| `/tr` yönlendirmesi   | 307 → genel origin                             | `location: https://sosyospark.com/`                       |
+| `/es`, `/xx`          | 404 (500 değil)                                | 404, 404                                                  |
+| Sitemap `ETag`        | `W/"…"` başlığı                                | `etag: W/"4LXSah58…"`                                     |
+| Sitemap koşullu istek | 304, gövde yok                                 | **304 Not Modified**                                      |
+| Sitemap ana sayfaları | `/`, `/en`, `/de` üçü de                       | üçü de `<loc>` olarak mevcut                              |
+| Site JSON-LD          | `Organization` + `WebSite`                     | ikisi de mevcut                                           |
+| Kampanya `Offer`      | `validThrough`, `availability`, gerçek indirim | `2026-12-01T…`, `InStock`, `%20` — sayfadaki metinle aynı |
+| Kampanya `price`      | **olmamalı**                                   | `"price"` alanı yok                                       |
+
 ---
 
 ## 6. CI
@@ -126,7 +151,14 @@ Sitemap ana sayfa düzeltmesi ve `route.test.ts` bu koşulardan sonra eklendi. �
 | `41728366780` | push         | success | 13m 7s  |
 | `41728378904` | pull_request | success | 16m 30s |
 
-Dört koşunun dördü de başarılı. Merge ve deploy yapılmadı.
+Üçüncü commit (`5db2f17`, yalnız rapor) için:
+
+| Run           | Olay         | Sonuç   |
+| ------------- | ------------ | ------- |
+| `41732128815` | push         | success |
+| `41732135887` | pull_request | success |
+
+**Altı koşunun altısı da başarılı.** Merge ve deploy yapılmadı.
 
 ---
 
@@ -154,10 +186,14 @@ Dört koşunun dördü de başarılı. Merge ve deploy yapılmadı.
 
 ## 9. Geri dönüş
 
-Tek commit, tek `git revert`:
+Üç commit, hepsi `fix/seo-audit-fixes` dalında ve `main`'e basılmadı:
 
-```bash
-git revert a3b0267
-```
+| Commit    | İçerik                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------- |
+| `a3b0267` | Yönlendirme/meta, middleware, yapılandırılmış veri, sitemap `lastmod` + `ETag`, etkinlik filtresi |
+| `160450c` | Sitemap ana sayfaları + `route.test.ts` + bu turun raporu                                         |
+| `5db2f17` | Yalnız rapor güncellemesi                                                                         |
 
-Migration yok, veri silinmedi, `.env.local` commit edilmedi.
+Toptan geri alma: `git revert 5db2f17 160450c a3b0267`. Tek tek geri almak da mümkün; her commit bağımsız uygulanabilir durumda.
+
+Migration yok, veri silinmedi, `.env.local` commit edilmedi. Canlıya hiç dokunulmadı: çalışma izole worktree'de, doğrulama 3100 portunda yapıldı ve o süreç kapatıldı.
