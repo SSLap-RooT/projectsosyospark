@@ -3,6 +3,11 @@ import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { prepareOrganizationDocument, validateOrganizationDocument } from './document-safety.js';
 
+// Both cases re-encode a 2400x1200 source through sharp. That is well under a
+// second alone, but the full parallel run keeps every core busy and the default
+// 5s budget is not enough for the libvips work plus module load.
+const IMAGE_TIMEOUT_MS = 30_000;
+
 describe('organization document safety', () => {
   it.each(['png', 'jpeg'] as const)(
     'stores %s documents as bounded WebP with matching hash and size',
@@ -22,25 +27,30 @@ describe('organization document safety', () => {
       expect(metadata.width).toBe(2048);
       expect(metadata.height).toBe(1024);
     },
+    IMAGE_TIMEOUT_MS,
   );
 
-  it('preserves PDF bytes and refuses corrupt or disallowed images before storage', async () => {
-    const pdf = Buffer.from('%PDF-1.7\nbody');
-    const safe = await prepareOrganizationDocument(pdf, 'application/pdf', 1024);
-    expect(safe.buffer).toBe(pdf);
-    expect(safe.mimeType).toBe('application/pdf');
-    await expect(
-      prepareOrganizationDocument(Buffer.from([0xff, 0xd8, 0xff, 0xd9]), 'image/jpeg', 1024),
-    ).rejects.toThrow();
-    const webp = await sharp({
-      create: { width: 4, height: 4, channels: 3, background: '#eeeeee' },
-    })
-      .webp()
-      .toBuffer();
-    await expect(prepareOrganizationDocument(webp, 'image/webp', 1024)).rejects.toThrow(
-      'ORGANIZATION_DOCUMENT_INVALID_SIGNATURE',
-    );
-  });
+  it(
+    'preserves PDF bytes and refuses corrupt or disallowed images before storage',
+    async () => {
+      const pdf = Buffer.from('%PDF-1.7\nbody');
+      const safe = await prepareOrganizationDocument(pdf, 'application/pdf', 1024);
+      expect(safe.buffer).toBe(pdf);
+      expect(safe.mimeType).toBe('application/pdf');
+      await expect(
+        prepareOrganizationDocument(Buffer.from([0xff, 0xd8, 0xff, 0xd9]), 'image/jpeg', 1024),
+      ).rejects.toThrow();
+      const webp = await sharp({
+        create: { width: 4, height: 4, channels: 3, background: '#eeeeee' },
+      })
+        .webp()
+        .toBuffer();
+      await expect(prepareOrganizationDocument(webp, 'image/webp', 1024)).rejects.toThrow(
+        'ORGANIZATION_DOCUMENT_INVALID_SIGNATURE',
+      );
+    },
+    IMAGE_TIMEOUT_MS,
+  );
 
   it('accepts PDF/JPEG/PNG signatures with matching MIME', () => {
     const pdf = Buffer.from('%PDF-1.7\nbody', 'ascii');

@@ -107,7 +107,7 @@ function Section({
         </Link>
       </div>
       <ul className="plist-grid">
-        {entries.map((entry) => (
+        {entries.map((entry, index) => (
           <li key={entry.slug} className="plist-card">
             <Link className="plist-card__link" href={`${base}/${entry.slug}`}>
               {entry.imageUrl ? (
@@ -115,7 +115,8 @@ function Section({
                   className="plist-card__img"
                   src={entry.imageUrl}
                   alt=""
-                  loading="lazy"
+                  loading={index === 0 ? 'eager' : 'lazy'}
+                  fetchPriority={index === 0 ? 'high' : 'auto'}
                   width={1200}
                   height={675}
                 />

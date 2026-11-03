@@ -110,7 +110,9 @@ export async function GET() {
           'x-default': `${site}/sehir/${slug}`,
         };
         for (const prefix of [`/sehir/${slug}`, `/en/city/${slug}`, `/de/stadt/${slug}`]) {
-          nodes.push(urlNode(`${site}${prefix}`, null, 'daily', '0.7', alternates));
+          // The hub carries the newest timestamp among its own public items, so
+          // <lastmod> moves only when the page's content actually does.
+          nodes.push(urlNode(`${site}${prefix}`, city.updatedAt, 'daily', '0.7', alternates));
         }
       }
     }
@@ -140,7 +142,7 @@ export async function GET() {
           `/en/city/${province}/${slug}`,
           `/de/stadt/${province}/${slug}`,
         ]) {
-          nodes.push(urlNode(`${site}${prefix}`, null, 'weekly', '0.5', alternates));
+          nodes.push(urlNode(`${site}${prefix}`, district.updatedAt, 'weekly', '0.5', alternates));
         }
       }
     }
