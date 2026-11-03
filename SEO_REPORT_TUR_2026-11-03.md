@@ -96,15 +96,15 @@ Her düzeltme için önce testin düzeltme olmadan kırmızıya düştüğü, so
 
 ## 5. Doğrulama sonuçları
 
-| Komut               | Sonuç                                                                        |
-| ------------------- | ---------------------------------------------------------------------------- |
-| Hedefli testler     | geçti                                                                        |
-| `pnpm format:check` | temiz                                                                        |
-| `pnpm lint`         | **0 hata**, 19 uyarı (hepsi önceden var olan `eslint-disable`/ref uyarıları) |
-| `pnpm typecheck`    | 12/12 görev başarılı                                                         |
-| `pnpm test:unit`    | **634 test / 106 dosya, tamamı geçti**, çıkış kodu 0                         |
-| `pnpm build`        | 8/8 görev başarılı, çıkış kodu 0                                             |
-| `git diff --check`  | temiz                                                                        |
+| Komut               | Sonuç                                                                                                          |
+| ------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Hedefli testler     | geçti                                                                                                          |
+| `pnpm format:check` | temiz                                                                                                          |
+| `pnpm lint`         | **0 hata**, 19 uyarı (hepsi önceden var olan `eslint-disable`/ref uyarıları)                                   |
+| `pnpm typecheck`    | 12/12 görev başarılı                                                                                           |
+| `pnpm test:unit`    | **634 test / 106 dosya, tamamı geçti**, çıkış kodu 0                                                           |
+| `pnpm build`        | 8/8 görev başarılı, çıkış kodu 0. Sitemap değişikliğinden sonra `@sosyospark/web` build tekrar edildi, çıkış 0 |
+| `git diff --check`  | temiz                                                                                                          |
 
 `packages/ui`, `packages/contracts`, `packages/config`, `packages/database` dist'leri eksik olduğu için bir kez yeniden derlendi; bunlar kaynak değişikliği değil.
 
@@ -119,7 +119,14 @@ Her düzeltme için önce testin düzeltme olmadan kırmızıya düştüğü, so
 | `41722729659` | push         | success | 19m 12s |
 | `41722823647` | pull_request | success | 16m 31s |
 
-Sitemap ana sayfa düzeltmesi ve `route.test.ts` bu koşulardan sonra eklendi; ikinci commit'in CI sonucu aşağıda.
+Sitemap ana sayfa düzeltmesi ve `route.test.ts` bu koşulardan sonra eklendi. İkinci commit (`160450c`) için:
+
+| Run           | Olay         | Sonuç   | Süre    |
+| ------------- | ------------ | ------- | ------- |
+| `41728366780` | push         | success | 13m 7s  |
+| `41728378904` | pull_request | success | 16m 30s |
+
+Dört koşunun dördü de başarılı. Merge ve deploy yapılmadı.
 
 ---
 
