@@ -5,6 +5,8 @@ import {
 } from '@sosyospark/contracts';
 import { publicApiBase } from '../../features/public/public-detail-gate';
 import { siteOrigin, xmlEscape } from '../../features/public/site-origin';
+import { hubLastmod } from '../../features/seo/hub-lastmod';
+import { ifNoneMatchSatisfied, weakEtag } from '../../features/seo/etag';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 3600;
@@ -73,7 +75,7 @@ function urlNode(
   return `<url><loc>${xmlEscape(loc)}</loc>${lastmodNode}${links}<changefreq>${changefreq}</changefreq><priority>${priority}</priority></url>`;
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const site = await siteOrigin();
   const nodes: string[] = [];
 
@@ -81,18 +83,6 @@ export async function GET() {
   // honest option — a fabricated or build-time value would be a lie to crawlers.
   for (const page of STATIC_PAGES) {
     nodes.push(urlNode(`${site}${page.path}`, null, page.changefreq, page.priority));
-  }
-
-  for (const list of LIST_PAGES) {
-    const alternates = {
-      tr: `${site}${list.tr}`,
-      en: `${site}${list.en}`,
-      de: `${site}${list.de}`,
-      'x-default': `${site}${list.tr}`,
-    };
-    for (const prefix of [list.tr, list.en, list.de]) {
-      nodes.push(urlNode(`${site}${prefix}`, null, 'daily', list.priority, alternates));
-    }
   }
 
   // City hubs: only provinces that actually hold public content, so the city set
@@ -156,6 +146,29 @@ export async function GET() {
     });
     if (response.ok) {
       const data = publicSitemapResponseSchema.parse(await response.json());
+
+      // Each hub is dated from the newest entry it actually lists, the same rule
+      // the city hubs follow: <lastmod> moves only when the page's own content
+      // does. A hub with no entries keeps no lastmod rather than borrowing one.
+      const HUB_ENTRIES = {
+        '/etkinlikler': data.events,
+        '/gruplar': data.groups,
+        '/isletmeler': data.organizations,
+        '/kampanyalar': data.campaigns,
+      } as const;
+      for (const list of LIST_PAGES) {
+        const alternates = {
+          tr: `${site}${list.tr}`,
+          en: `${site}${list.en}`,
+          de: `${site}${list.de}`,
+          'x-default': `${site}${list.tr}`,
+        };
+        const lastmod = hubLastmod(HUB_ENTRIES[list.tr as keyof typeof HUB_ENTRIES] ?? []);
+        for (const prefix of [list.tr, list.en, list.de]) {
+          nodes.push(urlNode(`${site}${prefix}`, lastmod, 'daily', list.priority, alternates));
+        }
+      }
+
       const sections: Section[] = [
         {
           path: '/etkinlikler',
@@ -241,13 +254,26 @@ export async function GET() {
     // A failing API must not take the sitemap down; static pages still ship.
   }
 
-  return new Response(
-    `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${nodes.join('')}</urlset>`,
-    {
-      headers: {
-        'Content-Type': 'application/xml; charset=utf-8',
-        'Cache-Control': 'public, max-age=3600',
-      },
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${nodes.join('')}</urlset>`;
+  const etag = weakEtag(xml);
+
+  // The document is rebuilt per request, so without a validator a crawler
+  // re-downloads the whole sitemap on every visit. The tag covers the body
+  // alone: if nothing the sitemap lists has changed, it is the same tag and
+  // the crawler gets a 304 with no body.
+  if (ifNoneMatchSatisfied(request.headers.get('if-none-match'), etag)) {
+    return new Response(null, {
+      status: 304,
+      headers: { ETag: etag, 'Cache-Control': 'public, max-age=3600' },
+    });
+  }
+
+  return new Response(xml, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/xml; charset=utf-8',
+      'Cache-Control': 'public, max-age=3600',
+      ETag: etag,
     },
-  );
+  });
 }

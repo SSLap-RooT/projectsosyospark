@@ -517,6 +517,10 @@ export class PublicService {
       join provinces pv on pv.id = e.province_id
       left join districts d on d.id = e.district_id
       where e.status = 'published'
+        -- The hub is headed "upcoming events". Discovery and the home page both
+        -- already gate on this; leaving it off here put finished events, with
+        -- their live join buttons, in a list that promises the opposite.
+        and e.starts_at > now()
         and (${input.province ?? null}::text is null or pv.slug = ${input.province ?? null})
         and (${input.district ?? null}::text is null or d.slug = ${input.district ?? null})
         and (${input.cursor ?? null}::text is null or e.slug > ${input.cursor ?? null})

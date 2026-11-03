@@ -7,7 +7,16 @@ import { ThemeProvider } from '../features/theme/theme-provider';
 import { THEME_BOOTSTRAP_SCRIPT } from '../features/theme/theme';
 import { SiteFooter } from '../features/shell/site-footer';
 import { CookieConsent } from '../features/legal/cookie-consent';
+import { JsonLd } from '../features/seo/json-ld';
+import { siteJsonLd } from '../features/seo/public-metadata';
 import './globals.css';
+
+/*
+ * The origin the site is published under, used for the site-level structured
+ * data. It matches `metadataBase` so the JSON-LD ids and the canonical URLs
+ * cannot disagree.
+ */
+const SITE_ORIGIN = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://sosyospark.com';
 
 /*
  * The bundled variable font includes Turkish glyphs and all existing weights.
@@ -54,10 +63,15 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: ReactNode }) {
   // Set by middleware on every rendered request. Reading it also makes the page
   // dynamic, which these pages already are (`no-store` HTML), so nothing is lost.
-  const nonce = (await headers()).get('x-nonce') ?? undefined;
+  const requestHeaders = await headers();
+  const nonce = requestHeaders.get('x-nonce') ?? undefined;
+  // 42 routes are English or German. Declaring every document Turkish made a
+  // screen reader pronounce them with a Turkish voice and told crawlers the
+  // wrong language, contradicting the hreflang set on the same page.
+  const locale = requestHeaders.get('x-locale') ?? 'tr';
 
   return (
-    <html lang="tr" className={jakarta.variable} suppressHydrationWarning>
+    <html lang={locale} className={jakarta.variable} suppressHydrationWarning>
       <head>
         {/*
           Browsers hide the nonce value once the script has run, so the client
@@ -70,6 +84,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           suppressHydrationWarning
           dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP_SCRIPT }}
         />
+        <JsonLd data={siteJsonLd({ origin: SITE_ORIGIN })} />
       </head>
       <body style={{ fontFamily: 'var(--ss-font-sans)' }}>
         <ThemeProvider persistRemote>

@@ -4,6 +4,7 @@ import { LegalPage } from '../../features/legal/legal-page';
 
 export const metadata: Metadata = {
   title: 'Hakkımızda',
+  alternates: { canonical: '/hakkimizda' },
   description: 'SosyoSpark’ın amacı, yerel topluluk yaklaşımı ve dijital hizmet kapsamı.',
 };
 

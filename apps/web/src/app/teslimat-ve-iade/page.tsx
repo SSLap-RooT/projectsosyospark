@@ -8,6 +8,7 @@ import { LegalPage } from '../../features/legal/legal-page';
 
 export const metadata: Metadata = {
   title: 'Teslimat ve İade Şartları',
+  alternates: { canonical: '/teslimat-ve-iade' },
   description:
     'SosyoSpark dijital hizmet, üyelik ve bakiye işlemlerinde ifa, iptal ve iade bilgileri.',
 };

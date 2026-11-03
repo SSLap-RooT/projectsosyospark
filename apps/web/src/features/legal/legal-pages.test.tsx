@@ -11,6 +11,12 @@ import AgreementPage from '../../app/mesafeli-satis-sozlesmesi/page';
 import CookiePolicyPage from '../../app/cerez-politikasi/page';
 import { PurchaseSummary } from './purchase-summary';
 import { CheckoutLegal } from './checkout-legal';
+import { metadata as aboutMetadata } from '../../app/hakkimizda/page';
+import { metadata as deliveryMetadata } from '../../app/teslimat-ve-iade/page';
+import { metadata as privacyMetadata } from '../../app/gizlilik/page';
+import { metadata as agreementMetadata } from '../../app/mesafeli-satis-sozlesmesi/page';
+import { metadata as cookieMetadata } from '../../app/cerez-politikasi/page';
+import { metadata as helpMetadata } from '../../app/yardim/page';
 
 vi.mock('../theme/theme-toggle', () => ({ ThemeToggle: () => null }));
 vi.mock('../auth/session', () => ({
@@ -125,6 +131,20 @@ describe('Public legal pages', () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/KVKK kapsamında kişisel verilerinizin/)).toBeInTheDocument();
     expect(screen.getByText('Bu metin mevcut platform işleyişini açıklar.')).toBeInTheDocument();
+  });
+
+  // These six pages are listed in sitemap.xml, so a crawler reaching them has to
+  // find a self-referencing canonical. Without one the sitemap entry and the page
+  // disagree about which URL is authoritative.
+  it.each([
+    ['/hakkimizda', aboutMetadata],
+    ['/yardim', helpMetadata],
+    ['/gizlilik', privacyMetadata],
+    ['/cerez-politikasi', cookieMetadata],
+    ['/mesafeli-satis-sozlesmesi', agreementMetadata],
+    ['/teslimat-ve-iade', deliveryMetadata],
+  ] as const)('gives %s a self-referencing canonical', (path, pageMetadata) => {
+    expect(pageMetadata.alternates?.canonical).toBe(path);
   });
 });
 

@@ -59,6 +59,9 @@ export default async function Page({ params }: { params: Promise<{ publicId: str
             description: data.campaign.description,
             organizationName: data.campaign.organizationName,
             image: data.campaign.imageUrl,
+            benefitText: data.campaign.benefitText,
+            status: data.campaign.status,
+            endsAt: data.campaign.endsAt,
           })}
         />
       ) : null}
