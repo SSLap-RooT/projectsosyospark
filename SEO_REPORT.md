@@ -1,5 +1,7 @@
 # SEO Rapor — SosyoSpark
 
+> **2026-11-03 turu ayrı belgede:** Bu turda denetim bulgularının kaynağa karşı doğrulanması ve düzeltilmesi `SEO_REPORT_TUR_2026-11-03.md` dosyasındadır. Aşağıdaki bölümler 2026-11-02 turunun kaydıdır ve geçerliliğini korur.
+
 **Tarih:** 2026-11-02
 **Dal:** `feat/public-guest-detail-pages` (geliştirme `main` dışında; izinsiz commit/push yok)
 **Yöntem:** Her iddia gerçek HTTP yanıtı, kaynak kod ve gerçek testlerle doğrulandı. SEO skill çıktısı tek başına kanıt sayılmadı. Puan karşılaştırması yalnız aynı yöntemle üretilen ölçümlerle yapıldı (CWV ölçümleri bu oturumda Playwright mobil 390×844 ile üretildi; başlangıç raporu yapısal bulgular içerdiği için doğrudan puan karşılaştırması yapılmadı).

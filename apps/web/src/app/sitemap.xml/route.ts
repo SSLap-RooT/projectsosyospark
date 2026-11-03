@@ -32,7 +32,6 @@ const STATIC_PAGES: Array<{
   changefreq: 'daily' | 'weekly' | 'monthly';
   priority: string;
 }> = [
-  { path: '/', changefreq: 'daily', priority: '1.0' },
   { path: '/hakkimizda', changefreq: 'monthly', priority: '0.5' },
   { path: '/yardim', changefreq: 'monthly', priority: '0.4' },
   { path: '/gizlilik', changefreq: 'monthly', priority: '0.3' },
@@ -83,6 +82,22 @@ export async function GET(request: Request) {
   // honest option — a fabricated or build-time value would be a lie to crawlers.
   for (const page of STATIC_PAGES) {
     nodes.push(urlNode(`${site}${page.path}`, null, page.changefreq, page.priority));
+  }
+
+  // The three homepages. Turkish is unprefixed, so `/` cannot carry the EN and
+  // DE alternates from the static list above — each language needs its own
+  // <url> with the same alternate set, or the two prefixed homepages would be
+  // orphans no crawler reaches.
+  const homeAlternates = {
+    tr: `${site}/`,
+    en: `${site}/en`,
+    de: `${site}/de`,
+    'x-default': `${site}/`,
+  };
+  // The unprefixed home is the site root and keeps its trailing slash; the two
+  // prefixed ones are `/en` and `/de`, exactly as their canonicals read.
+  for (const path of ['/', '/en', '/de']) {
+    nodes.push(urlNode(`${site}${path}`, null, 'daily', '1.0', homeAlternates));
   }
 
   // City hubs: only provinces that actually hold public content, so the city set
