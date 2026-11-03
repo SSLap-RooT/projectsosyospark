@@ -461,12 +461,15 @@ describe('API auctions integration technical acceptance', () => {
       expect(revision.participant_benefit).toBe(BID_TERMS.participantBenefit);
       expect(revision.offer_terms_json.facilityCommitments).toEqual(BID_TERMS.facilityCommitments);
     }
-    await bid(
+    const rivalBenefit = 'Other business participant benefit';
+    const otherBid = await bid(
       otherOwner,
       auction.publicId,
       otherOrg.profilePublicId,
-      'Other business participant benefit',
+      rivalBenefit,
     );
+    expect(otherBid.status).toBe(201);
+    const otherBidPublicId = otherBid.body.bid.publicId as string;
 
     const mine = await owner.agent.get(`/api/v1/auctions/${auction.publicId}/bids/mine`);
     expect(mine.status).toBe(200);
@@ -478,8 +481,12 @@ describe('API auctions integration technical acceptance', () => {
 
     const businessView = await owner.agent.get(`/api/v1/auctions/${auction.publicId}`);
     expect(businessView.status).toBe(200);
-    expect(JSON.stringify(businessView.body)).not.toContain(otherOrg.profilePublicId);
-    expect(JSON.stringify(businessView.body)).not.toContain('9000');
+    const businessViewBody = JSON.stringify(businessView.body);
+    expect(businessViewBody).not.toContain(otherOrg.profilePublicId);
+    // Sealed bid: the owner only ever sees their own bid, never the rival's.
+    expect(businessViewBody).not.toContain(otherBidPublicId);
+    expect(businessViewBody).not.toContain(rivalBenefit);
+    expect(businessView.body.auction.myBid.publicId).toBe(parallel[0]!.body.bid.publicId);
 
     const adminOpenBids = await admin.agent.get(`/api/v1/admin/auctions/${auction.publicId}/bids`);
     expect(adminOpenBids.status).toBe(200);
@@ -808,7 +815,12 @@ describe('API auctions integration technical acceptance', () => {
       where public_id = ${fit.profilePublicId}
     `;
 
-    const blocked = await bid(owner, publicId, low.profilePublicId, 'Participant refreshments');
+    const blocked = await bid(
+      owner,
+      publicId,
+      low.profilePublicId,
+      'REJECTED_ELIGIBILITY_BENEFIT_MARKER',
+    );
     expect(blocked.status).toBeGreaterThanOrEqual(400);
     expect(blocked.body.code).toBe('AUCTION_NOT_ELIGIBLE');
 
@@ -838,7 +850,17 @@ describe('API auctions integration technical acceptance', () => {
     expect(businessView.body.auction.codeHolderBenefits[0].title).toBe('İkram tabağı');
     expect(businessView.body.auction.myEligibility.eligible).toBe(true);
     expect(JSON.stringify(businessView.body)).not.toContain(low.profilePublicId);
-    expect(JSON.stringify(businessView.body)).not.toContain('11000');
+    // The rejected bid must not leave a trace in the eligible rival's view.
+    expect(JSON.stringify(businessView.body)).not.toContain('REJECTED_ELIGIBILITY_BENEFIT_MARKER');
+    // The eligibility rejection must leave no bid behind for the ineligible business.
+    const lowBids = await created.db.sql<{ public_id: string }[]>`
+      select b.public_id
+      from auction_bids b
+      join event_auctions a on a.id = b.auction_id
+      join organization_profiles op on op.id = b.organization_profile_id
+      where a.public_id = ${publicId} and op.public_id = ${low.profilePublicId}
+    `;
+    expect(lowBids).toHaveLength(0);
   });
 
   it('filters the admin auction list by status and rejects unknown statuses', async () => {
