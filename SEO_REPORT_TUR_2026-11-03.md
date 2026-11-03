@@ -108,7 +108,7 @@ Her düzeltme için önce testin düzeltme olmadan kırmızıya düştüğü, so
 | `pnpm format:check` | temiz                                                                                                          |
 | `pnpm lint`         | **0 hata**, 19 uyarı (hepsi önceden var olan `eslint-disable`/ref uyarıları)                                   |
 | `pnpm typecheck`    | 12/12 görev başarılı                                                                                           |
-| `pnpm test:unit`    | **634 test / 106 dosya, tamamı geçti**, çıkış kodu 0                                                           |
+| `pnpm test:unit`    | **639 test / 107 dosya, tamamı geçti**, çıkış kodu 0 (sitemap `route.test.ts` dahil)                           |
 | `pnpm build`        | 8/8 görev başarılı, çıkış kodu 0. Sitemap değişikliğinden sonra `@sosyospark/web` build tekrar edildi, çıkış 0 |
 | `git diff --check`  | temiz                                                                                                          |
 
