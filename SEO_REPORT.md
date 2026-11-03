@@ -133,7 +133,7 @@ Başlangıç denetimleri `rapor.md` ve `rapor-fix.md` dosyalarındadır; bu rapo
 - 70 URL: ana sayfa + 6 yasal/hakkında + 4 liste hub'ı ×3 dil + 2 şehir ×3 dil + 2 ilçe ×3 dil + her entity ×3 dil.
 - Tümü gerçek: 64/64 entity/liste URL 200 (T8); ilçe bölümü doorway kapısından geçen 2 ilçeyle sınırlı.
 - Şehir bölümünde yalnız içerik taşıyan iller var (doorway-safety); aynı kural ilçeler için de geçerli. Profil/gönderi bölümleri 3 dil önekli; `Section.localized` zorunlu.
-- Entity'ler `greatest(updated_at, published_at)` ile truthful `lastmod` taşır. Şehir hub'ları `lastmod` **yazmaz** (`null` → etiket tamamen atlanır): hub'ın gerçek bir değişim zamanı yok ve uydurma tarih basmak truthful kuralını ihlal ederdi. Doğrusu, hub'ın içeriğinin en güncel `updated_at`'ını taşımak — **açık madde** (Aş. 13).
+- Entity'ler `greatest(updated_at, published_at)` ile truthful `lastmod` taşır. Şehir ve ilçe hub'ları da artık gerçek tarih taşır: API `cities`/`districts` yanıtları, o ildin/ilçenin yayınlanmış içeriğinin en güncel `updated_at`'ını (`updatedAt` alanı, Postgres `GREATEST` NULL atlar) döndürür; sitemap bunu `<lastmod>` olarak yazar. Yayın içeriği olmayan il için alan `null` kalır ve etiket yazılmaz — uydurma tarih yok.
 
 ---
 
@@ -239,10 +239,10 @@ Hesap erişimi olmadığı için hiçbir şey "yapıldı" olarak raporlanmaz. Ya
 ## 13. Açık Kalan Problemler
 
 1. **Üretim CWV ölçümü yok** — dev ortam ölçümleri geçici; `next build` + `next start` ile tekrarlanmalı, özellikle ana sayfa LCP (~5 s) ve herkes için TTFB.
-2. **Şehir/ilçe hub sitemap `lastmod`** — hiç yazılmıyor (uydurma tarih yerine alan atlanıyor). Doğrusu, hub'ın içeriğinin en güncel `updated_at`'ından türetmek; API `cities`/`districts` yanıtına bir `updatedAt` eklemek gerekir.
+2. ~~Şehir/ilçe hub sitemap `lastmod`~~ — **kapatıldı:** API `cities`/`districts` yanıtlarına gerçek `updatedAt` eklendi; sitemap hub'larda `<lastmod>` yazıyor (canlı doğrulama: `/sehir/mersin` → en güncel içerik zamanı, boş il → etiket yok).
 3. **Ana sayfa LCP metin öğesi ~5 s (dev)** — font takası şüphesi; üretimde teyit edilip gerekiyorsa `preload`/boyut ölçer çözülecek.
-4. **`auth-smoke.mjs` 2 adımlı formu desteklemiyor** — T4'ün otomatik kanıtı yok; betik form akışına göre güncellenmeli.
-5. **`document-safety.test.ts` zaman aşımı** — tam paket koşusunda 5 s varsayılan `testTimeout`'u aşıyor (tek başına geçiyor). Test/CI tarafında zaman aşımı ayarlanmalı; üretim kodunu etkilemez.
+4. ~~`auth-smoke.mjs` 2 adımlı formu desteklemiyor~~ — **kısmen kapatıldı:** betik iki adımı sırayla dolduruyor ve formun doğru payload ürettiği kanıtlandı. Kayıt ötesi uçtan uca koşu, OriginGuard yerel origin'e izin vermediği için bu ortamda doğrulanamadı (deploy sonrası koşulmalı).
+5. ~~`document-safety.test.ts` zaman aşımı~~ — **kapatıldı:** sharp kullanan iki case'in test zaman aşımı 30 s'e çıkarıldı (`IMAGE_TIMEOUT_MS`); iddialar değişmedi, dosya kendi başına 5/5 geçiyor.
 6. **Ana sayfa search snippet kalitesi** — profil listesi/etkinlik kartı açıklamaları `title` + konum ile kuruluyor; anahtar kelime derinliği brief'teki "içerik kalitesi" maddesi için ayrı içerik işi olarak duruyor (uydurma içerik yasak).
 7. **İl/ilçe sayaç sorguları her istekte alt sorgu** — `cityRows`/`districtRows` 973 ilçe için korelasyonlu alt sorgu çalıştırıyor. Bugün küçük veriyle sorunsuz; içerik hacmi artınca materialized view veya sayaç tablosu gerekir.
 8. **GSC/Bing kaydı yapılmadı** (Aş. 12) — kullanıcı manuel yapacak.
@@ -294,7 +294,7 @@ Migration değişikliği yapılmadı (geri alma için migration gerekmez); veri 
 | Anonim ana sayfa              | 307 + noindex (kapatılmış kırık)          | 200 + gerçek veri, indexable                                                      |
 | Anonim liste/detail (24 rota) | 307                                       | 200 + canonical + hreflang + JSON-LD                                              |
 | Şehir hub programatiği        | Yok; 81 ilden çoğu boş                    | 2 içerikli il hub, 79 il 404 (doorway-safe)                                       |
-| Sitemap                       | Eski/ölü URL riski                        | 64/64 200, truthful lastmod, 3 dil                                                |
+| Sitemap                       | Eski/ölü URL riski                        | 70/70 200, truthful lastmod (hub'lar dahil), 3 dil                                 |
 | robots.txt                    | Cloudflare gölgeleme riski                | origin doğru; operasyonel kapatma kullanıcıda                                     |
 | www duplicate content         | İki host da 200                           | www 308 → apex                                                                    |
 | Profil meta                   | İsim (boşta)                              | Biyografi veya konum+üyelik yılı (3 dil)                                          |
@@ -309,3 +309,4 @@ Migration değişikliği yapılmadı (geri alma için migration gerekmez); veri 
 | Hydration                     | Doğrulanmamış                             | `smoke:hydration` ile 8 sayfada temiz                                             |
 
 **Sonuç:** P0 hedefi (indeksleme engeli) kapatıldı; P1'in tamamı (merkezi meta + içerik türü SEO + şehir programatiği + ilçe programatiği + konum modeli incelemesi) uygulandı ve gerçek HTTP/DB ile doğrulandı; P2'nin önbellek/güvenlik/CSP/CWV ölçüm altyapısı tamamlandı; üretim CWV ölçümü ve anahtar kelime kalitesi açık madde. 20 brief testinin 20'si bu raporda gerçek çıktılarla raporlandı; 1 otomatik betik başarısızlığı (önceden var) ve 2 ortam kaynaklı geçici hata belgelendi.
+
