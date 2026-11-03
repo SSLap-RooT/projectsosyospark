@@ -101,7 +101,7 @@ export function PublicListPage({
 
         {data.entries.length ? (
           <ul className="plist-grid">
-            {data.entries.map((entry) => (
+            {data.entries.map((entry, index) => (
               <li key={entry.slug} className="plist-card">
                 <Link className="plist-card__link" href={`${base}/${entry.slug}`}>
                   {entry.imageUrl ? (
@@ -109,7 +109,12 @@ export function PublicListPage({
                       className="plist-card__img"
                       src={entry.imageUrl}
                       alt=""
-                      loading="lazy"
+                      // The first card's cover is the page's LCP element on a
+                      // phone. Lazy-loading it made the browser wait for layout
+                      // before even requesting it, so it loads eagerly and at
+                      // high priority; the rest stay lazy.
+                      loading={index === 0 ? 'eager' : 'lazy'}
+                      fetchPriority={index === 0 ? 'high' : 'auto'}
                       width={1200}
                       height={675}
                     />

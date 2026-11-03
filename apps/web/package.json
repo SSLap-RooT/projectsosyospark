@@ -13,7 +13,8 @@
     "smoke:responsive": "node ./scripts/responsive-smoke.mjs",
     "smoke:auth": "node ./scripts/auth-smoke.mjs",
     "clean": "rm -rf .next",
-    "smoke:hydration": "node ./scripts/hydration-smoke.mjs"
+    "smoke:hydration": "node ./scripts/hydration-smoke.mjs",
+    "smoke:cwv": "node ./scripts/cwv-smoke.mjs"
   },
   "dependencies": {
     "@sosyospark/config": "workspace:*",
