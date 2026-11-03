@@ -216,27 +216,27 @@ Başlangıç denetimleri `rapor.md` ve `rapor-fix.md` dosyalarındadır; bu rapo
 
 İlk koşu (düzeltme öncesi):
 
-| Sayfa              | TTFB   | FCP    | LCP    | CLS   | TBT    |
-| ------------------ | ------ | ------ | ------ | ----- | ------ |
-| `/`                | 713 ms | 1392 ms | 2480 ms | 0.000 | 729 ms |
-| `/etkinlikler`     | 230 ms | 676 ms  | 3724 ms | 0.000 | 504 ms |
-| `/isletmeler`      | 156 ms | 1116 ms | 1364 ms | 0.113 | 641 ms |
-| bir etkinlik detayı | 404 ms | 652 ms  | 1160 ms | 0.000 | 571 ms |
-| `/sehir/mersin`    | 424 ms | 796 ms  | 1228 ms | 0.000 | 357 ms |
-| `/sehir/mersin/akdeniz` | 398 ms | 728 ms | 1692 ms | 0.000 | 430 ms |
-| `/giris`           | 102 ms | 1068 ms | 1452 ms | 0.005 | 506 ms |
+| Sayfa                   | TTFB   | FCP     | LCP     | CLS   | TBT    |
+| ----------------------- | ------ | ------- | ------- | ----- | ------ |
+| `/`                     | 713 ms | 1392 ms | 2480 ms | 0.000 | 729 ms |
+| `/etkinlikler`          | 230 ms | 676 ms  | 3724 ms | 0.000 | 504 ms |
+| `/isletmeler`           | 156 ms | 1116 ms | 1364 ms | 0.113 | 641 ms |
+| bir etkinlik detayı     | 404 ms | 652 ms  | 1160 ms | 0.000 | 571 ms |
+| `/sehir/mersin`         | 424 ms | 796 ms  | 1228 ms | 0.000 | 357 ms |
+| `/sehir/mersin/akdeniz` | 398 ms | 728 ms  | 1692 ms | 0.000 | 430 ms |
+| `/giris`                | 102 ms | 1068 ms | 1452 ms | 0.005 | 506 ms |
 
 LCP öğesi her liste sayfasında **ilk kartın kapak görseliydi** ve tüm kart görselleri `loading="lazy"` idi; tarayıcı ekranda gördüğü kapağı düzen oturana kadar istemiyordu. İlk kart artık eager + yüksek öncelikli (commit `a89f219`); sonrası:
 
-| Sayfa              | TTFB  | FCP     | LCP     | CLS   | TBT    |
-| ------------------ | ----- | ------- | ------- | ----- | ------ |
-| `/`                | 90 ms | 548 ms  | 1424 ms | 0.000 | 454 ms |
-| `/etkinlikler`     | 85 ms | 380 ms  | 940 ms  | 0.000 | 458 ms |
-| `/isletmeler`      | 67 ms | 408 ms  | 912 ms  | 0.000 | 451 ms |
-| bir etkinlik detayı | 115 ms | 1012 ms | 1012 ms | 0.000 | 436 ms |
-| `/sehir/mersin`    | 95 ms | 400 ms  | 1056 ms | 0.000 | 414 ms |
-| `/sehir/mersin/akdeniz` | 80 ms | 676 ms | 1136 ms | 0.000 | 261 ms |
-| `/giris`           | 68 ms | 716 ms  | 1128 ms | 0.000 | 276 ms |
+| Sayfa                   | TTFB   | FCP     | LCP     | CLS   | TBT    |
+| ----------------------- | ------ | ------- | ------- | ----- | ------ |
+| `/`                     | 90 ms  | 548 ms  | 1424 ms | 0.000 | 454 ms |
+| `/etkinlikler`          | 85 ms  | 380 ms  | 940 ms  | 0.000 | 458 ms |
+| `/isletmeler`           | 67 ms  | 408 ms  | 912 ms  | 0.000 | 451 ms |
+| bir etkinlik detayı     | 115 ms | 1012 ms | 1012 ms | 0.000 | 436 ms |
+| `/sehir/mersin`         | 95 ms  | 400 ms  | 1056 ms | 0.000 | 414 ms |
+| `/sehir/mersin/akdeniz` | 80 ms  | 676 ms  | 1136 ms | 0.000 | 261 ms |
+| `/giris`                | 68 ms  | 716 ms  | 1128 ms | 0.000 | 276 ms |
 
 Üç ölçümün ikisinde LCP tüm sayfalarda 1.4 s altında ve CLS 0; TBT hâlâ 250–620 ms (lab ölçümü, sunucu 3 çekirdek ve paralel derleme yükü altında). Yani **LCP ve CLS "good"; TBT "needs improvement"**. TBT bir lab ölçümüdür ve CrUX alan verisi değildir; sunucudaki eşzamanlı yükün etkisi ayrıştırılmadı.
 
@@ -318,23 +318,23 @@ Migration değişikliği yapılmadı (geri alma için migration gerekmez); veri 
 
 **Yöntem notu:** başlangıç raporu (`rapor.md`/`rapor-fix.md`) yapısal + HTTP bulguları içerir; bu raporun CWV değerleri dev ortamda Playwright ile üretildi. **İki farklı yöntemle üretilen puanlar karşılaştırılmadı.** Karşılaştırma kategorik-durumsaldır:
 
-| Konu                          | Başlangıç raporu                          | Bu oturum sonu                                                                    |
-| ----------------------------- | ----------------------------------------- | --------------------------------------------------------------------------------- |
-| Anonim ana sayfa              | 307 + noindex (kapatılmış kırık)          | 200 + gerçek veri, indexable                                                      |
-| Anonim liste/detail (24 rota) | 307                                       | 200 + canonical + hreflang + JSON-LD                                              |
-| Şehir hub programatiği        | Yok; 81 ilden çoğu boş                    | 2 içerikli il hub, 79 il 404 (doorway-safe)                                       |
-| Sitemap                       | Eski/ölü URL riski                        | 70/70 200, truthful lastmod (hub'lar dahil), 3 dil                                 |
-| robots.txt                    | Cloudflare gölgeleme riski                | origin doğru; operasyonel kapatma kullanıcıda                                     |
-| www duplicate content         | İki host da 200                           | www 308 → apex                                                                    |
-| Profil meta                   | İsim (boşta)                              | Biyografi veya konum+üyelik yılı (3 dil)                                          |
-| Grup il filtresi              | Yok (şehir hub'ı tüm ülkeyi gösteriyordu) | Var, doğrulandı                                                                   |
-| Önbellek ayrımı               | Kısmen                                    | Doğrulandı + çerezsiz oturum turu kaldırıldı                                      |
-| Güvenlik başlıkları           | Yok                                       | 5 başlık                                                                          |
-| Gizli alan koruma             | İddia edilmiş                             | 8 yol anonimde 307 ile kanıtlandı                                                 |
-| Mobil                         | Ölçülmemiş                                | 29/29 yatay taşma yok                                                             |
+| Konu                          | Başlangıç raporu                          | Bu oturum sonu                                                             |
+| ----------------------------- | ----------------------------------------- | -------------------------------------------------------------------------- |
+| Anonim ana sayfa              | 307 + noindex (kapatılmış kırık)          | 200 + gerçek veri, indexable                                               |
+| Anonim liste/detail (24 rota) | 307                                       | 200 + canonical + hreflang + JSON-LD                                       |
+| Şehir hub programatiği        | Yok; 81 ilden çoğu boş                    | 2 içerikli il hub, 79 il 404 (doorway-safe)                                |
+| Sitemap                       | Eski/ölü URL riski                        | 70/70 200, truthful lastmod (hub'lar dahil), 3 dil                         |
+| robots.txt                    | Cloudflare gölgeleme riski                | origin doğru; operasyonel kapatma kullanıcıda                              |
+| www duplicate content         | İki host da 200                           | www 308 → apex                                                             |
+| Profil meta                   | İsim (boşta)                              | Biyografi veya konum+üyelik yılı (3 dil)                                   |
+| Grup il filtresi              | Yok (şehir hub'ı tüm ülkeyi gösteriyordu) | Var, doğrulandı                                                            |
+| Önbellek ayrımı               | Kısmen                                    | Doğrulandı + çerezsiz oturum turu kaldırıldı                               |
+| Güvenlik başlıkları           | Yok                                       | 5 başlık                                                                   |
+| Gizli alan koruma             | İddia edilmiş                             | 8 yol anonimde 307 ile kanıtlandı                                          |
+| Mobil                         | Ölçülmemiş                                | 29/29 yatay taşma yok                                                      |
 | CWV                           | Ölçülmemiş                                | Üretim derlemesi lab: TTFB 67–115 ms, LCP 0.9–1.4 s, CLS 0, TBT 250–620 ms |
-| CSP                           | Yok                                       | Nonce'lu sıkı politika, 8 public sayfada ihlal yok                                |
-| İlçe hub'ları                 | Yok                                       | İçerikli 2 ilçe 200, diğerleri 404, sitemap'te                                    |
-| Hydration                     | Doğrulanmamış                             | `smoke:hydration` ile 8 sayfada temiz                                             |
+| CSP                           | Yok                                       | Nonce'lu sıkı politika, 8 public sayfada ihlal yok                         |
+| İlçe hub'ları                 | Yok                                       | İçerikli 2 ilçe 200, diğerleri 404, sitemap'te                             |
+| Hydration                     | Doğrulanmamış                             | `smoke:hydration` ile 8 sayfada temiz                                      |
 
 **Sonuç:** P0 hedefi (indeksleme engeli) kapatıldı; P1'in tamamı (merkezi meta + içerik türü SEO + şehir programatiği + ilçe programatiği + konum modeli incelemesi) uygulandı ve gerçek HTTP/DB ile doğrulandı; P2'nin önbellek/güvenlik/CSP/CWV ölçüm altyapısı tamamlandı; üretim CWV ölçümü ve anahtar kelime kalitesi açık madde. 20 brief testinin 20'si bu raporda gerçek çıktılarla raporlandı; 1 otomatik betik başarısızlığı (önceden var) ve 2 ortam kaynaklı geçici hata belgelendi.
