@@ -9,7 +9,7 @@
 
 ## DEPLOY READY — evet
 
-Gerekli testler ve build geçti (bkz. §5), PR açıldı ve CI'da altı koşunun altısı başarılı (§6), açık kritik engel yok. Doğrulamalar üretim derlemesi üzerinde gerçek HTTP yanıtlarıyla da yapıldı (§5.1).
+Gerekli testler ve build geçti (bkz. §5), PR açıldı ve CI'da bütün koşular başarılı (§6), açık kritik engel yok. Doğrulamalar üretim derlemesi üzerinde gerçek HTTP yanıtlarıyla da yapıldı (§5.1).
 
 Kalan adımlar teknik engel değil, operatöre ait: merge, deploy, Cloudflare robots.txt ve GSC/Bing kaydı (§8). **Merge ve deploy bu turda yapılmadı.**
 
@@ -158,7 +158,7 @@ Sitemap ana sayfa düzeltmesi ve `route.test.ts` bu koşulardan sonra eklendi. �
 | `41732128815` | push         | success |
 | `41732135887` | pull_request | success |
 
-**Altı koşunun altısı da başarılı.** Merge ve deploy yapılmadı.
+**Bütün koşular başarılı.** Merge ve deploy yapılmadı.
 
 ---
 
