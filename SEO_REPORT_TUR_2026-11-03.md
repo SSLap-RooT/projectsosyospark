@@ -144,7 +144,7 @@ Her push iki koşu üretiyor (`push` ve `pull_request` olayları). Kod değişik
 | `a3b0267` | denetim düzeltmeleri  | success | success      |
 | `160450c` | sitemap ana sayfaları | success | success      |
 
-Kalan commit'ler yalnız belge değiştiriyor ve onların koşuları da geçti; iki tanesi (`1e94a36`) ardından gelen push tarafından `cancelled` durumuna düşürüldü — bu bir hata değil, aynı dala art arda push yapıldığında GitHub'ın eşzamanlılık davranışı. Kod değişikliği taşıyan commit'lerin (`a3b0267`, `160450c`) ve bu raporun yazıldığı andaki baş düğümün (`0e18faa`) iki koşusu da `success`.
+Kalan commit'ler yalnız belge değiştiriyor. Bunların koşularının iki tanesi, ardından gelen push tarafından `cancelled` durumuna düşürüldü — bu bir hata değil, aynı dala art arda push yapıldığında GitHub'ın eşzamanlılık davranışı. Kod değişikliği taşıyan commit'lerin iki koşusu da `success`; bu raporun yazıldığı andaki baş düğümün koşuları da öyle. Dalın güncel durumu PR sayfasından izlenebilir.
 
 **Hiçbir koşu başarısız olmadı.** Dalın güncel durumu PR sayfasında görülebilir: [#80](https://github.com/SSLap-RooT/projectsosyospark/pull/80).
 
