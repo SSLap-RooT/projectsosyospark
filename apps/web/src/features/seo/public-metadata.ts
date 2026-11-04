@@ -67,7 +67,7 @@ const LIST_PATH: Record<PublicListKind, Record<Locale, string>> = {
     en: '/en/organizations',
     de: '/de/organisationen',
   },
-  campaigns: { tr: '/kampanyalar', en: '/en/campaigns', de: '/de/kampanyalar' },
+  campaigns: { tr: '/kampanyalar', en: '/en/campaigns', de: '/de/kampagnen' },
 };
 
 /**
@@ -103,6 +103,44 @@ export function buildListMetadata(input: {
       locale: OG_LOCALE[input.locale],
     },
     twitter: { card: 'summary', title: input.title, description: input.description },
+  };
+}
+
+/** The homepage, one per locale. Turkish is unprefixed, as everywhere else. */
+const HOME_PATH: Record<Locale, string> = { tr: '/', en: '/en', de: '/de' };
+
+/**
+ * Metadata for a homepage.
+ *
+ * `/en` and `/de` are real pages now, so the homepage carries the full alternate
+ * set like every other localized route. `x-default` points at the Turkish home,
+ * which is the language the site defaults to for an unknown visitor.
+ */
+export function buildHomeMetadata(input: {
+  locale: Locale;
+  title: string;
+  description: string;
+}): Metadata {
+  const canonical = HOME_PATH[input.locale];
+  const languages = {
+    tr: HOME_PATH.tr,
+    en: HOME_PATH.en,
+    de: HOME_PATH.de,
+    'x-default': HOME_PATH.tr,
+  };
+  return {
+    title: input.title,
+    description: input.description,
+    alternates: { canonical, languages },
+    openGraph: {
+      title: input.title,
+      description: input.description,
+      url: canonical,
+      siteName: 'SosyoSpark',
+      type: 'website',
+      locale: OG_LOCALE[input.locale],
+    },
+    twitter: { card: 'summary_large_image', title: input.title, description: input.description },
   };
 }
 
@@ -438,6 +476,28 @@ export function articleJsonLd(input: {
   });
 }
 
+/**
+ * The percentage a `benefitText` states, or `null` when it states none.
+ *
+ * Campaigns carry no price and no discount field: the operator writes the
+ * benefit as prose ("İkinci kahvede %30 indirim"). Structured data may only
+ * repeat a number the page already shows, so the figure is parsed out of that
+ * sentence and dropped when there isn't one — never invented, and never turned
+ * into a price.
+ */
+export function discountFromBenefitText(benefitText: string): number | null {
+  const match = /%\s*(\d{1,3})(?:[.,](\d{1,2}))?/.exec(benefitText);
+  if (!match) return null;
+  const value = Number(`${match[1]}.${match[2] ?? '0'}`);
+  return Number.isFinite(value) && value > 0 && value <= 100 ? value : null;
+}
+
+/** Whether the campaign is still redeemable at `now`, per its own status and window. */
+function offerAvailability(status: string, endsAt: string, now: Date): 'InStock' | 'SoldOut' {
+  if (status !== 'active') return 'SoldOut';
+  return new Date(endsAt) > now ? 'InStock' : 'SoldOut';
+}
+
 export function offerJsonLd(input: {
   origin: string;
   locale: Locale;
@@ -446,7 +506,14 @@ export function offerJsonLd(input: {
   description: string;
   organizationName: string;
   image: string | null;
+  benefitText: string;
+  status: string;
+  endsAt: string;
+  /** Injected so the caller's clock, not the test's, decides availability. */
+  now?: Date;
 }): JsonLd {
+  const discount = discountFromBenefitText(input.benefitText);
+  const now = input.now ?? new Date();
   return compact({
     '@context': 'https://schema.org',
     '@type': 'Offer',
@@ -454,6 +521,49 @@ export function offerJsonLd(input: {
     description: input.description,
     url: absoluteUrl(input.origin, 'campaign', input.locale, input.publicId),
     ...(input.image ? { image: `${input.origin}${input.image}` } : {}),
+    // Without these a search engine cannot tell a live campaign from an expired
+    // one, and kept showing "expired" offers as available.
+    validThrough: input.endsAt,
+    availability: `https://schema.org/${offerAvailability(input.status, input.endsAt, now)}`,
     seller: { '@type': 'Organization', name: input.organizationName },
+    ...(discount !== null
+      ? {
+          // The only figure the page itself states, repeated rather than derived
+          // into a price the platform does not have.
+          discount: { '@type': 'QuantitativeValue', value: discount, unitText: 'percent' },
+        }
+      : {}),
   });
+}
+
+/**
+ * The site itself, declared once in the root layout.
+ *
+ * Every detail page already describes its own entity, but nothing told a search
+ * engine what "SosyoSpark" is or that the three language sites are one site.
+ * There is no `SearchAction`: /kesfet is the in-app discovery page, a signed-in
+ * feed rather than a query endpoint (`robots: noindex`), so advertising it as
+ * a site search target would promise behaviour the URL does not have.
+ */
+export function siteJsonLd(input: { origin: string }): JsonLd {
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'Organization',
+        '@id': `${input.origin}/#organization`,
+        name: 'SosyoSpark',
+        url: input.origin,
+        logo: `${input.origin}/icons/icon-512.png`,
+      },
+      {
+        '@type': 'WebSite',
+        '@id': `${input.origin}/#website`,
+        name: 'SosyoSpark',
+        url: input.origin,
+        inLanguage: ['tr', 'en', 'de'],
+        publisher: { '@id': `${input.origin}/#organization` },
+      },
+    ],
+  };
 }

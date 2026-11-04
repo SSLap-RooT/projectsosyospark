@@ -4,6 +4,7 @@ import { LegalPage } from '../../features/legal/legal-page';
 
 export const metadata: Metadata = {
   title: 'Gizlilik',
+  alternates: { canonical: '/gizlilik' },
   description:
     'SosyoSpark hesabı, profil, güvenlik ve ödeme süreçlerinde kişisel veriler hakkında bilgi.',
 };

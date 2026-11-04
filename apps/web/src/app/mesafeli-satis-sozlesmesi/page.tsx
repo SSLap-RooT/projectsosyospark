@@ -10,6 +10,7 @@ import styles from '../../features/legal/legal.module.css';
 
 export const metadata: Metadata = {
   title: 'Mesafeli Satış Sözleşmesi',
+  alternates: { canonical: '/mesafeli-satis-sozlesmesi' },
   description:
     'SosyoSpark dijital hizmet satın alımlarına ilişkin mesafeli satış sözleşmesi taslağı.',
 };

@@ -5,6 +5,7 @@ import { CookiePreferencesButton } from '../../features/legal/cookie-consent';
 
 export const metadata: Metadata = {
   title: 'Çerez Politikası',
+  alternates: { canonical: '/cerez-politikasi' },
   description: 'SosyoSpark çerezleri ve tarayıcı depolaması hakkında bilgilendirme.',
 };
 

@@ -2,6 +2,9 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 const TWO_LETTER = /^\/([a-z]{2})(\/|$)/;
 
+/** The document languages this app renders. Turkish is unprefixed. */
+type Locale = 'tr' | 'en' | 'de';
+
 /**
  * A per-request value that a page can only learn from the request it is
  * rendering, so an injected string cannot carry it.
@@ -54,14 +57,40 @@ function buildCsp(nonce: string): string {
   ].join('; ');
 }
 
-/** Carries the nonce on the request (for the renderer) and the policy on the response. */
-function withCsp(request: NextRequest): { requestHeaders: Headers; csp: string } {
+/**
+ * Carries the nonce on the request (for the renderer) and the policy on the response.
+ *
+ * `x-locale` travels the same way: the document has to declare the language it
+ * is actually written in, and only the routing layer knows it. The root layout
+ * reads it for `<html lang>`.
+ */
+function withCsp(request: NextRequest, locale: Locale): { requestHeaders: Headers; csp: string } {
   const nonce = createNonce();
   const csp = buildCsp(nonce);
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-nonce', nonce);
+  requestHeaders.set('x-locale', locale);
   requestHeaders.set('content-security-policy', csp);
   return { requestHeaders, csp };
+}
+
+/**
+ * Public origin of the request, for URLs a browser will follow.
+ *
+ * `request.nextUrl` carries the host the Next server believes it is serving,
+ * which behind nginx is the internal origin (`localhost:3000`). Building a
+ * redirect from it sent `/tr` to `https://localhost:3000/`. The proxy headers
+ * nginx sets are the only trustworthy source here; the raw `host` header is
+ * the fallback for origin-direct requests in development.
+ */
+function publicOrigin(request: NextRequest): string {
+  const forwardedHost = request.headers.get('x-forwarded-host');
+  const host = forwardedHost ?? request.headers.get('host') ?? request.nextUrl.host;
+  const forwardedProto = request.headers.get('x-forwarded-proto');
+  // Behind the proxy the browser-facing scheme is the forwarded one; without it
+  // a production request would otherwise be rewritten to plain http.
+  const proto = forwardedProto ?? request.nextUrl.protocol.replace(':', '');
+  return `${proto}://${host}`;
 }
 
 /**
@@ -71,7 +100,9 @@ function withCsp(request: NextRequest): { requestHeaders: Headers; csp: string }
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const match = TWO_LETTER.exec(pathname);
-  const { requestHeaders, csp } = withCsp(request);
+  // An unsupported prefix falls back to the 404 page, which is Turkish.
+  const locale: Locale = match?.[1] === 'en' || match?.[1] === 'de' ? match[1] : 'tr';
+  const { requestHeaders, csp } = withCsp(request, locale);
 
   let response: NextResponse;
 
@@ -80,15 +111,24 @@ export function middleware(request: NextRequest) {
   } else if (match[1] === 'en' || match[1] === 'de') {
     response = NextResponse.next({ request: { headers: requestHeaders } });
   } else if (match[1] === 'tr') {
-    const url = request.nextUrl.clone();
-    url.pathname = pathname.replace(/^\/tr(?=\/|$)/, '') || '/';
-    response = NextResponse.redirect(url);
+    const target = new URL(
+      `${pathname.replace(/^\/tr(?=\/|$)/, '') || '/'}${request.nextUrl.search}`,
+      publicOrigin(request),
+    );
+    response = NextResponse.redirect(target);
   } else {
     // Two-letter segment that is not a supported locale → not found.
-    // Rewrite tek başına 200 döndürürdü (soft 404); durum kodunu açıkça 404 veriyoruz.
-    const url = request.nextUrl.clone();
-    url.pathname = '/not-found-locale';
-    response = NextResponse.rewrite(url, { request: { headers: requestHeaders }, status: 404 });
+    //
+    // The rewrite destination has to be absolute, and it has to share the
+    // origin Next actually serves this request from. `nextUrl` is not that
+    // origin: it is rebuilt from `x-forwarded-proto`, so behind the proxy it
+    // claims `https://localhost:3000` while the server listens on plain HTTP.
+    // Next sees the differing scheme, treats the rewrite as external, and
+    // fetches its own origin over HTTPS — which is what turned these requests
+    // into 500s. `request.url` keeps the origin Next received, so the rewrite
+    // stays internal and its header carries only the relative path.
+    const target = new URL(`/not-found-locale${request.nextUrl.search}`, request.url);
+    response = NextResponse.rewrite(target, { request: { headers: requestHeaders }, status: 404 });
   }
 
   // The redirect branch renders nothing, so it gets no policy to enforce.
