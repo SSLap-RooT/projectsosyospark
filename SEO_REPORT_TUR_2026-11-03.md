@@ -137,28 +137,28 @@ Her düzeltme için önce testin düzeltme olmadan kırmızıya düştüğü, so
 
 ## 6. CI
 
-İlk commit (`a3b0267`) için iki CI koşusu da **başarılı**:
+Her push iki koşu üretiyor (`push` ve `pull_request`). Dalın tüm koşuları:
 
-| Run           | Olay         | Sonuç   | Süre    |
-| ------------- | ------------ | ------- | ------- |
-| `41722729659` | push         | success | 19m 12s |
-| `41722823647` | pull_request | success | 16m 31s |
+| Commit    | Olay         | Sonuç     | Run           |
+| --------- | ------------ | --------- | ------------- |
+| `a3b0267` | push         | success   | `41722729659` |
+| `a3b0267` | pull_request | success   | `41722823647` |
+| `160450c` | push         | success   | `41728366780` |
+| `160450c` | pull_request | success   | `41728378904` |
+| `5db2f17` | push         | success   | `41732128815` |
+| `5db2f17` | pull_request | success   | `41732135887` |
+| `7759e2b` | push         | success   | `41736305809` |
+| `7759e2b` | pull_request | success   | `41736312889` |
+| `1e94a36` | push         | cancelled | `41739742264` |
+| `1e94a36` | pull_request | cancelled | `41739749336` |
+| `540a819` | push         | success   | `41740373963` |
+| `540a819` | pull_request | success   | `41740380372` |
+| `a006132` | push         | success   | `41743307267` |
+| `a006132` | pull_request | success   | `41743315377` |
 
-Sitemap ana sayfa düzeltmesi ve `route.test.ts` bu koşulardan sonra eklendi. İkinci commit (`160450c`) için:
+**Hiçbir koşu başarısız olmadı.** `1e94a36` için iki koşu `cancelled` durumda: bu commit yalnız rapor metnini düzeltiyordu ve ardından gelen push onları geçersiz kıldı (GitHub'ın eşzamanlılık davranışı), sonraki commit `540a819` aynı işi içeriyor ve o koşular başarılı.
 
-| Run           | Olay         | Sonuç   | Süre    |
-| ------------- | ------------ | ------- | ------- |
-| `41728366780` | push         | success | 13m 7s  |
-| `41728378904` | pull_request | success | 16m 30s |
-
-Üçüncü commit (`5db2f17`, yalnız rapor) için:
-
-| Run           | Olay         | Sonuç   |
-| ------------- | ------------ | ------- |
-| `41732128815` | push         | success |
-| `41732135887` | pull_request | success |
-
-**Bütün koşular başarılı.** Merge ve deploy yapılmadı.
+Merge ve deploy yapılmadı.
 
 ---
 
