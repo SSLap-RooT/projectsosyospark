@@ -1,6 +1,15 @@
+/**
+ * HEIC and HEIF are one container family: an iPhone photo may declare either
+ * MIME while the container reports the other, so they compare as equal.
+ */
+export function sameImageMimeFamily(declared: string, detected: string): boolean {
+  const normalize = (value: string) => (value === 'image/heif' ? 'image/heic' : value);
+  return normalize(declared) === normalize(detected);
+}
+
 export type SafeImage = {
   buffer: Buffer;
-  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/heic' | 'image/heif';
   width: number | null;
   height: number | null;
 };
@@ -20,6 +29,11 @@ export function validateAndCleanImage(input: Buffer): SafeImage {
   if (isWebp(input)) {
     const dimensions = webpDimensions(input);
     return { buffer: stripWebpMetadata(input), mimeType: 'image/webp', ...dimensions };
+  }
+  if (isHeif(input)) {
+    // HEIC stays in its container here; sharp decodes it and the caller re-encodes
+    // to WebP, so container metadata never reaches storage.
+    return { buffer: input, mimeType: 'image/heic', width: null, height: null };
   }
   throw new Error('MEDIA_UNSUPPORTED_TYPE');
 }
@@ -43,6 +57,17 @@ function isWebp(buffer: Buffer): boolean {
   return (
     buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
     buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  );
+}
+
+function isHeif(buffer: Buffer): boolean {
+  if (buffer.length < 12 || buffer.subarray(4, 8).toString('ascii') !== 'ftyp') return false;
+  const brands = new Set<string>([buffer.subarray(8, 12).toString('ascii')]);
+  for (let offset = 16; offset + 4 <= buffer.length && offset <= 64; offset += 4) {
+    brands.add(buffer.subarray(offset, offset + 4).toString('ascii'));
+  }
+  return ['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'hevm', 'hevs', 'mif1', 'msf1'].some(
+    (brand) => brands.has(brand),
   );
 }
 

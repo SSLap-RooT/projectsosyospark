@@ -82,6 +82,17 @@ function jpegImage(): Buffer {
   );
 }
 
+/**
+ * A real 2x2 lossy WebP: the upload guard now accepts WebP because phone galleries
+ * hand it over directly, so the fixture has to carry a valid RIFF/WEBP signature.
+ */
+function webpImage(): Buffer {
+  return Buffer.from(
+    'UklGRjwAAABXRUJQVlA4IDAAAAAQAgCdASoCAAIAAUAmJaACdLoB+AH4AAPIAP7u/5/+oLfJnnz2//r0QeIN+dkAAAA=',
+    'base64',
+  );
+}
+
 describe('API posts integration technical acceptance', () => {
   let created: CreatedApi;
   let antalyaProvinceId: string;
@@ -268,7 +279,7 @@ describe('API posts integration technical acceptance', () => {
 
   async function uploadImage(
     agent: Agent,
-    mimeType: 'image/jpeg' | 'image/png' = 'image/png',
+    mimeType: 'image/jpeg' | 'image/png' | 'image/webp' = 'image/png',
     body: Buffer = pngImage(),
   ): Promise<string> {
     const response = await agent
@@ -720,21 +731,25 @@ describe('API posts integration technical acceptance', () => {
     expect(response.body.code).toBe('VALIDATION_FAILED');
   });
 
-  it('6. accepts JPEG and PNG images and rejects WebP input', async () => {
+  // WebP used to be rejected here; Android galleries hand it over directly, so it is
+  // accepted now and GIF carries the "unsupported type" assertions instead.
+  it('6. accepts JPEG, PNG and WebP images and rejects GIF input', async () => {
     const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
     const tokens = await Promise.all([
       uploadImage(user.agent, 'image/jpeg', jpegImage()),
       uploadImage(user.agent, 'image/png', pngImage()),
+      // Android galleries hand WebP files over directly; it used to be rejected.
+      uploadImage(user.agent, 'image/webp', webpImage()),
     ]);
-    expect(tokens).toHaveLength(2);
-    const webp = await user.agent
+    expect(tokens).toHaveLength(3);
+    const forbidden = await user.agent
       .post('/api/v1/posts/media')
       .set('Origin', ORIGIN)
-      .set('Content-Type', 'image/webp')
-      .set('X-Upload-Filename', 'not-allowed.webp')
-      .send(Buffer.from('RIFF0000WEBP', 'ascii'));
-    expect(webp.status).toBe(415);
-    expect(webp.body.code).toBe('UPLOAD_FILE_TYPE_FORBIDDEN');
+      .set('Content-Type', 'image/gif')
+      .set('X-Upload-Filename', 'not-allowed.gif')
+      .send(Buffer.from('GIF89a000000', 'ascii'));
+    expect(forbidden.status).toBe(415);
+    expect(forbidden.body.code).toBe('UPLOAD_FILE_TYPE_FORBIDDEN');
     const [event] = await created.db.sql<{ user_id: string; outcome: string; filename: string }[]>`
       select user_id, outcome::text, metadata->>'filename' as filename
       from security_events
@@ -744,7 +759,7 @@ describe('API posts integration technical acceptance', () => {
     expect(event).toEqual({
       user_id: user.userId,
       outcome: 'denied',
-      filename: 'not-allowed.webp',
+      filename: 'not-allowed.gif',
     });
     const denied = await user.agent.get('/api/v1/admin/suspicious-uploads');
     expect(denied.status).toBe(403);
@@ -759,7 +774,7 @@ describe('API posts integration technical acceptance', () => {
       expect.objectContaining({
         userId: user.userId,
         username: profile!.username,
-        filename: 'not-allowed.webp',
+        filename: 'not-allowed.gif',
         outcome: 'denied',
       }),
     );

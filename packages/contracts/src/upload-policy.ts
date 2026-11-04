@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const uploadPolicyResponseSchema = z.object({
   imageMaxBytes: z.number().int().positive(),
+  videoMaxBytes: z.number().int().positive(),
   documentMaxBytes: z.number().int().positive(),
 });
 

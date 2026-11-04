@@ -4,6 +4,7 @@ import { STORY_TEXT_MAX_LENGTH, STORY_VIDEO_MAX_SECONDS } from '@sosyospark/cont
 import { useEffect, useState } from 'react';
 import { ConfirmDialog } from '../../components/confirm-dialog';
 import type { Locale, Messages } from '../locale';
+import { isVideoFile } from '../uploads/upload-mime';
 import styles from './story-composer.module.css';
 
 export function StoryComposer({
@@ -62,7 +63,7 @@ export function StoryComposer({
       onConfirm={() => onPublish(text.trim())}
     >
       {preview ? (
-        file.type.startsWith('video/') ? (
+        isVideoFile(file) ? (
           <video className={styles.preview} src={preview} controls playsInline preload="metadata" />
         ) : (
           <img className={styles.preview} src={preview} alt="" />

@@ -31,6 +31,7 @@ import { PremiumService } from '../premium/premium.service.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 import { BadgesService } from '../badges/badges.service.js';
 import { createOptimizedPlatformImage } from './image-derivatives.js';
+import { sameImageMimeFamily } from './image-safety.js';
 import { optimizeVideo, VIDEO_UPLOAD_MIME_TYPES } from './video-optimizer.js';
 import { MediaAuditService } from './media-audit.service.js';
 import { ObjectStorageService } from './object-storage.service.js';
@@ -73,12 +74,16 @@ export class PostsService {
     if (eventPublicId) {
       await this.assertEventPostMediaUploadAllowed(userId, eventPublicId);
     }
-    if (body.length > this.env.POST_MEDIA_MAX_BYTES) {
-      throw postError('MEDIA_TOO_LARGE', HttpStatus.PAYLOAD_TOO_LARGE, 'Media is too large');
-    }
-
     const declared = declaredMimeType?.toLowerCase();
     const isVideo = VIDEO_UPLOAD_MIME_TYPES.some((mime) => mime === declared);
+
+    // Videos and images have separate raw ceilings: a video is transcoded to a
+    // small MP4 and an image to a small WebP, so the source may be far larger
+    // than what is stored.
+    const rawLimit = isVideo ? this.env.POST_VIDEO_MAX_BYTES : this.env.POST_MEDIA_MAX_BYTES;
+    if (body.length > rawLimit) {
+      throw postError('MEDIA_TOO_LARGE', HttpStatus.PAYLOAD_TOO_LARGE, 'Media is too large');
+    }
 
     if (isVideo) {
       try {
@@ -86,7 +91,7 @@ export class PostsService {
           body,
           {
             maxSeconds: this.env.POST_VIDEO_MAX_SECONDS,
-            maxBytes: this.env.POST_MEDIA_MAX_BYTES,
+            maxBytes: this.env.POST_VIDEO_MAX_BYTES,
           },
           declared!,
         );
@@ -147,7 +152,7 @@ export class PostsService {
       });
       throw postError(reason, HttpStatus.BAD_REQUEST, 'Unsupported or invalid image');
     }
-    if (declaredMimeType?.toLowerCase() !== optimized.source.mimeType) {
+    if (!sameImageMimeFamily(declaredMimeType?.toLowerCase() ?? '', optimized.source.mimeType)) {
       await this.mediaAudit.recordInvalidMedia({
         userId,
         surface: 'post',

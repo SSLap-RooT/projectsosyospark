@@ -46,6 +46,7 @@ export interface Messages {
     removeImage: string;
     uploading: string;
     mediaError: string;
+    fileTooLarge: string;
     contentRequired: string;
     submit: string;
     submitting: string;
@@ -774,6 +775,7 @@ const tr: Messages = {
     removeImage: 'Kaldır',
     uploading: 'Yükleniyor',
     mediaError: 'Görsel yüklenemedi.',
+    fileTooLarge: 'Dosya çok büyük. En fazla {size} olabilir.',
     contentRequired: 'Metin veya en az bir görsel ekleyin.',
     submit: 'Gönder',
     submitting: 'Gönderiliyor',
@@ -1650,6 +1652,7 @@ const en: Messages = {
     removeImage: 'Remove',
     uploading: 'Uploading',
     mediaError: 'Image could not be uploaded.',
+    fileTooLarge: 'The file is too large. At most {size}.',
     contentRequired: 'Add text or at least one image.',
     submit: 'Post',
     submitting: 'Posting',
@@ -2523,6 +2526,7 @@ const de: Messages = {
     removeImage: 'Entfernen',
     uploading: 'Wird hochgeladen',
     mediaError: 'Bild konnte nicht hochgeladen werden.',
+    fileTooLarge: 'Die Datei ist zu groß. Höchstens {size}.',
     contentRequired: 'Füge Text oder mindestens ein Bild hinzu.',
     submit: 'Posten',
     submitting: 'Wird gepostet',

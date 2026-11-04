@@ -104,12 +104,15 @@ export const apiEnvSchema = commonEnvSchema
     API_PORT: z.coerce.number().int().positive().default(4000),
     API_REQUEST_BODY_LIMIT: nonEmpty.default('1mb'),
     CORS_ORIGIN: nonEmpty.default('http://127.0.0.1:3000'),
+    // Raw ceiling for an image upload. Images are always re-encoded to a small
+    // WebP, so the source may be far larger than the stored result; this only
+    // bounds what the process has to hold in memory.
     POST_MEDIA_MAX_BYTES: z.coerce
       .number()
       .int()
       .positive()
-      .max(10 * 1024 * 1024)
-      .default(5 * 1024 * 1024),
+      .max(64 * 1024 * 1024)
+      .default(50 * 1024 * 1024),
     ORGANIZATION_DOCUMENT_MAX_BYTES: z.coerce
       .number()
       .int()
@@ -129,18 +132,20 @@ export const apiEnvSchema = commonEnvSchema
       .url()
       .optional()
       .transform((value) => (value ? value.replace(/\/+$/, '') : undefined)),
+    // Raw ceiling for a video upload, before server-side transcoding. Both
+    // surfaces share the same 50 MiB cap so mobile recordings fit.
     STORY_VIDEO_MAX_BYTES: z.coerce
       .number()
       .int()
       .positive()
-      .max(64 * 1024 * 1024)
-      .default(24 * 1024 * 1024),
+      .max(128 * 1024 * 1024)
+      .default(50 * 1024 * 1024),
     POST_VIDEO_MAX_BYTES: z.coerce
       .number()
       .int()
       .positive()
       .max(128 * 1024 * 1024)
-      .default(64 * 1024 * 1024),
+      .default(50 * 1024 * 1024),
     STORY_VIDEO_MAX_SECONDS: z.coerce.number().int().positive().default(15),
     POST_VIDEO_MAX_SECONDS: z.coerce.number().int().positive().default(180),
   })
