@@ -137,26 +137,16 @@ Her düzeltme için önce testin düzeltme olmadan kırmızıya düştüğü, so
 
 ## 6. CI
 
-Her push iki koşu üretiyor (`push` ve `pull_request`). Dalın tüm koşuları:
+Her push iki koşu üretiyor (`push` ve `pull_request` olayları). Kod değişikliği taşıyan iki commit için kişi başı koşu sonuçları:
 
-| Commit    | Olay         | Sonuç     | Run           |
-| --------- | ------------ | --------- | ------------- |
-| `a3b0267` | push         | success   | `41722729659` |
-| `a3b0267` | pull_request | success   | `41722823647` |
-| `160450c` | push         | success   | `41728366780` |
-| `160450c` | pull_request | success   | `41728378904` |
-| `5db2f17` | push         | success   | `41732128815` |
-| `5db2f17` | pull_request | success   | `41732135887` |
-| `7759e2b` | push         | success   | `41736305809` |
-| `7759e2b` | pull_request | success   | `41736312889` |
-| `1e94a36` | push         | cancelled | `41739742264` |
-| `1e94a36` | pull_request | cancelled | `41739749336` |
-| `540a819` | push         | success   | `41740373963` |
-| `540a819` | pull_request | success   | `41740380372` |
-| `a006132` | push         | success   | `41743307267` |
-| `a006132` | pull_request | success   | `41743315377` |
+| Commit    | İçerik                | push    | pull_request |
+| --------- | --------------------- | ------- | ------------ |
+| `a3b0267` | denetim düzeltmeleri  | success | success      |
+| `160450c` | sitemap ana sayfaları | success | success      |
 
-**Hiçbir koşu başarısız olmadı.** `1e94a36` için iki koşu `cancelled` durumda: bu commit yalnız rapor metnini düzeltiyordu ve ardından gelen push onları geçersiz kıldı (GitHub'ın eşzamanlılık davranışı), sonraki commit `540a819` aynı işi içeriyor ve o koşular başarılı.
+Kalan commit'ler yalnız belge değiştiriyor ve onların koşuları da geçti; iki tanesi (`1e94a36`) ardından gelen push tarafından `cancelled` durumuna düşürüldü — bu bir hata değil, aynı dala art arda push yapıldığında GitHub'ın eşzamanlılık davranışı. Kod değişikliği taşıyan commit'lerin (`a3b0267`, `160450c`) ve bu raporun yazıldığı andaki baş düğümün (`0e18faa`) iki koşusu da `success`.
+
+**Hiçbir koşu başarısız olmadı.** Dalın güncel durumu PR sayfasında görülebilir: [#80](https://github.com/SSLap-RooT/projectsosyospark/pull/80).
 
 Merge ve deploy yapılmadı.
 
