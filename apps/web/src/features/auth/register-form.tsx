@@ -11,6 +11,7 @@ import { PasswordField } from './password-field';
 import { authPath } from './routes';
 import { phoneCopy } from './phone-copy';
 import { authDiscoveryCopy } from './auth-discovery-copy';
+import { TurnstileWidget } from './turnstile-widget';
 
 export interface RegisterFormProps {
   locale: Locale;
@@ -38,6 +39,10 @@ export function RegisterForm({ locale, messages }: RegisterFormProps) {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
+  // Anahtar tanımlı değilse widget basılmaz ve jeton gönderilmez.
+  const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
 
   useEffect(() => {
     if (previousStep.current !== step) {
@@ -66,6 +71,7 @@ export function RegisterForm({ locale, messages }: RegisterFormProps) {
       termsAccepted,
       privacyAccepted,
       locale,
+      ...(captchaToken ? { captchaToken } : {}),
     };
     const schema =
       step === 1
@@ -127,6 +133,9 @@ export function RegisterForm({ locale, messages }: RegisterFormProps) {
       } else {
         setGeneralError(m.errorGeneric);
       }
+      // Turnstile jetonları tek kullanımlıktır; her denemeden sonra yenile.
+      setCaptchaToken(null);
+      setCaptchaReset((value) => value + 1);
       setLoading(false);
     }
   }
@@ -290,6 +299,15 @@ export function RegisterForm({ locale, messages }: RegisterFormProps) {
           disabled={loading}
         />
       </fieldset>
+      {turnstileSiteKey ? (
+        <TurnstileWidget
+          siteKey={turnstileSiteKey}
+          locale={locale}
+          resetSignal={captchaReset}
+          onToken={setCaptchaToken}
+          onExpire={() => setCaptchaToken(null)}
+        />
+      ) : null}
       <div className="auth-form__actions">
         {step === 2 ? (
           <Button

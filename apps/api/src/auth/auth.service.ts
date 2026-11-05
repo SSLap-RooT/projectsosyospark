@@ -61,8 +61,20 @@ import { generatePasswordResetToken, hashPasswordResetToken } from './lib/passwo
 import { PasswordService } from './password.service.js';
 import { PasswordResetMailer } from './password-reset-mailer.service.js';
 import { RateLimitService } from './rate-limit.service.js';
+import { TurnstileService } from './turnstile.service.js';
 import { SessionService } from './session.service.js';
 import { emailVerificationPath } from './verification-path.js';
+
+/**
+ * Kayıt isteklerinin bağlamı. `captchaToken` yalnız kayıt uçlarında taşınır:
+ * giriş ve şifre işlemleri captcha istemez.
+ */
+type RegisterContext = {
+  ip?: string;
+  userAgent?: string;
+  correlationId: string;
+  captchaToken?: string;
+};
 
 @Injectable()
 export class AuthService {
@@ -73,15 +85,17 @@ export class AuthService {
     @Inject(PasswordResetMailer) private readonly passwordResetMailer: PasswordResetMailer,
     @Inject(SessionService) private readonly sessions: SessionService,
     @Inject(RateLimitService) private readonly rateLimits: RateLimitService,
+    @Inject(TurnstileService) private readonly turnstile: TurnstileService,
     @Inject(ObjectStorageService) private readonly storage: ObjectStorageService,
     @Inject(MediaAuditService) private readonly mediaAudit: MediaAuditService,
   ) {}
 
   async register(
     input: RegisterRequest,
-    context: { ip?: string; userAgent?: string; correlationId: string },
+    context: RegisterContext,
   ): Promise<{ verificationRequired: true }> {
     await this.rateLimits.assertRegisterIp(context.ip);
+    await this.turnstile.assertToken(context.captchaToken, context.ip);
     assertUsernameAvailable(input.username);
 
     const policy = validatePasswordPolicy(input.password);
@@ -214,7 +228,7 @@ export class AuthService {
 
   async registerBusiness(
     input: RegisterBusinessRequest,
-    context: { ip?: string; userAgent?: string; correlationId: string },
+    context: RegisterContext,
   ): Promise<{ verificationRequired: true }> {
     return this.registerOperatorAccount({
       accountKind: 'business',
@@ -234,7 +248,7 @@ export class AuthService {
 
   async registerInstitution(
     input: RegisterInstitutionRequest,
-    context: { ip?: string; userAgent?: string; correlationId: string },
+    context: RegisterContext,
   ): Promise<{ verificationRequired: true }> {
     return this.registerOperatorAccount({
       accountKind: 'institution',
@@ -264,9 +278,10 @@ export class AuthService {
     districtId: string;
     termsAccepted: boolean;
     privacyAccepted: boolean;
-    context: { ip?: string; userAgent?: string; correlationId: string };
+    context: RegisterContext;
   }): Promise<{ verificationRequired: true }> {
     await this.rateLimits.assertRegisterIp(params.context.ip);
+    await this.turnstile.assertToken(params.context.captchaToken, params.context.ip);
 
     const policy = validatePasswordPolicy(params.password);
     if (!policy.ok) {

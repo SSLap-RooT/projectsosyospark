@@ -9,6 +9,7 @@ import { PasswordResetMailer } from './password-reset-mailer.service.js';
 import { RateLimitService } from './rate-limit.service.js';
 import { SessionGuard } from './session.guard.js';
 import { SessionService } from './session.service.js';
+import { TurnstileService } from './turnstile.service.js';
 
 @Module({
   imports: [StorageModule],
@@ -19,6 +20,7 @@ import { SessionService } from './session.service.js';
     PasswordService,
     PasswordResetMailer,
     RateLimitService,
+    TurnstileService,
     SessionGuard,
     OriginGuard,
     MemberAccountGuard,

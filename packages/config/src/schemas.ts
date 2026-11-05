@@ -89,6 +89,8 @@ export const authEnvSchema = z.object({
   AUTH_RATE_LIMIT_CHANGE_PASSWORD_WINDOW_SECONDS: z.coerce.number().int().positive().default(900),
   AUTH_RATE_LIMIT_PASSWORD_RESET_IP_MAX: z.coerce.number().int().positive().default(5),
   AUTH_RATE_LIMIT_PASSWORD_RESET_IP_WINDOW_SECONDS: z.coerce.number().int().positive().default(900),
+  /** Cloudflare Turnstile gizli anahtarı. Boşsa captcha doğrulaması atlanır. */
+  TURNSTILE_SECRET_KEY: z.string().trim().optional(),
   TERMS_DOCUMENT_VERSION: nonEmpty.default('1.0.0'),
   PRIVACY_DOCUMENT_VERSION: nonEmpty.default('1.0.0'),
 });

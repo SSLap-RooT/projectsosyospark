@@ -9,6 +9,9 @@ import { premiumEntitlementSummarySchema } from './premium.js';
 
 export const AUTH_ERROR_CODES = [
   'VALIDATION_FAILED',
+  'CAPTCHA_REQUIRED',
+  'CAPTCHA_FAILED',
+  'CAPTCHA_UNAVAILABLE',
   'EMAIL_TAKEN',
   'USERNAME_TAKEN',
   'USERNAME_RESERVED',
@@ -208,6 +211,8 @@ export const registerRequestSchema = z.object({
   termsAccepted: consentTrue,
   privacyAccepted: consentTrue,
   locale: registerLocaleSchema.optional(),
+  /** Cloudflare Turnstile jetonu. Sunucuda anahtar tanımlıysa zorunludur. */
+  captchaToken: z.string().trim().max(4096).optional(),
 });
 
 export const registerBusinessRequestSchema = z.object({
@@ -221,6 +226,8 @@ export const registerBusinessRequestSchema = z.object({
   termsAccepted: consentTrue,
   privacyAccepted: consentTrue,
   locale: registerLocaleSchema.optional(),
+  /** Cloudflare Turnstile jetonu. Sunucuda anahtar tanımlıysa zorunludur. */
+  captchaToken: z.string().trim().max(4096).optional(),
 });
 
 export const registerInstitutionRequestSchema = z.object({
@@ -234,6 +241,8 @@ export const registerInstitutionRequestSchema = z.object({
   termsAccepted: consentTrue,
   privacyAccepted: consentTrue,
   locale: registerLocaleSchema.optional(),
+  /** Cloudflare Turnstile jetonu. Sunucuda anahtar tanımlıysa zorunludur. */
+  captchaToken: z.string().trim().max(4096).optional(),
 });
 
 export const managedOrganizationSchema = z.object({

@@ -63,7 +63,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const input = registerRequestSchema.parse(body);
-    const result = await this.auth.register(input, requestContext(req));
+    const result = await this.auth.register(input, requestContext(req, input.captchaToken));
     setNoStore(res);
     return registrationPendingResponseSchema.parse({ ok: true as const, ...result });
   }
@@ -76,7 +76,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const input = registerBusinessRequestSchema.parse(body);
-    const result = await this.auth.registerBusiness(input, requestContext(req));
+    const result = await this.auth.registerBusiness(input, requestContext(req, input.captchaToken));
     setNoStore(res);
     return registrationPendingResponseSchema.parse({ ok: true as const, ...result });
   }
@@ -89,7 +89,10 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const input = registerInstitutionRequestSchema.parse(body);
-    const result = await this.auth.registerInstitution(input, requestContext(req));
+    const result = await this.auth.registerInstitution(
+      input,
+      requestContext(req, input.captchaToken),
+    );
     setNoStore(res);
     return registrationPendingResponseSchema.parse({ ok: true as const, ...result });
   }
@@ -343,10 +346,14 @@ function clientIp(req: Request): string | undefined {
   return req.ip || undefined;
 }
 
-function requestContext(req: Request): {
+function requestContext(
+  req: Request,
+  captchaToken?: string | undefined,
+): {
   correlationId: string;
   ip?: string;
   userAgent?: string;
+  captchaToken?: string;
 } {
   const ip = clientIp(req);
   const userAgent = req.header('user-agent') || undefined;
@@ -354,6 +361,7 @@ function requestContext(req: Request): {
     correlationId: req.header(CORRELATION_HEADER) ?? 'unknown',
     ...(ip ? { ip } : {}),
     ...(userAgent ? { userAgent } : {}),
+    ...(captchaToken ? { captchaToken } : {}),
   };
 }
 
