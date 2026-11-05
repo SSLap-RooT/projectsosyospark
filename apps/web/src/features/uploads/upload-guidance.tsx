@@ -154,19 +154,17 @@ export function formatUploadSize(bytes: number, locale: Locale): string {
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(bytes / divisor)} ${unit}`;
 }
 
-/**
- * Upload rules shown next to a picker. The byte limit comes from the API so the
- * number can never drift from what the server actually accepts.
- */
-export function UploadGuidance(props: {
+/** Kural metinleri arayüzde gösterilmiyor; yalnız boyut ön kontrolü kullanılıyor. */
+export function UploadGuidance(_props: {
   kind: UploadKind;
   locale?: Locale;
   id?: string;
   mode?: 'static' | 'disclosure';
 }) {
-  return <LegacyUploadGuidance {...props} mode={props.mode ?? 'static'} />;
+  return null;
 }
 
+/** @deprecated Yalnız referans; arayüzde gösterilmiyor. */
 export function LegacyUploadGuidance({
   kind,
   locale = 'tr',
