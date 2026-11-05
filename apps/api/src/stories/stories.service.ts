@@ -19,6 +19,7 @@ import { ModerationService } from '../moderation/moderation.service.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 import { PremiumService } from '../premium/premium.service.js';
 import { createOptimizedPlatformImage } from '../posts/image-derivatives.js';
+import { sameImageMimeFamily } from '../posts/image-safety.js';
 import { optimizeVideo, VIDEO_UPLOAD_MIME_TYPES } from '../posts/video-optimizer.js';
 import { MediaAuditService } from '../posts/media-audit.service.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
@@ -128,7 +129,7 @@ export class StoriesService {
       });
       throw storyError(reason, HttpStatus.BAD_REQUEST, 'Unsupported or invalid image');
     }
-    if (declaredMimeType?.toLowerCase() !== optimized.source.mimeType) {
+    if (!sameImageMimeFamily(declaredMimeType?.toLowerCase() ?? '', optimized.source.mimeType)) {
       await this.mediaAudit.recordInvalidMedia({
         userId,
         surface: 'story',

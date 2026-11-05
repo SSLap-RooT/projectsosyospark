@@ -50,6 +50,7 @@ import {
   invalidateRequestCache,
   primeRequestCache,
 } from '../auth/client-request-cache';
+import { resolveUploadMime } from '../uploads/upload-mime';
 
 const NOTIFICATION_UNREAD_CACHE_KEY = 'unread:notifications';
 const UNREAD_MAX_AGE_MS = 30_000;
@@ -365,17 +366,18 @@ export async function fetchProfilePosts(username: string, cursor?: string): Prom
   return feedResponseSchema.parse(await response.json());
 }
 
-export async function uploadPostMedia(
-  file: File,
-  eventPublicId?: string,
-): Promise<UploadPostMediaResponse> {
-  const url = new URL('/api/v1/posts/media', window.location.origin);
-  if (eventPublicId) url.searchParams.set('eventPublicId', eventPublicId);
+async function uploadMediaTo(url: string, file: File): Promise<UploadPostMediaResponse> {
+  const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  const mimeType = resolveUploadMime(file, head);
+  if (!mimeType) {
+    // 415: sunucunun da döndüreceği kod, böylece çağıranlar aynı kodu görür.
+    throw new FeedApiError('MEDIA_UNSUPPORTED_TYPE', 'Bu dosya türü desteklenmiyor.', 415);
+  }
   const response = await fetch(url, {
     method: 'POST',
     headers: {
       Accept: 'application/json',
-      'Content-Type': file.type,
+      'Content-Type': mimeType,
       'X-Upload-Filename': encodeURIComponent(file.name),
     },
     credentials: 'include',
@@ -387,21 +389,17 @@ export async function uploadPostMedia(
   return uploadPostMediaResponseSchema.parse(await response.json());
 }
 
+export async function uploadPostMedia(
+  file: File,
+  eventPublicId?: string,
+): Promise<UploadPostMediaResponse> {
+  const url = new URL('/api/v1/posts/media', window.location.origin);
+  if (eventPublicId) url.searchParams.set('eventPublicId', eventPublicId);
+  return uploadMediaTo(url.toString(), file);
+}
+
 export async function uploadStoryMedia(file: File): Promise<UploadPostMediaResponse> {
-  const response = await fetch('/api/v1/stories/media', {
-    method: 'POST',
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': file.type,
-      'X-Upload-Filename': encodeURIComponent(file.name),
-    },
-    credentials: 'include',
-    body: file,
-  });
-  if (!response.ok) {
-    throw await parseError(response);
-  }
-  return uploadPostMediaResponseSchema.parse(await response.json());
+  return uploadMediaTo('/api/v1/stories/media', file);
 }
 
 export async function createPost(input: CreatePostRequest): Promise<Post> {

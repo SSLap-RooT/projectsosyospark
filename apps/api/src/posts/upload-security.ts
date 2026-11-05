@@ -3,6 +3,9 @@ export const ALLOWED_UPLOAD_EXTENSIONS = [
   'jpg',
   'jpeg',
   'png',
+  'webp',
+  'heic',
+  'heif',
   'mp4',
   'm4a',
   'mov',
@@ -13,6 +16,11 @@ export const ALLOWED_UPLOAD_MIME_TYPES = [
   'application/pdf',
   'image/jpeg',
   'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+  'image/heic-sequence',
+  'image/heif-sequence',
   'video/mp4',
   'video/quicktime',
   'video/x-flv',
@@ -78,6 +86,9 @@ export function extensionMatchesMime(extension: string, mimeType: string): boole
     jpg: ['image/jpeg'],
     jpeg: ['image/jpeg'],
     png: ['image/png'],
+    webp: ['image/webp'],
+    heic: ['image/heic', 'image/heif', 'image/heic-sequence', 'image/heif-sequence'],
+    heif: ['image/heic', 'image/heif', 'image/heic-sequence', 'image/heif-sequence'],
     mp4: ['video/mp4'],
     mov: ['video/quicktime'],
     flv: ['video/x-flv', 'application/x-flv'],
@@ -87,7 +98,7 @@ export function extensionMatchesMime(extension: string, mimeType: string): boole
 }
 
 export function detectedUploadKind(buffer: Buffer): UploadKind | null {
-  if (isJpeg(buffer) || isPng(buffer)) return 'image';
+  if (isJpeg(buffer) || isPng(buffer) || isWebp(buffer) || isHeif(buffer)) return 'image';
   if (buffer.length >= 5 && buffer.subarray(0, 5).toString('ascii') === '%PDF-') return 'pdf';
   if (buffer.length >= 3 && buffer.subarray(0, 3).toString('ascii') === 'FLV') return 'video';
   if (buffer.length >= 12 && buffer.subarray(4, 8).toString('ascii') === 'ftyp') {
@@ -97,7 +108,17 @@ export function detectedUploadKind(buffer: Buffer): UploadKind | null {
 }
 
 export function kindForMime(mimeType: string): UploadKind | null {
-  if (mimeType === 'image/jpeg' || mimeType === 'image/png') return 'image';
+  if (
+    mimeType === 'image/jpeg' ||
+    mimeType === 'image/png' ||
+    mimeType === 'image/webp' ||
+    mimeType === 'image/heic' ||
+    mimeType === 'image/heif' ||
+    mimeType === 'image/heic-sequence' ||
+    mimeType === 'image/heif-sequence'
+  ) {
+    return 'image';
+  }
   if (mimeType === 'application/pdf') return 'pdf';
   if (mimeType === 'audio/mp4' || mimeType === 'audio/x-m4a') return 'audio';
   if (
@@ -119,6 +140,30 @@ function isPng(buffer: Buffer): boolean {
   return (
     buffer.length >= 8 &&
     buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+  );
+}
+
+function isWebp(buffer: Buffer): boolean {
+  return (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  );
+}
+
+/**
+ * HEIC/HEIF is ISO-BMFF: bytes 4-8 are 'ftyp', and the major brand at 8-12 or
+ * any compatible brand marks the HEIF family. iPhones use heic/heix/mif1.
+ */
+function isHeif(buffer: Buffer): boolean {
+  if (buffer.length < 12 || buffer.subarray(4, 8).toString('ascii') !== 'ftyp') return false;
+  const brands = new Set<string>([buffer.subarray(8, 12).toString('ascii')]);
+  // Compatible brands follow the 4-byte minor version; walk them defensively.
+  for (let offset = 16; offset + 4 <= buffer.length && offset <= 64; offset += 4) {
+    brands.add(buffer.subarray(offset, offset + 4).toString('ascii'));
+  }
+  return ['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'hevm', 'hevs', 'mif1', 'msf1'].some(
+    (brand) => brands.has(brand),
   );
 }
 

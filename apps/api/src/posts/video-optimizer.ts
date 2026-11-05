@@ -76,10 +76,11 @@ export async function optimizeVideo(
         'veryfast',
         '-crf',
         '27',
+        // 180 s at 2000k ≈ 45 MiB, which stays under the 50 MiB output cap.
         '-maxrate',
-        '2500k',
+        '2000k',
         '-bufsize',
-        '5000k',
+        '4000k',
         '-pix_fmt',
         'yuv420p',
         '-c:a',

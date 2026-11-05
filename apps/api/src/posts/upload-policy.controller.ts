@@ -13,6 +13,8 @@ export class UploadPolicyController {
     response.setHeader('Cache-Control', 'no-store');
     return uploadPolicyResponseSchema.parse({
       imageMaxBytes: this.env.POST_MEDIA_MAX_BYTES,
+      // The smallest of the two video surfaces, so the client can apply one cap.
+      videoMaxBytes: Math.min(this.env.POST_VIDEO_MAX_BYTES, this.env.STORY_VIDEO_MAX_BYTES),
       documentMaxBytes: this.env.ORGANIZATION_DOCUMENT_MAX_BYTES,
     });
   }

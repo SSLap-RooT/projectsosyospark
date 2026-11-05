@@ -1,7 +1,8 @@
 'use client';
 
-import { UploadGuidance } from '../uploads/upload-guidance';
+import { UploadGuidance, formatUploadSize, getUploadPolicy } from '../uploads/upload-guidance';
 import { compressVideoForUpload } from '../uploads/compress-video';
+import { isVideoFile } from '../uploads/upload-mime';
 
 import {
   POST_BUSINESS_TAG_MAX_ITEMS,
@@ -187,10 +188,33 @@ export function PostComposer({
     .map((item) => item.mediaToken)
     .filter((token): token is string => Boolean(token));
 
+  /**
+   * Sunucu ham dosyayı boyut sınırına göre reddeder; kullanıcı yükleme
+   * bitene kadar beklemesin diye aynı sınır burada da uygulanır. Politika
+   * alınamazsa ön kontrol atlanır ve karar sunucuya bırakılır.
+   */
+  async function withinLimit(file: File, kind: 'image' | 'video'): Promise<boolean> {
+    let limit: number;
+    try {
+      const policy = await getUploadPolicy();
+      limit = kind === 'video' ? policy.videoMaxBytes : policy.imageMaxBytes;
+    } catch {
+      return true;
+    }
+    if (file.size <= limit) return true;
+    setError(messages.feed.fileTooLarge.replace('{size}', formatUploadSize(limit, locale)));
+    return false;
+  }
+
   async function onPickMedia(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []).slice(0, mediaLimit - media.length);
     event.target.value = '';
-    const selected: SelectedMedia[] = files.map((file) => {
+    const accepted: File[] = [];
+    for (const file of files) {
+      if (await withinLimit(file, 'image')) accepted.push(file);
+    }
+    if (!accepted.length) return;
+    const selected: SelectedMedia[] = accepted.map((file) => {
       const previewUrl = URL.createObjectURL(file);
       previewUrls.current.push(previewUrl);
       return { id: crypto.randomUUID(), previewUrl, uploading: true, file };
@@ -229,6 +253,7 @@ export function PostComposer({
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file || media.length >= mediaLimit) return;
+    if (!(await withinLimit(file, 'video'))) return;
     const duration = await readVideoDuration(file);
     if (duration !== null && duration > POST_VIDEO_MAX_SECONDS) {
       setError(messages.feed.videoTooLong);
@@ -373,7 +398,7 @@ export function PostComposer({
         <div className="composer__media">
           {media.map((item) => (
             <div key={item.id} className="composer__thumb">
-              {item.file.type.startsWith('video/') ? (
+              {isVideoFile(item.file) ? (
                 <video src={item.previewUrl} playsInline preload="metadata" muted />
               ) : (
                 <img src={item.previewUrl} alt="" />
@@ -563,7 +588,7 @@ export function PostComposer({
           </span>
           <input
             type="file"
-            accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
             multiple
             disabled={media.length >= mediaLimit}
             suppressHydrationWarning
@@ -571,19 +596,22 @@ export function PostComposer({
           />
         </label>
 
-        {showToolLabels ? (
-          <label className="composer__tool composer__tool--labeled">
-            <IconVideo size={22} />
-            <span>{messages.feed.addVideo}</span>
-            <input
-              type="file"
-              accept="video/mp4,video/quicktime,video/x-flv,.mp4,.mov,.flv"
-              disabled={media.length >= mediaLimit}
-              suppressHydrationWarning
-              onChange={(event) => void onPickVideo(event)}
-            />
-          </label>
-        ) : null}
+        <label
+          className={`composer__tool${showToolLabels ? ' composer__tool--labeled' : ''}`}
+          title={messages.feed.addVideo}
+        >
+          <IconVideo size={22} />
+          <span className={showToolLabels ? undefined : 'ss-sr-only'}>
+            {messages.feed.addVideo}
+          </span>
+          <input
+            type="file"
+            accept="video/mp4,video/quicktime,video/x-flv,.mp4,.mov,.flv"
+            disabled={media.length >= mediaLimit}
+            suppressHydrationWarning
+            onChange={(event) => void onPickVideo(event)}
+          />
+        </label>
 
         {allowEntityTags ? (
           <>

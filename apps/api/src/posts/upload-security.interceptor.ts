@@ -56,7 +56,7 @@ export class UploadSecurityInterceptor implements NestInterceptor {
       throw new HttpException(
         {
           code: 'UPLOAD_FILE_TYPE_FORBIDDEN',
-          message: 'Only PDF, JPG, JPEG, PNG, MP4, M4A, MOV and FLV files are allowed',
+          message: 'Only PDF, JPG, JPEG, PNG, WebP, HEIC, MP4, M4A, MOV and FLV files are allowed',
         },
         HttpStatus.UNSUPPORTED_MEDIA_TYPE,
       );

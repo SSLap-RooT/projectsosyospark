@@ -1,5 +1,6 @@
 import { CAMPAIGN_UPLOAD_MAX_BYTES } from '@sosyospark/contracts';
 import sharp, { type Sharp } from 'sharp';
+import { decodeHeicToJpeg } from './heic-decoder.js';
 import { validateAndCleanImage, type SafeImage } from './image-safety.js';
 
 export const PLATFORM_IMAGE_MAX_EDGE = 2048;
@@ -22,7 +23,11 @@ export async function createOptimizedPlatformImage(
   const maxEdge = options.maxEdge ?? PLATFORM_IMAGE_MAX_EDGE;
   const quality = options.quality ?? PLATFORM_IMAGE_WEBP_QUALITY;
   try {
-    const pipeline = sharp(input, {
+    // sharp cannot decode HEVC pixels, so phone photos are transcoded to JPEG
+    // first. Every source still ends up stripped, downsized and stored as WebP.
+    const isHeic = source.mimeType === 'image/heic' || source.mimeType === 'image/heif';
+    const decodeInput = isHeic ? await decodeHeicToJpeg(input) : input;
+    const pipeline = sharp(decodeInput, {
       failOn: 'error',
       sequentialRead: true,
       limitInputPixels: PLATFORM_IMAGE_MAX_PIXELS,
@@ -30,6 +35,10 @@ export async function createOptimizedPlatformImage(
     const metadata = await pipeline.metadata();
     const width = metadata.width ?? source.width;
     const height = metadata.height ?? source.height;
+    if (isHeic && (source.width === null || source.height === null)) {
+      source.width = width;
+      source.height = height;
+    }
     if (
       !width ||
       !height ||

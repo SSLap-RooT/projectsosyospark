@@ -23,6 +23,8 @@ import {
 } from '../../components/ui';
 import type { Locale, Messages } from '../locale';
 import { compressVideoForUpload } from '../uploads/compress-video';
+import { formatUploadSize, getUploadPolicy } from '../uploads/upload-guidance';
+import { resolveUploadMime } from '../uploads/upload-mime';
 import {
   createStory,
   deletePost,
@@ -212,7 +214,23 @@ export function FeedExperience({
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file || storyUploading || storyQuota.activeCount >= storyQuota.maxActive) return;
-    if (file.type.startsWith('video/')) {
+    // Android galerisi boş veya `image/jpg` bir tür gönderebilir; video mu
+    // görsel mi olduğu dosyanın kendisinden çözümlenir.
+    const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+    const mimeType = resolveUploadMime(file, head);
+    const isVideo = mimeType !== null && mimeType.startsWith('video/');
+    let limit: number | null = null;
+    try {
+      const policy = await getUploadPolicy();
+      limit = isVideo ? policy.videoMaxBytes : policy.imageMaxBytes;
+    } catch {
+      limit = null;
+    }
+    if (limit !== null && file.size > limit) {
+      setStoryError(messages.feed.fileTooLarge.replace('{size}', formatUploadSize(limit, locale)));
+      return;
+    }
+    if (isVideo) {
       const duration = await readPickedVideoDuration(file);
       if (duration !== null && duration > STORY_VIDEO_MAX_SECONDS) {
         setStoryError(messages.feed.storyVideoTooLong);
@@ -229,9 +247,12 @@ export function FeedExperience({
     setStoryUploading(true);
     setStoryError(null);
     try {
-      const picked = file.type.startsWith('video/')
-        ? (await compressVideoForUpload(file, STORY_VIDEO_MAX_SECONDS)).file
-        : file;
+      const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+      const mimeType = resolveUploadMime(file, head);
+      const picked =
+        mimeType !== null && mimeType.startsWith('video/')
+          ? (await compressVideoForUpload(file, STORY_VIDEO_MAX_SECONDS)).file
+          : file;
       const upload = await uploadStoryMedia(picked);
       await createStory(upload.mediaToken, text);
       setStoryDraft(null);

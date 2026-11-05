@@ -61,12 +61,14 @@ export async function getUploadPolicy(): Promise<UploadPolicyResponse> {
 
 export function uploadByteLimit(kind: UploadKind, policy: UploadPolicyResponse): number {
   if (kind === 'document') return policy.documentMaxBytes;
+  if (kind === 'story') return policy.videoMaxBytes;
   return Math.min(policy.imageMaxBytes, serviceLimits[kind] ?? policy.imageMaxBytes);
 }
 
 const copy = {
   tr: {
-    formats: 'JPEG, PNG veya WebP.',
+    formats:
+      'JPEG, PNG, WebP veya HEIC. Hangi formatta olursa olsun görsel otomatik olarak küçültülür.',
     documents: 'PDF, JPEG veya PNG.',
     maximum: 'Dosya başına en fazla {size}.',
     loading: 'Dosya boyutu sınırı yükleniyor…',
@@ -82,9 +84,12 @@ const copy = {
     resize: 'Oranı korunarak en fazla {size} piksele küçültülür ve WebP olarak kaydedilir.',
     ad: 'Merkezden kırpılarak masaüstünde 640 × 360, mobilde 1080 × 608 piksel olarak kaydedilir.',
     document: 'Belgenin tüm köşeleri ve yazıları okunur olmalıdır.',
+    optimize: 'Yükleme sırasında otomatik olarak küçültülür ve sıkıştırılır.',
+    videoFormats: 'MP4, MOV veya FLV.',
+    videoOptimize: 'Yükleme sırasında otomatik olarak küçültülür ve sıkıştırılır.',
   },
   en: {
-    formats: 'JPEG, PNG or WebP.',
+    formats: 'JPEG, PNG, WebP or HEIC. Images are downsized automatically whatever the format.',
     documents: 'PDF, JPEG or PNG.',
     maximum: 'Up to {size} per file.',
     loading: 'Loading the file size limit…',
@@ -100,9 +105,13 @@ const copy = {
     resize: 'Resized proportionally to fit within {size} pixels and saved as WebP.',
     ad: 'Cropped from the center and saved at 640 × 360 pixels for desktop and 1080 × 608 for mobile.',
     document: 'All document corners and text should be clearly readable.',
+    optimize: 'Downsized and compressed automatically while uploading.',
+    videoFormats: 'MP4, MOV or FLV.',
+    videoOptimize: 'Downsized and compressed automatically while uploading.',
   },
   de: {
-    formats: 'JPEG, PNG oder WebP.',
+    formats:
+      'JPEG, PNG, WebP oder HEIC. Bilder werden unabhängig vom Format automatisch verkleinert.',
     documents: 'PDF, JPEG oder PNG.',
     maximum: 'Höchstens {size} pro Datei.',
     loading: 'Dateigrößenlimit wird geladen…',
@@ -118,6 +127,9 @@ const copy = {
     resize: 'Proportional auf höchstens {size} Pixel verkleinert und als WebP gespeichert.',
     ad: 'Mittig zugeschnitten und als 640 × 360 Pixel für Desktop sowie 1080 × 608 für Mobilgeräte gespeichert.',
     document: 'Alle Ecken und Texte des Dokuments müssen gut lesbar sein.',
+    optimize: 'Beim Hochladen automatisch verkleinert und komprimiert.',
+    videoFormats: 'MP4, MOV oder FLV.',
+    videoOptimize: 'Beim Hochladen automatisch verkleinert und komprimiert.',
   },
 } as const;
 
@@ -142,16 +154,19 @@ export function formatUploadSize(bytes: number, locale: Locale): string {
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(bytes / divisor)} ${unit}`;
 }
 
-export function UploadGuidance(_props: {
+/**
+ * Upload rules shown next to a picker. The byte limit comes from the API so the
+ * number can never drift from what the server actually accepts.
+ */
+export function UploadGuidance(props: {
   kind: UploadKind;
   locale?: Locale;
   id?: string;
   mode?: 'static' | 'disclosure';
 }) {
-  return null;
+  return <LegacyUploadGuidance {...props} mode={props.mode ?? 'static'} />;
 }
 
-/** @deprecated Kept only as a reference for the removed upload-rules UI. */
 export function LegacyUploadGuidance({
   kind,
   locale = 'tr',
@@ -183,10 +198,14 @@ export function LegacyUploadGuidance({
   }, [attempt]);
   const t = copy[locale];
   const size = (text: string, value: string | number) => text.replace('{size}', String(value));
-  const details: string[] = [kind === 'document' ? t.documents : t.formats];
+  const isVideoKind = kind === 'story';
+  const details: string[] = [
+    kind === 'document' ? t.documents : isVideoKind ? t.videoFormats : t.formats,
+  ];
   if (policy)
     details.push(size(t.maximum, formatUploadSize(uploadByteLimit(kind, policy), locale)));
   else details.push(failed ? t.unavailable : t.loading);
+  details.push(isVideoKind ? t.videoOptimize : t.optimize);
   const recommended = recommendations[kind];
   if (recommended) details.push(size(t.recommendation, recommended));
   if (kind === 'campaign' || kind === 'ad') {
