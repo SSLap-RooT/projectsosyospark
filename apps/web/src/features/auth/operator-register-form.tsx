@@ -18,6 +18,7 @@ import { authPath } from '../auth/routes';
 import { mapAuthError, mapAuthFieldError } from '../auth/auth-errors';
 import type { Locale, Messages } from '../locale';
 import { phoneCopy } from './phone-copy';
+import { TurnstileWidget } from './turnstile-widget';
 
 const copy = {
   tr: {
@@ -105,6 +106,10 @@ export function OperatorRegisterForm({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
+  // Anahtar tanımlı değilse widget basılmaz ve jeton gönderilmez.
+  const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
 
   useEffect(() => {
     let active = true;
@@ -183,6 +188,7 @@ export function OperatorRegisterForm({
         termsAccepted: true,
         privacyAccepted: true,
         locale,
+        ...(captchaToken ? { captchaToken } : {}),
       });
       const pendingUrl = new URL(authPath(locale, 'emailVerification'), window.location.origin);
       pendingUrl.searchParams.set('email', email.trim());
@@ -204,6 +210,9 @@ export function OperatorRegisterForm({
       } else {
         setGeneralError(m.errorGeneric);
       }
+      // Turnstile jetonları tek kullanımlıktır; her denemeden sonra yenile.
+      setCaptchaToken(null);
+      setCaptchaReset((value) => value + 1);
       setLoading(false);
     }
   }
@@ -328,6 +337,15 @@ export function OperatorRegisterForm({
         disabled={loading}
       />
 
+      {turnstileSiteKey ? (
+        <TurnstileWidget
+          siteKey={turnstileSiteKey}
+          locale={locale}
+          resetSignal={captchaReset}
+          onToken={setCaptchaToken}
+          onExpire={() => setCaptchaToken(null)}
+        />
+      ) : null}
       <div className="auth-form__actions">
         <Button type="submit" loading={loading} disabled={loading}>
           {m.registerSubmit}

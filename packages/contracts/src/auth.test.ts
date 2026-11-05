@@ -18,7 +18,7 @@ import {
 describe('auth contracts', () => {
   it('accepts a valid register payload', () => {
     const parsed = registerRequestSchema.parse({
-      email: 'ada@example.com',
+      email: 'ada@gmail.com',
       phone: '+905551112233',
       password: 'ValidPass12',
       username: 'ada_lovelace',
@@ -29,12 +29,12 @@ describe('auth contracts', () => {
       termsAccepted: true,
       privacyAccepted: true,
     });
-    expect(parsed.email).toBe('ada@example.com');
+    expect(parsed.email).toBe('ada@gmail.com');
   });
 
   it('treats register locale as optional and rejects unknown locales', () => {
     const base = {
-      email: 'ada@example.com',
+      email: 'ada@gmail.com',
       phone: '+905551112233',
       password: 'ValidPass12',
       username: 'ada_lovelace',
@@ -52,7 +52,7 @@ describe('auth contracts', () => {
 
   it('accepts business and institution register payloads without personal owner fields', () => {
     const business = registerBusinessRequestSchema.parse({
-      email: 'cafe@example.com',
+      email: 'cafe@corelap.com',
       phone: '+905551112233',
       password: 'ValidPass12',
       legalName: 'Kahve Dünyası',
@@ -65,7 +65,7 @@ describe('auth contracts', () => {
     expect(business.legalName).toBe('Kahve Dünyası');
     expect(
       registerInstitutionRequestSchema.parse({
-        email: 'belediye@example.com',
+        email: 'belediye@hotmail.com',
         password: 'ValidPass12',
         legalName: 'Muratpaşa Belediyesi',
         addressText: 'Belediye Caddesi 1',

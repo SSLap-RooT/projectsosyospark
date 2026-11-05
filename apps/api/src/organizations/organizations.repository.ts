@@ -11,6 +11,7 @@ import type { ViewerScope } from '../locations/viewer-scope.js';
 import { DATABASE_CLIENT } from '../tokens.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { canAdminModerateOrganization } from './organization-policy.js';
+import { auditScopeColumns } from '../common/audit-scope.js';
 
 export interface OrganizationProfileRow {
   id: string;
@@ -183,6 +184,25 @@ export class OrganizationsRepository {
           where id = ${organization.owner_user_id} and account_kind = 'member'
         `;
       }
+      // Onay/ret/askıya alma kararı denetim kaydına yazılır: "işletme benim onayım
+      // olmadan nasıl aktifleşti" sorusunun cevabı her zaman tek bir aktör ve
+      // tek bir karar olmalıdır. Kapsam kolonları aktörün rolünden materyalize edilir.
+      await sql`
+        insert into admin_audit_events (
+          actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id
+        ) values (
+          ${scope.userId}, ${`organization.${toStatus}`}, 'organization', ${publicId},
+          ${JSON.stringify({
+            legalName: organization.legal_name,
+            type: organization.type,
+            from: organization.status,
+            to: toStatus,
+            reason,
+            ownerUserId: organization.owner_user_id,
+          })}::jsonb,
+          ${auditScopeColumns(sql, scope.userId)}
+        )
+      `;
       const managers = await sql<{ user_id: string }[]>`
         select user_id from organization_memberships where organization_id = ${organization.id}
           and status = 'active' and role in ('owner', 'admin')
