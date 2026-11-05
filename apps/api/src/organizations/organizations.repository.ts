@@ -173,10 +173,21 @@ export class OrganizationsRepository {
           approved_by_user_id = case when ${toStatus} = 'active' then ${scope.userId}::uuid else approved_by_user_id end,
           updated_at = now() where organization_id = ${organization.id}
       `;
+      // Onay, kuruluşu yöneten sahibi operatör hesabına yükseltir; böylece
+      // üyelik üzerinden başvuran kişi de işletme hesabı sahibiyle aynı panele düşer.
+      // Askıya alma/kapatmada tür korunur: kullanıcı geri üyeliğe düşürülmez.
+      const accountKind = organization.type === 'business' ? 'business' : 'institution';
+      if (toStatus === 'active') {
+        await sql`
+          update users set account_kind = ${accountKind}::account_kind, updated_at = now()
+          where id = ${organization.owner_user_id} and account_kind = 'member'
+        `;
+      }
       const managers = await sql<{ user_id: string }[]>`
         select user_id from organization_memberships where organization_id = ${organization.id}
           and status = 'active' and role in ('owner', 'admin')
       `;
+      const panelRoot = accountKind === 'business' ? '/isletme-paneli' : '/kurum-paneli';
       return this.notifications.createDecisionInTransaction(sql, {
         recipientUserIds: [
           organization.owner_user_id,
@@ -189,7 +200,7 @@ export class OrganizationsRepository {
         decision: toStatus,
         reason,
         title: organization.legal_name,
-        targetPath: `/kuruluslarim/${publicId}/yonet`,
+        targetPath: `${panelRoot}`,
         dedupeKey: `organization-review:${publicId}:${toStatus}:${crypto.randomUUID()}`,
       });
     });

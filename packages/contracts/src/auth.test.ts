@@ -108,6 +108,30 @@ describe('auth contracts', () => {
     }
   });
 
+  it.each([
+    'root',
+    'ROOT',
+    'superadmin',
+    'sysadmin',
+    'admin1',
+    'admin_2',
+    'admin.root',
+    'admın',
+    'YÖNETİCİ1',
+    'moderator_9',
+    'destek2',
+    'support-3',
+    'sosyospark',
+    'sosyospark1',
+  ])('rejects the reserved root or stem variant %j', (username) => {
+    expect(isReservedUsername(username)).toBe(true);
+    const result = usernameSchema.safeParse(username);
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues.some((issue) => issue.message === 'USERNAME_RESERVED')).toBe(true);
+    }
+  });
+
   it.each(['admincan', 'moderatorum', 'supporter', 'normal_user'])(
     'allows the non-reserved username %j',
     (username) => {
