@@ -77,9 +77,67 @@ export const RESERVED_USERNAMES = [
   'support',
   'official',
   'resmi',
+  'root',
+  'superadmin',
+  'superuser',
+  'sysadmin',
+  'webmaster',
+  'editor',
+  'editör',
+  'operator',
+  'operatör',
+  'yetkili',
+  'yonetim',
+  'yönetim',
+  'kurucu',
+  'founder',
+  'owner',
+  'sahip',
+  'hesap',
+  'account',
+  'kullanici',
+  'kullanıcı',
+  'user',
+  'profil',
+  'profile',
+  'ekip',
+  'team',
+  'info',
+  'bilgi',
+  'iletisim',
+  'iletişim',
+  'contact',
+  'sosyospark',
+  'spark',
+  'bot',
+  'guest',
+  'misafir',
 ] as const;
 
 const reservedUsernameSet = new Set<string>(RESERVED_USERNAMES);
+
+/**
+ * Rezerve kökler: kendileri ve rakam/nokta/alt çizgi/tire ekiyle türeyen
+ * biçimleri (`admin1`, `admin_2`, `admin.root`) reddedilir.
+ */
+export const RESERVED_USERNAME_STEMS = [
+  'admin',
+  'administrator',
+  'yonetici',
+  'moderator',
+  'mod',
+  'superadmin',
+  'sysadmin',
+  'root',
+  'sosyospark',
+  'destek',
+  'support',
+] as const;
+
+const reservedStemPattern = new RegExp(
+  `^(?:${RESERVED_USERNAME_STEMS.join('|')})(?:\\d+|[._-][a-z0-9]+)?$`,
+  'u',
+);
 
 export function normalizeUsernameForReservedCheck(username: string): string {
   return username
@@ -95,7 +153,8 @@ export function normalizeUsernameForReservedCheck(username: string): string {
 }
 
 export function isReservedUsername(username: string): boolean {
-  return reservedUsernameSet.has(normalizeUsernameForReservedCheck(username));
+  const normalized = normalizeUsernameForReservedCheck(username);
+  return reservedUsernameSet.has(normalized) || reservedStemPattern.test(normalized);
 }
 
 export const usernameSchema = z

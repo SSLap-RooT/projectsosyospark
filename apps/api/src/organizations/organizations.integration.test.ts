@@ -629,6 +629,62 @@ describe('API organizations integration technical acceptance', () => {
     ]);
   });
 
+  it('promotes the member owner to the operator account kind on approval', async () => {
+    const owner = await signedInAt('promoteowner');
+    const admin = await signedInAt('promoteadm');
+    await makePlatformRole({ userId: admin.userId, role: 'super_admin' });
+
+    // Başvurudan önce hesap üyedir ve yönetilen kuruluşu yoktur.
+    const before = await owner.agent.get('/api/v1/auth/session').set('Origin', ORIGIN);
+    expect(before.body.user.accountKind).toBe('member');
+    expect(before.body.user.managedOrganization).toBeNull();
+
+    const org = await createOrganization(owner);
+    const doc = await uploadDocument(owner, org.publicId);
+    await submit(owner, org.publicId);
+    await acceptDocument(admin, doc.publicId);
+
+    // Askıya alma türü korumalı: onay öncesi hâlâ üye.
+    const pending = await owner.agent.get('/api/v1/auth/session').set('Origin', ORIGIN);
+    expect(pending.body.user.accountKind).toBe('member');
+
+    await approveOrganization(admin, org.publicId);
+
+    // Onay, sahibi işletme hesabına yükseltir ve oturum yönetilen kuruluşu taşır;
+    // böylece üye, işletme hesabı sahibiyle aynı panele düşer.
+    const after = await owner.agent.get('/api/v1/auth/session').set('Origin', ORIGIN);
+    expect(after.status).toBe(200);
+    expect(after.body.user.accountKind).toBe('business');
+    expect(after.body.user.managedOrganization?.publicId).toBe(org.publicId);
+    expect(after.body.user.managedOrganization?.status).toBe('active');
+
+    // Askıya alma türü geri düşürmez.
+    const suspended = await admin.agent
+      .post(`/api/v1/admin/organizations/${org.publicId}/suspend`)
+      .set('Origin', ORIGIN)
+      .send({ reason: 'policy' });
+    expect(suspended.status).toBe(201);
+    const afterSuspend = await owner.agent.get('/api/v1/auth/session').set('Origin', ORIGIN);
+    expect(afterSuspend.body.user.accountKind).toBe('business');
+  });
+
+  it('maps a municipality owner onto the institution account kind on approval', async () => {
+    const owner = await signedInAt('promotemuni');
+    const admin = await signedInAt('promotemuniadm');
+    await makePlatformRole({ userId: admin.userId, role: 'super_admin' });
+
+    const org = await createOrganization(owner, { type: 'municipality' });
+    const doc = await uploadDocument(owner, org.publicId, 'official_authorization');
+    await submit(owner, org.publicId);
+    await acceptDocument(admin, doc.publicId);
+    await approveOrganization(admin, org.publicId);
+
+    // Belediye türü hesap türünde kurum karşılığına eşlenir; paneli kurum panelidir.
+    const after = await owner.agent.get('/api/v1/auth/session').set('Origin', ORIGIN);
+    expect(after.body.user.accountKind).toBe('institution');
+    expect(after.body.user.managedOrganization?.type).toBe('municipality');
+  });
+
   it('19-30. enforces platform admin scope and rejects scope/body bypass', async () => {
     const provinceAdmin = await signedInAt('provinceadmin');
     const districtAdmin = await signedInAt('districtadmin');
@@ -1644,7 +1700,8 @@ describe('API organizations integration technical acceptance', () => {
         ).status,
       ).toBe(404);
     }
-    const unrelated = await createActiveOrganization(owner, admin);
+    // Onay sahibi işletme hesabına yükselttiği için ikinci kuruluş ayrı sahiple açılır.
+    const unrelated = await createActiveOrganization(await signedInAt('remoteother'), admin);
     const unrelatedRoot = `/api/v1/organizations/${unrelated.publicId}`;
     for (const path of [
       `${unrelatedRoot}/posts/${postId}/media/${post.body.post.media[0].id}`,
