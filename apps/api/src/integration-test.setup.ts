@@ -8,6 +8,10 @@
  * kullanıcı ve ~100 kuruluş ekledi). Testler artık ya açıkça tek kullanımlık
  * bir veritabanına ya da `TEST_DATABASE_URL` ile verilen ayrı bir veritabanına
  * bağlanır; canlı adı görürse hiç başlamaz.
+ *
+ * Önemli: `TEST_DATABASE_URL` yalnızca "tanımlı mı" diye kontrol edilmez,
+ * bağlantı gerçekten o veritabanına yönlendirilir. Aksi hâlde değişkenin boş
+ * yere durması testi yine canlıya yazdırıyordu.
  */
 const INTEGRATION_ORIGIN = 'http://127.0.0.1:3000';
 
@@ -26,24 +30,48 @@ const PRODUCTION_DATABASE_NAMES = new Set(['sosyospark', 'sosyospark_production'
 const disposableServices =
   (process.env.CI_DISPOSABLE_SERVICES ?? '').trim().toLowerCase() === 'true';
 
-const databaseName = (process.env.POSTGRES_DB ?? '').trim().toLowerCase();
-const explicitTestDatabaseUrl = Boolean((process.env.TEST_DATABASE_URL ?? '').trim());
-
-if (
-  !disposableServices &&
-  !explicitTestDatabaseUrl &&
-  PRODUCTION_DATABASE_NAMES.has(databaseName)
-) {
-  throw new Error(
-    [
-      'Refusing to run integration tests against a production database.',
-      `POSTGRES_DB is "${databaseName}".`,
-      'Point POSTGRES_DB at a disposable test database (for example sosyospark_test)',
-      'or set TEST_DATABASE_URL, before running the integration suite.',
-    ].join(' '),
-  );
+function databaseNameFromUrl(url: string): string {
+  try {
+    return decodeURIComponent(new URL(url).pathname.replace(/^\//, '')).toLowerCase();
+  } catch {
+    throw new Error(`TEST_DATABASE_URL is not a valid URL: "${url}".`);
+  }
 }
 
-if (!databaseName) {
-  throw new Error('POSTGRES_DB is not set; integration tests need a disposable database.');
+const explicitTestDatabaseUrl = (process.env.TEST_DATABASE_URL ?? '').trim();
+
+if (explicitTestDatabaseUrl) {
+  const testDatabaseName = databaseNameFromUrl(explicitTestDatabaseUrl);
+
+  if (!disposableServices && PRODUCTION_DATABASE_NAMES.has(testDatabaseName)) {
+    throw new Error(
+      [
+        'Refusing to run integration tests against a production database.',
+        `TEST_DATABASE_URL points at "${testDatabaseName}".`,
+        'Point TEST_DATABASE_URL at a disposable test database (for example sosyospark_test).',
+      ].join(' '),
+    );
+  }
+
+  // Bağlantıyı gerçekten yönlendir: uygulama `DATABASE_URL` varsa onu kullanır,
+  // ayrıca `POSTGRES_DB` okuyan yerler için adı da güncelle.
+  process.env.DATABASE_URL = explicitTestDatabaseUrl;
+  process.env.POSTGRES_DB = testDatabaseName;
+} else if (!disposableServices) {
+  const databaseName = (process.env.POSTGRES_DB ?? '').trim().toLowerCase();
+
+  if (PRODUCTION_DATABASE_NAMES.has(databaseName)) {
+    throw new Error(
+      [
+        'Refusing to run integration tests against a production database.',
+        `POSTGRES_DB is "${databaseName}".`,
+        'Point POSTGRES_DB at a disposable test database (for example sosyospark_test)',
+        'or set TEST_DATABASE_URL, before running the integration suite.',
+      ].join(' '),
+    );
+  }
+
+  if (!databaseName) {
+    throw new Error('POSTGRES_DB is not set; integration tests need a disposable database.');
+  }
 }
