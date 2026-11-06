@@ -32,10 +32,16 @@ describe('resolveClientIp', () => {
 
   it('spoofed CF-Connecting-IP cannot vary the rate-limit key', () => {
     const first = resolveClientIp(
-      requestWith({ 'cf-connecting-ip': '203.0.113.1', 'x-real-ip': '188.132.198.109' }, '127.0.0.1'),
+      requestWith(
+        { 'cf-connecting-ip': '203.0.113.1', 'x-real-ip': '188.132.198.109' },
+        '127.0.0.1',
+      ),
     );
     const second = resolveClientIp(
-      requestWith({ 'cf-connecting-ip': '203.0.113.2', 'x-real-ip': '188.132.198.109' }, '127.0.0.1'),
+      requestWith(
+        { 'cf-connecting-ip': '203.0.113.2', 'x-real-ip': '188.132.198.109' },
+        '127.0.0.1',
+      ),
     );
     expect(first).toBe(second);
     expect(first).toBe('188.132.198.109');

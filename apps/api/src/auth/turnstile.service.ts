@@ -90,7 +90,9 @@ export class TurnstileService {
     if (expectedHostnames.length > 0) {
       const hostname = typeof outcome.hostname === 'string' ? outcome.hostname.trim() : '';
       const normalized = hostname.toLowerCase();
-      const matches = expectedHostnames.some((candidate) => constantTimeEqual(normalized, candidate));
+      const matches = expectedHostnames.some((candidate) =>
+        constantTimeEqual(normalized, candidate),
+      );
       if (!matches) {
         throw new AuthHttpException('CAPTCHA_FAILED', HttpStatus.BAD_REQUEST, 'Captcha failed');
       }
@@ -133,7 +135,9 @@ function expectedOriginHostnames(appOrigin: string | undefined): string[] {
     if (hostname === 'localhost' || /^\d+\.\d+\.\d+\.\d+$/.test(hostname)) {
       return [hostname];
     }
-    return hostname.startsWith('www.') ? [hostname, hostname.slice(4)] : [hostname, `www.${hostname}`];
+    return hostname.startsWith('www.')
+      ? [hostname, hostname.slice(4)]
+      : [hostname, `www.${hostname}`];
   } catch {
     return [];
   }

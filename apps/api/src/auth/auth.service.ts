@@ -288,7 +288,11 @@ export class AuthService {
     context: RegisterContext;
   }): Promise<{ verificationRequired: true }> {
     await this.rateLimits.assertRegisterIp(params.context.ip);
-    await this.turnstile.assertToken(params.context.captchaToken, params.context.ip, TURNSTILE_ACTION);
+    await this.turnstile.assertToken(
+      params.context.captchaToken,
+      params.context.ip,
+      TURNSTILE_ACTION,
+    );
 
     const policy = validatePasswordPolicy(params.password);
     if (!policy.ok) {

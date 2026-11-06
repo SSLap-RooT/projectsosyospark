@@ -96,7 +96,9 @@ export const notificationPreferencesResponseSchema = z.object({
   preferences: notificationPreferencesSchema,
 });
 
-export const updateNotificationPreferencesRequestSchema = partialObject(notificationPreferencesSchema);
+export const updateNotificationPreferencesRequestSchema = partialObject(
+  notificationPreferencesSchema,
+);
 
 export const notificationOkResponseSchema = z.object({
   ok: z.literal(true),

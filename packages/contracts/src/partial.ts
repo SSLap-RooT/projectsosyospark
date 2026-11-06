@@ -24,7 +24,9 @@ import { z } from 'zod';
 type StripDefault<T> = T extends z.ZodDefault<infer Inner> ? Inner : T;
 
 /** Şema şeklini, varsayılanlarından arındırılmış ve isteğe bağlı hâle getirilmiş olarak döndürür. */
-export function partialShape<T extends z.ZodRawShape>(shape: T): {
+export function partialShape<T extends z.ZodRawShape>(
+  shape: T,
+): {
   [K in keyof T]: z.ZodOptional<StripDefault<T[K]>>;
 } {
   const next: Record<string, z.ZodTypeAny> = {};
