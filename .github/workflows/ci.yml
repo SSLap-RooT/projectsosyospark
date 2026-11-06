@@ -53,3 +53,15 @@ jobs:
 
       - name: Local and CI portable release-ready contract
         run: pnpm release:ready
+
+      # The gate prints only a redacted log tail on failure, and later suites push
+      # the failing step out of it. Preserve the runner-owned report so a red run
+      # is diagnosable without re-running the whole gate.
+      - name: Upload release-ready report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-ready-report
+          path: /tmp/sosyospark-release-ready-report-*/**
+          retention-days: 3
+          if-no-files-found: warn
