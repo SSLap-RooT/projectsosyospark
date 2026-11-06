@@ -872,7 +872,14 @@ export class ShowcaseService {
     return { ok: true };
   }
 
-  async getImageObject(publicId: string, imageId: string) {
+  /**
+   * Görsel baytlarını döndürür. Erişim kuralları `getItemDetail` ile
+   * **birebir aynı** olmalıdır: aksi hâlde görsel, detay ucunun gizlediği bir
+   * ilanı (taslak/arşiv/premium süresi dolmuş/engellenmiş) sızdırır
+   * (denetim BULGU-R2-02). Bu yüzden görünürlük kararı `assertImageVisible`
+   * içinde tek yerde tutulur.
+   */
+  async getImageObject(scope: ViewerScope, publicId: string, imageId: string) {
     const [row] = await this.database.sql<
       { image_key: string; status: string; owner_user_id: string }[]
     >`
@@ -883,11 +890,48 @@ export class ShowcaseService {
       limit 1
     `;
 
-    if (!row || row.status === 'removed') {
+    if (!row) {
       throw showcaseError('SHOWCASE_IMAGE_NOT_FOUND', HttpStatus.NOT_FOUND);
     }
 
+    await this.assertImageVisible(scope, row);
+
     return this.storage.getObject(row.image_key);
+  }
+
+  /**
+   * `getItemDetail`'in uyguladığı görünürlük kuralının görsel yolu için
+   * ayrıştırılmış hâli: sahibi her zaman görür; başkaları yalnızca `active`
+   * ilanları, premium erişimi sürmekteyse ve iki taraf arasında engel yoksa.
+   */
+  private async assertImageVisible(
+    scope: ViewerScope,
+    row: { status: string; owner_user_id: string },
+  ): Promise<void> {
+    if (row.status === 'removed') {
+      throw showcaseError('SHOWCASE_IMAGE_NOT_FOUND', HttpStatus.NOT_FOUND);
+    }
+
+    if (row.owner_user_id === scope.userId) return;
+
+    if (row.status !== 'active') {
+      throw showcaseError('SHOWCASE_IMAGE_NOT_FOUND', HttpStatus.NOT_FOUND);
+    }
+
+    const ownerAccessState = await this.premium.getShowcaseAccessState(row.owner_user_id);
+    if (ownerAccessState === 'expired') {
+      throw showcaseError('SHOWCASE_IMAGE_NOT_FOUND', HttpStatus.NOT_FOUND);
+    }
+
+    const [block] = await this.database.sql<{ blocker_user_id: string }[]>`
+      select blocker_user_id from user_blocks
+      where (blocker_user_id = ${scope.userId} and blocked_user_id = ${row.owner_user_id})
+         or (blocker_user_id = ${row.owner_user_id} and blocked_user_id = ${scope.userId})
+      limit 1
+    `;
+    if (block) {
+      throw showcaseError('SHOWCASE_IMAGE_NOT_FOUND', HttpStatus.NOT_FOUND);
+    }
   }
 
   async archiveExpiredItems(): Promise<number> {

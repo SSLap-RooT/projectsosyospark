@@ -297,11 +297,12 @@ export class ProfileController {
   @Get('avatar/:userId')
   @UseGuards(SessionGuard)
   async avatar(
+    @CurrentAuth() auth: { user: { id: string } },
     @Param('userId') userId: string,
     @Res({ passthrough: true }) res: Response,
   ): Promise<StreamableFile> {
     setNoStore(res);
-    const result = await this.auth.getAvatar(userId);
+    const result = await this.auth.getAvatar(auth.user.id, userId);
     res.setHeader('Content-Type', result.contentType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     return result.file;
@@ -323,11 +324,12 @@ export class ProfileController {
   @Get('cover/:userId')
   @UseGuards(SessionGuard)
   async cover(
+    @CurrentAuth() auth: { user: { id: string } },
     @Param('userId') userId: string,
     @Res({ passthrough: true }) res: Response,
   ): Promise<StreamableFile> {
     setNoStore(res);
-    const result = await this.auth.getCover(userId);
+    const result = await this.auth.getCover(auth.user.id, userId);
     res.setHeader('Content-Type', result.contentType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     return result.file;

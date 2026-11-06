@@ -12,13 +12,38 @@ function requestWith(headers: Record<string, string>, ip?: string): Request {
 }
 
 describe('resolveClientIp', () => {
-  it('prefers the Cloudflare edge header, which the edge overwrites', () => {
-    const req = requestWith({
-      'cf-connecting-ip': '198.51.100.7',
-      'x-real-ip': '10.0.0.1',
-      'x-forwarded-for': '1.2.3.4, 198.51.100.7',
-    });
-    expect(resolveClientIp(req)).toBe('198.51.100.7');
+  it('uses X-Real-IP, which nginx overwrites with the real peer address', () => {
+    const req = requestWith(
+      { 'x-real-ip': '198.51.100.9', 'x-forwarded-for': '1.2.3.4' },
+      '127.0.0.1',
+    );
+    expect(resolveClientIp(req)).toBe('198.51.100.9');
+  });
+
+  it('IGNORES a spoofed CF-Connecting-IP on the direct-to-origin path', () => {
+    // BULGU-R2-01: doğrudan 443'e bağlanan saldırgan bu başlığı serbestçe
+    // yazar. nginx onu ezmediği için asla güvenilmemelidir.
+    const req = requestWith(
+      { 'cf-connecting-ip': '203.0.113.77', 'x-real-ip': '188.132.198.109' },
+      '127.0.0.1',
+    );
+    expect(resolveClientIp(req)).toBe('188.132.198.109');
+  });
+
+  it('spoofed CF-Connecting-IP cannot vary the rate-limit key', () => {
+    const first = resolveClientIp(
+      requestWith({ 'cf-connecting-ip': '203.0.113.1', 'x-real-ip': '188.132.198.109' }, '127.0.0.1'),
+    );
+    const second = resolveClientIp(
+      requestWith({ 'cf-connecting-ip': '203.0.113.2', 'x-real-ip': '188.132.198.109' }, '127.0.0.1'),
+    );
+    expect(first).toBe(second);
+    expect(first).toBe('188.132.198.109');
+  });
+
+  it('never trusts CF-Connecting-IP even without X-Real-IP', () => {
+    const req = requestWith({ 'cf-connecting-ip': '203.0.113.77' }, '127.0.0.1');
+    expect(resolveClientIp(req)).toBe('127.0.0.1');
   });
 
   it('ignores a spoofed X-Forwarded-For when no trusted header is present', () => {
@@ -27,17 +52,16 @@ describe('resolveClientIp', () => {
     expect(resolveClientIp(req)).toBe('127.0.0.1');
   });
 
-  it('falls back to X-Real-IP before req.ip', () => {
-    const req = requestWith({ 'x-real-ip': '198.51.100.9' }, '127.0.0.1');
-    expect(resolveClientIp(req)).toBe('198.51.100.9');
-  });
-
   it('returns undefined when nothing usable is available', () => {
     expect(resolveClientIp(requestWith({}))).toBeUndefined();
   });
 
   it('normalizeIp takes the first element of a chain and trims it', () => {
     expect(__testing.normalizeIp(' 2001:db8::1 , 10.0.0.1')).toBe('2001:db8::1');
+  });
+
+  it('normalizeIp unwraps ::ffff: mapped addresses so keys stay stable', () => {
+    expect(__testing.normalizeIp('::ffff:203.0.113.5')).toBe('203.0.113.5');
   });
 
   it('normalizeIp rejects empty, oversized and malformed values', () => {
@@ -50,10 +74,10 @@ describe('resolveClientIp', () => {
 
   it('different spoofed XFF values cannot change the resolved key', () => {
     const first = resolveClientIp(
-      requestWith({ 'cf-connecting-ip': '198.51.100.7', 'x-forwarded-for': '203.0.113.1' }),
+      requestWith({ 'x-real-ip': '198.51.100.7', 'x-forwarded-for': '203.0.113.1' }),
     );
     const second = resolveClientIp(
-      requestWith({ 'cf-connecting-ip': '198.51.100.7', 'x-forwarded-for': '203.0.113.2' }),
+      requestWith({ 'x-real-ip': '198.51.100.7', 'x-forwarded-for': '203.0.113.2' }),
     );
     expect(first).toBe(second);
   });
