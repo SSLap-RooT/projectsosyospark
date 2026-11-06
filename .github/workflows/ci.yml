@@ -57,6 +57,16 @@ jobs:
       # The gate prints only a redacted log tail on failure, and later suites push
       # the failing step out of it. Preserve the runner-owned report so a red run
       # is diagnosable without re-running the whole gate.
+      # The gate runs under sudo, so its report directory is root-owned; hand it
+      # to the runner user first or the upload step dies with EACCES.
+      - name: Make release-ready report readable
+        if: failure()
+        run: |
+          for dir in /tmp/sosyospark-release-ready-report-*; do
+            [ -d "$dir" ] || continue
+            sudo chmod -R a+rX "$dir"
+          done
+
       - name: Upload release-ready report
         if: failure()
         uses: actions/upload-artifact@v4
