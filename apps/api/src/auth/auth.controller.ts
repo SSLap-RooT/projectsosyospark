@@ -37,6 +37,7 @@ import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { API_ENV } from '../tokens.js';
 import { AuthHttpException, unauthorized } from './auth.errors.js';
 import { AuthService } from './auth.service.js';
+import { resolveClientIp } from './client-ip.js';
 import { clearSessionCookie, readSessionToken, setSessionCookie } from './cookie.js';
 import { OriginGuard } from './origin.guard.js';
 import {
@@ -337,13 +338,12 @@ const avatarUploadResponseSchema = z.object({
   user: sessionResponseSchema.shape.user,
 });
 
+/**
+ * İstemci IP'si yalnızca güvenilir edge başlıklarından çözülür; ham
+ * `X-Forwarded-For` okunmaz. Ayrıntı ve gerekçe: `./client-ip.ts`.
+ */
 function clientIp(req: Request): string | undefined {
-  const forwarded = req.header('x-forwarded-for');
-  if (forwarded) {
-    const first = forwarded.split(',')[0]?.trim();
-    return first && first.length > 0 ? first : undefined;
-  }
-  return req.ip || undefined;
+  return resolveClientIp(req);
 }
 
 function requestContext(

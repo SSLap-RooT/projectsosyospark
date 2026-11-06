@@ -76,6 +76,13 @@ type RegisterContext = {
   captchaToken?: string;
 };
 
+/**
+ * Turnstile widget'ının üretmesi beklenen eylem adı. Widget `action` alanını
+ * bu değerle gönderdiğinde token yalnızca kayıt akışı için geçerli olur; başka
+ * bir eylem için üretilmiş token reddedilir (denetim BULGU-03).
+ */
+const TURNSTILE_ACTION = 'register';
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -95,7 +102,7 @@ export class AuthService {
     context: RegisterContext,
   ): Promise<{ verificationRequired: true }> {
     await this.rateLimits.assertRegisterIp(context.ip);
-    await this.turnstile.assertToken(context.captchaToken, context.ip);
+    await this.turnstile.assertToken(context.captchaToken, context.ip, TURNSTILE_ACTION);
     assertUsernameAvailable(input.username);
 
     const policy = validatePasswordPolicy(input.password);
@@ -281,7 +288,7 @@ export class AuthService {
     context: RegisterContext;
   }): Promise<{ verificationRequired: true }> {
     await this.rateLimits.assertRegisterIp(params.context.ip);
-    await this.turnstile.assertToken(params.context.captchaToken, params.context.ip);
+    await this.turnstile.assertToken(params.context.captchaToken, params.context.ip, TURNSTILE_ACTION);
 
     const policy = validatePasswordPolicy(params.password);
     if (!policy.ok) {

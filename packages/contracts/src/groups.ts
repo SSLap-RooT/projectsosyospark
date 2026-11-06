@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { partialObject } from './partial.js';
 import { eventStatusSchema } from './events.js';
 import {
   POST_BODY_MAX_LENGTH,
@@ -100,7 +101,8 @@ export const groupsCursorQuerySchema = z.object({
   recommended: z
     .union([z.boolean(), z.literal('true'), z.literal('false')])
     .optional()
-    .transform((value) => (value === undefined ? undefined : value === true || value === 'true')),
+    .transform((value) => (value === undefined ? undefined : value === true || value === 'true'))
+    .optional(),
 });
 
 export const groupMembersQuerySchema = groupsCursorQuerySchema.extend({
@@ -119,7 +121,7 @@ export const createGroupRequestSchema = z
   })
   .strict();
 
-export const updateGroupRequestSchema = createGroupRequestSchema.partial().strict();
+export const updateGroupRequestSchema = partialObject(createGroupRequestSchema).strict();
 
 // Platform management must not move a resource or change its owner/roles.
 export const adminGroupUpdateSchema = updateGroupRequestSchema
@@ -140,7 +142,8 @@ export const adminGroupsQuerySchema = z.object({
   reviewRequired: z
     .union([z.boolean(), z.literal('true'), z.literal('false')])
     .optional()
-    .transform((value) => (value === undefined ? undefined : value === true || value === 'true')),
+    .transform((value) => (value === undefined ? undefined : value === true || value === 'true'))
+    .optional(),
 });
 export const adminGroupRemoveSchema = z
   .object({ reason: z.string().trim().min(1).max(1000) })

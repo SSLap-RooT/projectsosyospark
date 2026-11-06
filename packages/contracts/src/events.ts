@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { partialObject } from './partial.js';
 
 export const EVENT_TITLE_MAX_LENGTH = 160;
 export const EVENT_DESCRIPTION_MAX_LENGTH = 2000;
@@ -301,7 +302,8 @@ export const eventsCursorQuerySchema = z.object({
   recommended: z
     .union([z.boolean(), z.literal('true'), z.literal('false')])
     .optional()
-    .transform((value) => (value === undefined ? undefined : value === true || value === 'true')),
+    .transform((value) => (value === undefined ? undefined : value === true || value === 'true'))
+    .optional(),
   from: z.string().datetime().optional(),
   to: z.string().datetime().optional(),
   joined: z
@@ -309,7 +311,8 @@ export const eventsCursorQuerySchema = z.object({
     .optional()
     .transform((value): boolean | undefined =>
       value === undefined ? undefined : value === true || value === 'true',
-    ),
+    )
+    .optional(),
 });
 
 export const eventDiscoverCalendarQuerySchema = z
@@ -480,14 +483,13 @@ export const createEventRequestSchema = z
     refineEventRequest(value, ctx);
   });
 
-export const updateEventRequestSchema = eventRequestBaseSchema
-  .omit({ organizerType: true, groupSlug: true })
-  .extend({
+export const updateEventRequestSchema = partialObject(
+  eventRequestBaseSchema.omit({ organizerType: true, groupSlug: true }).extend({
     startsAt: z.string().datetime(),
     endsAt: z.string().datetime(),
     registrationDeadline: z.string().datetime(),
-  })
-  .partial()
+  }),
+)
   .strict()
   .superRefine((value, ctx) => {
     if (value.startsAt && value.endsAt && new Date(value.endsAt) <= new Date(value.startsAt)) {
@@ -531,16 +533,16 @@ export const eventDecisionRequestSchema = z
   .strict();
 
 // No ownership, geo, schedule, hosting, payment or verification changes here.
-export const adminEventUpdateSchema = eventRequestBaseSchema
-  .pick({
+export const adminEventUpdateSchema = partialObject(
+  eventRequestBaseSchema.pick({
     title: true,
     description: true,
     categorySlug: true,
     summary: true,
     agendaText: true,
     participantNotes: true,
-  })
-  .partial()
+  }),
+)
   .strict()
   .refine((value) => Object.keys(value).length > 0, 'EMPTY_UPDATE');
 export const adminEventsQuerySchema = z.object({

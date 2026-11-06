@@ -1,3 +1,4 @@
+export * from './partial.js';
 export * from './platform-support.js';
 export * from './auth-discovery.js';
 export * from './upload-policy.js';

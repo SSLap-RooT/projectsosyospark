@@ -350,7 +350,8 @@ export const auditLogQuerySchema = z.object({
   regionalOnly: z
     .union([z.boolean(), z.literal('true'), z.literal('false')])
     .optional()
-    .transform((value) => (value === undefined ? undefined : value === true || value === 'true')),
+    .transform((value) => (value === undefined ? undefined : value === true || value === 'true'))
+    .optional(),
   provinceId: z.string().uuid().optional(),
   districtId: z.string().uuid().optional(),
   q: z.string().trim().max(120).optional(),
@@ -362,7 +363,8 @@ export const auditLogQuerySchema = z.object({
   includeReads: z
     .union([z.boolean(), z.literal('true'), z.literal('false')])
     .optional()
-    .transform((value) => (value === undefined ? undefined : value === true || value === 'true')),
+    .transform((value) => (value === undefined ? undefined : value === true || value === 'true'))
+    .optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 export const adminAuditLogResponseSchema = z.object({
@@ -379,7 +381,7 @@ export const adminAuditLogResponseSchema = z.object({
       action: z.string(),
       targetType: z.string(),
       targetPublicId: z.string().nullable(),
-      metadata: z.record(z.unknown()),
+      metadata: z.record(z.string(), z.unknown()),
       createdAt: z.string().datetime(),
     }),
   ),

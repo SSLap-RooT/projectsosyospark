@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 /**
  * Entegrasyon testleri gerçek bir PostgreSQL'e yazar. Bu dosya, testlerin
  * canlı veritabanına bağlanmasını engeller.
@@ -7,8 +8,24 @@
  */
 const PRODUCTION_DATABASE_NAMES = new Set(['sosyospark', 'sosyospark_production', 'postgres']);
 
+/**
+ * Denetim BULGU-05: `CI_DISPOSABLE_SERVICES` tek başına korumayı devre dışı
+ * bırakmamalı. Üretim sunucusunda bu değişkenin yanlışlıkla (veya bir betik
+ * tarafından) tanımlanması, testleri yeniden canlı veritabanına yazdırırdı —
+ * P0 olayının birebir tekrarı.
+ *
+ * Bu yüzden kaçış yolu artık iki bağımsız koşula bağlı:
+ *   1. `CI_DISPOSABLE_SERVICES=true`
+ *   2. Üretim dağıtım kökünün (`/opt/sosyospark`) bu makinede BULUNMAMASI
+ *
+ * Gerçek CI, izole bir ad alanında çalışır ve orada `/opt/sosyospark` yoktur
+ * (`infrastructure/validation/inside.py` bunu ayrıca doğrular). Üretim
+ * sunucusunda ise dizin vardır; dolayısıyla kaçış yolu orada hiçbir zaman
+ * açılmaz ve üretim veritabanı adı her koşulda reddedilir.
+ */
 const disposableServices =
-  (process.env.CI_DISPOSABLE_SERVICES ?? '').trim().toLowerCase() === 'true';
+  (process.env.CI_DISPOSABLE_SERVICES ?? '').trim().toLowerCase() === 'true' &&
+  !existsSync('/opt/sosyospark');
 
 function databaseNameFromUrl(url: string): string {
   try {

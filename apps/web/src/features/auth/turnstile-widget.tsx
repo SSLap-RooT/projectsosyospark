@@ -2,6 +2,9 @@
 
 import { useEffect, useRef } from 'react';
 
+/** Sunucunun beklediği Turnstile eylem adı (`auth.service.ts` ile aynı). */
+const TURNSTILE_ACTION = 'register';
+
 const SCRIPT_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 const SCRIPT_ID = 'cf-turnstile-script';
 
@@ -10,6 +13,7 @@ type TurnstileApi = {
     container: HTMLElement,
     options: {
       sitekey: string;
+      action?: string;
       theme?: 'light' | 'dark' | 'auto';
       language?: string;
       callback?: (token: string) => void;
@@ -65,6 +69,9 @@ export function TurnstileWidget({
         sitekey: siteKey,
         theme: 'auto',
         language: locale,
+        // Sunucu token'ı hem alan adına hem de bu eyleme bağlar; eşleşmezse
+        // doğrulama reddedilir (denetim BULGU-03).
+        action: TURNSTILE_ACTION,
         callback: (token) => callbacksRef.current.onToken(token),
         'expired-callback': () => callbacksRef.current.onExpire(),
         'error-callback': () => callbacksRef.current.onExpire(),

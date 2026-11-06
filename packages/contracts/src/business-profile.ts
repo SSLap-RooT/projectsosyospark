@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { partialObject } from './partial.js';
 
 export const WEEKDAY_MIN = 1;
 export const WEEKDAY_MAX = 7;
@@ -153,9 +154,9 @@ export const createOrganizationMenuItemRequestSchema = z
   })
   .strict();
 
-export const updateOrganizationMenuItemRequestSchema = createOrganizationMenuItemRequestSchema
-  .partial()
-  .strict();
+export const updateOrganizationMenuItemRequestSchema = partialObject(
+  createOrganizationMenuItemRequestSchema,
+).strict();
 
 export const organizationGalleryImageSchema = z.object({
   publicId: z.string().uuid(),

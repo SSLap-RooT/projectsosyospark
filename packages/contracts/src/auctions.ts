@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { partialObject } from './partial.js';
 import { requiredParticipationCreditsSchema } from './participation.js';
 import { businessServiceTypeSchema } from './business-profile.js';
 import { eventAttendanceModeSchema, eventStatusSchema } from './events.js';
@@ -284,10 +285,9 @@ export const createAuctionRequestSchema = createAuctionRequestBaseSchema.superRe
   },
 );
 
-export const updateAuctionRequestSchema = createAuctionRequestBaseSchema
-  .omit({ eventPublicId: true })
-  .partial()
-  .strict();
+export const updateAuctionRequestSchema = partialObject(
+  createAuctionRequestBaseSchema.omit({ eventPublicId: true }),
+).strict();
 
 export const auctionReasonRequestSchema = z
   .object({
