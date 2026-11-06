@@ -89,7 +89,7 @@ export const authEnvSchema = z.object({
   AUTH_RATE_LIMIT_CHANGE_PASSWORD_WINDOW_SECONDS: z.coerce.number().int().positive().default(900),
   AUTH_RATE_LIMIT_PASSWORD_RESET_IP_MAX: z.coerce.number().int().positive().default(5),
   AUTH_RATE_LIMIT_PASSWORD_RESET_IP_WINDOW_SECONDS: z.coerce.number().int().positive().default(900),
-  /** Cloudflare Turnstile gizli anahtarı. Boşsa captcha doğrulaması atlanır. */
+  /** Cloudflare Turnstile gizli anahtarı. Boşsa captcha doğrulaması atlanır (yalnızca geliştirme). */
   TURNSTILE_SECRET_KEY: z.string().trim().optional(),
   TERMS_DOCUMENT_VERSION: nonEmpty.default('1.0.0'),
   PRIVACY_DOCUMENT_VERSION: nonEmpty.default('1.0.0'),
@@ -194,6 +194,16 @@ export const apiEnvSchema = commonEnvSchema
         code: z.ZodIssueCode.custom,
         path: ['IYZICO_BASE_URL'],
         message: 'IYZICO_BASE_URL must be an official iyzico API origin',
+      });
+    }
+    // Denetim BULGU-03: anahtar yoksa captcha doğrulaması tamamen atlanır ve
+    // hostname bağlaması yapılmaz. Üretimde ikisi de zorunludur; aksi hâlde
+    // bot koruması sessizce devre dışı kalır.
+    if (env.NODE_ENV === 'production' && !env.TURNSTILE_SECRET_KEY) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['TURNSTILE_SECRET_KEY'],
+        message: 'TURNSTILE_SECRET_KEY is required in production',
       });
     }
     const appOrigin = new URL(env.APP_ORIGIN);

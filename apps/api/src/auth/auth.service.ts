@@ -76,6 +76,13 @@ type RegisterContext = {
   captchaToken?: string;
 };
 
+/**
+ * Turnstile widget'ının üretmesi beklenen eylem adı. Widget `action` alanını
+ * bu değerle gönderdiğinde token yalnızca kayıt akışı için geçerli olur; başka
+ * bir eylem için üretilmiş token reddedilir (denetim BULGU-03).
+ */
+const TURNSTILE_ACTION = 'register';
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -95,7 +102,7 @@ export class AuthService {
     context: RegisterContext,
   ): Promise<{ verificationRequired: true }> {
     await this.rateLimits.assertRegisterIp(context.ip);
-    await this.turnstile.assertToken(context.captchaToken, context.ip);
+    await this.turnstile.assertToken(context.captchaToken, context.ip, TURNSTILE_ACTION);
     assertUsernameAvailable(input.username);
 
     const policy = validatePasswordPolicy(input.password);
@@ -281,7 +288,11 @@ export class AuthService {
     context: RegisterContext;
   }): Promise<{ verificationRequired: true }> {
     await this.rateLimits.assertRegisterIp(params.context.ip);
-    await this.turnstile.assertToken(params.context.captchaToken, params.context.ip);
+    await this.turnstile.assertToken(
+      params.context.captchaToken,
+      params.context.ip,
+      TURNSTILE_ACTION,
+    );
 
     const policy = validatePasswordPolicy(params.password);
     if (!policy.ok) {
@@ -1343,7 +1354,11 @@ export class AuthService {
     return this.sessions.loadSessionUser(userId);
   }
 
-  async getAvatar(userId: string): Promise<{ file: StreamableFile; contentType: string }> {
+  async getAvatar(
+    viewerUserId: string,
+    userId: string,
+  ): Promise<{ file: StreamableFile; contentType: string }> {
+    await this.assertMediaVisibleToViewer(viewerUserId, userId);
     const rows = await this.database.db
       .select({ avatarKey: userProfiles.avatarKey })
       .from(userProfiles)
@@ -1418,7 +1433,11 @@ export class AuthService {
     return this.sessions.loadSessionUser(userId);
   }
 
-  async getCover(userId: string): Promise<{ file: StreamableFile; contentType: string }> {
+  async getCover(
+    viewerUserId: string,
+    userId: string,
+  ): Promise<{ file: StreamableFile; contentType: string }> {
+    await this.assertMediaVisibleToViewer(viewerUserId, userId);
     const rows = await this.database.db
       .select({ coverKey: userProfiles.coverKey })
       .from(userProfiles)
@@ -1429,6 +1448,46 @@ export class AuthService {
       throw mediaError('COVER_NOT_FOUND', HttpStatus.NOT_FOUND);
     }
     return this.storage.getObject(coverKey);
+  }
+
+  /**
+   * Avatar ve kapak uçları ham `userId` ile çağrıldığı için, kullanıcılar arası
+   * veri izolasyonu burada uygulanmalıdır. Sosyal profil (`social.service.ts`)
+   * engel durumunda kapak ve biyografiyi gizler; doğrudan medya ucu aynı kuralı
+   * atlarsa engellenen kullanıcı, engelleyenin kapak görselini yine de
+   * çekebilir (denetim BULGU-R2-03).
+   *
+   * Kural:
+   * - Kullanıcı kendi görsellerini her zaman görür.
+   * - Hesap `active` değilse (askıya alınmış/devre dışı) görseller gizlenir.
+   * - İki yön arasında `user_blocks` kaydı varsa görseller gizlenir.
+   *
+   * Gizleme 404 ile yapılır; 403 dönmek engelin varlığını doğrulardı.
+   */
+  private async assertMediaVisibleToViewer(
+    viewerUserId: string,
+    targetUserId: string,
+  ): Promise<void> {
+    if (viewerUserId === targetUserId) return;
+
+    const [target] = await this.database.db
+      .select({ status: users.status })
+      .from(users)
+      .where(eq(users.id, targetUserId))
+      .limit(1);
+    if (!target || target.status !== 'active') {
+      throw mediaError('AVATAR_NOT_FOUND', HttpStatus.NOT_FOUND);
+    }
+
+    const [block] = await this.database.sql<{ blocker_user_id: string }[]>`
+      select blocker_user_id from user_blocks
+      where (blocker_user_id = ${viewerUserId} and blocked_user_id = ${targetUserId})
+         or (blocker_user_id = ${targetUserId} and blocked_user_id = ${viewerUserId})
+      limit 1
+    `;
+    if (block) {
+      throw mediaError('AVATAR_NOT_FOUND', HttpStatus.NOT_FOUND);
+    }
   }
 
   async countUsers(): Promise<number> {

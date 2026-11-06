@@ -216,12 +216,14 @@ export class ShowcaseController {
 
   @Get('items/:publicId/images/:imageId')
   async getImage(
+    @CurrentAuth() auth: { user: { id: string } },
     @Param('publicId') publicId: string,
     @Param('imageId') imageId: string,
     @Res({ passthrough: true }) res: Response,
   ) {
     setNoStore(res);
-    const result = await this.showcase.getImageObject(publicId, imageId);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    const result = await this.showcase.getImageObject(scope, publicId, imageId);
     res.setHeader('Content-Type', result.contentType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     return result.file;

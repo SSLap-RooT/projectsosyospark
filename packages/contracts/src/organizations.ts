@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { partialObject } from './partial.js';
 import { businessFacilitiesSchema } from './business-profile.js';
 
 export const ORGANIZATION_NAME_MAX_LENGTH = 160;
@@ -97,8 +98,9 @@ export const createOrganizationProfileRequestSchema = z
   })
   .strict();
 
-export const updateOrganizationProfileRequestSchema = createOrganizationProfileRequestSchema
-  .partial()
+export const updateOrganizationProfileRequestSchema = partialObject(
+  createOrganizationProfileRequestSchema,
+)
   .extend({
     description: z.string().trim().max(ORGANIZATION_DESCRIPTION_MAX_LENGTH).nullable().optional(),
     addressText: publicContactSchema.shape.addressText.unwrap().nullable().optional(),

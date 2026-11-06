@@ -94,7 +94,7 @@ export const updateProviderConfigSchema = z
   .object({
     enabled: z.boolean().optional(),
     environment: z.enum(['test', 'live']).optional(),
-    credentials: z.record(z.string()).optional(),
+    credentials: z.record(z.string(), z.string()).optional(),
   })
   .strict();
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { partialObject } from './partial.js';
 
 export const surveyQuestionKindSchema = z.enum(['single_select', 'multi_select']);
 
@@ -140,10 +141,9 @@ export const adminInterestRequestSchema = z
   })
   .strict();
 
-export const adminInterestPatchRequestSchema = adminInterestRequestSchema
-  .pick({ name: true, active: true, position: true, mandatory: true })
-  .partial()
-  .strict();
+export const adminInterestPatchRequestSchema = partialObject(
+  adminInterestRequestSchema.pick({ name: true, active: true, position: true, mandatory: true }),
+).strict();
 
 export const adminSurveyQuestionRequestSchema = z
   .object({
@@ -162,10 +162,9 @@ export const adminSurveyQuestionRequestSchema = z
   })
   .strict();
 
-export const adminSurveyQuestionPatchRequestSchema = adminSurveyQuestionRequestSchema
-  .omit({ slug: true })
-  .partial()
-  .strict();
+export const adminSurveyQuestionPatchRequestSchema = partialObject(
+  adminSurveyQuestionRequestSchema.omit({ slug: true }),
+).strict();
 
 export const adminSurveyOptionRequestSchema = z
   .object({
@@ -176,10 +175,9 @@ export const adminSurveyOptionRequestSchema = z
   })
   .strict();
 
-export const adminSurveyOptionPatchRequestSchema = adminSurveyOptionRequestSchema
-  .omit({ questionPublicId: true })
-  .partial()
-  .strict();
+export const adminSurveyOptionPatchRequestSchema = partialObject(
+  adminSurveyOptionRequestSchema.omit({ questionPublicId: true }),
+).strict();
 
 export const adminSurveyOptionWeightSchema = z.object({
   interestPublicId: z.string().uuid(),

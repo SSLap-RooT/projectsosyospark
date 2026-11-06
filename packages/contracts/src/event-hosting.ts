@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { partialObject } from './partial.js';
 import { requiredParticipationCreditsSchema } from './participation.js';
 import {
   auctionBidStatusSchema,
@@ -163,7 +164,7 @@ export const eventHostingOfferSchema = z
     availableFacilities: eventHostingAvailableFacilitiesSchema,
     venueIdentity: officialVenueSnapshotSchema,
     message: z.string().nullable(),
-    relevantOfferTerms: z.record(z.unknown()),
+    relevantOfferTerms: z.record(z.string(), z.unknown()),
     status: eventHostingOfferStatusSchema,
     submittedAt: z.string().datetime(),
     updatedAt: z.string().datetime(),
@@ -176,14 +177,14 @@ export const submitEventHostingOfferRequestSchema = z
     participantBenefit: z.string().trim().min(1).max(4000),
     reservedCapacity: z.number().int().positive().max(1_000_000),
     message: z.string().trim().max(2000).nullable().optional(),
-    relevantOfferTerms: z.record(z.unknown()).default({}),
+    relevantOfferTerms: z.record(z.string(), z.unknown()).default({}),
     idempotencyKey: z.string().trim().min(8).max(160).optional(),
   })
   .strict();
 
-export const updateEventHostingOfferRequestSchema = submitEventHostingOfferRequestSchema
-  .omit({ businessProfilePublicId: true })
-  .partial()
+export const updateEventHostingOfferRequestSchema = partialObject(
+  submitEventHostingOfferRequestSchema.omit({ businessProfilePublicId: true }),
+)
   .strict()
   .refine(
     (value) => Object.keys(value).some((key) => key !== 'idempotencyKey'),
@@ -211,9 +212,9 @@ export const submitSealedHostingBidRequestSchema = z
   })
   .strict();
 
-export const updateSealedHostingBidRequestSchema = submitSealedHostingBidRequestSchema
-  .omit({ businessProfilePublicId: true })
-  .partial()
+export const updateSealedHostingBidRequestSchema = partialObject(
+  submitSealedHostingBidRequestSchema.omit({ businessProfilePublicId: true }),
+)
   .strict()
   .refine(
     (value) => Object.keys(value).some((key) => key !== 'idempotencyKey'),
@@ -354,16 +355,16 @@ export const eventHostAssignmentSchema = z
     financialBidAmountKurus: nonnegativeKurusSchema.nullable(),
     participantBenefit: z.string().nullable(),
     reservedCapacity: z.number().int().positive(),
-    requiredFacilities: z.record(z.unknown()),
+    requiredFacilities: z.record(z.string(), z.unknown()),
     officialVenue: officialVenueSnapshotSchema,
-    relevantOfferTerms: z.record(z.unknown()),
+    relevantOfferTerms: z.record(z.string(), z.unknown()),
     paymentState: eventHostPaymentStateSchema,
     assignedAt: z.string().datetime(),
     assignedByUserId: z.string().uuid(),
     cancellationReason: z.string().nullable(),
     cancelledAt: z.string().datetime().nullable(),
     cancelledByUserId: z.string().uuid().nullable(),
-    auditMetadata: z.record(z.unknown()),
+    auditMetadata: z.record(z.string(), z.unknown()),
     createdAt: z.string().datetime(),
     updatedAt: z.string().datetime(),
   })

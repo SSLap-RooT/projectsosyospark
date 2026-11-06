@@ -75,7 +75,7 @@ def sandbox_command(directory, uid, gid):
              '--setenv', 'COREPACK_HOME', '/corepack',
              '--setenv', 'COREPACK_ENABLE_NETWORK', '0',
              '--setenv', 'COREPACK_ENABLE_DOWNLOAD_PROMPT', '0',
-             '--setenv', 'CI', '1', '--setenv', 'NODE_OPTIONS', '--max-old-space-size=1024',
+             '--setenv', 'CI', '1', '--setenv', 'NODE_OPTIONS', '--max-old-space-size=1536',
              '--chdir', '/workspace', '/usr/bin/bash', 'infrastructure/deployment/offline-install.sh']
     return args
 

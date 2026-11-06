@@ -17,8 +17,8 @@ describe('showcase contracts', () => {
       itemType: 'handmade',
       priceKurus: '45000',
       deliveryMethod: 'in_person',
-      provinceId: 'a0000000-0000-0000-0000-000000000001',
-      districtId: 'b0000000-0000-0000-0000-000000000001',
+      provinceId: 'a0000000-0000-4000-8000-000000000001',
+      districtId: 'b0000000-0000-4000-8000-000000000001',
     };
 
     expect(createShowcaseItemRequestSchema.safeParse(valid).success).toBe(true);
@@ -75,7 +75,7 @@ describe('showcase contracts', () => {
   it('validates conversation and message schemas', () => {
     expect(
       createShowcaseConversationRequestSchema.safeParse({
-        itemPublicId: 'c0000000-0000-0000-0000-000000000001',
+        itemPublicId: 'c0000000-0000-4000-8000-000000000001',
         initialMessage: 'Merhaba, ürün hala satılık mı?',
       }).success,
     ).toBe(true);

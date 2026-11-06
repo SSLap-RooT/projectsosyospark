@@ -172,9 +172,7 @@ export const usernameSchema = z
 
 export const accountKindSchema = z.enum(['member', 'business', 'institution']);
 
-const consentTrue = z.literal(true, {
-  errorMap: () => ({ message: 'CONSENT_REQUIRED' }),
-});
+const consentTrue = z.literal(true, { error: 'CONSENT_REQUIRED' });
 
 /**
  * Kayıt sırasında arayüz dili. Doğrulama e-postasındaki bağlantının dil
@@ -185,7 +183,7 @@ export const registerLocaleSchema = z.enum(['tr', 'en', 'de']);
 
 /** Store phone numbers in E.164; accept common Turkish local notation as input. */
 export const phoneNumberSchema = z
-  .string({ required_error: 'PHONE_REQUIRED' })
+  .string({ error: 'PHONE_REQUIRED' })
   .trim()
   .max(40, 'PHONE_INVALID')
   .regex(/^[+\d\s().-]+$/, 'PHONE_INVALID')
@@ -394,7 +392,7 @@ export const apiErrorResponseSchema = z.object({
   code: z.string(),
   message: z.string(),
   requestId: z.string(),
-  details: z.record(z.unknown()).optional(),
+  details: z.record(z.string(), z.unknown()).optional(),
   fieldErrors: z.record(z.string(), z.array(z.string())).optional(),
 });
 

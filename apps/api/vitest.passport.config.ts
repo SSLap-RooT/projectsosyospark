@@ -15,6 +15,9 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/passport/*.test.ts'],
+    // Denetim BULGU-05: bu yapılandırma `*.integration.test.ts` dosyalarını da
+    // topluyor; setup olmadan entegrasyon testleri canlı veritabanına yazabilir.
+    setupFiles: ['./src/integration-test.setup.ts'],
     fileParallelism: false,
     maxWorkers: 1,
     testTimeout: 15000,

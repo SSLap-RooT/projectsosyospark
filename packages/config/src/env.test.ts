@@ -92,8 +92,30 @@ describe('environment validation', () => {
         NODE_ENV: 'production',
         APP_ORIGIN: 'https://sosyospark.com',
         RESEND_API_KEY: 'test-resend-key',
+        TURNSTILE_SECRET_KEY: 'test-turnstile-secret',
       }).RESEND_FROM_EMAIL,
     ).toBe('noreply@mail.sosyospark.com');
+  });
+
+  it('requires a Turnstile secret in production so registration cannot ship unprotected', () => {
+    expect(() =>
+      loadApiEnv({
+        ...baseSecrets,
+        NODE_ENV: 'production',
+        APP_ORIGIN: 'https://sosyospark.com',
+        RESEND_API_KEY: 'test-resend-key',
+      }),
+    ).toThrow(EnvValidationError);
+
+    expect(
+      loadApiEnv({
+        ...baseSecrets,
+        NODE_ENV: 'production',
+        APP_ORIGIN: 'https://sosyospark.com',
+        RESEND_API_KEY: 'test-resend-key',
+        TURNSTILE_SECRET_KEY: 'test-turnstile-secret',
+      }).TURNSTILE_SECRET_KEY,
+    ).toBe('test-turnstile-secret');
   });
 
   it('rejects the development finance key in production', () => {
@@ -103,6 +125,7 @@ describe('environment validation', () => {
         NODE_ENV: 'production',
         APP_ORIGIN: 'https://sosyospark.com',
         RESEND_API_KEY: 'test-resend-key',
+        TURNSTILE_SECRET_KEY: 'test-turnstile-secret',
         FINANCE_ENCRYPTION_KEY: 'development-finance-envelope-key-change-me',
       }),
     ).toThrow(EnvValidationError);
@@ -112,6 +135,7 @@ describe('environment validation', () => {
         NODE_ENV: 'production',
         APP_ORIGIN: 'https://sosyospark.com',
         RESEND_API_KEY: 'test-resend-key',
+        TURNSTILE_SECRET_KEY: 'test-turnstile-secret',
       }).FINANCE_ENCRYPTION_KEY,
     ).toBe('test-finance-envelope-key-at-least-32-chars');
   });

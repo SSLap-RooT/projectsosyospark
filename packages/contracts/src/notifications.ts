@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { partialObject } from './partial.js';
 
 export const notificationTypeSchema = z.enum([
   'system_message',
@@ -51,7 +52,7 @@ export const notificationSchema = z.object({
   entityPublicId: z.string().uuid().nullable(),
   titleKey: z.string(),
   messageKey: z.string(),
-  metadata: z.record(z.unknown()),
+  metadata: z.record(z.string(), z.unknown()),
   actor: z
     .object({
       userId: z.string().uuid(),
@@ -95,7 +96,9 @@ export const notificationPreferencesResponseSchema = z.object({
   preferences: notificationPreferencesSchema,
 });
 
-export const updateNotificationPreferencesRequestSchema = notificationPreferencesSchema.partial();
+export const updateNotificationPreferencesRequestSchema = partialObject(
+  notificationPreferencesSchema,
+);
 
 export const notificationOkResponseSchema = z.object({
   ok: z.literal(true),

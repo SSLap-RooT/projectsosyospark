@@ -47,16 +47,20 @@ function issueCode(issue: ZodIssue): string {
     }
   }
 
+  // Zod 4 ayrım kodlarını yeniden adlandırdı: `received` → `input`,
+  // `invalid_string` → `invalid_format` (`format` alanıyla) ve
+  // `invalid_literal` → `invalid_value`. Eski kodlara yapılan atıflar
+  // derlenmez; aşağıdaki eşleme Zod 4 sözleşmesini izler.
   switch (issue.code) {
     case 'invalid_type':
-      return issue.received === 'undefined' ? 'REQUIRED' : 'INVALID_TYPE';
+      return issue.input === undefined ? 'REQUIRED' : 'INVALID_TYPE';
     case 'too_small':
       return 'TOO_SMALL';
     case 'too_big':
       return 'TOO_BIG';
-    case 'invalid_string':
-      return issue.validation === 'email' ? 'EMAIL_INVALID' : 'INVALID_STRING';
-    case 'invalid_literal':
+    case 'invalid_format':
+      return issue.format === 'email' ? 'EMAIL_INVALID' : 'INVALID_STRING';
+    case 'invalid_value':
       return 'INVALID_LITERAL';
     default:
       return 'INVALID';

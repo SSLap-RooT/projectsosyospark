@@ -64,14 +64,21 @@ silently retry online or enable all postinstall scripts.
 Updated measured server: 3 CPU, 6929 MiB (6.77 GiB) RAM, 2047 MiB swap, latest prior read-only measurement 4178 MiB available;
 systemd 249, unified cgroup v2 with cpu/memory/io. Availability fluctuates;
 the helper still requires >=2816 MiB MemAvailable before every launch.
-Build is capped at one CPU, MemoryHigh 1792 MiB, MemoryMax 2048 MiB, zero build
-swap, node heap 1024 MiB, Nice 15, idle I/O, one-hour timeout, whole build-cgroup
+Build is capped at one CPU, MemoryHigh 1920 MiB, MemoryMax 2048 MiB, zero build
+swap, node heap 1536 MiB, Nice 15, idle I/O, one-hour timeout, whole build-cgroup
 termination on OOM. This may cause Next build failure; do not raise limits blindly.
 Use a lower-load maintenance window or compatible external build server if needed.
 A measured web compiler stall at the former 1536 MiB soft threshold involved
 roughly 900 MiB JavaScript heap plus 435 MiB buffers and parent/native overhead.
-The 1792 MiB soft threshold and 1024 MiB heap allow GC/compilation to progress
-inside the unchanged 2048 MiB hard cap; do not increase the hard cap blindly.
+That stall was a heap-limit abort, not cgroup reclaim: at a 1024 MiB heap the web
+build aborted with "Ineffective mark-compacts near heap limit" after ~45 s on the
+smaller CI runner, while the same tree on the production host peaked at 1762 MiB
+RSS (zero margin under the former 1792 MiB soft threshold) and completed only by
+luck of available headroom. At a 1536 MiB heap the same build completes and peaks
+at 1843 MiB RSS, so the soft threshold moved to 1920 MiB and the heap to 1536 MiB,
+leaving ~200 MiB for native buffers and parent processes inside the unchanged
+2048 MiB hard cap. Measured values are tree-sum RSS on one CPU; do not raise the
+hard cap blindly.
 No claim of successful build or resource-unit runtime validation is made in this task.
 
 Systemd sandbox makes filesystem read-only except the staged app, local store and
@@ -197,7 +204,7 @@ current/previous creation, backup, restart or installed override is needed.
 
 2816 MiB available guard KEPT: 2048 MiB cap + 768 MiB headroom. Total RAM increased,
 but observed available RAM did not justify increasing budget. CPUQuota=100%,
-MemoryHigh=1792M, MemoryMax=2048M, MemorySwapMax=0, Nice=15, idle IO, heap=1024 MiB
+MemoryHigh=1920M, MemoryMax=2048M, MemorySwapMax=0, Nice=15, idle IO, heap=1536 MiB
 remain intentional. One-minute load exceeding CPU count still blocks launch. The
 runtime resource gate and build launcher retry transient load pressure every 15
 seconds for at most 180 seconds, rechecking all guards each time. Low memory and
