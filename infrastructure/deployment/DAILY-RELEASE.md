@@ -106,8 +106,8 @@ CI artifact yayınlamıyor. Next standalone değil; API_INTERNAL_URL rewrite bui
 layout gerekiyor. API @node-rs/argon2 native dependency içeriyor. Web production
 build release env'ini, CI test env'ini kullanıyor. Validation build deploy edilmez.
 Source-build backend korundu; CI quality gates production'da yeniden kurulmadı.
-Resource policy: 2816 MiB, load<=CPU, disk>=8 GiB, MemoryHigh1792M/Max2048M,
-Node heap1024 MiB, serial build. Development süreçleri otomatik öldürülmez.
+Resource policy: 2816 MiB, load<=CPU, disk>=8 GiB, MemoryHigh1920M/Max2048M,
+Node heap1536 MiB, serial build. Development süreçleri otomatik öldürülmez.
 Runtime/build kaynak kontrolü geçici CPU yükünü 15 saniye aralıkla en fazla 180
 saniye bekler; RAM/cgroup ihlalleri hemen durdurur. İlk bootstrap kontrolü değişmez.
 Başarılı deploy sonunda aynı kilit altında en yeni iki başarılı sürüm ve ayrıca
