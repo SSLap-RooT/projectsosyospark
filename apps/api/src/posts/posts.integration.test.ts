@@ -1,4 +1,5 @@
 import { registerMember } from '../auth/test-register-member.js';
+import { createTestIpAllocator } from '../auth/test-client-ip.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
@@ -8,8 +9,8 @@ import { ObjectStorageService } from './object-storage.service.js';
 import { grantEventPosting } from './test-event-posting.js';
 
 const ORIGIN = 'http://127.0.0.1:3000';
-const authIpSeed = Math.floor(Math.random() * 100) + 1;
-let authIpCounter = 0;
+// Dosyaya ait IP bloğu; gerekçe `auth/test-client-ip.ts`.
+const nextAuthIp = createTestIpAllocator(12);
 
 type Agent = ReturnType<typeof request.agent>;
 
@@ -61,11 +62,6 @@ function registerBody(firstName = 'Ada') {
     termsAccepted: true,
     privacyAccepted: true,
   };
-}
-
-function nextAuthIp() {
-  authIpCounter += 1;
-  return `203.0.${authIpSeed}.${authIpCounter}`;
 }
 
 function pngImage(): Buffer {
