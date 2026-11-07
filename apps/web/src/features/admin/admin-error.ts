@@ -24,6 +24,12 @@ function messageForCode(t: (typeof copy)[Locale], code: string): string | null {
     SANCTION_PRIVILEGED_TARGET_FORBIDDEN: t.errorSanctionPrivileged,
     // Premium ucu süper yönetici dışındaki aktörlerde bu kodu döner.
     ADMIN_ONLY: t.errorSuperAdminRequired,
+    // Rozet atama ucu bu kodları 400/404/409 ile döner. Eşlenmezlerse hepsi
+    // "Gönderilen bilgiler geçersiz." metnine düşer ve yönetici, formun
+    // doğru olduğu hâlde neden reddedildiğini anlayamaz.
+    BADGE_AUTOMATIC_REQUIREMENT: t.errorBadgeAutomatic,
+    BADGE_ALREADY_ASSIGNED: t.errorBadgeAlreadyAssigned,
+    BADGE_NOT_FOUND: t.errorBadgeNotFound,
   };
   return messages[code] ?? null;
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { isFixedBadgeRequirement } from '@sosyospark/contracts';
 import { Tabs } from '@sosyospark/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmDialog } from '../../components/confirm-dialog';
@@ -611,7 +612,15 @@ export function AdminUserManagement({
           >
             <option value="">{t.selectBadge}</option>
             {catalog
-              .filter((badge) => badge.active && !assignedSlugs.has(badge.slug))
+              .filter(
+                (badge) =>
+                  badge.active &&
+                  !assignedSlugs.has(badge.slug) &&
+                  // Otomatik rozetler elle atanamaz; sunucu bunları
+                  // BADGE_AUTOMATIC_REQUIREMENT ile reddeder. Seçicide
+                  // gösterilirse yönetici her denemede hata alır.
+                  !isFixedBadgeRequirement(badge.requirementType),
+              )
               .map((badge) => (
                 <option key={badge.publicId} value={badge.publicId}>
                   {badge.name[locale]}
