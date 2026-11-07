@@ -1,4 +1,5 @@
 import { registerMember } from '../auth/test-register-member.js';
+import { createTestIpAllocator } from '../auth/test-client-ip.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
@@ -7,8 +8,8 @@ import { createApiApp, type CreatedApi } from '../create-app.js';
 import { grantEventPosting } from './test-event-posting.js';
 
 const ORIGIN = 'http://127.0.0.1:3000';
-const authIpSeed = Math.floor(Math.random() * 100) + 20;
-let authIpCounter = 0;
+// Dosyaya ait IP bloğu; gerekçe `auth/test-client-ip.ts`.
+const nextAuthIp = createTestIpAllocator(13);
 
 type Agent = ReturnType<typeof request.agent>;
 
@@ -18,11 +19,6 @@ function unique() {
     email: `evpost_${id}@example.com`,
     username: `ep_${id.slice(0, 12)}`,
   };
-}
-
-function nextAuthIp() {
-  authIpCounter += 1;
-  return `203.1.${authIpSeed}.${authIpCounter}`;
 }
 
 describe('event-based social posting', () => {

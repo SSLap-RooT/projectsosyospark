@@ -1,4 +1,5 @@
 import { registerMember } from './test-register-member.js';
+import { createTestIpAllocator } from './test-client-ip.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations, users } from '@sosyospark/database';
@@ -12,13 +13,12 @@ import { SessionService } from './session.service.js';
 import sharp from 'sharp';
 
 const ORIGIN = 'http://127.0.0.1:3000';
-const authIpSeed = Math.floor(Math.random() * 100) + 1;
-let authIpCounter = 0;
-
-function nextAuthIp() {
-  authIpCounter += 1;
-  return `203.0.${authIpSeed}.${authIpCounter}`;
-}
+// Dosyaya ait IP bloğu: kardeş test dosyalarıyla aynı hız sınırı kovasını
+// paylaşmamak için `test-client-ip.ts` kullanılır.
+const nextAuthIp = createTestIpAllocator(10);
+// "24." testi kendi IP'sini kullanır ki bu testteki kayıtlar ana dosyanın
+// kotasını tüketmesin (gerekçe: `test-client-ip.ts`).
+const nextPartialTransactionIp = createTestIpAllocator(14);
 
 function unique(suffix: string) {
   const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -631,7 +631,7 @@ describe('API auth integration', () => {
   });
 
   it('24. does not leave partial user on failed register transaction', async () => {
-    const ip = `203.0.113.${Math.floor(Math.random() * 200) + 1}`;
+    const ip = nextPartialTransactionIp();
     const taken = unique('taken').username;
     await registerMember(created, agent, registerBody({ username: taken }), ip);
 

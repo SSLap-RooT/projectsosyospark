@@ -4,14 +4,11 @@ import request from 'supertest';
 import { createApiApp, type CreatedApi } from '../create-app.js';
 import { AuthService } from './auth.service.js';
 import { PasswordResetMailer } from './password-reset-mailer.service.js';
+import { createTestIpAllocator } from './test-client-ip.js';
 
 const ORIGIN = 'http://127.0.0.1:3000';
-let ipCounter = 0;
-
-function nextIp(): string {
-  ipCounter += 1;
-  return `192.0.2.${ipCounter}`;
-}
+// Dosyaya ait IP bloğu; gerekçe `test-client-ip.ts`.
+const nextIp = createTestIpAllocator(11);
 
 function registerBody(username: string) {
   const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
