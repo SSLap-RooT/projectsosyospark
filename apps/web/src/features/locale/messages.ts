@@ -259,6 +259,9 @@ export interface Messages {
     errorPasswordNumberRequired: string;
     errorRateLimited: string;
     errorForbiddenOrigin: string;
+    errorCaptchaRequired: string;
+    errorCaptchaFailed: string;
+    errorCaptchaUnavailable: string;
   };
   profile: {
     title: string;
@@ -993,6 +996,12 @@ const tr: Messages = {
     errorPasswordNumberRequired: 'Şifre en az bir rakam içermeli.',
     errorRateLimited: 'Çok fazla deneme. Lütfen biraz sonra tekrar deneyin.',
     errorForbiddenOrigin: 'İstek reddedildi.',
+    errorCaptchaRequired:
+      'Devam etmek için güvenlik doğrulaması gerekli. Sayfayı yenileyip tekrar deneyin.',
+    errorCaptchaFailed:
+      'Güvenlik doğrulaması tamamlanamadı. Lütfen sayfayı yenileyip tekrar deneyin.',
+    errorCaptchaUnavailable:
+      'Güvenlik doğrulaması şu anda kullanılamıyor. Lütfen birkaç dakika sonra tekrar deneyin.',
   },
   profile: {
     title: 'Profil',
@@ -1870,6 +1879,11 @@ const en: Messages = {
     errorPasswordNumberRequired: 'Password must include at least one number.',
     errorRateLimited: 'Too many attempts. Please try again later.',
     errorForbiddenOrigin: 'Request rejected.',
+    errorCaptchaRequired: 'A security check is required. Please reload the page and try again.',
+    errorCaptchaFailed:
+      'The security check could not be completed. Please reload the page and try again.',
+    errorCaptchaUnavailable:
+      'The security check is unavailable right now. Please try again in a few minutes.',
   },
   profile: {
     title: 'Profile',
@@ -2747,6 +2761,12 @@ const de: Messages = {
     errorPasswordNumberRequired: 'Das Passwort muss mindestens eine Zahl enthalten.',
     errorRateLimited: 'Zu viele Versuche. Bitte später erneut versuchen.',
     errorForbiddenOrigin: 'Anfrage abgelehnt.',
+    errorCaptchaRequired:
+      'Eine Sicherheitsprüfung ist erforderlich. Bitte laden Sie die Seite neu und versuchen Sie es erneut.',
+    errorCaptchaFailed:
+      'Die Sicherheitsprüfung konnte nicht abgeschlossen werden. Bitte laden Sie die Seite neu und versuchen Sie es erneut.',
+    errorCaptchaUnavailable:
+      'Die Sicherheitsprüfung ist derzeit nicht verfügbar. Bitte versuchen Sie es in einigen Minuten erneut.',
   },
   profile: {
     title: 'Profil',
