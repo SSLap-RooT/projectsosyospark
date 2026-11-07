@@ -24,6 +24,9 @@ export const badgeRequirementTypeSchema = z.enum([
   'active_premium',
   'city_explorer',
   'group_spokesperson',
+  // Koşulsuz rozet: hiçbir uygunluk kuralı hesaplanmaz, rozet yalnızca
+  // yönetici tarafından elle verilir.
+  'manual_assignment',
 ]);
 
 export const fixedBadgeRequirementTypes = [
@@ -44,6 +47,26 @@ export const fixedBadgeRequirementTypes = [
 
 export function isFixedBadgeRequirement(type: string): boolean {
   return (fixedBadgeRequirementTypes as readonly string[]).includes(type);
+}
+
+/**
+ * Koşulsuz rozet türü: kullanıcı hiçbir şey yapmadan yönetici tarafından verilir.
+ *
+ * `fixedBadgeRequirementTypes` otomatik hesaplanan türleri listeler ve elle
+ * atanamaz; bu tür ise tam tersidir — hiç hesaplanmaz, yalnızca elle atanır.
+ * İkisi bu yüzden ayrı tutulur: otomatik yenileme (`refreshBadges`) bu türü
+ * görmezden gelmeli, atama ucu ise kabul etmelidir.
+ */
+export function isManualBadgeRequirement(type: string): boolean {
+  return type === 'manual_assignment';
+}
+
+/**
+ * Rozetin kazanılması bir sayıya bağlı mı? Koşulsuz ve otomatik türlerde eşik
+ * anlamsızdır; sunucu ve form bu değerleri 1'de sabitler.
+ */
+export function requiresBadgeThreshold(type: string): boolean {
+  return !isFixedBadgeRequirement(type) && !isManualBadgeRequirement(type);
 }
 
 export const localizedTextSchema = z.object({
@@ -112,9 +135,20 @@ export const createBadgeDefinitionRequestSchema = z
     sortOrder: z.number().int().min(0).max(9999).optional(),
     active: z.boolean().optional(),
     requirementType: badgeRequirementTypeSchema,
-    requirementThreshold: z.number().int().positive().max(10_000),
+    // Koşulsuz rozette sayı anlamsızdır; sunucu 1 yazar. Diğer türlerde
+    // eşik zorunludur, aksi hâlde rozet sessizce 0/1 ile karşılaştırılırdı.
+    requirementThreshold: z.number().int().positive().max(10_000).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((value, ctx) => {
+    if (requiresBadgeThreshold(value.requirementType) && value.requirementThreshold === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['requirementThreshold'],
+        message: 'Bu rozet türü için gereken sayı zorunludur.',
+      });
+    }
+  });
 
 export const updateBadgeDefinitionRequestSchema = z
   .object({

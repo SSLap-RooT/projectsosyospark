@@ -136,8 +136,10 @@ describe('badge management labels and existing API contracts', () => {
       ).toHaveValue(type);
       fireEvent.change(select, { target: { value: type } });
       const fixed = (fixedBadgeRequirementTypes as readonly string[]).includes(type);
-      const threshold = fixed ? 1 : 5;
-      if (fixed) {
+      // Koşulsuz rozette de gereken sayı sorulmaz; sunucu eşiği 1'e sabitler.
+      const manual = type === 'manual_assignment';
+      const threshold = fixed || manual ? 1 : 5;
+      if (fixed || manual) {
         expect(create.queryByRole('spinbutton', { name: 'Gereken sayı' })).not.toBeInTheDocument();
       } else {
         fireEvent.change(create.getByRole('spinbutton', { name: 'Gereken sayı' }), {

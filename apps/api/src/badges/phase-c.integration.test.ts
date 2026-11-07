@@ -356,6 +356,65 @@ describe('API social expansion phase C', () => {
     expect(Number(rows[0]?.count ?? 0)).toBe(1);
   });
 
+  it('lets an admin create a condition-free badge and assign it manually', async () => {
+    const admin = await signedInAt('bmanadm');
+    const member = await signedInAt('bmanmem');
+    await created.db.sql`
+      insert into platform_role_assignments (user_id, role, active)
+      values (${admin.userId}, 'super_admin', true)
+    `;
+
+    // Koşulsuz rozet: eşik gönderilmez, sunucu 1 yazar.
+    const createdBadge = await admin.agent
+      .post('/api/v1/admin/badges')
+      .set('Origin', ORIGIN)
+      .send({
+        slug: `free_badge_${RUN_ID}`.replace(/[^a-z0-9_]/g, '').slice(0, 40),
+        category: 'community',
+        name: { tr: 'Özel rozet', en: 'Custom badge', de: 'Eigenes Abzeichen' },
+        description: {
+          tr: 'Yönetim tarafından verildi.',
+          en: 'Granted by the administration.',
+          de: 'Von der Verwaltung vergeben.',
+        },
+        requirementType: 'manual_assignment',
+      });
+    expect(createdBadge.status).toBe(201);
+    expect(createdBadge.body.badge).toMatchObject({
+      requirementType: 'manual_assignment',
+      requirementThreshold: 1,
+    });
+    const publicId = createdBadge.body.badge.publicId as string;
+    const slug = createdBadge.body.badge.slug as string;
+
+    const assigned = await admin.agent
+      .post(`/api/v1/admin/users/${member.userId}/badges`)
+      .set('Origin', ORIGIN)
+      .send({ badgePublicId: publicId, reason: 'Topluluk katkısı' });
+    expect(assigned.status).toBe(201);
+    expect((assigned.body.badges as Array<{ slug: string }>).map((row) => row.slug)).toContain(
+      slug,
+    );
+
+    // Otomatik yenileme koşulsuz rozeti ne geri alır ne de ikinci kez yazar.
+    await badges.evaluateAfterCheckIn(member.userId);
+    const rows = await created.db.sql<{ count: string; source: string }[]>`
+      select count(*)::text as count, min(ub.source) as source
+      from user_badges ub
+      join badge_definitions bd on bd.id = ub.badge_id
+      where ub.user_id = ${member.userId} and bd.slug = ${slug}
+    `;
+    expect(rows[0]).toMatchObject({ count: '1', source: 'manual_admin' });
+
+    const removed = await admin.agent
+      .delete(`/api/v1/admin/users/${member.userId}/badges/${publicId}`)
+      .set('Origin', ORIGIN);
+    expect(removed.status).toBe(200);
+    expect((removed.body.badges as Array<{ slug: string }>).map((row) => row.slug)).not.toContain(
+      slug,
+    );
+  });
+
   it('stores uploaded badge icons as webp and keeps legacy png keys readable', async () => {
     const admin = await signedInAt('bdgimg');
     await created.db.sql`
