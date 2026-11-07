@@ -64,6 +64,15 @@ export function mapAuthError(code: string, m: Messages['auth']): string {
       return m.errorAccountUnavailable;
     case 'FORBIDDEN_ORIGIN':
       return m.errorForbiddenOrigin;
+    // Kayıt uçları Turnstile'ı fail-closed doğrular. Bu kodlar eşlenmezse
+    // kullanıcı "Bir hata oluştu" görür ve ne yapacağını bilemez; doğrulama
+    // hatası olduğu hâlde sunucu hatası gibi görünür.
+    case 'CAPTCHA_REQUIRED':
+      return m.errorCaptchaRequired;
+    case 'CAPTCHA_FAILED':
+      return m.errorCaptchaFailed;
+    case 'CAPTCHA_UNAVAILABLE':
+      return m.errorCaptchaUnavailable;
     default:
       return m.errorGeneric;
   }

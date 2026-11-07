@@ -6,6 +6,15 @@ const TWO_LETTER = /^\/([a-z]{2})(\/|$)/;
 type Locale = 'tr' | 'en' | 'de';
 
 /**
+ * Cloudflare Turnstile'ın iframe ve siteverify kaynağı.
+ *
+ * Kayıt formları görünmez Turnstile widget'ını basar ve widget kendi
+ * kaynağından bir iframe açar; politika bu kaynağa izin vermezse iframe
+ * bloklanır ve kayıt hiç çalışmaz. `turnstile-widget.tsx` ile aynı kaynak.
+ */
+const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
+
+/**
  * A per-request value that a page can only learn from the request it is
  * rendering, so an injected string cannot carry it.
  */
@@ -49,7 +58,13 @@ function buildCsp(nonce: string): string {
     "media-src 'self' blob:",
     "worker-src 'self' blob:",
     "manifest-src 'self'",
-    "frame-src 'self'",
+    // Turnstile (`turnstile-widget.tsx`) çalışmak için kendi kaynağından bir
+    // iframe açar; `frame-src 'self'` bu iframe'i bloklar. Bloklandığında
+    // widget jeton üretemez ve kayıt uçları `CAPTCHA_REQUIRED` ile reddedilir,
+    // yani kayıt tamamen çalışmaz. Betik `script-src` üzerinden
+    // `'strict-dynamic'` ile yükleniyor; `connect-src` gerekmiyor çünkü jeton
+    // iframe içinde üretilip `postMessage` ile geri geliyor.
+    `frame-src 'self' ${TURNSTILE_ORIGIN}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

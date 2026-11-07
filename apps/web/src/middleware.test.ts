@@ -73,6 +73,18 @@ describe('middleware locale handling', () => {
     );
     expect(middleware(proxied('/tr')).headers.has('content-security-policy')).toBe(false);
   });
+
+  it('allows the Turnstile frame, which registration cannot work without', () => {
+    // `frame-src 'self'` Turnstile iframe'ini blokladığında widget jeton
+    // üretemez, kayıt uçları `CAPTCHA_REQUIRED` ile reddeder ve kullanıcı
+    // yalnızca genel hata mesajını görür. Bu satır o gerilemeyi yakalar.
+    const csp = middleware(proxied('/kayit/isletme')).headers.get('content-security-policy') ?? '';
+    const frameSrc = csp
+      .split(';')
+      .map((directive) => directive.trim())
+      .find((directive) => directive.startsWith('frame-src'));
+    expect(frameSrc).toBe("frame-src 'self' https://challenges.cloudflare.com");
+  });
 });
 
 describe('middleware locale header', () => {
