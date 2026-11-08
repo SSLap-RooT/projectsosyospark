@@ -98,6 +98,10 @@ export const copy = {
     errorSuperAdminRequired: 'Bu işlem yalnız süper yönetici tarafından yapılabilir.',
     errorSanctionSelf:
       'Kendinize yaptırım uygulayamazsınız. Test için bölgenizdeki başka bir kullanıcıyı seçin.',
+    errorBadgeAutomatic:
+      'Bu rozet otomatik olarak verilir; elle atanamaz. Listede yalnızca elle verilebilen rozetler görünür.',
+    errorBadgeAlreadyAssigned: 'Bu rozet kullanıcıya zaten verilmiş.',
+    errorBadgeNotFound: 'Rozet bulunamadı; liste güncellendi.',
     errorSanctionPrivileged:
       'Süper yöneticiye yalnız başka bir süper yönetici yaptırım uygulayabilir.',
     errorLocationWait: 'Konum değişikliği 30 günlük bekleme kuralı dolmadan onaylanamaz.',
@@ -228,6 +232,10 @@ export const copy = {
     errorEventEnded: 'This action cannot be taken because the event has ended.',
     errorSuperAdminRequired: 'Only a super admin can perform this action.',
     errorSanctionSelf: 'You cannot sanction yourself. Select another user in your region to test.',
+    errorBadgeAutomatic:
+      'This badge is granted automatically and cannot be assigned manually. Only manually assignable badges are listed.',
+    errorBadgeAlreadyAssigned: 'This badge is already assigned to the user.',
+    errorBadgeNotFound: 'Badge not found; the list was refreshed.',
     errorSanctionPrivileged: 'Only a super admin can sanction another super admin.',
     errorLocationWait: 'The location change cannot be approved before the 30-day wait elapses.',
     errorLocationWaitDays: 'Time remaining: {days} days.',
@@ -357,6 +365,10 @@ export const copy = {
     errorSuperAdminRequired: 'Diese Aktion kann nur ein Super-Admin ausführen.',
     errorSanctionSelf:
       'Du kannst dir selbst keine Sanktion erteilen. Wähle zum Testen einen anderen Nutzer deiner Region.',
+    errorBadgeAutomatic:
+      'Dieses Abzeichen wird automatisch vergeben und kann nicht manuell zugewiesen werden. Es werden nur manuell vergebbare Abzeichen angezeigt.',
+    errorBadgeAlreadyAssigned: 'Dieses Abzeichen ist dem Nutzer bereits zugewiesen.',
+    errorBadgeNotFound: 'Abzeichen nicht gefunden; die Liste wurde aktualisiert.',
     errorSanctionPrivileged: 'Nur ein Super-Admin kann einen anderen Super-Admin sanktionieren.',
     errorLocationWait:
       'Die Standortänderung kann erst nach Ablauf der 30-tägigen Wartezeit freigegeben werden.',

@@ -41,6 +41,25 @@ describe('adminErrorText', () => {
     );
   });
 
+  it('explains why a badge assignment was refused instead of blaming the form', () => {
+    // Sunucu otomatik rozetleri elle atamayı reddeder; 400'ü jenerik doğrulama
+    // metnine indirmek, doğru doldurulmuş bir formu hatalı gibi gösteriyordu.
+    expect(
+      adminErrorText('tr', new AdminApiError('BADGE_AUTOMATIC_REQUIREMENT', '', 400), 'x'),
+    ).toBe(tr.errorBadgeAutomatic);
+    expect(adminErrorText('tr', new AdminApiError('BADGE_ALREADY_ASSIGNED', '', 409), 'x')).toBe(
+      tr.errorBadgeAlreadyAssigned,
+    );
+    expect(adminErrorText('tr', new AdminApiError('BADGE_NOT_FOUND', '', 404), 'x')).toBe(
+      tr.errorBadgeNotFound,
+    );
+    for (const locale of ['tr', 'en', 'de'] as const) {
+      expect(
+        adminErrorText(locale, new AdminApiError('BADGE_AUTOMATIC_REQUIREMENT', '', 400), 'x'),
+      ).not.toBe(copy[locale].errorValidation);
+    }
+  });
+
   it('appends the remaining wait to the location change conflict', () => {
     const withDays = new AdminApiError('LOCATION_CHANGE_WAIT_REQUIRED', '', 409, { waitDays: 12 });
     expect(adminErrorText('tr', withDays, 'x')).toBe(

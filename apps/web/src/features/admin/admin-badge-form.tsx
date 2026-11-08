@@ -5,6 +5,7 @@ import { UploadGuidance } from '../uploads/upload-guidance';
 import {
   badgeRequirementTypeSchema,
   isFixedBadgeRequirement,
+  requiresBadgeThreshold,
   type BadgeDefinition,
   type BadgeRequirementType,
 } from '@sosyospark/contracts';
@@ -55,7 +56,9 @@ export function AdminBadgeForm({
   const initialDescription = badge ? badgeDisplayText(badge, locale, 'description') : '';
   const requirement = badgeRequirementCopy[locale][type];
   const fixed = isFixedBadgeRequirement(type);
-  const count = fixed ? 1 : Number(threshold);
+  // Koşulsuz rozette gereken sayı sorulmaz; sunucu da bu türde eşiği 1'e sabitler.
+  const manual = !requiresBadgeThreshold(type);
+  const count = fixed || manual ? 1 : Number(threshold);
   const validCount = Number.isInteger(count) && count >= 1 && count <= 10_000;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -201,7 +204,7 @@ export function AdminBadgeForm({
               ))}
             </select>
           </label>
-          {!fixed ? (
+          {!manual ? (
             <label className="ss-label">
               {t.threshold}
               <input
@@ -222,7 +225,7 @@ export function AdminBadgeForm({
         <p id={`${id}-requirement-hint`} className={styles.hint}>
           {requirement.help}
         </p>
-        {!fixed ? (
+        {!manual ? (
           <p id={`${id}-threshold-hint`} className={styles.hint}>
             {t.conditionHelp}
           </p>

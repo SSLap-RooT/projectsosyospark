@@ -1,5 +1,8 @@
-import { BADGE_IMAGE_MAX_BYTES } from '@sosyospark/contracts';
-import { isFixedBadgeRequirement } from '@sosyospark/contracts';
+import {
+  BADGE_IMAGE_MAX_BYTES,
+  isFixedBadgeRequirement,
+  requiresBadgeThreshold,
+} from '@sosyospark/contracts';
 import { refreshBadges } from './refresh-badges.js';
 import { HttpException, HttpStatus, Inject, Injectable, type StreamableFile } from '@nestjs/common';
 import type {
@@ -205,7 +208,7 @@ export class BadgesService {
           ${input.slug}, ${input.category}, ${input.name.tr}, ${input.name.en}, ${input.name.de},
           ${input.description.tr}, ${input.description.en}, ${input.description.de},
           ${input.sortOrder ?? 100}, ${input.active ?? true}, ${input.requirementType},
-          ${isFixedBadgeRequirement(input.requirementType) ? 1 : input.requirementThreshold}, ${now}, ${now}
+          ${badgeThreshold(input.requirementType, input.requirementThreshold)}, ${now}, ${now}
         )
         returning id, slug, category, name_tr, name_en, name_de, description_tr, description_en,
           description_de, sort_order, icon_key, active, requirement_type, requirement_threshold,
@@ -243,7 +246,10 @@ export class BadgesService {
         sort_order = ${input.sortOrder ?? current.sort_order},
         active = ${input.active ?? current.active},
         requirement_type = ${input.requirementType ?? current.requirement_type},
-        requirement_threshold = ${isFixedBadgeRequirement(input.requirementType ?? current.requirement_type) ? 1 : (input.requirementThreshold ?? current.requirement_threshold)},
+        requirement_threshold = ${badgeThreshold(
+          input.requirementType ?? current.requirement_type,
+          input.requirementThreshold ?? current.requirement_threshold,
+        )},
         updated_at = ${now}
       where id = ${publicId}
       returning id, slug, category, name_tr, name_en, name_de, description_tr, description_en,
@@ -323,6 +329,9 @@ export class BadgesService {
           limit 1
         `;
         if (!badge) throw badgeError('BADGE_NOT_FOUND', HttpStatus.NOT_FOUND);
+        // Uygunluk hesabıyla otomatik verilen rozetler elle atanamaz; aksi hâlde
+        // bir sonraki yenileme bunları sessizce geri alırdı. Koşulsuz tür ise
+        // tam tersine yalnızca elle atanır ve yenileme tarafından hiç dokunulmaz.
         if (isFixedBadgeRequirement(badge.requirement_type)) {
           throw badgeError('BADGE_AUTOMATIC_REQUIREMENT', HttpStatus.BAD_REQUEST);
         }
@@ -545,6 +554,19 @@ function toUserBadge(row: UserBadgeRow): UserBadge {
     source: row.source,
     iconUrl: badgeIconUrl(row.slug, row.icon_key),
   };
+}
+
+/**
+ * Rozet tanımındaki eşiği normalize eder.
+ *
+ * Otomatik (sabit) türlerde ve koşulsuz türde sayı anlamsızdır; ikisi de 1
+ * olarak saklanır. Aksi hâlde elle verilen bir rozet, hiç kullanılmayan bir
+ * eşik değeri taşır ve yönetim panelinde yanıltıcı bir "gereken sayı" gösterir.
+ */
+function badgeThreshold(type: BadgeRequirementType, threshold: number | undefined): number {
+  // Kontrat, sayıya bağlı türlerde eşiği zaten zorunlu tutar; buradaki `?? 1`
+  // yalnızca doğrudan servis çağıran kodlar için güvenli bir tabandır.
+  return requiresBadgeThreshold(type) ? (threshold ?? 1) : 1;
 }
 
 function toDefinition(row: BadgeDefinitionRow): BadgeDefinition {

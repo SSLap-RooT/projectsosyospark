@@ -1134,7 +1134,12 @@ export {
   type SendShowcaseMessageRequest,
 } from './showcase.js';
 
-export { fixedBadgeRequirementTypes, isFixedBadgeRequirement } from './badges.js';
+export {
+  fixedBadgeRequirementTypes,
+  isFixedBadgeRequirement,
+  isManualBadgeRequirement,
+  requiresBadgeThreshold,
+} from './badges.js';
 export * from './news.js';
 
 export * from './reviews.js';

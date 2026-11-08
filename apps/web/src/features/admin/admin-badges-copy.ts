@@ -112,6 +112,11 @@ export const badgeRequirementCopy: Record<
       goal: '{n} Arkadaş Edin',
       help: 'Kabul edilmiş arkadaşlıklar sayılır. Yanıt bekleyen arkadaşlık istekleri sayılmaz.',
     },
+    manual_assignment: {
+      label: 'Koşulsuz (elle verilir)',
+      goal: 'Yönetim tarafından verilir',
+      help: 'Hiçbir koşula bağlı değildir. Rozet yalnızca yönetici tarafından elle verilir ve geri alınır; otomatik hesaplanmaz.',
+    },
   },
   en: {
     previously_banned: {
@@ -219,6 +224,11 @@ export const badgeRequirementCopy: Record<
       goal: 'Make {n} friends',
       help: 'Accepted friendships count. Pending requests do not count.',
     },
+    manual_assignment: {
+      label: 'No condition (assigned manually)',
+      goal: 'Granted by the administration',
+      help: 'Has no earning condition. The badge is granted and removed only by an administrator; it is never calculated automatically.',
+    },
   },
   de: {
     previously_banned: {
@@ -325,6 +335,11 @@ export const badgeRequirementCopy: Record<
       label: 'Freundschaften',
       goal: '{n} Freunde finden',
       help: 'Angenommene Freundschaften zählen, keine ausstehenden Anfragen.',
+    },
+    manual_assignment: {
+      label: 'Ohne Bedingung (manuell vergeben)',
+      goal: 'Von der Verwaltung vergeben',
+      help: 'Hat keine Erwerbsbedingung. Das Abzeichen wird ausschließlich von einem Administrator vergeben und entfernt; es wird nie automatisch berechnet.',
     },
   },
 };

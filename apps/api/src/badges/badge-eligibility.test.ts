@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { badgeEligibility, type BadgeFacts } from './badge-eligibility.js';
+import { isManualBadgeRequirement } from '@sosyospark/contracts';
+import {
+  badgeEligibility,
+  dynamicBadgeRequirements,
+  type BadgeFacts,
+} from './badge-eligibility.js';
 
 const empty: BadgeFacts = {
   committed: 0,
@@ -70,5 +75,17 @@ describe('member badge eligibility', () => {
       weekly_group_host: true,
       event_category_explorer: true,
     });
+  });
+  it('koşulsuz rozeti uygunluk hesabına hiç katmaz', () => {
+    // Elle verilen rozet otomatik hesaplanmamalı: `refreshBadges` yalnızca bu
+    // fonksiyonun döndürdüğü türleri verir/geri alır. Türetilmiş bir `false`
+    // değeri, rozetin dinamik sayılıp kullanıcıdan geri alınmasına yol açardı.
+    const eligibility = badgeEligibility(empty);
+    expect(Object.keys(eligibility)).not.toContain('manual_assignment');
+    expect(dynamicBadgeRequirements.has('manual_assignment')).toBe(false);
+    // Tür listesinin kaynağı kontratlar; iki taraf aynı değeri kullanmalı.
+    const [type] = Object.keys(eligibility);
+    expect(type).toBeDefined();
+    expect(isManualBadgeRequirement('manual_assignment')).toBe(true);
   });
 });

@@ -166,6 +166,9 @@ export const badgeRequirementTypeEnum = pgEnum('badge_requirement_type', [
   'active_premium',
   'city_explorer',
   'group_spokesperson',
+  // Koşulu olmayan, yalnızca yöneticinin elle verdiği rozetler. Uygunluk
+  // hesabına girmez; `refreshBadges` bu türü ne verir ne geri alır.
+  'manual_assignment',
 ]);
 
 export const organizationAnnouncementStatusEnum = pgEnum('organization_announcement_status', [
