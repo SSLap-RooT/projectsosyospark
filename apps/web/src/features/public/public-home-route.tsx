@@ -31,20 +31,20 @@ const PROVINCE_LABEL: Record<Locale, string> = {
   de: 'Türkei',
 };
 
-const LOAD_FAILED: Record<Locale, string> = {
-  tr: 'Ana sayfa şu anda yüklenemiyor.',
-  en: 'The homepage cannot be loaded right now.',
-  de: 'Die Startseite kann gerade nicht geladen werden.',
-};
-
 export async function PublicHomeRoute({ locale }: { locale: Locale }) {
   const messages = getMessages(locale);
   const session = await fetchSession();
   const data = await loadHome();
   const home = locale === 'tr' ? '/' : `/${locale}`;
 
-  // Signed-in members keep the real shell (and its onboarding/account-kind
-  // gates) but now see the homepage instead of being bounced to /giris.
+  // Signed-in members get the feed, not the marketing homepage.
+  //
+  // `PublicHomePage` is a guest surface: hero, "Ücretsiz katıl" and platform
+  // totals. Handing it to a signed-in member as `children` made `/` look like a
+  // logged-out landing page even though the top bar showed the signed-in user,
+  // which reads as "the site thinks I am logged out". `AuthenticatedAppShell`
+  // without children falls through to `AppShell`'s `feedUser` branch, which
+  // renders `FeedExperience` — the same feed as `/kesfet`.
   if (session.authenticated) {
     return (
       <>
@@ -55,13 +55,7 @@ export async function PublicHomeRoute({ locale }: { locale: Locale }) {
           returnPath={home}
           active="home"
           user={session.user}
-        >
-          {data ? (
-            <PublicHomePage locale={locale} data={data} />
-          ) : (
-            <p className="ss-note">{LOAD_FAILED[locale]}</p>
-          )}
-        </AuthenticatedAppShell>
+        />
       </>
     );
   }
