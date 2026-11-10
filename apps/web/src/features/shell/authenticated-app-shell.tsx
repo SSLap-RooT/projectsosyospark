@@ -27,7 +27,12 @@ export async function AuthenticatedAppShell({
   /** Feed-style pages opt into the discovery rail. */
   rail?: boolean;
   skipSurveyGate?: boolean;
-  children: ReactNode;
+  /**
+   * Optional on purpose. Without a body the shell falls through to `AppShell`'s
+   * `feedUser` branch and renders the signed-in feed, which is what the homepage
+   * does; every other signed-in page passes its own content.
+   */
+  children?: ReactNode;
   user?: SessionUser;
 }) {
   const user = providedUser ?? (await requireMember(locale, returnPath));
