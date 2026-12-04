@@ -2,19 +2,15 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import {
-  authDiscoveryQuerySchema,
-  type AuthDiscoveryResponse,
-  type District,
-  type Province,
-} from '@sosyospark/contracts';
+import { type AuthDiscoveryResponse, type District, type Province } from '@sosyospark/contracts';
 import { IconCalendar, IconChevronRight, IconCompass, IconMapPin } from '../../components/icons';
 import type { Locale } from '../locale';
 import { listDistricts, listProvinces } from './api';
 import { fetchAuthDiscovery, resolveDiscoveryLocation } from './auth-discovery-api';
 import { authDiscoveryCopy } from './auth-discovery-copy';
+import { readDiscoveryLocation, rememberDiscoveryLocation } from './discovery-location-preference';
 
-export const DISCOVERY_LOCATION_KEY = 'ss-auth-discovery-location-v1';
+export { DISCOVERY_LOCATION_KEY } from './discovery-location-preference';
 
 export function AuthDiscovery({ locale }: { locale: Locale }) {
   const t = authDiscoveryCopy[locale];
@@ -42,16 +38,10 @@ export function AuthDiscovery({ locale }: { locale: Locale }) {
         if (!active) return;
         setProvinces(items);
         if (!ready) {
-          try {
-            const saved = authDiscoveryQuerySchema.safeParse(
-              JSON.parse(localStorage.getItem(DISCOVERY_LOCATION_KEY) ?? 'null'),
-            );
-            if (saved.success && items.some((p) => p.id === saved.data.provinceId)) {
-              setProvinceId(saved.data.provinceId);
-              setDistrictId(saved.data.districtId ?? '');
-            }
-          } catch {
-            /* Storage is optional. */
+          const saved = readDiscoveryLocation();
+          if (saved && items.some((p) => p.id === saved.provinceId)) {
+            setProvinceId(saved.provinceId);
+            setDistrictId(saved.districtId ?? '');
           }
         }
         setReady(true);
@@ -101,11 +91,7 @@ export function AuthDiscovery({ locale }: { locale: Locale }) {
     setError(false);
     setData(null);
     const selection = { provinceId, ...(districtId ? { districtId } : {}) };
-    try {
-      localStorage.setItem(DISCOVERY_LOCATION_KEY, JSON.stringify(selection));
-    } catch {
-      /* Optional preference. */
-    }
+    rememberDiscoveryLocation(selection);
     void fetchAuthDiscovery(selection, controller.signal)
       .then((result) => {
         if (!controller.signal.aborted) setData(result);
