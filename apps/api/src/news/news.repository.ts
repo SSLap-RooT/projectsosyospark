@@ -106,8 +106,9 @@ export class NewsRepository {
       if (uploads.length !== input.mediaTokens.length || !validNewsMedia(input.body, uploads))
         throw newsError('NEWS_MEDIA_INVALID');
       await sql`
-        insert into local_news_revisions (news_id, revision, title, body, original_media_confirmed)
-        values (${news.id}, ${news.current_revision}, ${input.title}, ${input.body}, ${input.originalMediaConfirmed})
+        insert into local_news_revisions (news_id, revision, title, body, original_media_confirmed, public_archive, category)
+        values (${news.id}, ${news.current_revision}, ${input.title}, ${input.body}, ${input.originalMediaConfirmed},
+          ${input.publicArchive ?? false}, ${input.category ?? 'news'})
       `;
       for (const [index, token] of input.mediaTokens.entries()) {
         await sql`insert into local_news_revision_media (news_id, revision, upload_id, sort_order)
@@ -280,7 +281,8 @@ export class NewsRepository {
     >`select n.public_id as "publicId", po.public_id as "postPublicId",
       n.author_user_id as "authorUserId", up.username, n.province_id as "provinceId", p.name as "provinceName",
       d.name as "districtName", n.status, n.current_revision as revision, r.title, r.body, n.reason,
-      n.created_at as "createdAt", n.published_revision as "publishedRevision"
+      n.created_at as "createdAt", n.published_revision as "publishedRevision",
+      r.public_archive as "publicArchive", r.category
       from local_news n join local_news_revisions r on r.news_id = n.id and r.revision = n.current_revision
       join user_profiles up on up.user_id = n.author_user_id join provinces p on p.id = n.province_id
       join districts d on d.id = n.district_id left join posts po on po.id = n.post_id where n.public_id in ${sql(publicIds)}`;

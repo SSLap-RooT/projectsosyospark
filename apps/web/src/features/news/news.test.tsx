@@ -109,7 +109,10 @@ describe('local news UI', () => {
     await waitFor(() => expect(uploadPostMedia).toHaveBeenCalledOnce());
     await screen.findByRole('button', { name: 'Kaldır 1' });
     expect(submit).toBeDisabled();
-    fireEvent.click(screen.getByRole('checkbox'));
+    expect(
+      screen.getByRole('checkbox', { name: /açık haber arşivinde yayımla/i }),
+    ).not.toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox', { name: /paylaşım hakkı bana ait/i }));
     await waitFor(() => expect(submit).toBeEnabled());
     fireEvent.click(submit);
     await waitFor(() =>
@@ -120,7 +123,7 @@ describe('local news UI', () => {
     );
     await screen.findByText('Haberin kaydedildi.');
     expect(screen.getByLabelText('Haber başlığı')).toHaveValue('');
-    expect(screen.getByRole('checkbox')).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /paylaşım hakkı bana ait/i })).not.toBeChecked();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:fixture');
   });
 

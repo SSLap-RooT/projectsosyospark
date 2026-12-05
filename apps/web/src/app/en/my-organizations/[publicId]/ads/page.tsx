@@ -11,7 +11,7 @@ export default async function Page({ params }: { params: Promise<{ publicId: str
       returnPath={`/en/my-organizations/${publicId}/ads`}
       active="myOrganizations"
     >
-      <AdsListPage organizationProfilePublicId={publicId} />
+      <AdsListPage organizationProfilePublicId={publicId} locale="en" />
     </AuthenticatedAppShell>
   );
 }

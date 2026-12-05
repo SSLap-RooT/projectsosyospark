@@ -27,14 +27,14 @@ export function AdBanner({
 
   useEffect(() => {
     const node = rootRef.current;
-    if (item.managed || !node || typeof IntersectionObserver === 'undefined') return undefined;
+    if (!node || typeof IntersectionObserver === 'undefined') return undefined;
 
     let cancelled = false;
     const observer = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
         if (!entry?.isIntersecting || entry.intersectionRatio < 0.5) return;
-        void recordAdImpression(item.publicId).then((ok) => {
+        void recordAdImpression(item.publicId, item.managed).then((ok) => {
           if (ok && !cancelled) observer.disconnect();
         });
       },
@@ -89,7 +89,7 @@ export function AdBanner({
             target="_blank"
             rel="sponsored noopener"
             onClick={() => {
-              if (!item.managed) recordAdClick(item.publicId);
+              recordAdClick(item.publicId, item.managed);
             }}
           >
             {body}
@@ -99,7 +99,7 @@ export function AdBanner({
             className="ad-banner__hit"
             href={destination.href}
             onClick={() => {
-              if (!item.managed) recordAdClick(item.publicId);
+              recordAdClick(item.publicId, item.managed);
             }}
           >
             {body}

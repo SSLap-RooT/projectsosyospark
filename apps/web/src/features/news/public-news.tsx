@@ -1,0 +1,113 @@
+import Link from 'next/link';
+import type { PublicNewsCard } from '@sosyospark/contracts';
+import { formatDateTime } from '../../components/format';
+import { authPath } from '../auth/routes';
+import type { Locale } from '../locale';
+import { editorialCategoryNames } from './editorial-copy';
+import styles from './public-news.module.css';
+
+export const publicNewsCopy = {
+  tr: {
+    title: 'Yerel haberler',
+    description: 'Şehirlerden haberler, duyurular ve topluluk hikâyeleri.',
+    archive: 'Haber arşivi',
+    allProvinces: 'Tüm iller',
+    allCategories: 'Tüm kategoriler',
+    province: 'İl',
+    category: 'Kategori',
+    filter: 'Filtrele',
+    next: 'Daha eski haberler',
+    empty: 'Bu seçim için yayımlanmış haber yok.',
+    unavailable: 'Haber listesi şu anda yüklenemedi.',
+    published: 'Yayın',
+    updated: 'Güncelleme',
+    source: 'Kaynak',
+  },
+  en: {
+    title: 'Local news',
+    description: 'News, announcements and community stories from Türkiye.',
+    archive: 'News archive',
+    allProvinces: 'All provinces',
+    allCategories: 'All categories',
+    province: 'Province',
+    category: 'Category',
+    filter: 'Filter',
+    next: 'Older stories',
+    empty: 'There are no published stories for this selection.',
+    unavailable: 'The news list is temporarily unavailable.',
+    published: 'Published',
+    updated: 'Updated',
+    source: 'Source',
+  },
+  de: {
+    title: 'Lokale Nachrichten',
+    description: 'Nachrichten, Bekanntmachungen und Geschichten aus der Türkei.',
+    archive: 'Nachrichtenarchiv',
+    allProvinces: 'Alle Provinzen',
+    allCategories: 'Alle Kategorien',
+    province: 'Provinz',
+    category: 'Kategorie',
+    filter: 'Filtern',
+    next: 'Ältere Artikel',
+    empty: 'Für diese Auswahl gibt es keine veröffentlichten Artikel.',
+    unavailable: 'Die Nachrichtenliste ist vorübergehend nicht verfügbar.',
+    published: 'Veröffentlicht',
+    updated: 'Aktualisiert',
+    source: 'Quelle',
+  },
+} as const;
+
+export function newsArchivePath(locale: Locale, options: Record<string, string | undefined> = {}) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(options)) if (value) query.set(key, value);
+  return `${authPath(locale, 'publicNews')}${query.size ? `?${query}` : ''}`;
+}
+
+export function NewsCards({ items, locale }: { items: PublicNewsCard[]; locale: Locale }) {
+  return (
+    <ul className={styles.grid}>
+      {items.map((item) => (
+        <li key={item.slug}>
+          <Link className={styles.card} href={`/haberler/${item.slug}`}>
+            {item.imageUrl ? (
+              <img src={item.imageUrl} alt="" loading="lazy" width={640} height={360} />
+            ) : null}
+            <div className={styles.content}>
+              <span className={styles.meta}>
+                {item.provinceName} · {editorialCategoryNames[locale][item.category]}
+              </span>
+              <h3 lang="tr">{item.title}</h3>
+              {item.summary ? <p lang="tr">{item.summary}</p> : null}
+              <time className={styles.meta} dateTime={item.publishedAt}>
+                {formatDateTime(item.publishedAt, locale)}
+              </time>
+            </div>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function PublicNewsSection({
+  items,
+  locale,
+  province,
+}: {
+  items: PublicNewsCard[];
+  locale: Locale;
+  province?: string;
+}) {
+  const t = publicNewsCopy[locale];
+  return (
+    <section className={styles.section}>
+      <div className={styles.sectionHead}>
+        <h2>{t.title}</h2>
+        <Link className="ss-link" href={newsArchivePath(locale, { province })}>
+          {t.archive}
+        </Link>
+      </div>
+      {items.length ? <NewsCards items={items} locale={locale} /> : null}
+    </section>
+  );
+}

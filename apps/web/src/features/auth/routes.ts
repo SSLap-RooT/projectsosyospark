@@ -30,6 +30,8 @@ export type AuthRouteKey =
   | 'organizationApply'
   | 'myOrganizations'
   | 'campaigns'
+  | 'pharmacies'
+  | 'publicNews'
   | 'campaignCodes'
   | 'explore'
   | 'saved'
@@ -125,6 +127,8 @@ const AUTH_PATHS: Record<Locale, Record<AuthRouteKey, string>> = {
     organizationApply: '/kurulus-basvurusu',
     myOrganizations: '/kuruluslarim',
     campaigns: '/kampanyalar',
+    pharmacies: '/nobetci-eczaneler',
+    publicNews: '/haberler',
     campaignCodes: '/kampanyalar/kodlarim',
     explore: '/kesfet',
     saved: '/kaydedilenler',
@@ -219,6 +223,8 @@ const AUTH_PATHS: Record<Locale, Record<AuthRouteKey, string>> = {
     organizationApply: '/en/organization-application',
     myOrganizations: '/en/my-organizations',
     campaigns: '/en/campaigns',
+    pharmacies: '/en/duty-pharmacies',
+    publicNews: '/en/news',
     campaignCodes: '/en/campaigns/my-codes',
     explore: '/en/explore',
     saved: '/en/saved',
@@ -313,6 +319,8 @@ const AUTH_PATHS: Record<Locale, Record<AuthRouteKey, string>> = {
     organizationApply: '/de/organisationsantrag',
     myOrganizations: '/de/meine-organisationen',
     campaigns: '/de/kampagnen',
+    pharmacies: '/de/notdienstapotheken',
+    publicNews: '/de/nachrichten-archiv',
     campaignCodes: '/de/kampagnen/meine-codes',
     explore: '/de/entdecken',
     saved: '/de/gespeichert',

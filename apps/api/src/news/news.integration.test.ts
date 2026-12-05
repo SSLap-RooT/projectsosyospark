@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { buildDatabaseUrl, loadDatabaseEnv } from '@sosyospark/config';
+import { buildDatabaseUrl, loadDatabaseEnv, type ApiEnv } from '@sosyospark/config';
 import {
   createDatabaseClient,
   seedTurkiyeLocations,
@@ -8,10 +8,13 @@ import {
 } from '@sosyospark/database';
 import { newsItemSchema, type NewsSubmission } from '@sosyospark/contracts';
 import type { ViewerScope } from '../locations/viewer-scope.js';
+import type { RateLimitService } from '../auth/rate-limit.service.js';
 import { PostsRepository } from '../posts/posts.repository.js';
 import { BadgesService } from '../badges/badges.service.js';
 import type { ObjectStorageService } from '../posts/object-storage.service.js';
+import { EditorialNewsService } from './editorial-news.service.js';
 import { NewsRepository } from './news.repository.js';
+import { PublicNewsService } from './public-news.service.js';
 
 describe('province news repository (real PostgreSQL)', () => {
   let db: DatabaseClient;
@@ -106,6 +109,72 @@ describe('province news repository (real PostgreSQL)', () => {
   async function fails(promise: Promise<unknown>, code: string) {
     await expect(promise).rejects.toMatchObject({ response: { code } });
   }
+
+  it('only exposes approved, explicitly public news and withdraws access when consent is removed', async () => {
+    const author = await member();
+    const archive = new PublicNewsService(db, {} as ObjectStorageService);
+    const original = {
+      ...(await input(author)),
+      title: 'Arşiv için onaylanacak haber',
+      publicArchive: true,
+      category: 'culture' as const,
+    };
+    const id = await news.submit(author, original);
+    await fails(archive.article(id), 'PUBLIC_NEWS_NOT_FOUND');
+    await approve(id);
+    const article = await archive.article(id);
+    expect(article.title).toBe(original.title);
+    expect(article.category).toBe('culture');
+    expect(article.media).toHaveLength(1);
+    expect(
+      (await archive.list({ province: 'amasya', category: 'culture', limit: 50 })).entries,
+    ).toEqual(expect.arrayContaining([expect.objectContaining({ slug: id })]));
+
+    await news.submit(author, { ...original, publicArchive: false, expectedRevision: 1 }, id);
+    await fails(archive.article(id), 'PUBLIC_NEWS_NOT_FOUND');
+    const mediaId = article.media[0]!.url.split('/').at(-1)!;
+    await fails(archive.media(id, mediaId), 'PUBLIC_NEWS_NOT_FOUND');
+    expect(
+      (await archive.list({ province: 'amasya', category: 'culture', limit: 50 })).entries,
+    ).not.toEqual(expect.arrayContaining([expect.objectContaining({ slug: id })]));
+  });
+
+  it('publishes sourced editorial drafts with source and publication dates', async () => {
+    const editorial = new EditorialNewsService(
+      db,
+      { NEWS_IMPORT_HOSTS: '' } as ApiEnv,
+      {} as RateLimitService,
+    );
+    const archive = new PublicNewsService(db, {} as ObjectStorageService);
+    const slug = `amasya-etkinlik-takvimi-${randomUUID()}`;
+    const sourceUrl = `https://example.org/${slug}`;
+    const [item] = await db.sql<{ public_id: string }[]>`
+      insert into editorial_news (slug, province_id, source_url, source_name, category, title,
+        summary, body, created_by_user_id, updated_by_user_id)
+      values (${slug}, ${provinceId}, ${sourceUrl}, 'Yerel takvim', 'culture',
+        'Amasya etkinlik takvimi', 'Amasya etkinlik takvimi duyuruldu.',
+        'Amasya etkinlik takvimi duyuruldu. Şehirdeki kültür etkinlikleri takvimde listeleniyor.',
+        ${admin.userId}, ${admin.userId}) returning public_id
+    `;
+    const draft = (await editorial.list(admin.userId)).items.find((row) => row.slug === slug)!;
+    expect(draft.publishedAt).toBeNull();
+    await fails(archive.article(slug), 'PUBLIC_NEWS_NOT_FOUND');
+    const published = await editorial.update(admin.userId, item!.public_id, {
+      title: draft.title,
+      summary: draft.summary,
+      body: draft.body,
+      category: draft.category,
+      status: 'published',
+      expectedVersion: draft.version,
+    });
+    expect(published.publishedAt).toBeTruthy();
+    expect(await archive.article(slug)).toMatchObject({
+      title: draft.title,
+      sourceName: 'Yerel takvim',
+      sourceUrl,
+      publishedAt: published.publishedAt,
+    });
+  });
 
   it('keeps submissions and media private until scoped review, then reaches all province districts without interests', async () => {
     const author = await member();

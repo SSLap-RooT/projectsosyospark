@@ -75,11 +75,11 @@ describe('AdBanner', () => {
     expect(screen.getByText('Hafta sonu kahvesi')).toBeInTheDocument();
     expect(screen.queryByText('Uzun gövde metni gösterilmemeli')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /incele/i })).not.toBeInTheDocument();
-    expect(recordAdImpression).toHaveBeenCalledWith(item.publicId);
+    expect(recordAdImpression).toHaveBeenCalledWith(item.publicId, undefined);
     const link = screen.getByRole('link');
     link.addEventListener('click', (event) => event.preventDefault());
     await userEvent.click(link);
-    expect(recordAdClick).toHaveBeenCalledWith(item.publicId);
+    expect(recordAdClick).toHaveBeenCalledWith(item.publicId, undefined);
   });
 
   it('does not write an impression when the banner is off-screen', () => {
@@ -139,10 +139,10 @@ describe('AdBanner', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
-  it('renders managed content without automatic campaign tracking', () => {
+  it('records a viewable managed impression separately from legacy campaigns', () => {
     render(<AdBanner item={{ ...item, managed: true }} messages={getMessages('tr')} locale="tr" />);
     expect(screen.getByText(item.body)).toBeInTheDocument();
-    expect(recordAdImpression).not.toHaveBeenCalled();
+    expect(recordAdImpression).toHaveBeenCalledWith(item.publicId, true);
   });
 
   it('opens the management target URL in a new tab when the ad has no business', () => {

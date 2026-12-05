@@ -7,6 +7,7 @@ import { useIsSuperAdmin } from '../admin/admin-role';
 import { decideNews, decideReporter, fetchNews, fetchReporters } from './news-api';
 import { NewsHistory, NewsMedia, newsErrorText } from './news-composer';
 import { newsCopy } from './news-copy';
+import { EditorialAdmin } from './editorial-admin';
 import styles from './news.module.css';
 
 export function NewsAdminPage({ locale }: { locale: Locale }) {
@@ -38,6 +39,7 @@ export function NewsAdminPage({ locale }: { locale: Locale }) {
   }, [load]);
   return (
     <div className={styles.panel}>
+      {superAdmin ? <EditorialAdmin locale={locale} /> : null}
       <div className={styles.actions}>
         <h2>{t.review}</h2>
         <button

@@ -14,6 +14,7 @@ import { createAdBannerDerivatives, type AdBannerVariant } from '../posts/image-
 import { ObjectStorageService } from '../posts/object-storage.service.js';
 import { API_ENV, DATABASE_CLIENT } from '../tokens.js';
 import { rejectAutomaticAdPurchase } from './manual-ad-policy.js';
+import { manualAdAudience } from './manual-ad-audience.js';
 
 // postgres-js transaction helper overloads are not exported through the database facade.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -309,20 +310,16 @@ export class AdsService {
       }[]
     >`
       select * from (
-        select ac.public_id, ac.title, ac.body, ac.target_scope, ac.target_provinces, ac.target_url,
-          ac.image_storage_key, ac.image_mobile_storage_key,
+        select a.public_id, a.title, a.body, a.target_scope, a.target_provinces, a.target_url,
+          a.image_storage_key, a.image_mobile_storage_key,
           op.display_name as organization_name, op.slug as organization_slug,
-          row_number() over (partition by (ac.target_scope = 'district') order by random()) as slot_rank
-        from manual_ads ac
-        left join organization_profiles op on op.id = ac.organization_profile_id
+          row_number() over (partition by (a.target_scope = 'district') order by random()) as slot_rank
+        from manual_ads a
+        left join organization_profiles op on op.id = a.organization_profile_id
         left join organizations o on o.id = op.organization_id
-        where ac.active
+        where a.active
           and (op.id is null or (op.status = 'active' and o.status = 'active' and o.type = 'business'))
-          and (
-            (ac.target_scope = 'province' and ac.province_id = ${scope.provinceId})
-            or (ac.target_scope = 'district' and ac.province_id = ${scope.provinceId} and ac.district_id = ${scope.districtId})
-            or (ac.target_scope = 'custom' and ac.target_provinces::jsonb ? ${scope.provinceSlug})
-          )
+          and ${manualAdAudience(this.database.sql, scope)}
       ) eligible where slot_rank = 1
       order by (target_scope = 'district')
       limit ${Math.max(0, Math.min(2, limit))}

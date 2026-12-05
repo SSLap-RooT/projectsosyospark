@@ -72,6 +72,9 @@ importers:
       ioredis:
         specifier: ^5.6.1
         version: 5.11.1
+      parse5:
+        specifier: 7.3.0
+        version: 7.3.0
       pino:
         specifier: ^9.7.0
         version: 9.14.0

@@ -1,6 +1,6 @@
 /* SosyoSpark Phase 03/04 — shell-only service worker */
 /* eslint-disable no-restricted-globals */
-const SW_VERSION = 'sosyospark-shell-v1';
+const SW_VERSION = 'sosyospark-shell-v2';
 const SHELL_CACHE = `shell-${SW_VERSION}`;
 
 const PRECACHE_URLS = [

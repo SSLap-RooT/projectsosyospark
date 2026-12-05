@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { adReportMetricsSchema } from './ad-report.js';
 
 const manualAdTargetUrlSchema = z
   .string()
@@ -43,6 +44,7 @@ export const manualAdSchema = manualAdInputBaseSchema.extend({
   organizationName: z.string(),
   imageUrl: z.string().nullable(),
   regionLabel: z.string().optional(),
+  performance: adReportMetricsSchema.optional(),
 });
 export const manualAdsResponseSchema = z.object({ ads: z.array(manualAdSchema) });
 export const adBusinessesResponseSchema = z.object({

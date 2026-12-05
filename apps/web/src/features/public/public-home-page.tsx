@@ -1,11 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import type { PublicHomeItem, PublicHomeResponse } from '@sosyospark/contracts';
+import type { PublicHomeItem, PublicHomeResponse, PublicNewsCard } from '@sosyospark/contracts';
 import { IconCalendar, IconGroups, IconMapPin } from '../../components/icons';
 import { campaignPath, eventPath, groupPath, organizationPath } from '../auth/routes';
 import { buildProvincePath, type Locale } from '../locale';
 import { GuestActionProvider, GuestLink } from './guest-login-dialog';
+import { PublicNewsSection } from '../news/public-news';
 
 type Copy = {
   eyebrow: string;
@@ -146,7 +147,15 @@ function Section({
   );
 }
 
-export function PublicHomePage({ locale, data }: { locale: Locale; data: PublicHomeResponse }) {
+export function PublicHomePage({
+  locale,
+  data,
+  news = [],
+}: {
+  locale: Locale;
+  data: PublicHomeResponse;
+  news?: PublicNewsCard[];
+}) {
   const copy = COPY[locale];
   return (
     <GuestActionProvider locale={locale} returnPath="/">
@@ -179,6 +188,7 @@ export function PublicHomePage({ locale, data }: { locale: Locale; data: PublicH
           </dl>
         </header>
 
+        <PublicNewsSection items={news} locale={locale} />
         {data.cities.length ? (
           <section className="home-section">
             <h2 className="home-section__title">{copy.cities}</h2>

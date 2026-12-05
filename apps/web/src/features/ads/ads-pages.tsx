@@ -9,6 +9,7 @@ import { getMessages, type Locale } from '../locale';
 import { usePanelLinks } from '../operator/operator-links';
 import { advertisingContactPath, supportCopy } from '../support/support-copy';
 import { fetchAd, fetchMyAds } from './ads-api';
+import { AdReport } from './ad-report';
 
 type Campaign = Awaited<ReturnType<typeof fetchAd>>;
 
@@ -68,6 +69,11 @@ export function AdsListPage({
   return (
     <div className="ss-page">
       <AdvertisingContact locale={locale} />
+      <AdReport
+        key={organizationProfilePublicId}
+        profileId={organizationProfilePublicId}
+        locale={locale}
+      />
       <h2>
         {locale === 'tr'
           ? 'Geçmiş kampanyalar'

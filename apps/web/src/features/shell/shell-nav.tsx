@@ -6,6 +6,8 @@ import {
   IconGroups,
   IconHome,
   IconInbox,
+  IconPlusCircle,
+  IconMegaphone,
   IconBookmark,
   IconSettings,
   IconShield,
@@ -30,6 +32,8 @@ export type ShellNavKey =
   | 'events'
   | 'organizations'
   | 'campaigns'
+  | 'pharmacies'
+  | 'publicNews'
   | 'messages'
   | 'auctions'
   | 'wallet'
@@ -87,6 +91,18 @@ export const primaryNav: ShellNavItem[] = [
     Icon: IconInbox,
     label: (m) => m.desktopNav.messages,
     routeKey: 'messages',
+  },
+  {
+    key: 'pharmacies',
+    Icon: IconPlusCircle,
+    label: (m) => m.desktopNav.pharmacies,
+    routeKey: 'pharmacies',
+  },
+  {
+    key: 'publicNews',
+    Icon: IconMegaphone,
+    label: (m) => m.desktopNav.publicNews,
+    routeKey: 'publicNews',
   },
 ];
 

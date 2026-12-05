@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { editorialCategorySchema } from './editorial-news.js';
 
 export const newsStatusSchema = z.enum([
   'pending',
@@ -13,6 +14,8 @@ export const newsSubmissionSchema = z
     body: z.string().trim().max(1800).default(''),
     mediaTokens: z.array(z.string().uuid()).min(1).max(4),
     originalMediaConfirmed: z.literal(true),
+    publicArchive: z.boolean().optional(),
+    category: editorialCategorySchema.optional(),
     expectedRevision: z.number().int().positive().optional(),
   })
   .strict()
@@ -70,6 +73,8 @@ export const newsItemSchema = z.object({
   reason: z.string().nullable(),
   createdAt: z.string().datetime(),
   publishedRevision: z.number().int().nullable(),
+  publicArchive: z.boolean().optional(),
+  category: editorialCategorySchema.optional(),
   media: z.array(newsMediaSchema),
 });
 export const newsListSchema = z.object({

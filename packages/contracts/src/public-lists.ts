@@ -48,6 +48,7 @@ export const publicCitySchema = z.object({
     organizations: z.number().int(),
     campaigns: z.number().int(),
     posts: z.number().int(),
+    news: z.number().int().nonnegative().optional(),
   }),
   total: z.number().int(),
   /**
