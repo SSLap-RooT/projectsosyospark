@@ -5,6 +5,7 @@ import { getMessages } from '../../../../features/locale';
 import { OrganizationDetailPage } from '../../../../features/organizations/organizations-pages';
 import { PublicDetailGate, publicApiBase } from '../../../../features/public/public-detail-gate';
 import { PublicOrganizationPreviewPage } from '../../../../features/public/public-preview';
+import { fetchPublicBusinessCatalog } from '../../../../features/public/public-business-catalog-fetch';
 import { buildEntityMetadata, placeJsonLd } from '../../../../features/seo/public-metadata';
 import { JsonLd } from '../../../../features/seo/json-ld';
 import { siteOrigin } from '../../../../features/public/site-origin';
@@ -89,10 +90,20 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
           if (!response.ok)
             throw new Error('Dieses Unternehmen kann derzeit nicht geladen werden.');
           const preview = publicOrganizationPreviewResponseSchema.parse(await response.json());
+          const catalog =
+            preview.organization.type === 'business'
+              ? await fetchPublicBusinessCatalog(preview.organization.slug)
+              : null;
           return {
             provinceLabel: preview.organization.provinceName,
             districtLabel: preview.organization.districtName,
-            node: <PublicOrganizationPreviewPage locale="de" preview={preview.organization} />,
+            node: (
+              <PublicOrganizationPreviewPage
+                locale="de"
+                preview={preview.organization}
+                catalog={catalog}
+              />
+            ),
           };
         }}
       />

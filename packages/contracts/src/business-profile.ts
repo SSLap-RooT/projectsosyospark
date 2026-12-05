@@ -165,6 +165,21 @@ export const organizationGalleryImageSchema = z.object({
   position: z.number().int(),
 });
 
+export const publicBusinessCatalogSchema = z.object({
+  menu: z.array(organizationMenuCategorySchema),
+  gallery: z.array(organizationGalleryImageSchema),
+  campaigns: z.array(
+    z.object({
+      publicId: z.string().uuid(),
+      title: z.string(),
+      benefitText: z.string(),
+      endsAt: z.string().datetime(),
+    }),
+  ),
+});
+
+export type PublicBusinessCatalog = z.infer<typeof publicBusinessCatalogSchema>;
+
 export const organizationGalleryResponseSchema = z.object({
   images: z.array(organizationGalleryImageSchema),
 });

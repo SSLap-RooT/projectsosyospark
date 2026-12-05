@@ -2,6 +2,7 @@
 
 import { DEFAULT_EVENT_COVER } from '@sosyospark/contracts';
 import type {
+  PublicBusinessCatalog,
   PublicCampaignPreview,
   PublicEventPreview,
   PublicGroupPreview,
@@ -10,7 +11,9 @@ import type {
   PublicProfilePreview,
 } from '@sosyospark/contracts';
 import { UserAvatar } from '../../components/ui';
+import { formatMoney } from '../../components/format';
 import { StatusBadge } from '../../components/status-badge';
+import { authPath, campaignPath, organizationPath } from '../auth/routes';
 import { eventCategoryDisplay } from '../events/events-pages';
 import { getMessages } from '../locale/messages';
 import {
@@ -21,6 +24,7 @@ import {
   GuestTabs,
 } from './guest-login-dialog';
 import type { Locale } from '../locale';
+import businessStyles from './public-business-catalog.module.css';
 
 /**
  * Real <a> to another public entity. GuestLink is a button that opens the login
@@ -349,9 +353,9 @@ function categoryFallback(nameKey: string, slug: string): string {
     .replace(/^./, (char) => char.toUpperCase());
 }
 
-function Panel({ title, children }: { title: string; children: React.ReactNode }) {
+function Panel({ id, title, children }: { id?: string; title: string; children: React.ReactNode }) {
   return (
-    <section className="ss-panel">
+    <section className="ss-panel" id={id}>
       <div className="ss-panel__head">
         <h2>{title}</h2>
       </div>
@@ -586,13 +590,16 @@ export function PublicGroupPreviewPage({
 export function PublicOrganizationPreviewPage({
   locale,
   preview,
+  catalog,
 }: {
   locale: Locale;
   preview: PublicOrganizationPreview;
+  catalog: PublicBusinessCatalog | null;
 }) {
   const t = COPY[locale];
+  const isBusiness = preview.type === 'business';
   return (
-    <GuestActionProvider locale={locale} returnPath={`/isletmeler/${preview.slug}`}>
+    <GuestActionProvider locale={locale} returnPath={organizationPath(locale, preview.slug)}>
       <div className="ss-page biz-profile">
         <header className="biz-header">
           <div
@@ -668,27 +675,48 @@ export function PublicOrganizationPreviewPage({
           </div>
         </header>
 
-        <div className="biz-tabs-wrap">
-          <GuestTabs
-            label={preview.displayName}
-            items={[
-              { id: 'posts', label: t.tabPosts },
-              { id: 'about', label: t.tabAbout },
-              { id: 'announcements', label: t.tabAnnouncements },
-              { id: 'campaigns', label: t.tabCampaigns },
-              { id: 'menu', label: t.tabMenu },
-              { id: 'facilities', label: t.tabFacilities },
-              { id: 'gallery', label: t.tabGallery },
-              { id: 'reviews', label: t.tabReviews },
-            ]}
-          />
-        </div>
+        {isBusiness ? (
+          <div className="biz-tabs-wrap">
+            <nav className="ss-tabnav" aria-label={preview.displayName}>
+              <a className="ss-tabnav__item" href="#about">
+                {t.tabAbout}
+              </a>
+              <a className="ss-tabnav__item" href="#menu">
+                {t.tabMenu}
+              </a>
+              <a className="ss-tabnav__item" href="#gallery">
+                {t.tabGallery}
+              </a>
+              <a className="ss-tabnav__item" href="#campaigns">
+                {t.tabCampaigns}
+              </a>
+              <GuestButton className="ss-tabnav__item">{t.tabReviews}</GuestButton>
+            </nav>
+          </div>
+        ) : (
+          <div className="biz-tabs-wrap">
+            <GuestTabs
+              label={preview.displayName}
+              items={[
+                { id: 'posts', label: t.tabPosts },
+                { id: 'about', label: t.tabAbout },
+                { id: 'announcements', label: t.tabAnnouncements },
+                { id: 'campaigns', label: t.tabCampaigns },
+                { id: 'menu', label: t.tabMenu },
+                { id: 'facilities', label: t.tabFacilities },
+                { id: 'gallery', label: t.tabGallery },
+                { id: 'reviews', label: t.tabReviews },
+              ]}
+            />
+          </div>
+        )}
 
         <div className="profile-layout biz-profile-layout">
-          <div className="profile-timeline">
-            <Panel title={t.aboutBusiness}>
+          <div className={`profile-timeline ${businessStyles.sections}`}>
+            <Panel id="about" title={t.aboutBusiness}>
               <p className="ss-muted-text">{preview.description ?? t.none}</p>
             </Panel>
+            {isBusiness ? <PublicBusinessSections locale={locale} catalog={catalog} /> : null}
           </div>
           <aside className="biz-profile-aside">
             <Panel title={t.addressLabel}>
@@ -707,6 +735,117 @@ export function PublicOrganizationPreviewPage({
   );
 }
 
+const businessCatalogCopy = {
+  tr: {
+    menu: 'İşletme henüz menü yayımlamadı.',
+    gallery: 'İşletme henüz fotoğraf yayımlamadı.',
+    campaigns: 'Şu anda aktif kampanya yok.',
+    unavailable: 'İşletme bilgileri şu anda yüklenemiyor.',
+    ends: 'Bitiş tarihi',
+    photo: 'İşletme fotoğrafı',
+  },
+  en: {
+    menu: 'The business has yet to publish its menu.',
+    gallery: 'The business has yet to publish photos.',
+    campaigns: 'There are currently no active offers.',
+    unavailable: 'Business information is temporarily unavailable.',
+    ends: 'Ends',
+    photo: 'Business photo',
+  },
+  de: {
+    menu: 'Der Betrieb hat noch keine Speisekarte veröffentlicht.',
+    gallery: 'Der Betrieb hat noch keine Fotos veröffentlicht.',
+    campaigns: 'Derzeit gibt es keine aktiven Angebote.',
+    unavailable: 'Die Betriebsinformationen sind vorübergehend nicht verfügbar.',
+    ends: 'Endet am',
+    photo: 'Foto des Betriebs',
+  },
+};
+
+function PublicBusinessSections({
+  locale,
+  catalog,
+}: {
+  locale: Locale;
+  catalog: PublicBusinessCatalog | null;
+}) {
+  const t = COPY[locale];
+  const copy = businessCatalogCopy[locale];
+  const menu = catalog?.menu.filter((category) => category.items.length > 0);
+  return (
+    <>
+      <Panel id="menu" title={t.tabMenu}>
+        {menu?.length ? (
+          menu.map((category) => (
+            <div key={category.publicId} className={businessStyles.category}>
+              <h3>{category.name}</h3>
+              <ul className={businessStyles.rows}>
+                {category.items.map((item) => (
+                  <li key={item.publicId}>
+                    {item.imageUrl ? (
+                      <img src={item.imageUrl} alt="" width={64} height={64} loading="lazy" />
+                    ) : null}
+                    <div>
+                      <strong>{item.name}</strong>
+                      {item.description ? <p>{item.description}</p> : null}
+                    </div>
+                    <span className={businessStyles.price}>
+                      {formatMoney(item.priceKurus, locale)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))
+        ) : (
+          <p className="ss-muted-text">{catalog ? copy.menu : copy.unavailable}</p>
+        )}
+      </Panel>
+      <Panel id="gallery" title={t.tabGallery}>
+        {catalog?.gallery.length ? (
+          <ul className={businessStyles.gallery}>
+            {catalog.gallery.map((image, index) => (
+              <li key={image.publicId}>
+                <a href={image.imageUrl}>
+                  <img
+                    src={image.imageUrl}
+                    alt={image.altText || `${copy.photo} ${index + 1}`}
+                    width={320}
+                    height={240}
+                    loading="lazy"
+                  />
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="ss-muted-text">{catalog ? copy.gallery : copy.unavailable}</p>
+        )}
+      </Panel>
+      <Panel id="campaigns" title={t.tabCampaigns}>
+        {catalog?.campaigns.length ? (
+          <ul className={businessStyles.offers}>
+            {catalog.campaigns.map((campaign) => (
+              <li key={campaign.publicId}>
+                <EntityLink href={campaignPath(locale, campaign.publicId)}>
+                  {campaign.title}
+                </EntityLink>
+                <strong>{campaign.benefitText}</strong>
+                <p>
+                  {copy.ends}{' '}
+                  <time dateTime={campaign.endsAt}>{formatDate(campaign.endsAt, locale)}</time>
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="ss-muted-text">{catalog ? copy.campaigns : copy.unavailable}</p>
+        )}
+      </Panel>
+    </>
+  );
+}
+
 export function PublicCampaignPreviewPage({
   locale,
   preview,
@@ -716,10 +855,12 @@ export function PublicCampaignPreviewPage({
 }) {
   const t = COPY[locale];
   return (
-    <GuestActionProvider locale={locale} returnPath={`/kampanyalar/${preview.publicId}`}>
+    <GuestActionProvider locale={locale} returnPath={campaignPath(locale, preview.publicId)}>
       <div className="ss-page campaign-detail-page">
         <article className="campaign-detail">
-          <GuestLink className="ss-head__back">{t.backToCampaigns}</GuestLink>
+          <EntityLink className="ss-head__back" href={authPath(locale, 'campaigns')}>
+            {t.backToCampaigns}
+          </EntityLink>
 
           {preview.imageUrl ? (
             <div className="campaign-detail__hero">
@@ -737,7 +878,7 @@ export function PublicCampaignPreviewPage({
                     {preview.organizationName.slice(0, 2).toUpperCase()}
                   </span>
                 )}
-                <EntityLink href={`/isletmeler/${preview.organizationSlug}`}>
+                <EntityLink href={organizationPath(locale, preview.organizationSlug)}>
                   {preview.organizationName}
                 </EntityLink>
               </span>
@@ -789,7 +930,12 @@ export function PublicCampaignPreviewPage({
 
           <div className="campaign-detail__cta ss-sticky-cta">
             <GuestButton className="ss-button ss-button--primary">{t.getCode}</GuestButton>
-            <GuestLink className="ss-button ss-button--secondary">{t.visitBusiness}</GuestLink>
+            <EntityLink
+              className="ss-button ss-button--secondary"
+              href={organizationPath(locale, preview.organizationSlug)}
+            >
+              {t.visitBusiness}
+            </EntityLink>
           </div>
         </article>
       </div>

@@ -6,6 +6,7 @@ import type {
   CreateOrganizationMenuItemRequest,
   FeedResponse,
   OpeningHours,
+  PublicBusinessCatalog,
   OrganizationAmenity,
   OrganizationGalleryImage,
   OrganizationMenuCategory,
@@ -127,6 +128,76 @@ export class BusinessProfileService {
   async publicMenu(scope: ViewerScope, slug: string): Promise<OrganizationMenuCategory[]> {
     const profile = await this.requirePublicProfile(scope, slug);
     return this.listMenu(profile.id, false);
+  }
+
+  async anonymousCatalog(slug: string): Promise<PublicBusinessCatalog> {
+    const profileId = await this.requireAnonymousBusiness(slug);
+    const [menu, gallery, campaigns] = await Promise.all([
+      this.listMenu(profileId, false),
+      this.listGallery(profileId, slug),
+      this.database.sql<
+        { public_id: string; title: string; benefit_text: string; ends_at: Date }[]
+      >`
+        select pc.public_id, pc.title, pc.benefit_text, pc.ends_at
+        from promo_campaigns pc
+        join organization_profiles op
+          on op.id = pc.organization_profile_id and op.organization_id = pc.organization_id
+        where op.id = ${profileId} and pc.status = 'active'
+          and pc.starts_at <= now() and pc.ends_at > now()
+        order by pc.ends_at, pc.public_id
+      `,
+    ]);
+    const mediaBase = `/api/v1/public/organizations/${encodeURIComponent(slug)}/catalog`;
+    return {
+      menu: menu.map((category) => ({
+        ...category,
+        items: category.items.map((item) => ({
+          ...item,
+          imageUrl: item.imageUrl ? `${mediaBase}/menu/${item.publicId}` : null,
+        })),
+      })),
+      gallery: gallery.map((image) => ({
+        ...image,
+        imageUrl: `${mediaBase}/gallery/${image.publicId}`,
+      })),
+      campaigns: campaigns.map((campaign) => ({
+        publicId: campaign.public_id,
+        title: campaign.title,
+        benefitText: campaign.benefit_text,
+        endsAt: new Date(campaign.ends_at).toISOString(),
+      })),
+    };
+  }
+
+  async anonymousCatalogImage(slug: string, publicId: string, kind: 'menu' | 'gallery') {
+    const profileId = await this.requireAnonymousBusiness(slug);
+    const [image] =
+      kind === 'menu'
+        ? await this.database.sql<{ storage_key: string | null }[]>`
+            select i.image_key as storage_key
+            from organization_menu_items i
+            join organization_menu_categories c on c.id = i.category_id
+            where c.organization_profile_id = ${profileId}
+              and c.active and i.active and i.public_id = ${publicId}
+          `
+        : await this.database.sql<{ storage_key: string }[]>`
+            select storage_key from organization_gallery_images
+            where organization_profile_id = ${profileId} and public_id = ${publicId}
+          `;
+    if (!image?.storage_key)
+      throw businessError('ORGANIZATION_IMAGE_NOT_FOUND', HttpStatus.NOT_FOUND);
+    return this.storage.getObject(image.storage_key);
+  }
+
+  private async requireAnonymousBusiness(slug: string) {
+    const [profile] = await this.database.sql<{ id: string }[]>`
+      select op.id from organization_profiles op
+      join organizations o on o.id = op.organization_id
+      where op.slug = ${slug} and op.status = 'active' and o.status = 'active'
+        and o.type = 'business'
+    `;
+    if (!profile) throw businessError('ORGANIZATION_NOT_FOUND', HttpStatus.NOT_FOUND);
+    return profile.id;
   }
 
   async manageMenu(publicId: string, userId: string): Promise<OrganizationMenuCategory[]> {

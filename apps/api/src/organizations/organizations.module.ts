@@ -16,6 +16,7 @@ import {
 } from './organizations.controller.js';
 import { OrganizationsRepository } from './organizations.repository.js';
 import { OrganizationsService } from './organizations.service.js';
+import { PublicBusinessCatalogController } from './public-business-catalog.controller.js';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { OrganizationsService } from './organizations.service.js';
     NotificationsModule,
   ],
   controllers: [
+    PublicBusinessCatalogController,
     OrganizationsController,
     OrganizationInvitationsController,
     AdminOrganizationsController,

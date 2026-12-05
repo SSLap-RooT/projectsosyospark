@@ -1529,6 +1529,42 @@ describe('API organizations integration technical acceptance', () => {
     const productUrl = publicMenu.body.categories[0].items[0].imageUrl as string;
     const publicGallery = await viewer.agent.get(`/api/v1/organizations/${slug}/gallery`);
     expect(publicGallery.status).toBe(200);
+    await created.db.sql`
+      insert into promo_campaigns (
+        organization_id, organization_profile_id, created_by_user_id,
+        province_id, district_id, title, description, benefit_text, terms_text,
+        status, starts_at, ends_at
+      )
+      select op.organization_id, op.id, ${owner.userId}, op.province_id, op.district_id,
+        fixture.title, 'Açıklama', 'Yüzde 10 indirim', 'Koşullar',
+        fixture.status::promo_campaign_status, fixture.starts_at, fixture.ends_at
+      from organization_profiles op
+      cross join (values
+        ('Aktif kampanya', 'active', now() - interval '1 day', now() + interval '1 day'),
+        ('Süresi dolan kampanya', 'active', now() - interval '2 days', now() - interval '1 day'),
+        ('Gelecek kampanya', 'active', now() + interval '1 day', now() + interval '2 days'),
+        ('Taslak kampanya', 'draft', now() - interval '1 day', now() + interval '1 day')
+      ) as fixture(title, status, starts_at, ends_at)
+      where op.slug = ${slug}
+    `;
+    const guest = request(created.app.getHttpServer());
+    const catalogUrl = `/api/v1/public/organizations/${slug}/catalog`;
+    const catalog = await guest.get(catalogUrl);
+    expect(catalog.status).toBe(200);
+    expect(catalog.headers['cache-control']).toBe('no-store');
+    expect(catalog.body.campaigns.map((campaign: { title: string }) => campaign.title)).toEqual([
+      'Aktif kampanya',
+    ]);
+    expect(catalog.body.menu[0].items[0]).toMatchObject({ name: 'Ürün', priceKurus: 2500 });
+    const guestProductUrl = catalog.body.menu[0].items[0].imageUrl as string;
+    const guestGalleryUrl = catalog.body.gallery[0].imageUrl as string;
+    for (const url of [guestProductUrl, guestGalleryUrl]) {
+      const visible = await guest.get(url);
+      expect(visible.status, url).toBe(200);
+      expect(visible.headers['content-type']).toContain('image/webp');
+      expect(visible.headers['cache-control']).toBe('no-store');
+      expect((await guest.get(url.replace(slug, 'unknown-business'))).status).toBe(404);
+    }
     const urls = [
       ...[
         '',
@@ -1562,6 +1598,8 @@ describe('API organizations integration technical acceptance', () => {
       .set('Origin', ORIGIN)
       .send({ active: false });
     expect(hidden.status).toBe(200);
+    expect((await guest.get(catalogUrl)).body.menu[0].items).toEqual([]);
+    expect((await guest.get(guestProductUrl)).status).toBe(404);
     expect((await viewer.agent.get(productUrl)).status).toBe(404);
     expect((await owner.agent.get(productUrl)).status).toBe(200);
     expect((await owner.agent.get(managedProductUrl)).status).toBe(200);
