@@ -1022,21 +1022,30 @@ export class PostsService {
     const originalsById = new Map(
       originals.map((row, index) => [row.id, hydratedOriginals[index] ?? null] as const),
     );
-    const newsByPostId = new Map(newsRows.map(({ postId, ...news }) => [postId, news]));
-    return rows.map((row) => ({
-      ...toPost(
-        row,
-        media.filter((item) => item.postId === row.id),
-        scope.userId,
-        polls.filter((poll) => poll.postId === row.id),
-        mentions.filter((mention) => mention.entityId === row.id),
-        friendTags.filter((tag) => tag.postId === row.id),
-        businessTags.filter((tag) => tag.postId === row.id),
-        row.originalPostId ? (originalsById.get(row.originalPostId) ?? null) : null,
-        boostedIds.has(row.id),
-      ),
-      news: newsByPostId.get(row.id) ?? null,
-    }));
+    const newsByPostId = new Map(
+      newsRows.map(({ postId, editorialSlug, editorialBody, ...news }) => [
+        postId,
+        { metadata: { ...news, ...(editorialSlug ? { editorialSlug } : {}) }, editorialBody },
+      ]),
+    );
+    return rows.map((row) => {
+      const news = newsByPostId.get(row.id);
+      return {
+        ...toPost(
+          row,
+          media.filter((item) => item.postId === row.id),
+          scope.userId,
+          polls.filter((poll) => poll.postId === row.id),
+          mentions.filter((mention) => mention.entityId === row.id),
+          friendTags.filter((tag) => tag.postId === row.id),
+          businessTags.filter((tag) => tag.postId === row.id),
+          row.originalPostId ? (originalsById.get(row.originalPostId) ?? null) : null,
+          boostedIds.has(row.id),
+        ),
+        ...(news?.editorialBody ? { body: news.editorialBody } : {}),
+        news: news?.metadata ?? null,
+      };
+    });
   }
 
   private async notifyMentions(

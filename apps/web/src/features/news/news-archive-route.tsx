@@ -57,8 +57,10 @@ export async function NewsArchiveRoute({
   const archive = newsArchivePath(locale);
   return (
     <NewsFrame locale={locale}>
-      <div className="ss-page">
-        <PageHeader title={t.title} lead={t.description} />
+      <div className={`ss-page ${styles.archive}`}>
+        <div className={styles.intro}>
+          <PageHeader title={t.title} lead={t.description} />
+        </div>
         <form className={styles.filters} action={archive}>
           <label className="ss-label">
             {t.province}
@@ -90,12 +92,14 @@ export async function NewsArchiveRoute({
         </form>
         {results ? (
           results.entries.length ? (
-            <NewsCards items={results.entries} locale={locale} />
+            <NewsCards items={results.entries} locale={locale} featured={!query.before} />
           ) : (
-            <p>{t.empty}</p>
+            <p className={styles.empty}>{t.empty}</p>
           )
         ) : (
-          <p role="status">{t.unavailable}</p>
+          <p className={styles.empty} role="status">
+            {t.unavailable}
+          </p>
         )}
         {results?.next ? (
           <p>

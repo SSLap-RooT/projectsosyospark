@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { StreamableFile } from '@nestjs/common';
 import { buildDatabaseUrl, loadDatabaseEnv, type ApiEnv } from '@sosyospark/config';
 import {
   createDatabaseClient,
@@ -13,8 +14,21 @@ import { PostsRepository } from '../posts/posts.repository.js';
 import { BadgesService } from '../badges/badges.service.js';
 import type { ObjectStorageService } from '../posts/object-storage.service.js';
 import { EditorialNewsService } from './editorial-news.service.js';
+import { EditorialSettingsService } from './editorial-settings.service.js';
+import { checkEditorialRules, prepareEditorialArticle } from './editorial-ai.js';
+import * as editorialSource from './editorial-source.js';
 import { NewsRepository } from './news.repository.js';
 import { PublicNewsService } from './public-news.service.js';
+
+vi.mock('./editorial-ai.js', () => ({
+  prepareEditorialArticle: vi.fn(),
+  prepareEditorialIllustration: vi.fn(),
+  checkEditorialRules: vi.fn(),
+}));
+vi.mock('./editorial-source.js', async (load) => ({
+  ...(await load<typeof editorialSource>()),
+  fetchEditorialSource: vi.fn(),
+}));
 
 describe('province news repository (real PostgreSQL)', () => {
   let db: DatabaseClient;
@@ -110,6 +124,13 @@ describe('province news repository (real PostgreSQL)', () => {
     await expect(promise).rejects.toMatchObject({ response: { code } });
   }
 
+  function editorialSettings() {
+    return new EditorialSettingsService(db, {
+      NEWS_IMPORT_HOSTS: '',
+      SESSION_SECRET: 'local-news-integration-fixture-key',
+    } as ApiEnv);
+  }
+
   it('only exposes approved, explicitly public news and withdraws access when consent is removed', async () => {
     const author = await member();
     const archive = new PublicNewsService(db, {} as ObjectStorageService);
@@ -139,11 +160,12 @@ describe('province news repository (real PostgreSQL)', () => {
     ).not.toEqual(expect.arrayContaining([expect.objectContaining({ slug: id })]));
   });
 
-  it('publishes sourced editorial drafts with source and publication dates', async () => {
+  it('keeps old published articles readable and protects their unpublished drafts', async () => {
     const editorial = new EditorialNewsService(
       db,
-      { NEWS_IMPORT_HOSTS: '' } as ApiEnv,
+      editorialSettings(),
       {} as RateLimitService,
+      {} as ObjectStorageService,
     );
     const archive = new PublicNewsService(db, {} as ObjectStorageService);
     const slug = `amasya-etkinlik-takvimi-${randomUUID()}`;
@@ -159,21 +181,164 @@ describe('province news repository (real PostgreSQL)', () => {
     const draft = (await editorial.list(admin.userId)).items.find((row) => row.slug === slug)!;
     expect(draft.publishedAt).toBeNull();
     await fails(archive.article(slug), 'PUBLIC_NEWS_NOT_FOUND');
-    const published = await editorial.update(admin.userId, item!.public_id, {
-      title: draft.title,
-      summary: draft.summary,
-      body: draft.body,
-      category: draft.category,
-      status: 'published',
-      expectedVersion: draft.version,
-    });
-    expect(published.publishedAt).toBeTruthy();
+    await fails(
+      editorial.update(admin.userId, item!.public_id, {
+        title: draft.title,
+        summary: draft.summary,
+        body: draft.body,
+        category: draft.category,
+        status: 'published',
+        expectedVersion: draft.version,
+      }),
+      'EDITORIAL_AI_DISABLED',
+    );
+    await db.sql`update editorial_news set status = 'published', published_at = now() where public_id = ${item!.public_id}`;
     expect(await archive.article(slug)).toMatchObject({
       title: draft.title,
       sourceName: 'Yerel takvim',
       sourceUrl,
-      publishedAt: published.publishedAt,
+      publishedAt: expect.any(String),
     });
+  });
+
+  it('enforces stored AI settings and publishes generated media to the selected member’s province feed', async () => {
+    const publisher = await member();
+    const [profile] = await db.sql<
+      { username: string }[]
+    >`select username from user_profiles where user_id = ${publisher.userId}`;
+    const settings = editorialSettings();
+    const rate = { assertUserAction: vi.fn() } as unknown as RateLimitService;
+    const webp = Buffer.from('fixture image bytes');
+    const putObject = vi.fn(async () => {});
+    const storage = {
+      putObject,
+      getObject: vi.fn(async () => ({ file: new StreamableFile(webp), contentType: 'image/webp' })),
+    } as unknown as ObjectStorageService;
+    const editorial = new EditorialNewsService(db, settings, rate, storage);
+    const archive = new PublicNewsService(db, storage);
+    const link = `https://example.org/${randomUUID()}`;
+    const source = {
+      url: link,
+      title: 'Yerel haber',
+      name: 'Yerel kaynak',
+      content: 'Haber kaynağından doğrulanmış bilgi.',
+    };
+    const article = {
+      title: 'Belediye etkinlik duyurusu',
+      summary: 'Belediye etkinlik tarihini duyurdu.',
+      body: 'Amasya Belediyesi kültür etkinliğinin tarihini ve yapılacağı yeri duyurdu.',
+    };
+    const attempt = { sourceUrl: link, provinceId, category: 'culture' as const, publish: true };
+    vi.mocked(editorialSource.fetchEditorialSource).mockResolvedValue(source);
+    vi.mocked(prepareEditorialArticle).mockResolvedValue({
+      article,
+      image: {
+        webp,
+        width: 1280,
+        height: 720,
+        source: { buffer: webp, mimeType: 'image/webp', width: 1280, height: 720 },
+      },
+    });
+    await fails(editorial.import(admin.userId, attempt), 'EDITORIAL_AI_DISABLED');
+    await fails(settings.settings(publisher.userId), 'SUPER_ADMIN_ONLY');
+    const previous = await settings.settings(admin.userId);
+    const changes = {
+      enabled: true,
+      textModel: previous.textModel,
+      imageModel: previous.imageModel,
+      publisherUsername: profile!.username,
+      rules: 'Resmî kaynağa atıf yap.',
+      sourceHosts: ['example.org'],
+    };
+    const edited = await settings.update(admin.userId, {
+      ...changes,
+      expectedVersion: previous.version,
+      apiKey: 'sk-or-v1-fixture-only-api-key',
+    });
+    expect(edited.hasApiKey).toBe(true);
+    expect(JSON.stringify(edited)).not.toContain('sk-or-v1');
+    const [encrypted] = await db.sql`select encrypted_key from editorial_ai_settings where id = 1`;
+    expect(encrypted?.encrypted_key).toMatch(/^v1:/);
+    expect(encrypted?.encrypted_key).not.toContain('sk-or-v1');
+    const draft = await editorial.import(admin.userId, { ...attempt, publish: false });
+    expect(draft.imageUrl).toBeTruthy();
+    await fails(archive.article(draft.slug), 'PUBLIC_NEWS_NOT_FOUND');
+    expect(putObject).toHaveBeenCalledOnce();
+    expect(prepareEditorialArticle).toHaveBeenCalledWith(
+      expect.objectContaining({ rules: [changes.rules] }),
+      source,
+    );
+    const newer = await settings.update(admin.userId, {
+      ...changes,
+      rules: 'Kaynaktaki tarihi aynen kullan.',
+      expectedVersion: edited.version,
+    });
+    const publish = {
+      ...article,
+      category: 'culture' as const,
+      status: 'published' as const,
+      expectedVersion: draft.version,
+    };
+    vi.mocked(checkEditorialRules).mockRejectedValueOnce({
+      response: { code: 'EDITORIAL_RULES_REJECTED' },
+    });
+    await fails(
+      editorial.update(admin.userId, draft.publicId, publish),
+      'EDITORIAL_RULES_REJECTED',
+    );
+    await fails(archive.article(draft.slug), 'PUBLIC_NEWS_NOT_FOUND');
+    const published = await editorial.update(admin.userId, draft.publicId, publish);
+    expect(checkEditorialRules).toHaveBeenLastCalledWith(
+      expect.objectContaining({ rules: [newer.rules] }),
+      source,
+      article,
+      webp,
+    );
+    expect(published.publisherUsername).toBe(profile!.username);
+    const [post] = await db.sql<
+      { id: string; public_id: string; author_user_id: string; province_id: string }[]
+    >`
+      select p.id, p.public_id, p.author_user_id, p.province_id from posts p join editorial_news n on n.post_id = p.id
+      where n.public_id = ${draft.publicId} and p.status = 'published' and p.scope = 'province' and p.show_in_feed`;
+    expect(post).toMatchObject({ author_user_id: publisher.userId, province_id: provinceId });
+    const publicArticle = await archive.article(draft.slug);
+    expect(publicArticle.imageGenerated).toBe(true);
+    expect(publicArticle.media).toHaveLength(1);
+    expect(await archive.media(draft.publicId, draft.publicId)).toHaveProperty(
+      'contentType',
+      'image/webp',
+    );
+    await editorial.update(admin.userId, draft.publicId, {
+      ...publish,
+      status: 'withdrawn',
+      expectedVersion: published.version,
+    });
+    await fails(archive.media(draft.publicId, draft.publicId), 'PUBLIC_NEWS_NOT_FOUND');
+    expect((await db.sql`select status from posts where id = ${post!.id}`)[0]?.status).toBe(
+      'deleted',
+    );
+    const directUrl = `https://example.org/${randomUUID()}`;
+    vi.mocked(editorialSource.fetchEditorialSource).mockResolvedValueOnce({
+      ...source,
+      url: directUrl,
+    });
+    const direct = await editorial.import(admin.userId, { ...attempt, sourceUrl: directUrl });
+    expect(direct).toMatchObject({ status: 'published', publisherUsername: profile!.username });
+    const [directPost] = await db.sql<{ post_id: string }[]>`
+      select post_id from editorial_news where public_id = ${direct.publicId}`;
+    expect(await posts.listNewsForPosts([directPost!.post_id])).toMatchObject([
+      { editorialSlug: direct.slug, editorialBody: article.title + '\n\n' + article.body },
+    ]);
+    expect(await archive.article(direct.slug)).toMatchObject({
+      imageGenerated: true,
+      publisherUsername: profile!.username,
+    });
+    await settings.update(admin.userId, {
+      ...changes,
+      enabled: false,
+      expectedVersion: newer.version,
+    });
+    await fails(editorial.import(admin.userId, attempt), 'EDITORIAL_AI_DISABLED');
   });
 
   it('keeps submissions and media private until scoped review, then reaches all province districts without interests', async () => {

@@ -5,15 +5,18 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   apiErrorResponseSchema,
   editorialAdminListSchema,
+  editorialAiSettingsSchema,
   editorialArticleSchema,
   editorialCategories,
   type EditorialArticle,
+  type EditorialAiSettings,
   type EditorialCategory,
   type Province,
 } from '@sosyospark/contracts';
 import { listProvinces } from '../auth/api';
 import type { Locale } from '../locale';
 import { editorialAdminCopy, editorialCategoryNames } from './editorial-copy';
+import { EditorialSettingsPanel, editorialSettingsCopy } from './editorial-settings-panel';
 import styles from './news.module.css';
 
 async function request(path: string, method = 'GET', body?: unknown) {
@@ -35,6 +38,7 @@ async function request(path: string, method = 'GET', body?: unknown) {
 
 function message(error: unknown, locale: Locale) {
   const t = editorialAdminCopy[locale];
+  const ai = editorialSettingsCopy[locale];
   if (!(error instanceof Error)) return t.error;
   switch (error.message) {
     case 'EDITORIAL_SOURCE_ALREADY_IMPORTED':
@@ -46,7 +50,24 @@ function message(error: unknown, locale: Locale) {
     case 'EDITORIAL_SOURCE_NO_ARTICLE':
       return t.noArticle;
     case 'EDITORIAL_IMPORT_NOT_CONFIGURED':
+    case 'EDITORIAL_AI_DISABLED':
       return t.setup;
+    case 'EDITORIAL_RULES_REJECTED':
+      return ai.rejected;
+    case 'EDITORIAL_OPENROUTER_KEY':
+    case 'EDITORIAL_KEY_UNREADABLE':
+      return ai.keyError;
+    case 'EDITORIAL_OPENROUTER_BALANCE':
+      return ai.balance;
+    case 'EDITORIAL_PUBLISHER_NOT_FOUND':
+    case 'EDITORIAL_PUBLISHER_RESTRICTED':
+      return ai.publisherError;
+    case 'EDITORIAL_SETTINGS_CONFLICT':
+      return ai.changed;
+    case 'EDITORIAL_IMAGE_UNAVAILABLE':
+      return ai.imageError;
+    case 'EDITORIAL_AI_UNAVAILABLE':
+      return ai.aiError;
     default:
       return t.error;
   }
@@ -64,7 +85,15 @@ export function EditorialAdmin({ locale }: { locale: Locale }) {
   const t = editorialAdminCopy[locale];
   const [provinces, setProvinces] = useState<Province[]>([]);
   const [items, setItems] = useState<EditorialArticle[]>([]);
-  const [configured, setConfigured] = useState<boolean | null>(null);
+  const [settings, setSettings] = useState<EditorialAiSettings | null>(null);
+  const configured =
+    settings &&
+    Boolean(
+      settings.enabled &&
+      settings.hasApiKey &&
+      settings.publisherUsername &&
+      settings.sourceHosts.length,
+    );
   const [cursor, setCursor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -72,11 +101,11 @@ export function EditorialAdmin({ locale }: { locale: Locale }) {
 
   useEffect(() => {
     let active = true;
-    void Promise.all([request(''), listProvinces()])
-      .then(([raw, regions]) => {
+    void Promise.all([request(''), request('/settings'), listProvinces()])
+      .then(([raw, config, regions]) => {
         if (!active) return;
         const page = editorialAdminListSchema.parse(raw);
-        setConfigured(page.configured);
+        setSettings(editorialAiSettingsSchema.parse(config));
         setItems(page.items);
         setCursor(page.nextCursor);
         setProvinces(regions.provinces);
@@ -141,6 +170,15 @@ export function EditorialAdmin({ locale }: { locale: Locale }) {
   return (
     <section className={styles.panel}>
       <h2>{t.heading}</h2>
+      {settings ? (
+        <EditorialSettingsPanel
+          settings={settings}
+          locale={locale}
+          onSaved={setSettings}
+          save={(input) => request('/settings', 'PATCH', input)}
+          errorMessage={(cause) => message(cause, locale)}
+        />
+      ) : null}
       <p className={styles.hint}>{configured === false ? t.setup : t.info}</p>
       {configured === null && !error ? <p role="status">{t.loading}</p> : null}
       {configured ? (
@@ -254,6 +292,15 @@ function Editor({
       <summary>
         {article.title} · {article.provinceName} · {t.statuses[article.status]}
       </summary>
+      {article.imageUrl ? (
+        <figure className={styles.aiPreview}>
+          <img src={article.imageUrl} alt="" loading="lazy" width={640} height={360} />
+          <figcaption className={styles.hint}>{editorialSettingsCopy[locale].preview}</figcaption>
+        </figure>
+      ) : null}
+      {article.publisherUsername ? (
+        <p className={styles.hint}>@{article.publisherUsername}</p>
+      ) : null}
       <p>
         <a href={article.sourceUrl} target="_blank" rel="noopener noreferrer">
           {t.source} · {article.sourceName}

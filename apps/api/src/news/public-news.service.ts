@@ -7,6 +7,7 @@ import { DATABASE_CLIENT } from '../tokens.js';
 type HeadlineRow = Omit<PublicNewsCard, 'publishedAt' | 'updatedAt' | 'imageUrl'> & {
   body: string;
   coverId: string | null;
+  generatedImageId: string | null;
   postId: string | null;
   publishedAt: Date | string;
   updatedAt: Date | string;
@@ -17,10 +18,15 @@ function mediaUrl(slug: string, id: string) {
 }
 
 function headline(row: HeadlineRow): PublicNewsCard {
-  const { coverId, postId: _postId, body: _body, ...card } = row;
+  const { coverId, generatedImageId, postId: _postId, body: _body, ...card } = row;
   return {
     ...card,
-    imageUrl: coverId ? mediaUrl(row.slug, coverId) : null,
+    imageUrl: generatedImageId
+      ? mediaUrl(generatedImageId, generatedImageId)
+      : coverId
+        ? mediaUrl(row.slug, coverId)
+        : null,
+    imageGenerated: Boolean(generatedImageId),
     publishedAt: new Date(row.publishedAt).toISOString(),
     updatedAt: new Date(row.updatedAt).toISOString(),
   };
@@ -58,9 +64,14 @@ export class PublicNewsService {
           select e.slug, e.title, e.summary, e.body, e.category, p.slug as "provinceSlug",
             p.name as "provinceName", null::text as "districtName", e.source_name as "sourceName",
             e.source_url as "sourceUrl", date_trunc('milliseconds', e.published_at) as "publishedAt",
-            e.updated_at as "updatedAt", null::uuid as "postId"
+            e.updated_at as "updatedAt", null::uuid as "postId",
+            case when e.image_storage_key is not null then e.public_id end as "generatedImageId",
+            publisher.username as "publisherUsername"
           from editorial_news e join provinces p on p.id = e.province_id
+          left join posts editorial_post on editorial_post.id = e.post_id
+          left join user_profiles publisher on publisher.user_id = editorial_post.author_user_id
           where e.status = 'published' and e.published_at is not null
+            and (e.post_id is null or editorial_post.status = 'published')
             ${region}
             ${query.category ? sql`and e.category = ${query.category}` : sql``}
             ${slug ? sql`and e.slug = ${slug}` : sql``}
@@ -68,7 +79,7 @@ export class PublicNewsService {
           select n.public_id::text, r.title, left(r.body, 240), r.body, r.category,
             p.slug, p.name, d.name, 'SosyoSpark', null,
             date_trunc('milliseconds', coalesce(post.published_at, n.created_at)),
-            coalesce(post.edited_at, post.published_at, n.created_at), post.id
+            coalesce(post.edited_at, post.published_at, n.created_at), post.id, null::uuid, null::text
           ${this.publicCommunity}
             ${region}
             ${query.category ? sql`and r.category = ${query.category}` : sql``}
@@ -114,17 +125,26 @@ export class PublicNewsService {
       )
       order by m.position`
       : [];
+    const card = headline(row);
     return {
-      ...headline(row),
+      ...card,
       body: row.body,
-      media: media.map((item) => ({ type: item.type, url: mediaUrl(slug, item.id) })),
+      media:
+        row.generatedImageId && card.imageUrl
+          ? [{ type: 'image' as const, url: card.imageUrl }]
+          : media.map((item) => ({ type: item.type, url: mediaUrl(slug, item.id) })),
     };
   }
 
   async media(newsId: string, mediaId: string) {
     const sql = this.database.sql;
     const [row] = await sql<{ storageKey: string; type: 'image' | 'video' }[]>`
-      select pm.storage_key as "storageKey", pm.media_type as type
+      select e.image_storage_key as "storageKey", 'image'::text as type
+      from editorial_news e left join posts post on post.id = e.post_id
+      where e.public_id = ${newsId} and e.public_id = ${mediaId} and e.status = 'published'
+        and e.image_storage_key is not null and (e.post_id is null or post.status = 'published')
+      union all
+      select pm.storage_key as "storageKey", pm.media_type::text as type
       from post_media pm
       where pm.id = ${mediaId} and pm.post_id in (
         select post.id ${this.publicCommunity} and n.public_id = ${newsId}

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { PublicNewsCard } from '@sosyospark/contracts';
+import { IconDocument } from '../../components/icons';
 import { formatDateTime } from '../../components/format';
 import { authPath } from '../auth/routes';
 import type { Locale } from '../locale';
@@ -22,6 +23,7 @@ export const publicNewsCopy = {
     published: 'Yayın',
     updated: 'Güncelleme',
     source: 'Kaynak',
+    illustration: 'Yapay zekâ ile üretilen temsili görsel',
   },
   en: {
     title: 'Local news',
@@ -38,6 +40,7 @@ export const publicNewsCopy = {
     published: 'Published',
     updated: 'Updated',
     source: 'Source',
+    illustration: 'AI-generated illustration',
   },
   de: {
     title: 'Lokale Nachrichten',
@@ -54,6 +57,7 @@ export const publicNewsCopy = {
     published: 'Veröffentlicht',
     updated: 'Aktualisiert',
     source: 'Quelle',
+    illustration: 'KI-generierte Illustration',
   },
 } as const;
 
@@ -63,24 +67,44 @@ export function newsArchivePath(locale: Locale, options: Record<string, string |
   return `${authPath(locale, 'publicNews')}${query.size ? `?${query}` : ''}`;
 }
 
-export function NewsCards({ items, locale }: { items: PublicNewsCard[]; locale: Locale }) {
+export function NewsCards({
+  items,
+  locale,
+  featured = false,
+}: {
+  items: PublicNewsCard[];
+  locale: Locale;
+  featured?: boolean;
+}) {
   return (
-    <ul className={styles.grid}>
-      {items.map((item) => (
-        <li key={item.slug}>
+    <ul className={featured ? `${styles.grid} ${styles.featuredGrid}` : styles.grid}>
+      {items.map((item, index) => (
+        <li key={item.slug} className={featured && index === 0 ? styles.featured : undefined}>
           <Link className={styles.card} href={`/haberler/${item.slug}`}>
             {item.imageUrl ? (
-              <img src={item.imageUrl} alt="" loading="lazy" width={640} height={360} />
-            ) : null}
+              <img
+                src={item.imageUrl}
+                alt=""
+                loading={featured && index === 0 ? 'eager' : 'lazy'}
+                width={640}
+                height={360}
+              />
+            ) : (
+              <div className={styles.imagePlaceholder} aria-hidden="true">
+                <IconDocument size={30} />
+              </div>
+            )}
             <div className={styles.content}>
-              <span className={styles.meta}>
-                {item.provinceName} · {editorialCategoryNames[locale][item.category]}
+              <span className={styles.meta}>{item.provinceName}</span>
+              <span className="ss-tag ss-tag--brand">
+                {editorialCategoryNames[locale][item.category]}
               </span>
               <h3 lang="tr">{item.title}</h3>
               {item.summary ? <p lang="tr">{item.summary}</p> : null}
-              <time className={styles.meta} dateTime={item.publishedAt}>
-                {formatDateTime(item.publishedAt, locale)}
-              </time>
+              <div className={styles.cardMeta}>
+                <span>{item.sourceName}</span>
+                <time dateTime={item.publishedAt}>{formatDateTime(item.publishedAt, locale)}</time>
+              </div>
             </div>
           </Link>
         </li>

@@ -7,6 +7,7 @@ import type * as FeedApi from '../feed/feed-api';
 import { ShareKindPicker } from '../feed/share-kind-picker';
 import { NewsComposer } from './news-composer';
 import { NewsAdminPage } from './news-admin-page';
+import { EditorialSettingsPanel } from './editorial-settings-panel';
 import {
   decideNews,
   decideReporter,
@@ -76,6 +77,43 @@ beforeEach(() => {
 });
 
 describe('local news UI', () => {
+  it('enables the assistant with the selected publisher and rules without resending the stored key', async () => {
+    const settings = {
+      enabled: false,
+      hasApiKey: true,
+      textModel: 'openai/gpt-4.1-mini',
+      imageModel: 'black-forest-labs/flux.2-pro',
+      rules: '',
+      publisherUsername: 'yerel-haber',
+      sourceHosts: ['example.org'],
+      version: 1,
+    };
+    const saved = { ...settings, enabled: true, rules: 'Tarihleri koru.', version: 2 };
+    const save = vi.fn().mockResolvedValue(saved);
+    const onSaved = vi.fn();
+    render(
+      <EditorialSettingsPanel
+        settings={settings}
+        locale="tr"
+        save={save}
+        onSaved={onSaved}
+        errorMessage={() => 'Hata'}
+      />,
+    );
+    expect(screen.getByLabelText(/openrouter api anahtarı/i)).toHaveValue('');
+    fireEvent.change(screen.getByLabelText(/yayın kuralları/i), { target: { value: saved.rules } });
+    fireEvent.click(screen.getByRole('button', { name: 'Etkinleştir' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
+    expect(save).toHaveBeenCalledWith({
+      enabled: true,
+      expectedVersion: 1,
+      publisherUsername: 'yerel-haber',
+      sourceHosts: ['example.org'],
+      rules: saved.rules,
+      textModel: settings.textModel,
+      imageModel: settings.imageModel,
+    });
+  });
   it('offers news, event and free choices in the approved compact order', () => {
     const select = vi.fn();
     render(<ShareKindPicker locale="tr" quota="3/3" onSelect={select} />);

@@ -9,22 +9,44 @@ import {
   Patch,
   Post,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import {
+  editorialAiSettingsUpdateSchema,
   editorialImportSchema,
   editorialUpdateSchema,
   type SessionUser,
 } from '@sosyospark/contracts';
+import type { Response } from 'express';
 import { OriginGuard } from '../auth/origin.guard.js';
 import { CurrentAuth, SessionGuard } from '../auth/session.guard.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { EditorialNewsService } from './editorial-news.service.js';
+import { EditorialSettingsService } from './editorial-settings.service.js';
 
 @Controller('admin/editorial-news')
 @UseGuards(SessionGuard, OriginGuard)
 export class EditorialNewsController {
-  constructor(@Inject(EditorialNewsService) private readonly editorial: EditorialNewsService) {}
+  constructor(
+    @Inject(EditorialNewsService) private readonly editorial: EditorialNewsService,
+    @Inject(EditorialSettingsService) private readonly settings: EditorialSettingsService,
+  ) {}
+
+  @Get('settings')
+  @Header('Cache-Control', 'private, no-store')
+  getSettings(@CurrentAuth() auth: { user: SessionUser }) {
+    return this.settings.settings(auth.user.id);
+  }
+
+  @Patch('settings')
+  @Header('Cache-Control', 'private, no-store')
+  saveSettings(
+    @CurrentAuth() auth: { user: SessionUser },
+    @Body(new ZodValidationPipe(editorialAiSettingsUpdateSchema)) input: unknown,
+  ) {
+    return this.settings.update(auth.user.id, editorialAiSettingsUpdateSchema.parse(input));
+  }
 
   @Get()
   @Header('Cache-Control', 'private, no-store')
@@ -52,5 +74,18 @@ export class EditorialNewsController {
     @Body(new ZodValidationPipe(editorialUpdateSchema)) input: unknown,
   ) {
     return this.editorial.update(auth.user.id, publicId, editorialUpdateSchema.parse(input));
+  }
+
+  @Get(':publicId/image')
+  @Header('Cache-Control', 'private, no-store')
+  async image(
+    @CurrentAuth() auth: { user: SessionUser },
+    @Param('publicId', ParseUUIDPipe) publicId: string,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const result = await this.editorial.image(auth.user.id, publicId);
+    response.setHeader('Content-Type', result.contentType);
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    return result.file;
   }
 }

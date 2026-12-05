@@ -30,7 +30,6 @@ import {
   users,
   type Database,
   type DatabaseClient,
-  localNews,
 } from '@sosyospark/database';
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import {
@@ -178,14 +177,26 @@ export class PostsRepository {
   async listNewsForPosts(postIds: readonly string[]) {
     if (!postIds.length) return [];
     return this.database.sql<
-      { postId: string; publicId: string; provinceName: string; isReporter: boolean }[]
+      {
+        postId: string;
+        publicId: string;
+        provinceName: string;
+        isReporter: boolean;
+        editorialSlug: string | null;
+        editorialBody: string | null;
+      }[]
     >`
       select n.post_id as "postId", n.public_id as "publicId", p.name as "provinceName",
         exists (select 1 from local_reporters r join user_locations ul on ul.user_id = r.user_id and ul.is_active = true
           where r.user_id = n.author_user_id and r.province_id = n.province_id and r.status = 'active'
-            and ul.province_id = r.province_id) as "isReporter"
+            and ul.province_id = r.province_id) as "isReporter", null::text as "editorialSlug",
+        null::text as "editorialBody"
       from local_news n join provinces p on p.id = n.province_id
       where n.post_id in ${this.database.sql([...postIds])}
+      union all
+      select n.post_id, n.public_id, p.name, false, n.slug, n.title || chr(10) || chr(10) || n.body
+      from editorial_news n join provinces p on p.id = n.province_id
+      where n.status = 'published' and n.post_id in ${this.database.sql([...postIds])}
     `;
   }
 
@@ -1620,12 +1631,9 @@ export class PostsRepository {
   }
 
   async softDeleteAccessiblePost(scope: ViewerScope, publicId: string, now: Date): Promise<void> {
-    const [news] = await this.database.db
-      .select({ id: localNews.id })
-      .from(localNews)
-      .innerJoin(posts, eq(posts.id, localNews.postId))
-      .where(eq(posts.publicId, publicId))
-      .limit(1);
+    const [news] = await this.database.sql`select 1 from posts p where p.public_id = ${publicId}
+      and (exists (select 1 from local_news where post_id = p.id)
+        or exists (select 1 from editorial_news where post_id = p.id))`;
     if (news)
       throw new HttpException(
         {

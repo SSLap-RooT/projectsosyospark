@@ -2684,6 +2684,28 @@ export const localReporters = pgTable(
   ],
 );
 
+export const editorialAiSettings = pgTable(
+  'editorial_ai_settings',
+  {
+    id: integer('id').primaryKey().default(1),
+    enabled: boolean('enabled').notNull().default(false),
+    encryptedKey: text('encrypted_key'),
+    textModel: varchar('text_model', { length: 160 }).notNull().default('openai/gpt-4.1-mini'),
+    imageModel: varchar('image_model', { length: 160 })
+      .notNull()
+      .default('black-forest-labs/flux.2-pro'),
+    rules: varchar('rules', { length: 4000 }).notNull().default(''),
+    sourceHosts: text('source_hosts').array(),
+    publisherUserId: uuid('publisher_user_id').references(() => users.id, { onDelete: 'set null' }),
+    version: integer('version').notNull().default(1),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check('editorial_ai_settings_id_check', sql`${table.id} = 1`),
+    check('editorial_ai_settings_version_check', sql`${table.version} > 0`),
+  ],
+);
+
 export const editorialNews = pgTable(
   'editorial_news',
   {
@@ -2695,6 +2717,14 @@ export const editorialNews = pgTable(
       .references(() => provinces.id, { onDelete: 'restrict' }),
     sourceUrl: text('source_url').notNull(),
     sourceName: varchar('source_name', { length: 160 }).notNull(),
+    postId: uuid('post_id')
+      .unique()
+      .references(() => posts.id, { onDelete: 'set null' }),
+    imageStorageKey: varchar('image_storage_key', { length: 512 }),
+    imageWidth: integer('image_width'),
+    imageHeight: integer('image_height'),
+    imageSizeBytes: integer('image_size_bytes'),
+    aiSettingsVersion: integer('ai_settings_version'),
     title: varchar('title', { length: 140 }).notNull(),
     summary: varchar('summary', { length: 320 }).notNull(),
     body: varchar('body', { length: 6000 }).notNull(),
@@ -2722,6 +2752,16 @@ export const editorialNews = pgTable(
       sql`${table.status} IN ('draft', 'published', 'withdrawn')`,
     ),
     check('editorial_news_version_check', sql`${table.version} > 0`),
+    check(
+      'editorial_news_image_metadata_check',
+      sql`
+      (${table.imageStorageKey} IS NULL AND ${table.imageWidth} IS NULL AND ${table.imageHeight} IS NULL
+        AND ${table.imageSizeBytes} IS NULL AND ${table.aiSettingsVersion} IS NULL) OR
+      (${table.imageStorageKey} IS NOT NULL AND ${table.imageWidth} IS NOT NULL AND ${table.imageWidth} > 0
+        AND ${table.imageHeight} IS NOT NULL AND ${table.imageHeight} > 0 AND ${table.imageSizeBytes} IS NOT NULL
+        AND ${table.imageSizeBytes} > 0 AND ${table.aiSettingsVersion} IS NOT NULL AND ${table.aiSettingsVersion} > 0)
+    `,
+    ),
     check(
       'editorial_news_publication_date',
       sql`${table.status} <> 'published' OR ${table.publishedAt} IS NOT NULL`,
@@ -4863,6 +4903,7 @@ export const schema = {
   postMediaUploads,
   localReporters,
   localNews,
+  editorialAiSettings,
   editorialNews,
   localNewsRevisions,
   localNewsRevisionMedia,

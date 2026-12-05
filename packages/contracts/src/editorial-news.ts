@@ -18,6 +18,60 @@ const sourceUrl = z
 const uuid = z.string().uuid();
 const dateTime = z.string().datetime();
 
+const modelSlug = z
+  .string()
+  .trim()
+  .max(160)
+  .regex(/^[a-z\d_.-]+\/[a-z\d_.:-]+$/i);
+const newsSourceHost = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(253)
+  .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/);
+const editorialRules = z
+  .string()
+  .trim()
+  .max(4000)
+  .refine((rules) => {
+    const lines = rules
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    return lines.length <= 20 && lines.every((line) => line.length <= 500);
+  }, 'EDITORIAL_RULES_LIMIT');
+
+export const editorialAiSettingsSchema = z.object({
+  enabled: z.boolean(),
+  hasApiKey: z.boolean(),
+  textModel: modelSlug,
+  imageModel: modelSlug,
+  rules: editorialRules,
+  publisherUsername: z.string().nullable(),
+  sourceHosts: z.array(z.string()),
+  version: z.number().int().positive(),
+});
+
+export const editorialAiSettingsUpdateSchema = editorialAiSettingsSchema
+  .pick({ enabled: true, textModel: true, imageModel: true, rules: true })
+  .extend({
+    apiKey: z
+      .string()
+      .trim()
+      .min(12)
+      .max(512)
+      .regex(/^[a-zA-Z\d_-]+$/)
+      .nullable()
+      .optional(),
+    publisherUsername: z.string().trim().min(2).max(64).nullable(),
+    sourceHosts: z.array(newsSourceHost).max(40),
+    expectedVersion: z.number().int().positive(),
+  })
+  .strict();
+
+export type EditorialAiSettings = z.infer<typeof editorialAiSettingsSchema>;
+export type EditorialAiSettingsUpdate = z.infer<typeof editorialAiSettingsUpdateSchema>;
+
 export const editorialTextSchema = z.object({
   title: z.string().trim().min(5).max(140),
   summary: z.string().trim().min(20).max(320),
@@ -36,6 +90,8 @@ export const editorialArticleSchema = editorialTextSchema.extend({
   updatedAt: dateTime,
   status: z.enum(['draft', 'published', 'withdrawn']),
   version: z.number().int().positive(),
+  imageUrl: z.string().nullable().optional(),
+  publisherUsername: z.string().nullable().optional(),
 });
 
 export const editorialImportSchema = z

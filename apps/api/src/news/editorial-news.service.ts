@@ -1,22 +1,51 @@
-import { HttpException, Inject, Injectable } from '@nestjs/common';
-import type { ApiEnv } from '@sosyospark/config';
+import { Inject, Injectable } from '@nestjs/common';
 import {
   editorialArticleSchema,
   type EditorialArticle,
   type EditorialImport,
+  type EditorialText,
   type EditorialUpdate,
 } from '@sosyospark/contracts';
-import { slugifyLocationName, type DatabaseClient } from '@sosyospark/database';
+import {
+  slugifyLocationName,
+  type DatabaseClient,
+  type TransactionSql,
+} from '@sosyospark/database';
 import { randomUUID } from 'node:crypto';
 import { RateLimitService } from '../auth/rate-limit.service.js';
+import { auditScopeColumns } from '../common/audit-scope.js';
 import { requireSuperAdmin } from '../common/require-super-admin.js';
-import { API_ENV, DATABASE_CLIENT } from '../tokens.js';
-import { prepareEditorialText } from './editorial-ai.js';
-import { approvedSource, fetchEditorialSource, sourceHosts } from './editorial-source.js';
+import type { OptimizedPlatformImage } from '../posts/image-derivatives.js';
+import { ObjectStorageService } from '../posts/object-storage.service.js';
+import { DATABASE_CLIENT } from '../tokens.js';
+import {
+  checkEditorialRules,
+  prepareEditorialArticle,
+  prepareEditorialIllustration,
+} from './editorial-ai.js';
+import {
+  editorialError,
+  EditorialSettingsService,
+  type EditorialGeneration,
+} from './editorial-settings.service.js';
+import { approvedSource, fetchEditorialSource } from './editorial-source.js';
 
 type EditorialRow = Omit<EditorialArticle, 'publishedAt' | 'updatedAt'> & {
   publishedAt: Date | string | null;
   updatedAt: Date | string;
+  hasImage: boolean;
+};
+type Draft = {
+  id: string;
+  province_id: string;
+  post_id: string | null;
+  source_url: string;
+  status: EditorialArticle['status'];
+  image_storage_key: string | null;
+  image_width: number | null;
+  image_height: number | null;
+  image_size_bytes: number | null;
+  version: number;
 };
 
 function dto(row: EditorialRow): EditorialArticle {
@@ -24,35 +53,36 @@ function dto(row: EditorialRow): EditorialArticle {
     ...row,
     publishedAt: row.publishedAt ? new Date(row.publishedAt).toISOString() : null,
     updatedAt: new Date(row.updatedAt).toISOString(),
+    imageUrl: row.hasImage ? `/api/v1/admin/editorial-news/${row.publicId}/image` : null,
   });
 }
 
 @Injectable()
 export class EditorialNewsService {
-  private readonly hosts: ReadonlySet<string>;
   private importing = false;
 
   constructor(
     @Inject(DATABASE_CLIENT) private readonly database: DatabaseClient,
-    @Inject(API_ENV) private readonly env: ApiEnv,
+    @Inject(EditorialSettingsService) private readonly settings: EditorialSettingsService,
     @Inject(RateLimitService) private readonly rateLimit: RateLimitService,
-  ) {
-    this.hosts = sourceHosts(env.NEWS_IMPORT_HOSTS);
-  }
+    @Inject(ObjectStorageService) private readonly storage: ObjectStorageService,
+  ) {}
 
   private get projection() {
     return this.database.sql`
       n.public_id as "publicId", n.slug, p.slug as "provinceSlug", p.name as "provinceName",
       n.category, n.title, n.summary, n.body, n.source_name as "sourceName", n.source_url as "sourceUrl",
-      n.published_at as "publishedAt", n.updated_at as "updatedAt", n.status, n.version`;
+      n.published_at as "publishedAt", n.updated_at as "updatedAt", n.status, n.version,
+      (n.image_storage_key is not null) as "hasImage", publisher.username as "publisherUsername"`;
   }
 
   async list(actor: string, cursor?: string) {
-    await requireSuperAdmin(this.database, actor);
+    const config = await this.settings.settings(actor);
     const sql = this.database.sql;
     const rows = await sql<EditorialRow[]>`
       select ${this.projection}
       from editorial_news n join provinces p on p.id = n.province_id
+      left join posts post on post.id = n.post_id left join user_profiles publisher on publisher.user_id = post.author_user_id
       where ${
         cursor
           ? sql`(n.created_at, n.public_id) < (
@@ -62,7 +92,9 @@ export class EditorialNewsService {
       }
       order by n.created_at desc, n.public_id desc limit 21`;
     return {
-      configured: Boolean(this.env.OPENAI_API_KEY && this.hosts.size),
+      configured: Boolean(
+        config.enabled && config.hasApiKey && config.publisherUsername && config.sourceHosts.length,
+      ),
       items: rows.slice(0, 20).map(dto),
       nextCursor: rows.length > 20 ? rows[19]!.publicId : null,
     };
@@ -70,40 +102,46 @@ export class EditorialNewsService {
 
   async import(actor: string, input: EditorialImport): Promise<EditorialArticle> {
     await requireSuperAdmin(this.database, actor);
-    const key = this.env.OPENAI_API_KEY;
-    if (!key || !this.hosts.size) {
-      throw new HttpException({ code: 'EDITORIAL_IMPORT_NOT_CONFIGURED' }, 503);
-    }
-    const initial = approvedSource(input.sourceUrl, this.hosts);
-    const sql = this.database.sql;
-    const [province] = await sql`select id from provinces where id = ${input.provinceId}`;
-    if (!province) throw new HttpException({ code: 'EDITORIAL_PROVINCE_NOT_FOUND' }, 404);
-    if (await this.bySource(input.provinceId, initial.href)) {
-      throw new HttpException({ code: 'EDITORIAL_SOURCE_ALREADY_IMPORTED' }, 409);
-    }
-    if (this.importing) throw new HttpException({ code: 'EDITORIAL_IMPORT_BUSY' }, 429);
+    const config = await this.settings.generation();
+    const initial = approvedSource(input.sourceUrl, config.sourceHosts);
+    const [province] = await this.database
+      .sql`select id from provinces where id = ${input.provinceId}`;
+    if (!province) throw editorialError('EDITORIAL_PROVINCE_NOT_FOUND', 404);
+    await this.assertNewSource(input.provinceId, initial.href);
+    if (this.importing) throw editorialError('EDITORIAL_IMPORT_BUSY', 429);
     this.importing = true;
+    let imageKey: string | undefined;
     try {
       await this.rateLimit.assertUserAction(actor, 'editorial.import', 12, 3600);
-      const source = await fetchEditorialSource(initial, this.hosts);
-      if (initial.href !== source.url && (await this.bySource(input.provinceId, source.url))) {
-        throw new HttpException({ code: 'EDITORIAL_SOURCE_ALREADY_IMPORTED' }, 409);
-      }
-      const article = await prepareEditorialText(key, this.env.OPENAI_NEWS_MODEL, source);
+      const source = await fetchEditorialSource(initial, config.sourceHosts);
+      if (initial.href !== source.url) await this.assertNewSource(input.provinceId, source.url);
+      const { article, image } = await prepareEditorialArticle(config, source);
       const publicId = randomUUID();
       const slug = `${slugifyLocationName(article.title).slice(0, 125).replace(/-+$/, '') || 'haber'}-${publicId}`;
+      imageKey = `editorial-news/${publicId}/${randomUUID()}.webp`;
+      await this.storage.putObject({ key: imageKey, body: image.webp, mimeType: 'image/webp' });
       await requireSuperAdmin(this.database, actor);
-      const [created] = await sql`
-        insert into editorial_news
-          (public_id, slug, province_id, source_url, source_name, category, title, summary, body,
-           status, published_at, created_by_user_id, updated_by_user_id)
-        values
-          (${publicId}, ${slug}, ${input.provinceId}, ${source.url}, ${source.name}, ${input.category},
-           ${article.title}, ${article.summary}, ${article.body}, ${input.publish ? 'published' : 'draft'},
-           case when ${input.publish} then now() else null end, ${actor}, ${actor})
-        on conflict (province_id, source_url) do nothing returning public_id`;
-      if (!created) throw new HttpException({ code: 'EDITORIAL_SOURCE_ALREADY_IMPORTED' }, 409);
+      const key = imageKey;
+      await this.database.sql.begin(async (sql) => {
+        await this.settings.assertCurrent(sql, config);
+        const [created] = await sql<Draft[]>`
+          insert into editorial_news
+            (public_id, slug, province_id, source_url, source_name, category, title, summary, body,
+             image_storage_key, image_width, image_height, image_size_bytes, ai_settings_version,
+             status, published_at, created_by_user_id, updated_by_user_id)
+          values (${publicId}, ${slug}, ${input.provinceId}, ${source.url}, ${source.name}, ${input.category},
+            ${article.title}, ${article.summary}, ${article.body}, ${key}, ${image.width}, ${image.height},
+            ${image.webp.length}, ${config.version}, ${input.publish ? 'published' : 'draft'},
+            case when ${input.publish} then now() else null end, ${actor}, ${actor})
+          on conflict (province_id, source_url) do nothing returning *`;
+        if (!created) throw editorialError('EDITORIAL_SOURCE_ALREADY_IMPORTED', 409);
+        if (input.publish) await this.publish(sql, created, config, article);
+        await this.record(sql, actor, publicId, input.publish ? 'publish' : 'create_draft');
+      });
       return this.byId(publicId);
+    } catch (error) {
+      if (imageKey) await this.cleanUnusedImage(imageKey).catch(() => undefined);
+      throw error;
     } finally {
       this.importing = false;
     }
@@ -111,32 +149,171 @@ export class EditorialNewsService {
 
   async update(actor: string, publicId: string, input: EditorialUpdate): Promise<EditorialArticle> {
     await requireSuperAdmin(this.database, actor);
-    const [updated] = await this.database.sql`
-      update editorial_news
-      set title = ${input.title}, summary = ${input.summary}, body = ${input.body},
-          category = ${input.category}, status = ${input.status}, updated_at = now(),
-          updated_by_user_id = ${actor}, version = version + 1,
-          published_at = case when ${input.status} = 'published' then coalesce(published_at, now()) else published_at end
-      where public_id = ${publicId} and version = ${input.expectedVersion}
-      returning public_id`;
-    if (!updated) {
-      await this.byId(publicId);
-      throw new HttpException({ code: 'EDITORIAL_UPDATE_CONFLICT' }, 409);
+    const [preview] = await this.database.sql<
+      Draft[]
+    >`select * from editorial_news where public_id = ${publicId}`;
+    if (!preview) throw editorialError('EDITORIAL_NOT_FOUND', 404);
+    if (preview.version !== input.expectedVersion)
+      throw editorialError('EDITORIAL_UPDATE_CONFLICT', 409);
+    let config: EditorialGeneration | undefined;
+    let illustration: OptimizedPlatformImage | undefined;
+    let imageKey: string | undefined;
+    try {
+      if (input.status === 'published') {
+        config = await this.settings.generation();
+        await this.rateLimit.assertUserAction(actor, 'editorial.review', 20, 3600);
+        const source = await fetchEditorialSource(
+          approvedSource(preview.source_url, config.sourceHosts),
+          config.sourceHosts,
+        );
+        const article = { title: input.title, summary: input.summary, body: input.body };
+        if (preview.image_storage_key && preview.image_size_bytes) {
+          const { file } = await this.storage.getObject(preview.image_storage_key);
+          const chunks: Buffer[] = [];
+          let bytes = 0;
+          for await (const chunk of file.getStream()) {
+            const part = Buffer.from(chunk);
+            bytes += part.length;
+            if (bytes > preview.image_size_bytes)
+              throw editorialError('EDITORIAL_IMAGE_UNAVAILABLE', 502);
+            chunks.push(part);
+          }
+          if (bytes !== preview.image_size_bytes)
+            throw editorialError('EDITORIAL_IMAGE_UNAVAILABLE', 502);
+          await checkEditorialRules(config, source, article, Buffer.concat(chunks, bytes));
+        } else {
+          illustration = await prepareEditorialIllustration(config, source, article);
+          imageKey = `editorial-news/${publicId}/${randomUUID()}.webp`;
+          await this.storage.putObject({
+            key: imageKey,
+            body: illustration.webp,
+            mimeType: 'image/webp',
+          });
+        }
+        await requireSuperAdmin(this.database, actor);
+      }
+      await this.database.sql.begin(async (sql) => {
+        if (config) await this.settings.assertCurrent(sql, config);
+        const [current] = await sql<
+          Draft[]
+        >`select * from editorial_news where id = ${preview.id} for update`;
+        if (!current || current.version !== input.expectedVersion)
+          throw editorialError('EDITORIAL_UPDATE_CONFLICT', 409);
+        if (config)
+          await this.publish(
+            sql,
+            imageKey && illustration
+              ? {
+                  ...current,
+                  image_storage_key: imageKey,
+                  image_width: illustration.width,
+                  image_height: illustration.height,
+                  image_size_bytes: illustration.webp.length,
+                }
+              : current,
+            config,
+            input,
+          );
+        if (input.status !== 'published' && current.post_id) {
+          await sql`update posts set status = 'deleted', deleted_at = now(), updated_at = now()
+          where id = ${current.post_id} and status = 'published'`;
+        }
+        await sql`update editorial_news set title = ${input.title}, summary = ${input.summary}, body = ${input.body},
+        category = ${input.category}, status = ${input.status}, updated_at = now(), updated_by_user_id = ${actor},
+        version = version + 1, ai_settings_version = coalesce(${config?.version ?? null}::integer, ai_settings_version),
+        image_storage_key = coalesce(${imageKey ?? null}::text, image_storage_key),
+        image_width = coalesce(${illustration?.width ?? null}::integer, image_width),
+        image_height = coalesce(${illustration?.height ?? null}::integer, image_height),
+        image_size_bytes = coalesce(${illustration?.webp.length ?? null}::integer, image_size_bytes),
+        published_at = case when ${input.status} = 'published' then coalesce(published_at, now()) else published_at end
+        where id = ${current.id}`;
+        await this.record(
+          sql,
+          actor,
+          publicId,
+          input.status === 'published'
+            ? 'publish'
+            : input.status === 'withdrawn'
+              ? 'withdraw'
+              : 'edit_draft',
+        );
+      });
+      return this.byId(publicId);
+    } catch (error) {
+      if (imageKey) await this.cleanUnusedImage(imageKey).catch(() => undefined);
+      throw error;
     }
-    return this.byId(publicId);
   }
 
-  private async bySource(provinceId: string, url: string) {
+  async image(actor: string, publicId: string) {
+    await requireSuperAdmin(this.database, actor);
+    const [row] = await this.database.sql<{ image_storage_key: string }[]>`
+      select image_storage_key from editorial_news where public_id = ${publicId} and image_storage_key is not null`;
+    if (!row) throw editorialError('EDITORIAL_NOT_FOUND', 404);
+    return this.storage.getObject(row.image_storage_key);
+  }
+
+  private async publish(
+    sql: TransactionSql,
+    draft: Draft,
+    config: EditorialGeneration,
+    article: EditorialText,
+  ) {
+    const headline = `${article.title}\n\n`;
+    const body =
+      headline +
+      Array.from(article.body)
+        .slice(0, 2000 - Array.from(headline).length)
+        .join('');
+    if (draft.post_id) {
+      const [post] = await sql<{ author_user_id: string; status: string }[]>`
+        select author_user_id, status from posts where id = ${draft.post_id} for update`;
+      if (
+        !post ||
+        post.status === 'hidden' ||
+        (draft.status === 'published' && post.status !== 'published')
+      ) {
+        throw editorialError('EDITORIAL_POST_UNAVAILABLE', 409);
+      }
+      await this.settings.assertPublisher(sql, post.author_user_id);
+      await sql`update posts set body = ${body}, status = 'published', deleted_at = null, edited_at = now(), updated_at = now()
+        where id = ${draft.post_id}`;
+      return;
+    }
+    await this.settings.assertPublisher(sql, config.publisherUserId);
+    const [post] = await sql<
+      { id: string }[]
+    >`insert into posts (author_user_id, province_id, scope, visibility, body)
+      values (${config.publisherUserId}, ${draft.province_id}, 'province', 'same_city', ${body}) returning id`;
+    if (!post) throw editorialError('EDITORIAL_POST_UNAVAILABLE', 409);
+    await sql`insert into post_media (post_id, storage_key, media_type, mime_type, width, height, size_bytes, position)
+      values (${post.id}, ${draft.image_storage_key}, 'image', 'image/webp', ${draft.image_width}, ${draft.image_height}, ${draft.image_size_bytes}, 0)`;
+    await sql`update editorial_news set post_id = ${post.id} where id = ${draft.id}`;
+  }
+
+  private async assertNewSource(provinceId: string, url: string) {
     const [row] = await this.database.sql`
-      select public_id from editorial_news where province_id = ${provinceId} and source_url = ${url}`;
-    return row;
+      select 1 from editorial_news where province_id = ${provinceId} and source_url = ${url}`;
+    if (row) throw editorialError('EDITORIAL_SOURCE_ALREADY_IMPORTED', 409);
+  }
+
+  private async cleanUnusedImage(key: string) {
+    const [retained] = await this.database
+      .sql`select 1 from editorial_news where image_storage_key = ${key}`;
+    if (!retained) await this.storage.deleteObject(key);
+  }
+
+  private async record(sql: TransactionSql, actor: string, publicId: string, action: string) {
+    await sql`insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
+      values (${actor}, ${`news.editorial_${action}`}, 'editorial_news', ${publicId}, '{}'::jsonb, ${auditScopeColumns(sql, actor)})`;
   }
 
   private async byId(publicId: string): Promise<EditorialArticle> {
     const [row] = await this.database.sql<EditorialRow[]>`
       select ${this.projection} from editorial_news n join provinces p on p.id = n.province_id
+      left join posts post on post.id = n.post_id left join user_profiles publisher on publisher.user_id = post.author_user_id
       where n.public_id = ${publicId}`;
-    if (!row) throw new HttpException({ code: 'EDITORIAL_NOT_FOUND' }, 404);
+    if (!row) throw editorialError('EDITORIAL_NOT_FOUND', 404);
     return dto(row);
   }
 }
