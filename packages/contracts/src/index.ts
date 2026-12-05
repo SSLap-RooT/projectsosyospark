@@ -1148,3 +1148,4 @@ export * from './public-home.js';
 
 export * from './public-lists.js';
 export * from './pharmacies.js';
+export * from './editorial-news.js';

@@ -2684,6 +2684,57 @@ export const localReporters = pgTable(
   ],
 );
 
+export const editorialNews = pgTable(
+  'editorial_news',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    publicId: uuid('public_id').notNull().unique().defaultRandom(),
+    slug: varchar('slug', { length: 180 }).notNull().unique(),
+    provinceId: uuid('province_id')
+      .notNull()
+      .references(() => provinces.id, { onDelete: 'restrict' }),
+    sourceUrl: text('source_url').notNull(),
+    sourceName: varchar('source_name', { length: 160 }).notNull(),
+    title: varchar('title', { length: 140 }).notNull(),
+    summary: varchar('summary', { length: 320 }).notNull(),
+    body: varchar('body', { length: 6000 }).notNull(),
+    category: varchar('category', { length: 24 }).notNull(),
+    status: varchar('status', { length: 16 }).notNull().default('draft'),
+    version: integer('version').notNull().default(1),
+    createdByUserId: uuid('created_by_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    updatedByUserId: uuid('updated_by_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    publishedAt: timestamp('published_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique('editorial_news_province_source_unique').on(table.provinceId, table.sourceUrl),
+    check(
+      'editorial_news_category_check',
+      sql`${table.category} IN ('news', 'announcements', 'culture', 'sports', 'community')`,
+    ),
+    check(
+      'editorial_news_status_check',
+      sql`${table.status} IN ('draft', 'published', 'withdrawn')`,
+    ),
+    check('editorial_news_version_check', sql`${table.version} > 0`),
+    check(
+      'editorial_news_publication_date',
+      sql`${table.status} <> 'published' OR ${table.publishedAt} IS NOT NULL`,
+    ),
+    index('editorial_news_public_order_idx')
+      .on(table.publishedAt.desc(), table.publicId.desc())
+      .where(sql`${table.status} = 'published'`),
+    index('editorial_news_province_order_idx')
+      .on(table.provinceId, table.publishedAt.desc(), table.publicId.desc())
+      .where(sql`${table.status} = 'published'`),
+  ],
+);
+
 export const localNews = pgTable(
   'local_news',
   {

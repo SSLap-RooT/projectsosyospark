@@ -1,0 +1,275 @@
+import { HttpException } from '@nestjs/common';
+import { Resolver } from 'node:dns/promises';
+import { request } from 'node:https';
+import { BlockList, isIPv4 } from 'node:net';
+import { parse, type DefaultTreeAdapterTypes as Tree } from 'parse5';
+
+const blocked = new BlockList();
+for (const [network, bits] of [
+  ['0.0.0.0', 8],
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10],
+  ['127.0.0.0', 8],
+  ['169.254.0.0', 16],
+  ['172.16.0.0', 12],
+  ['192.0.0.0', 24],
+  ['192.0.2.0', 24],
+  ['192.88.99.0', 24],
+  ['192.168.0.0', 16],
+  ['198.18.0.0', 15],
+  ['198.51.100.0', 24],
+  ['203.0.113.0', 24],
+  ['224.0.0.0', 3],
+] as const) {
+  blocked.addSubnet(network, bits, 'ipv4');
+}
+
+const maxPageBytes = 1_500_000;
+
+export type EditorialSource = {
+  url: string;
+  name: string;
+  title: string;
+  content: string;
+};
+
+function sourceError(code: string, status = 422) {
+  return new HttpException({ code }, status);
+}
+
+export function sourceHosts(value: string) {
+  return new Set(
+    value
+      .split(',')
+      .map((part) => part.trim().toLowerCase())
+      .filter(Boolean),
+  );
+}
+
+export function approvedSource(value: string, hosts: ReadonlySet<string>): URL {
+  const url = new URL(value);
+  if (
+    url.protocol !== 'https:' ||
+    url.username ||
+    url.password ||
+    url.port ||
+    !url.hostname.includes('.') ||
+    isIPv4(url.hostname) ||
+    !hosts.has(url.hostname)
+  ) {
+    throw sourceError('EDITORIAL_SOURCE_HOST_NOT_ALLOWED');
+  }
+  url.hash = '';
+  return url;
+}
+
+export function publicSourceIp(addresses: string[]): string {
+  const address = addresses[0];
+  if (!address || addresses.some((ip) => !isIPv4(ip) || blocked.check(ip, 'ipv4'))) {
+    throw sourceError('EDITORIAL_SOURCE_ADDRESS_NOT_ALLOWED');
+  }
+  return address;
+}
+
+async function getPage(url: URL, signal: AbortSignal) {
+  const resolver = new Resolver({ timeout: 1500, tries: 1 });
+  const address = publicSourceIp(await resolver.resolve4(url.hostname));
+  // Pin the reviewed DNS answer to the TLS request. TLS still validates the
+  // source hostname and no credentials or cookies are sent to the source.
+  return new Promise<{ body: string; redirect?: string }>((resolve, reject) => {
+    const req = request(
+      {
+        host: address,
+        port: 443,
+        servername: url.hostname,
+        path: url.pathname + url.search,
+        agent: false,
+        signal,
+        headers: {
+          Host: url.hostname,
+          Accept: 'text/html, application/xhtml+xml',
+          'User-Agent': 'SosyoSparkEditorial/1.0',
+        },
+      },
+      (response) => {
+        const { location, 'content-type': type, 'content-length': length } = response.headers;
+        const status = response.statusCode ?? 0;
+        response.on('error', reject);
+        if ([301, 302, 303, 307, 308].includes(status) && location) {
+          response.destroy();
+          resolve({ body: '', redirect: location });
+          return;
+        }
+        if (
+          status !== 200 ||
+          !type ||
+          !/^(?:text\/html|application\/xhtml\+xml)\b/i.test(type) ||
+          (length && Number(length) > maxPageBytes)
+        ) {
+          response.destroy();
+          reject(sourceError('EDITORIAL_SOURCE_UNREADABLE'));
+          return;
+        }
+        const chunks: Buffer[] = [];
+        let total = 0;
+        response.on('data', (chunk: Buffer) => {
+          total += chunk.length;
+          if (total > maxPageBytes) {
+            response.destroy(sourceError('EDITORIAL_SOURCE_TOO_LARGE'));
+            return;
+          }
+          chunks.push(chunk);
+        });
+        response.on('end', () => resolve({ body: Buffer.concat(chunks).toString('utf8') }));
+      },
+    );
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+function attr(node: Tree.Element, name: string): string {
+  return node.attrs.find((attribute) => attribute.name === name)?.value ?? '';
+}
+
+function elements(root: Tree.Node, omit: ReadonlySet<string> = new Set()): Tree.Element[] {
+  const found: Tree.Element[] = [];
+  const nodes = [root];
+  while (nodes.length) {
+    const node = nodes.pop()!;
+    if ('tagName' in node) {
+      if (
+        omit.has(node.tagName) ||
+        attr(node, 'aria-hidden') === 'true' ||
+        node.attrs.some((item) => item.name === 'hidden')
+      )
+        continue;
+      found.push(node);
+    }
+    if ('childNodes' in node) {
+      for (let index = node.childNodes.length - 1; index >= 0; index--) {
+        nodes.push(node.childNodes[index]!);
+      }
+    }
+  }
+  return found;
+}
+
+function plain(root: Tree.Node): string {
+  const parts: string[] = [];
+  const nodes = [root];
+  while (nodes.length) {
+    const node = nodes.pop()!;
+    if ('value' in node && node.nodeName === '#text') parts.push(node.value);
+    if ('tagName' in node && omitted.has(node.tagName)) continue;
+    if ('childNodes' in node) {
+      for (let index = node.childNodes.length - 1; index >= 0; index--)
+        nodes.push(node.childNodes[index]!);
+    }
+  }
+  return tidy(parts.join(' '));
+}
+
+function tidy(text: string) {
+  return text.replace(/\s+/g, ' ').trim();
+}
+
+const omitted = new Set([
+  'script',
+  'style',
+  'nav',
+  'aside',
+  'footer',
+  'form',
+  'button',
+  'noscript',
+  'template',
+]);
+
+function structuredArticle(value: unknown): { articleBody?: unknown; headline?: unknown } | null {
+  const queue = [value];
+  while (queue.length) {
+    const entry = queue.pop();
+    if (Array.isArray(entry)) {
+      for (const item of entry) queue.push(item);
+    } else if (entry && typeof entry === 'object') {
+      const item = entry as Record<string, unknown>;
+      const types = Array.isArray(item['@type']) ? item['@type'] : [item['@type']];
+      if (
+        types.some(
+          (type) => typeof type === 'string' && /(?:NewsArticle|BlogPosting|Article)$/.test(type),
+        )
+      )
+        return item;
+      if (item['@graph']) queue.push(item['@graph']);
+    }
+  }
+  return null;
+}
+
+export function parseEditorialSource(html: string, url: URL): EditorialSource {
+  const doc = parse(html);
+  const tags = elements(doc);
+  const meta = (name: string) =>
+    tags.find(
+      (tag) =>
+        tag.tagName === 'meta' && (attr(tag, 'property') === name || attr(tag, 'name') === name),
+    );
+  const metaText = (name: string) => {
+    const tag = meta(name);
+    return tag ? tidy(attr(tag, 'content')) : '';
+  };
+  let structured: ReturnType<typeof structuredArticle> = null;
+  for (const tag of tags.filter(
+    (node) => node.tagName === 'script' && attr(node, 'type') === 'application/ld+json',
+  )) {
+    const script = tag.childNodes.map((node) => ('value' in node ? node.value : '')).join('');
+    try {
+      structured = structuredArticle(JSON.parse(script));
+      if (structured) break;
+    } catch {
+      continue;
+    }
+  }
+  const main =
+    tags.find((node) => node.tagName === 'article') ?? tags.find((node) => node.tagName === 'main');
+  const headline = tags.find((node) => node.tagName === 'h1');
+  const title = tidy(
+    typeof structured?.headline === 'string'
+      ? structured.headline
+      : metaText('og:title') || (headline ? plain(headline) : ''),
+  );
+  const content =
+    typeof structured?.articleBody === 'string'
+      ? tidy(structured.articleBody)
+      : main
+        ? elements(main, omitted)
+            .filter((node) => node.tagName === 'p')
+            .map(plain)
+            .filter(Boolean)
+            .join('\n\n')
+        : '';
+  if (title.length < 5 || content.length < 100) throw sourceError('EDITORIAL_SOURCE_NO_ARTICLE');
+  return {
+    url: url.href,
+    name: (metaText('og:site_name') || url.hostname).slice(0, 160),
+    title: title.slice(0, 250),
+    content: content.slice(0, 24_000),
+  };
+}
+
+export async function fetchEditorialSource(initial: URL, hosts: ReadonlySet<string>) {
+  let url = initial;
+  const signal = AbortSignal.timeout(9000);
+  try {
+    for (let hop = 0; hop <= 3; hop++) {
+      const page = await getPage(url, signal);
+      if (!page.redirect) return parseEditorialSource(page.body, url);
+      url = approvedSource(new URL(page.redirect, url).href, hosts);
+    }
+    throw sourceError('EDITORIAL_SOURCE_REDIRECT_LIMIT');
+  } catch (error) {
+    if (error instanceof HttpException) throw error;
+    throw sourceError('EDITORIAL_SOURCE_UNAVAILABLE', 502);
+  }
+}

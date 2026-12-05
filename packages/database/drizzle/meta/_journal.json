@@ -631,6 +631,13 @@
       "when": 1793318400003,
       "tag": "0090_badge_manual_requirement",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1796428800000,
+      "tag": "0091_editorial_news",
+      "breakpoints": true
     }
   ]
 }
