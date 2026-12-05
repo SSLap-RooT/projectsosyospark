@@ -1,9 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import type { PublicCity, PublicDistrict, PublicListResponse } from '@sosyospark/contracts';
+import type {
+  PublicCity,
+  PublicDistrict,
+  PublicListResponse,
+  PublicNewsCard,
+} from '@sosyospark/contracts';
 import type { Locale } from '../locale';
 import { GuestActionProvider, GuestLink } from './guest-login-dialog';
+import { PublicNewsSection } from '../news/public-news';
 
 type Copy = {
   join: string;
@@ -148,6 +154,7 @@ export function PublicCityPage({
   organizations,
   campaigns,
   districts,
+  news = [],
 }: {
   locale: Locale;
   city: PublicCity;
@@ -157,6 +164,7 @@ export function PublicCityPage({
   campaigns: PublicListResponse;
   /** Districts of this province that hold content. Empty districts have no hub. */
   districts?: PublicDistrict[];
+  news?: PublicNewsCard[];
 }) {
   const copy = COPY[locale];
   const base = BASE[locale];
@@ -165,7 +173,8 @@ export function PublicCityPage({
     !events.entries.length &&
     !groups.entries.length &&
     !organizations.entries.length &&
-    !campaigns.entries.length;
+    !campaigns.entries.length &&
+    !news.length;
 
   return (
     <GuestActionProvider locale={locale} returnPath={`${base}/${city.slug}`}>
@@ -181,6 +190,7 @@ export function PublicCityPage({
         </header>
 
         {empty ? <p className="plist-empty">{copy.empty}</p> : null}
+        <PublicNewsSection items={news} locale={locale} province={city.slug} />
 
         <Section
           title={copy.events}

@@ -28,6 +28,7 @@ describe('mobile section menu', () => {
         authPath(locale, 'organizations'),
         authPath(locale, 'campaigns'),
         authPath(locale, 'pharmacies'),
+        authPath(locale, 'publicNews'),
         authPath(locale, 'myShowcase'),
         authPath(locale, 'security'),
       ]);

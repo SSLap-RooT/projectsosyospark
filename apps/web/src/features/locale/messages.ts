@@ -165,6 +165,7 @@ export interface Messages {
   mobileNavLabel: string;
   desktopNav: {
     pharmacies: string;
+    publicNews: string;
     home: string;
     friends: string;
     groups: string;
@@ -907,6 +908,7 @@ const tr: Messages = {
     events: 'Etkinlikler',
     organizations: 'İşletmeler',
     pharmacies: 'Nöbetçi eczaneler',
+    publicNews: 'Haberler',
     campaigns: 'Kampanyalar',
     explore: 'Keşfet',
     saved: 'Kaydedilenler',
@@ -1791,6 +1793,7 @@ const en: Messages = {
     events: 'Events',
     organizations: 'Businesses',
     pharmacies: 'Duty pharmacies',
+    publicNews: 'News',
     campaigns: 'Campaigns',
     explore: 'Explore',
     saved: 'Saved',
@@ -2671,6 +2674,7 @@ const de: Messages = {
     events: 'Veranstaltungen',
     organizations: 'Unternehmen',
     pharmacies: 'Notdienstapotheken',
+    publicNews: 'Nachrichten',
     campaigns: 'Kampagnen',
     explore: 'Entdecken',
     saved: 'Gespeichert',

@@ -158,7 +158,13 @@ export function buildCityMetadata(input: {
   locale: Locale;
   slug: string;
   name: string;
-  counts: { events: number; groups: number; organizations: number; campaigns: number };
+  counts: {
+    events: number;
+    groups: number;
+    organizations: number;
+    campaigns: number;
+    news?: number;
+  };
 }): Metadata {
   const canonical = CITY_PATH[input.locale](input.slug);
   const languages = {
@@ -172,6 +178,7 @@ export function buildCityMetadata(input: {
   if (input.counts.groups) parts.push(`${input.counts.groups} topluluk`);
   if (input.counts.organizations) parts.push(`${input.counts.organizations} işletme`);
   if (input.counts.campaigns) parts.push(`${input.counts.campaigns} kampanya`);
+  if (input.counts.news) parts.push(`${input.counts.news} haber`);
   const title = `${input.name} etkinlik, topluluk ve işletmeler`;
   const description = `${input.name} için SosyoSpark'ta ${parts.join(', ')}. Yaklaşan etkinlikleri, toplulukları ve yerel işletmeleri keşfet.`;
   return {

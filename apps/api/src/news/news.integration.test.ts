@@ -12,6 +12,7 @@ import { PostsRepository } from '../posts/posts.repository.js';
 import { BadgesService } from '../badges/badges.service.js';
 import type { ObjectStorageService } from '../posts/object-storage.service.js';
 import { NewsRepository } from './news.repository.js';
+import { PublicNewsService } from './public-news.service.js';
 
 describe('province news repository (real PostgreSQL)', () => {
   let db: DatabaseClient;
@@ -106,6 +107,35 @@ describe('province news repository (real PostgreSQL)', () => {
   async function fails(promise: Promise<unknown>, code: string) {
     await expect(promise).rejects.toMatchObject({ response: { code } });
   }
+
+  it('only exposes approved, explicitly public news and withdraws access when consent is removed', async () => {
+    const author = await member();
+    const archive = new PublicNewsService(db, {} as ObjectStorageService);
+    const original = {
+      ...(await input(author)),
+      title: 'Arşiv için onaylanacak haber',
+      publicArchive: true,
+      category: 'culture' as const,
+    };
+    const id = await news.submit(author, original);
+    await fails(archive.article(id), 'PUBLIC_NEWS_NOT_FOUND');
+    await approve(id);
+    const article = await archive.article(id);
+    expect(article.title).toBe(original.title);
+    expect(article.category).toBe('culture');
+    expect(article.media).toHaveLength(1);
+    expect(
+      (await archive.list({ province: 'amasya', category: 'culture', limit: 50 })).entries,
+    ).toEqual(expect.arrayContaining([expect.objectContaining({ slug: id })]));
+
+    await news.submit(author, { ...original, publicArchive: false, expectedRevision: 1 }, id);
+    await fails(archive.article(id), 'PUBLIC_NEWS_NOT_FOUND');
+    const mediaId = article.media[0]!.url.split('/').at(-1)!;
+    await fails(archive.media(id, mediaId), 'PUBLIC_NEWS_NOT_FOUND');
+    expect(
+      (await archive.list({ province: 'amasya', category: 'culture', limit: 50 })).entries,
+    ).not.toEqual(expect.arrayContaining([expect.objectContaining({ slug: id })]));
+  });
 
   it('keeps submissions and media private until scoped review, then reaches all province districts without interests', async () => {
     const author = await member();

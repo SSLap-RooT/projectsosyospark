@@ -30,9 +30,15 @@ export function MobileMenu({
   const t = copy[locale];
   const items = [...primaryNav, ...secondaryNav, ...manageNav].filter(
     (item) =>
-      ['groups', 'organizations', 'campaigns', 'pharmacies', 'myShowcase', 'settings'].includes(
-        item.key,
-      ) ||
+      [
+        'groups',
+        'organizations',
+        'campaigns',
+        'pharmacies',
+        'publicNews',
+        'myShowcase',
+        'settings',
+      ].includes(item.key) ||
       (item.key === 'admin' && isAdmin) ||
       (item.key === 'auctions' && canAccessAuctions),
   );

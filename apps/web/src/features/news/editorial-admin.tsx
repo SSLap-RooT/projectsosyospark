@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   apiErrorResponseSchema,
@@ -258,6 +259,11 @@ function Editor({
           {t.source} · {article.sourceName}
         </a>
       </p>
+      {article.status === 'published' ? (
+        <p>
+          <Link href={`/haberler/${article.slug}`}>{t.statuses.published}</Link>
+        </p>
+      ) : null}
       <form className={styles.form} onSubmit={submit}>
         <label className={styles.field}>
           {t.title}

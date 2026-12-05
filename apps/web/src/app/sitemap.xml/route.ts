@@ -5,6 +5,7 @@ import {
 } from '@sosyospark/contracts';
 import { publicApiBase } from '../../features/public/public-detail-gate';
 import { siteOrigin, xmlEscape } from '../../features/public/site-origin';
+import { loadPublicNews } from '../../features/news/public-news-fetch';
 import { hubLastmod } from '../../features/seo/hub-lastmod';
 import { ifNoneMatchSatisfied, weakEtag } from '../../features/seo/etag';
 
@@ -38,6 +39,12 @@ const STATIC_PAGES: Array<{
   { path: '/cerez-politikasi', changefreq: 'monthly', priority: '0.3' },
   { path: '/mesafeli-satis-sozlesmesi', changefreq: 'monthly', priority: '0.3' },
   { path: '/teslimat-ve-iade', changefreq: 'monthly', priority: '0.3' },
+  { path: '/haberler', changefreq: 'daily', priority: '0.8' },
+  { path: '/en/news', changefreq: 'daily', priority: '0.7' },
+  { path: '/de/nachrichten-archiv', changefreq: 'daily', priority: '0.7' },
+  { path: '/nobetci-eczaneler', changefreq: 'daily', priority: '0.7' },
+  { path: '/en/duty-pharmacies', changefreq: 'daily', priority: '0.6' },
+  { path: '/de/notdienstapotheken', changefreq: 'daily', priority: '0.6' },
 ];
 
 /**
@@ -98,6 +105,10 @@ export async function GET(request: Request) {
   // prefixed ones are `/en` and `/de`, exactly as their canonicals read.
   for (const path of ['/', '/en', '/de']) {
     nodes.push(urlNode(`${site}${path}`, null, 'daily', '1.0', homeAlternates));
+  }
+  const news = await loadPublicNews({ limit: 50 });
+  for (const article of news?.entries ?? []) {
+    nodes.push(urlNode(`${site}/haberler/${article.slug}`, article.updatedAt, 'weekly', '0.8'));
   }
 
   // City hubs: only provinces that actually hold public content, so the city set

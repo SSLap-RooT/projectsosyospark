@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { loadPublicNews } from '../../../../features/news/public-news-fetch';
 import { PublicListGate } from '../../../../features/public/public-list-gate';
 import { PublicCityPage } from '../../../../features/public/public-city-page';
 import {
@@ -27,12 +28,13 @@ export default async function Page({ params }: { params: Promise<{ province: str
   const { province } = await params;
   const city = await loadCity(province);
   if (!city) notFound();
-  const [events, groups, organizations, campaigns, allDistricts] = await Promise.all([
+  const [events, groups, organizations, campaigns, allDistricts, news] = await Promise.all([
     loadPublicList('events', undefined, city.slug),
     loadPublicList('groups', undefined, city.slug),
     loadPublicList('organizations', undefined, city.slug),
     loadPublicList('campaigns', undefined, city.slug),
     loadDistrictList(),
+    loadPublicNews({ province: city.slug, limit: 4 }),
   ]);
   // The API already drops districts with no content; this scopes the list to
   // the province the hub is for, so no district link can cross provinces.
@@ -46,6 +48,7 @@ export default async function Page({ params }: { params: Promise<{ province: str
       organizations={organizations}
       campaigns={campaigns}
       districts={districts}
+      news={news?.entries ?? []}
     />
   );
   return <PublicListGate locale="de" active="explore" authed={body} node={body} />;

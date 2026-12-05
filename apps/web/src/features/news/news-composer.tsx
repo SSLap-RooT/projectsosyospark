@@ -12,6 +12,13 @@ import {
   submitNews,
 } from './news-api';
 import { newsCopy } from './news-copy';
+import { editorialAdminCopy, editorialCategoryNames } from './editorial-copy';
+
+const archiveConsent = {
+  tr: 'Onaylanan haberimi ve görsellerimi herkese açık haber arşivinde yayımla.',
+  en: 'Publish my approved article and media in the public news archive.',
+  de: 'Veröffentliche meinen freigegebenen Artikel und seine Medien im öffentlichen Nachrichtenarchiv.',
+} as const;
 import styles from './news.module.css';
 
 export function newsErrorText(error: unknown, locale: Locale) {
@@ -309,6 +316,10 @@ function NewsForm({
   const t = newsCopy[locale];
   const [title, setTitle] = useState(item?.title ?? '');
   const [body, setBody] = useState(item?.body ?? '');
+  const [publicArchive, setPublicArchive] = useState(item?.publicArchive ?? false);
+  const [category, setCategory] = useState<NonNullable<NewsItem['category']>>(
+    item?.category ?? 'news',
+  );
   const [media, setMedia] = useState<
     { token: string; mediaType: 'image' | 'video'; url?: string }[]
   >(item?.media ?? []);
@@ -352,6 +363,8 @@ function NewsForm({
           body,
           mediaTokens: media.map((m) => m.token),
           originalMediaConfirmed: true,
+          ...(publicArchive ? { publicArchive } : {}),
+          ...(category !== 'news' ? { category } : {}),
           ...(item ? { expectedRevision: item.revision } : {}),
         },
         item?.publicId,
@@ -386,6 +399,29 @@ function NewsForm({
         />
       </label>
       <p className={styles.hint}>{t.mediaHint}</p>
+      <label className={styles.field}>
+        {editorialAdminCopy[locale].category}
+        <select
+          value={category}
+          disabled={busy}
+          onChange={(e) => setCategory(e.target.value as typeof category)}
+        >
+          {Object.entries(editorialCategoryNames[locale]).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={styles.check}>
+        <input
+          type="checkbox"
+          checked={publicArchive}
+          disabled={busy}
+          onChange={(e) => setPublicArchive(e.target.checked)}
+        />
+        {archiveConsent[locale]}
+      </label>
       <div className={styles.actions}>
         <label className={styles.file}>
           {t.media}

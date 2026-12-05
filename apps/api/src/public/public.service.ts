@@ -636,6 +636,7 @@ export class PublicService {
       organizations: number;
       campaigns: number;
       posts: number;
+      news: number;
       updatedAt: Date | null;
     }>
   > {
@@ -648,6 +649,7 @@ export class PublicService {
         organizations: number;
         campaigns: number;
         posts: number;
+        news: number;
         updatedAt: Date | null;
       }>
     >`
@@ -667,6 +669,8 @@ export class PublicService {
             and pc.starts_at <= now() and pc.ends_at > now()) as campaigns,
         (select count(*)::int from posts p
           where p.province_id = pv.id) as posts,
+        (select count(*)::int from editorial_news n
+          where n.province_id = pv.id and n.status = 'published') as news,
         -- Newest change among the province's public items. The sitemap turns
         -- this into <lastmod>; GREATEST ignores NULLs, so a province whose
         -- content is only one kind still carries that kind's timestamp.
@@ -685,7 +689,9 @@ export class PublicService {
               and o.status = 'active' and op.status = 'active'
               and pc.starts_at <= now() and pc.ends_at > now()),
           (select max(p.updated_at) from posts p
-            where p.province_id = pv.id)
+            where p.province_id = pv.id),
+          (select max(n.updated_at) from editorial_news n
+            where n.province_id = pv.id and n.status = 'published')
         ) as "updatedAt"
       from provinces pv
       order by pv.name asc
@@ -700,6 +706,7 @@ export class PublicService {
     organizations: number;
     campaigns: number;
     posts: number;
+    news: number;
     updatedAt: Date | null;
   }): PublicCity {
     return {
@@ -711,8 +718,10 @@ export class PublicService {
         organizations: row.organizations,
         campaigns: row.campaigns,
         posts: row.posts,
+        ...(row.news ? { news: row.news } : {}),
       },
-      total: row.events + row.groups + row.organizations + row.campaigns + row.posts,
+      total:
+        row.events + row.groups + row.organizations + row.campaigns + row.posts + (row.news ?? 0),
       updatedAt: row.updatedAt ? iso(row.updatedAt) : null,
     };
   }

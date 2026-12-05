@@ -5,6 +5,7 @@ import { getMessages, type Locale } from '../locale';
 import { AuthenticatedAppShell } from '../shell/authenticated-app-shell';
 import { PublicDetailGate, publicApiBase } from './public-detail-gate';
 import { PublicHomePage } from './public-home-page';
+import { loadPublicNews } from '../news/public-news-fetch';
 
 /**
  * Shared body for the three homepages.
@@ -67,10 +68,11 @@ export async function PublicHomeRoute({ locale }: { locale: Locale }) {
       authed={null}
       fetchPreview={async () => {
         if (!data) return null;
+        const news = await loadPublicNews({ limit: 4 });
         return {
           provinceLabel: PROVINCE_LABEL[locale],
           districtLabel: '',
-          node: <PublicHomePage locale={locale} data={data} />,
+          node: <PublicHomePage locale={locale} data={data} news={news?.entries ?? []} />,
         };
       }}
     />

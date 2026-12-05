@@ -65,6 +65,8 @@ export async function GET() {
       `Disallow: /kurum-paneli`,
       `Disallow: /yonetim`,
       `Disallow: /offline`,
+      `Disallow: /pwa-acilis`,
+      `Disallow: /nobetci-eczaneler/veri`,
       ``,
       `Sitemap: ${site}/sitemap.xml`,
       ``,

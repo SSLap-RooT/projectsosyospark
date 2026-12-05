@@ -2785,12 +2785,18 @@ export const localNewsRevisions = pgTable(
     title: varchar('title', { length: 140 }).notNull(),
     body: varchar('body', { length: 1800 }).notNull(),
     originalMediaConfirmed: boolean('original_media_confirmed').notNull(),
+    publicArchive: boolean('public_archive').notNull().default(false),
+    category: varchar('category', { length: 24 }).notNull().default('news'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     primaryKey({ columns: [t.newsId, t.revision] }),
     check('local_news_revisions_revision_check', sql`${t.revision} > 0`),
     check('local_news_revisions_original_media_confirmed_check', sql`${t.originalMediaConfirmed}`),
+    check(
+      'local_news_revisions_category_check',
+      sql`${t.category} IN ('news', 'announcements', 'culture', 'sports', 'community')`,
+    ),
   ],
 );
 
@@ -4857,6 +4863,7 @@ export const schema = {
   postMediaUploads,
   localReporters,
   localNews,
+  editorialNews,
   localNewsRevisions,
   localNewsRevisionMedia,
   localNewsHistory,
