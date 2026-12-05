@@ -6,6 +6,7 @@ import {
   IconGroups,
   IconHome,
   IconInbox,
+  IconPlusCircle,
   IconBookmark,
   IconSettings,
   IconShield,
@@ -30,6 +31,7 @@ export type ShellNavKey =
   | 'events'
   | 'organizations'
   | 'campaigns'
+  | 'pharmacies'
   | 'messages'
   | 'auctions'
   | 'wallet'
@@ -87,6 +89,12 @@ export const primaryNav: ShellNavItem[] = [
     Icon: IconInbox,
     label: (m) => m.desktopNav.messages,
     routeKey: 'messages',
+  },
+  {
+    key: 'pharmacies',
+    Icon: IconPlusCircle,
+    label: (m) => m.desktopNav.pharmacies,
+    routeKey: 'pharmacies',
   },
 ];
 

@@ -1,0 +1,69 @@
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.filters label {
+  display: grid;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+
+.filters select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.5rem;
+  border: 1px solid var(--ss-color-border);
+  border-radius: var(--ss-radius-md);
+  color: inherit;
+  background: var(--ss-color-surface);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.note {
+  color: var(--ss-color-text-muted);
+  font-size: 0.875rem;
+}
+
+.note a {
+  text-decoration: underline;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  padding: 1rem;
+  border: 1px solid var(--ss-color-border);
+  border-radius: var(--ss-radius-lg);
+  background: var(--ss-color-surface);
+  overflow-wrap: anywhere;
+}
+
+.card h2 {
+  margin: 0.6rem 0;
+  font-size: 1.125rem;
+}
+
+.line {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+}
+
+.line svg {
+  flex-shrink: 0;
+}
+
+.card a {
+  min-height: 44px;
+}
