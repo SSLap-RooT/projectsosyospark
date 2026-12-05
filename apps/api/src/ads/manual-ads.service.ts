@@ -68,8 +68,8 @@ export class ManualAdsService {
       AdvertiserReportRow,
       'trackingStartedAt' | 'endsAt' | 'impressions' | 'clicks'
     > & {
-      trackingStartedAt: Date;
-      endsAt: Date | null;
+      trackingStartedAt: Date | string;
+      endsAt: Date | string | null;
       impressions: string | number;
       clicks: string | number;
     };
@@ -98,8 +98,8 @@ export class ManualAdsService {
         ...row,
         impressions: Number(row.impressions),
         clicks: Number(row.clicks),
-        trackingStartedAt: row.trackingStartedAt.toISOString(),
-        endsAt: row.endsAt?.toISOString() ?? null,
+        trackingStartedAt: new Date(row.trackingStartedAt).toISOString(),
+        endsAt: row.endsAt ? new Date(row.endsAt).toISOString() : null,
       })),
     };
   }

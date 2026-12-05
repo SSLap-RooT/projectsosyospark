@@ -15,15 +15,15 @@ import { prepareEditorialText } from './editorial-ai.js';
 import { approvedSource, fetchEditorialSource, sourceHosts } from './editorial-source.js';
 
 type EditorialRow = Omit<EditorialArticle, 'publishedAt' | 'updatedAt'> & {
-  publishedAt: Date | null;
-  updatedAt: Date;
+  publishedAt: Date | string | null;
+  updatedAt: Date | string;
 };
 
 function dto(row: EditorialRow): EditorialArticle {
   return editorialArticleSchema.parse({
     ...row,
-    publishedAt: row.publishedAt?.toISOString() ?? null,
-    updatedAt: row.updatedAt.toISOString(),
+    publishedAt: row.publishedAt ? new Date(row.publishedAt).toISOString() : null,
+    updatedAt: new Date(row.updatedAt).toISOString(),
   });
 }
 

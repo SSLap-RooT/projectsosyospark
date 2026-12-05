@@ -8,8 +8,8 @@ type HeadlineRow = Omit<PublicNewsCard, 'publishedAt' | 'updatedAt' | 'imageUrl'
   body: string;
   coverId: string | null;
   postId: string | null;
-  publishedAt: Date;
-  updatedAt: Date;
+  publishedAt: Date | string;
+  updatedAt: Date | string;
 };
 
 function mediaUrl(slug: string, id: string) {
@@ -21,8 +21,8 @@ function headline(row: HeadlineRow): PublicNewsCard {
   return {
     ...card,
     imageUrl: coverId ? mediaUrl(row.slug, coverId) : null,
-    publishedAt: row.publishedAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
+    publishedAt: new Date(row.publishedAt).toISOString(),
+    updatedAt: new Date(row.updatedAt).toISOString(),
   };
 }
 

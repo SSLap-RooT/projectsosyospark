@@ -1605,6 +1605,34 @@ describe('API organizations integration technical acceptance', () => {
     expect((await owner.agent.get(managedProductUrl)).status).toBe(200);
   });
 
+  it('reports manual ad activity only to the authorized advertiser', async () => {
+    const owner = await signedInAt('adreportown');
+    const viewer = await signedInAt('adreportview');
+    const admin = await signedInAt('adreportadmin');
+    await makePlatformRole({ userId: admin.userId, role: 'super_admin' });
+    const org = await createActiveOrganization(owner, admin);
+    const profileId = org.profiles[0]!.publicId;
+    const [ad] = await created.db.sql<{ public_id: string }[]>`
+      insert into manual_ads (organization_profile_id, title, body, target_scope, province_id, active)
+      select id, 'İşletme reklamı', 'Tanıtım metni', 'province', province_id, true
+      from organization_profiles where public_id = ${profileId} returning public_id
+    `;
+    for (const kind of ['impression', 'click']) {
+      const tracked = await viewer.agent
+        .post(`/api/v1/manual-ads/${ad!.public_id}/delivery`)
+        .set('Origin', ORIGIN)
+        .send({ kind });
+      expect(tracked.status).toBe(201);
+    }
+    const path = `/api/v1/manual-ads/report/${profileId}`;
+    const report = await owner.agent.get(path);
+    expect(report.status).toBe(200);
+    expect(report.body.ads).toMatchObject([
+      { publicId: ad!.public_id, impressions: 1, clicks: 1, trackingStartedAt: expect.any(String) },
+    ]);
+    expect((await viewer.agent.get(path)).body.ads).toEqual([]);
+  });
+
   it('lets out-of-area owners and admins manage posts and images while preserving public scope and membership boundaries', async () => {
     const owner = await signedInAt('remoteown', izmirProvinceId, konakDistrictId);
     const manager = await signedInAt('remotemgr', antalyaProvinceId, kepezDistrictId);
