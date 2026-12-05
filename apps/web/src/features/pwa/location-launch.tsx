@@ -103,16 +103,19 @@ export function LocationLaunch({
   useEffect(() => {
     const launch = new AbortController();
     const location = new AbortController();
-    const budget = AbortSignal.timeout(14_000);
-    const signal = AbortSignal.any([launch.signal, budget]);
+    const { signal } = launch;
     const go = (path: string) => {
-      if (!launch.signal.aborted) router.replace(path);
+      if (!signal.aborted) router.replace(path);
     };
     const continueWithoutGps = () => go(accountPath);
-    budget.addEventListener('abort', continueWithoutGps, { once: true });
+    const timer = window.setTimeout(() => {
+      continueWithoutGps();
+      launch.abort();
+      location.abort();
+    }, 14_000);
 
     void (async () => {
-      const current = await currentArea(AbortSignal.any([signal, location.signal]));
+      const current = await currentArea(location.signal);
       location.abort();
       if (signal.aborted) return;
       const area = current ?? (await rememberedArea()) ?? accountArea;
@@ -138,9 +141,13 @@ export function LocationLaunch({
       if (!signal.aborted) setUnlisted(area);
     })()
       .catch(continueWithoutGps)
-      .finally(() => budget.removeEventListener('abort', continueWithoutGps));
+      .finally(() => window.clearTimeout(timer));
 
-    return () => launch.abort();
+    return () => {
+      window.clearTimeout(timer);
+      launch.abort();
+      location.abort();
+    };
   }, [accountArea, accountPath, router]);
 
   return (
