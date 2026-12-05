@@ -1,3 +1,4 @@
+import type { PublicCity } from '@sosyospark/contracts';
 import type { Metadata } from 'next';
 import type { Locale } from '../locale';
 import {
@@ -158,13 +159,7 @@ export function buildCityMetadata(input: {
   locale: Locale;
   slug: string;
   name: string;
-  counts: {
-    events: number;
-    groups: number;
-    organizations: number;
-    campaigns: number;
-    news?: number;
-  };
+  counts: Pick<PublicCity['counts'], 'events' | 'groups' | 'organizations' | 'campaigns' | 'news'>;
 }): Metadata {
   const canonical = CITY_PATH[input.locale](input.slug);
   const languages = {

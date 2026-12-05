@@ -23,7 +23,7 @@ const translations = {
     since: 'Ölçüm başlangıcı',
     asOf: 'Rapor zamanı',
     description:
-      'Gösterimler ve tıklamalar toplam adettir. Tıklama oranı, tıklamaların gösterimlere oranıdır.',
+      'Toplamlar, ölçümü en son başlayan en fazla 100 reklamı kapsar. Tıklama oranı, tıklamaların gösterimlere oranıdır.',
     empty: 'Bu işletme için henüz raporlanacak reklam yok.',
     error: 'Reklam raporu yüklenemedi.',
     refresh: 'Yenile',
@@ -41,7 +41,7 @@ const translations = {
     since: 'Tracking start',
     asOf: 'Report generated',
     description:
-      'Impressions and clicks are totals. The click-through rate divides clicks by impressions.',
+      'Totals cover up to 100 ads with the most recent tracking start dates. The click-through rate divides clicks by impressions.',
     empty: 'There are no ads to report for this business yet.',
     error: 'The ad report could not be loaded.',
     refresh: 'Refresh',
@@ -59,7 +59,7 @@ const translations = {
     since: 'Messbeginn',
     asOf: 'Bericht erstellt',
     description:
-      'Einblendungen und Klicks sind Gesamtzahlen. Die Klickrate setzt Klicks ins Verhältnis zu Einblendungen.',
+      'Die Summen umfassen bis zu 100 Anzeigen mit dem jüngsten Messbeginn. Die Klickrate setzt Klicks ins Verhältnis zu Einblendungen.',
     empty: 'Für dieses Unternehmen gibt es noch keine Anzeigen im Bericht.',
     error: 'Der Anzeigenbericht konnte nicht geladen werden.',
     refresh: 'Aktualisieren',
