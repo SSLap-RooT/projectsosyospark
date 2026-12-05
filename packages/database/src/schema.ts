@@ -4279,12 +4279,19 @@ export const manualAds = pgTable(
     targetProvinces: jsonb('target_provinces').$type<string[]>().notNull().default([]),
     targetUrl: varchar('target_url', { length: 1000 }),
     active: boolean('active').notNull().default(false),
+    impressions: integer('impressions').notNull().default(0),
+    clicks: integer('clicks').notNull().default(0),
+    trackingStartedAt: timestamp('tracking_started_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
     imageStorageKey: text('image_storage_key'),
     imageMobileStorageKey: text('image_mobile_storage_key'),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     index('manual_ads_business_idx').on(table.organizationProfileId),
+    check('manual_ads_impressions_check', sql`${table.impressions} >= 0`),
+    check('manual_ads_clicks_check', sql`${table.clicks} >= 0`),
     index('manual_ads_region_idx').on(table.targetScope, table.provinceId, table.districtId),
     check(
       'manual_ads_target_scope_check',

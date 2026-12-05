@@ -1,6 +1,10 @@
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import type { ApiEnv } from '@sosyospark/config';
-import { manualAdInputSchema, type ManualAdInput } from '@sosyospark/contracts';
+import {
+  manualAdInputSchema,
+  type AdvertiserReportRow,
+  type ManualAdInput,
+} from '@sosyospark/contracts';
 import type { DatabaseClient } from '@sosyospark/database';
 import { auditScopeColumns } from '../common/audit-scope.js';
 import { requireSuperAdmin } from '../common/require-super-admin.js';
@@ -8,6 +12,7 @@ import type { ViewerScope } from '../locations/viewer-scope.js';
 import { createAdBannerDerivatives } from '../posts/image-derivatives.js';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
 import { API_ENV, DATABASE_CLIENT } from '../tokens.js';
+import { manualAdAudience } from './manual-ad-audience.js';
 
 function normalizeTargetProvinces(values: readonly string[] | undefined): string[] {
   const seen = new Set<string>();
@@ -36,7 +41,8 @@ export class ManualAdsService {
         a.target_scope as "targetScope", a.target_provinces as "targetProvinces",
         a.province_id as "provinceId", a.district_id as "districtId",
         coalesce(pr.name || coalesce(' / ' || d.name, ''), array_to_string(array(select name from provinces where a.target_provinces::jsonb ? slug order by name), ', '), '') as "regionLabel",
-        a.target_url as "targetUrl", a.active, a.image_storage_key
+        a.target_url as "targetUrl", a.active, a.image_storage_key,
+        a.impressions, a.clicks, a.tracking_started_at
       from manual_ads a left join organization_profiles p on p.id = a.organization_profile_id
       left join provinces pr on pr.id = a.province_id
       left join districts d on d.id = a.district_id
@@ -44,11 +50,75 @@ export class ManualAdsService {
       order by a.updated_at desc
     `;
     return {
-      ads: rows.map(({ image_storage_key, ...row }) => ({
+      ads: rows.map(({ image_storage_key, impressions, clicks, tracking_started_at, ...row }) => ({
         ...row,
         imageUrl: image_storage_key ? `/api/v1/manual-ads/${row.publicId}/image` : null,
+        performance: {
+          impressions,
+          clicks,
+          trackingStartedAt: new Date(tracking_started_at).toISOString(),
+        },
       })),
     };
+  }
+
+  async report(userId: string, profilePublicId: string) {
+    const sql = this.database.sql;
+    type ReportRow = Omit<
+      AdvertiserReportRow,
+      'trackingStartedAt' | 'endsAt' | 'impressions' | 'clicks'
+    > & {
+      trackingStartedAt: Date;
+      endsAt: Date | null;
+      impressions: string | number;
+      clicks: string | number;
+    };
+    const rows = await sql<ReportRow[]>`
+      with permitted as (
+        select p.id from organization_profiles p join organizations o on o.id = p.organization_id
+        where p.public_id = ${profilePublicId} and p.status = 'active' and o.status = 'active'
+          and exists (
+            select 1 from organization_memberships m where m.organization_id = p.organization_id
+            and (m.profile_id is null or m.profile_id = p.id) and m.user_id = ${userId}
+            and m.status = 'active' and m.role in ('owner', 'admin')
+          )
+      )
+      select * from (
+        select public_id as "publicId", title, 'manual' as source, impressions, clicks,
+          case when active then 'active' else 'inactive' end as status,
+          tracking_started_at as "trackingStartedAt", null::timestamptz as "endsAt"
+        from manual_ads where organization_profile_id in (select id from permitted)
+        union all
+        select public_id, title, 'legacy', impressions, clicks, status::text, starts_at, ends_at
+        from ad_campaigns where organization_profile_id in (select id from permitted)
+      ) reports order by "trackingStartedAt" desc, "publicId" desc limit 100`;
+    return {
+      generatedAt: new Date().toISOString(),
+      ads: rows.map((row) => ({
+        ...row,
+        impressions: Number(row.impressions),
+        clicks: Number(row.clicks),
+        trackingStartedAt: row.trackingStartedAt.toISOString(),
+        endsAt: row.endsAt?.toISOString() ?? null,
+      })),
+    };
+  }
+
+  async record(scope: ViewerScope, publicId: string, kind: 'impression' | 'click') {
+    const sql = this.database.sql;
+    const [row] = await sql`
+      update manual_ads a set impressions = impressions + ${kind === 'impression' ? 1 : 0},
+        clicks = clicks + ${kind === 'click' ? 1 : 0}
+      where a.public_id = ${publicId} and a.active and ${manualAdAudience(sql, scope)}
+        and (${kind} = 'impression' or a.target_url is not null or a.organization_profile_id is not null)
+        and (a.organization_profile_id is null or exists (
+          select 1 from organization_profiles p join organizations o on o.id = p.organization_id
+          where p.id = a.organization_profile_id and p.status = 'active'
+          and o.status = 'active' and o.type = 'business'
+        ))
+      returning a.public_id`;
+    if (!row) throw new HttpException({ code: 'AD_NOT_FOUND' }, 404);
+    return { ok: true as const };
   }
 
   async businesses(userId: string) {
@@ -109,6 +179,9 @@ export class ManualAdsService {
       const [ad] = publicId
         ? await sql`update manual_ads set organization_profile_id = ${profileId}, title = ${input.title},
             body = ${input.body}, target_scope = ${input.targetScope},
+            impressions = case when organization_profile_id is distinct from ${profileId}::uuid then 0 else impressions end,
+            clicks = case when organization_profile_id is distinct from ${profileId}::uuid then 0 else clicks end,
+            tracking_started_at = case when organization_profile_id is distinct from ${profileId}::uuid then now() else tracking_started_at end,
             province_id = ${provinceId}, district_id = ${districtId},
             target_provinces = ${JSON.stringify(provinces)}::jsonb, target_url = ${input.targetUrl ?? null},
             active = ${input.active}, updated_at = now()
@@ -197,11 +270,7 @@ export class ManualAdsService {
       where a.public_id = ${publicId} and (
         ${this.adminScopeWhere(scope)} or (
           a.active and (p.id is null or (p.status = 'active' and o.status = 'active' and o.type = 'business'))
-          and (
-            (a.target_scope = 'province' and a.province_id = ${scope.provinceId})
-            or (a.target_scope = 'district' and a.province_id = ${scope.provinceId} and a.district_id = ${scope.districtId})
-            or (a.target_scope = 'custom' and a.target_provinces::jsonb ? ${scope.provinceSlug})
-          )
+          and ${manualAdAudience(this.database.sql, scope)}
         )
       )
     `;

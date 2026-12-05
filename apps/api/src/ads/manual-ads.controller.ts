@@ -16,11 +16,14 @@ import {
 } from '@nestjs/common';
 import {
   adBusinessesResponseSchema,
+  advertiserReportSchema,
+  manualAdDeliverySchema,
   manualAdInputSchema,
   manualAdsResponseSchema,
 } from '@sosyospark/contracts';
 import type { Request, Response } from 'express';
 import { OriginGuard } from '../auth/origin.guard.js';
+import { RateLimitService } from '../auth/rate-limit.service.js';
 import { CurrentAuth, SessionGuard } from '../auth/session.guard.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { LocationsService } from '../locations/locations.service.js';
@@ -32,7 +35,31 @@ export class ManualAdsController {
   constructor(
     @Inject(ManualAdsService) private readonly ads: ManualAdsService,
     @Inject(LocationsService) private readonly locations: LocationsService,
+    @Inject(RateLimitService) private readonly rateLimit: RateLimitService,
   ) {}
+
+  @Get('report/:profileId')
+  @Header('Cache-Control', 'private, no-store')
+  async report(
+    @CurrentAuth() auth: { user: { id: string } },
+    @Param('profileId', ParseUUIDPipe) profileId: string,
+  ) {
+    return advertiserReportSchema.parse(await this.ads.report(auth.user.id, profileId));
+  }
+
+  @Post(':publicId/delivery')
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(OriginGuard)
+  async delivery(
+    @CurrentAuth() auth: { user: { id: string } },
+    @Param('publicId', ParseUUIDPipe) publicId: string,
+    @Body(new ZodValidationPipe(manualAdDeliverySchema)) raw: unknown,
+  ) {
+    const { kind } = manualAdDeliverySchema.parse(raw);
+    await this.rateLimit.assertUserAction(auth.user.id, 'manual-ad.delivery', 60, 60);
+    await this.rateLimit.assertUserAction(auth.user.id, `manual-ad.${kind}.${publicId}`, 1, 300);
+    return this.ads.record(await this.locations.buildViewerScope(auth.user.id), publicId, kind);
+  }
 
   @Get('admin')
   @Header('Cache-Control', 'no-store')

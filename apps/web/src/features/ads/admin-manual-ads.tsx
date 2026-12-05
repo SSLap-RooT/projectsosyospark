@@ -25,6 +25,7 @@ import {
 import { getMessages, type Locale } from '../locale';
 import { supportRequest } from '../support/support-api';
 import { supportCopy } from '../support/support-copy';
+import { AdminAdReport } from './ad-report';
 import styles from '../support/support.module.css';
 
 const empty: ManualAdInput = {
@@ -479,6 +480,19 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
                 {ad.targetScope === 'district' ? t.district : t.province}
                 {ad.regionLabel ? ` · ${ad.regionLabel}` : ''}
               </p>
+              {ad.performance ? (
+                <AdminAdReport
+                  locale={locale}
+                  ad={{
+                    ...ad.performance,
+                    publicId: ad.publicId,
+                    title: ad.title,
+                    source: 'manual',
+                    status: ad.active ? 'active' : 'inactive',
+                    endsAt: null,
+                  }}
+                />
+              ) : null}
               {canManage ? (
                 <button
                   type="button"
