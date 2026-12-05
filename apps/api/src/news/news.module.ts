@@ -7,12 +7,13 @@ import { NewsController } from './news.controller.js';
 import { NewsRepository } from './news.repository.js';
 import { EditorialNewsController } from './editorial-news.controller.js';
 import { EditorialNewsService } from './editorial-news.service.js';
+import { EditorialSettingsService } from './editorial-settings.service.js';
 import { PublicNewsController } from './public-news.controller.js';
 import { PublicNewsService } from './public-news.service.js';
 
 @Module({
   imports: [AuthModule, LocationsModule, StorageModule, RealtimeModule],
   controllers: [NewsController, EditorialNewsController, PublicNewsController],
-  providers: [NewsRepository, EditorialNewsService, PublicNewsService],
+  providers: [NewsRepository, EditorialNewsService, EditorialSettingsService, PublicNewsService],
 })
 export class NewsModule {}

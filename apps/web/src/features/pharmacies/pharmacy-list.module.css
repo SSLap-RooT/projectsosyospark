@@ -1,8 +1,23 @@
+.page {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.intro {
+  padding: clamp(0.95rem, 3vw, 2rem);
+  border: 1px solid var(--ss-color-border-subtle);
+  border-radius: var(--ss-radius-xl);
+  background: linear-gradient(115deg, var(--ss-color-primary-soft), var(--ss-color-surface) 74%);
+}
+
 .filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: 1rem;
-  margin-bottom: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--ss-color-border-subtle);
+  border-radius: var(--ss-radius-lg);
+  background: var(--ss-color-surface);
 }
 
 .filters label {
@@ -32,38 +47,84 @@
   text-decoration: underline;
 }
 
+.statusBar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+
+.statusBar p,
+.page p.note {
+  margin: 0;
+}
+
+.notice {
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--ss-color-border-subtle);
+  border-radius: var(--ss-radius-lg);
+  background: var(--ss-color-surface);
+}
+
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
   gap: 1rem;
-  margin: 1rem 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
   padding: 1rem;
   border: 1px solid var(--ss-color-border);
   border-radius: var(--ss-radius-lg);
   background: var(--ss-color-surface);
   overflow-wrap: anywhere;
+  box-shadow: var(--ss-shadow-xs);
 }
 
 .card h2 {
-  margin: 0.6rem 0;
+  margin: 0;
   font-size: 1.125rem;
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.pharmacyIcon {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: 0 0 2.5rem;
+  color: var(--ss-color-text-link);
+  background: var(--ss-color-primary-soft);
+  border-radius: var(--ss-radius-md);
 }
 
 .line {
   display: flex;
   align-items: flex-start;
   gap: 0.4rem;
+  margin: 0;
 }
 
 .line svg {
   flex-shrink: 0;
 }
 
-.card a {
+.phone {
   min-height: 44px;
+  align-self: flex-start;
+  margin-top: auto;
+  margin-bottom: 0;
 }

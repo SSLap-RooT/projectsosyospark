@@ -207,6 +207,13 @@ export function PostCard({
         ? messages.feed.scopeDistrict
         : messages.feed.scopeProvince;
 
+  const editorialSlug = current.news?.editorialSlug;
+  const postText = current.body ? (
+    <p className="post__body">
+      <MentionedText text={current.body} locale={locale} />
+    </p>
+  ) : null;
+
   return (
     <article className="post">
       {context ? <div className="post__context">{context}</div> : null}
@@ -314,7 +321,7 @@ export function PostCard({
                       },
                     ]
                   : []),
-                ...(current.viewerCanDelete && current.news
+                ...(current.viewerCanDelete && current.news && !editorialSlug
                   ? [
                       {
                         key: 'manage-news',
@@ -353,11 +360,7 @@ export function PostCard({
         </div>
       ) : null}
 
-      {current.body ? (
-        <p className="post__body">
-          <MentionedText text={current.body} locale={locale} />
-        </p>
-      ) : null}
+      {editorialSlug ? null : postText}
 
       {current.media.length > 0 ? (
         <div className={`post__media post__media--${Math.min(current.media.length, 4)}`}>
@@ -376,6 +379,28 @@ export function PostCard({
             ),
           )}
         </div>
+      ) : null}
+
+      {editorialSlug ? (
+        <>
+          <p className="post__body ss-muted-text">
+            {locale === 'tr'
+              ? 'Yapay zekâ ile üretilen temsili görsel'
+              : locale === 'de'
+                ? 'KI-generierte Illustration'
+                : 'AI-generated illustration'}
+          </p>
+          {postText}
+          <p className="post__body">
+            <Link className="ss-link" href={`/haberler/${editorialSlug}`}>
+              {locale === 'tr'
+                ? 'Haberin tamamı ve kaynak'
+                : locale === 'de'
+                  ? 'Vollständiger Artikel und Quelle'
+                  : 'Full article and source'}
+            </Link>
+          </p>
+        </>
       ) : null}
 
       {current.originalPost ? (

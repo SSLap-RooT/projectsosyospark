@@ -33,6 +33,8 @@ export const publicNewsCardSchema = z.object({
   sourceName: z.string(),
   sourceUrl: z.string().url().nullable(),
   imageUrl: z.string().nullable(),
+  imageGenerated: z.boolean().optional(),
+  publisherUsername: z.string().nullable().optional(),
   publishedAt: timestamp,
   updatedAt: timestamp,
 });

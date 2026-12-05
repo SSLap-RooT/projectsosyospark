@@ -7,7 +7,7 @@ import {
   type PharmacyListing,
   type Province,
 } from '@sosyospark/contracts';
-import { IconMapPin, IconPhone } from '../../components/icons';
+import { IconClock, IconMapPin, IconPhone, IconPlusCircle } from '../../components/icons';
 import { PageHeader } from '../../components/ui';
 import { listDistricts, listProvinces } from '../auth/api';
 import { readDiscoveryLocation } from '../auth/discovery-location-preference';
@@ -152,8 +152,10 @@ export function PharmacyList({
             : null;
 
   return (
-    <div className="ss-page">
-      <PageHeader title={t.title} lead={t.description} />
+    <div className={`ss-page ${styles.page}`}>
+      <div className={styles.intro}>
+        <PageHeader title={t.title} lead={t.description} />
+      </div>
       <div className={styles.filters}>
         <label>
           <span>{t.province}</span>
@@ -190,17 +192,25 @@ export function PharmacyList({
           </select>
         </label>
       </div>
-      <p className={styles.note}>
-        {t.source}: <a href={PHARMACY_PROVIDER}>Eczane Adresi</a>
-        {' · '}
-        <a href={OFFICIAL_PHARMACY_LIST}>{t.official}</a>
-      </p>
-      {listing?.fetchedAt ? (
+      <div className={styles.statusBar}>
         <p className={styles.note}>
-          {t.checked} {format.format(new Date(listing.fetchedAt))}
+          {t.source} · <a href={PHARMACY_PROVIDER}>Eczane Adresi</a>
+          {' · '}
+          <a href={OFFICIAL_PHARMACY_LIST}>{t.official}</a>
+        </p>
+        {listing?.fetchedAt ? (
+          <p className={`${styles.note} ${styles.line}`}>
+            <IconClock size={16} />
+            {t.checked}{' '}
+            <time dateTime={listing.fetchedAt}>{format.format(new Date(listing.fetchedAt))}</time>
+          </p>
+        ) : null}
+      </div>
+      {notice ? (
+        <p className={styles.notice} role="status">
+          {notice}
         </p>
       ) : null}
-      {notice ? <p role="status">{notice}</p> : null}
       {error || listing?.status === 'pending' ? (
         <button
           type="button"
@@ -218,28 +228,42 @@ export function PharmacyList({
       <ul className={styles.cards}>
         {entries.map((entry) => (
           <li key={entry.id} className={styles.card}>
-            <span className="ss-tag ss-tag--brand">
-              {!entry.dutyStart
-                ? t.unknown
-                : Date.parse(entry.dutyStart) <= now
-                  ? t.active
-                  : t.upcoming}
-            </span>
+            <div className={styles.cardHeader}>
+              <span className={styles.pharmacyIcon} aria-hidden="true">
+                <IconPlusCircle size={22} />
+              </span>
+              <span className="ss-tag ss-tag--brand">
+                {!entry.dutyStart
+                  ? t.unknown
+                  : Date.parse(entry.dutyStart) <= now
+                    ? t.active
+                    : t.upcoming}
+              </span>
+            </div>
             <h2>{entry.name}</h2>
             <p className={styles.line}>
-              <IconMapPin size={18} /> {entry.district} · {entry.address || t.addressMissing}
+              <IconMapPin size={18} />{' '}
+              <span>
+                <strong>{entry.district}</strong>
+                <br />
+                {entry.address || t.addressMissing}
+              </span>
             </p>
             {entry.dutyStart && entry.dutyEnd ? (
-              <p className={styles.note}>
+              <p className={`${styles.note} ${styles.line}`}>
+                <IconClock size={16} />{' '}
                 {format.formatRange(new Date(entry.dutyStart), new Date(entry.dutyEnd))}
               </p>
             ) : null}
             {entry.phoneE164 ? (
-              <a className="ss-button ss-button--secondary" href={`tel:${entry.phoneE164}`}>
+              <a
+                className={`ss-button ss-button--secondary ${styles.phone}`}
+                href={`tel:${entry.phoneE164}`}
+              >
                 <IconPhone size={18} /> {entry.phone || entry.phoneE164}
               </a>
             ) : (
-              <p>{entry.phone || t.phoneMissing}</p>
+              <p className={styles.phone}>{entry.phone || t.phoneMissing}</p>
             )}
           </li>
         ))}

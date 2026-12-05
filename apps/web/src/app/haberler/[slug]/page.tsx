@@ -64,16 +64,18 @@ export default async function Page({ params }: Props) {
       />
       <div className="ss-page">
         <article className={styles.article} lang="tr">
-          <PageHeader
-            title={article.title}
-            eyebrow={[article.provinceName, article.districtName, category]
-              .filter(Boolean)
-              .join(' · ')}
-            back={{
-              href: newsArchivePath('tr', { province: article.provinceSlug }),
-              label: t.archive,
-            }}
-          />
+          <div className={styles.intro}>
+            <PageHeader
+              title={article.title}
+              eyebrow={[article.provinceName, article.districtName, category]
+                .filter(Boolean)
+                .join(' · ')}
+              back={{
+                href: newsArchivePath('tr', { province: article.provinceSlug }),
+                label: t.archive,
+              }}
+            />
+          </div>
           <Panel>
             <PanelBody>
               <div className={styles.meta}>
@@ -99,21 +101,14 @@ export default async function Page({ params }: Props) {
                     article.sourceName
                   )}
                 </p>
+                {article.publisherUsername ? <p>@{article.publisherUsername}</p> : null}
               </div>
-              {article.sourceUrl && article.summary ? (
-                <p>
-                  <strong>{article.summary}</strong>
-                </p>
-              ) : null}
-              {article.body
-                .split(/\n+/)
-                .filter(Boolean)
-                .map((paragraph, index) => (
-                  <p key={index}>{paragraph}</p>
-                ))}
               {article.media.map((media) =>
                 media.type === 'image' ? (
-                  <img key={media.url} src={media.url} loading="lazy" alt={article.title} />
+                  <figure className={styles.articleFigure} key={media.url}>
+                    <img src={media.url} alt={article.imageGenerated ? '' : article.title} />
+                    {article.imageGenerated ? <figcaption>{t.illustration}</figcaption> : null}
+                  </figure>
                 ) : (
                   <video
                     key={media.url}
@@ -125,6 +120,19 @@ export default async function Page({ params }: Props) {
                   />
                 ),
               )}
+              <div className={styles.prose}>
+                {article.sourceUrl && article.summary ? (
+                  <p>
+                    <strong>{article.summary}</strong>
+                  </p>
+                ) : null}
+                {article.body
+                  .split(/\n+/)
+                  .filter(Boolean)
+                  .map((paragraph, index) => (
+                    <p key={index}>{paragraph}</p>
+                  ))}
+              </div>
             </PanelBody>
           </Panel>
         </article>

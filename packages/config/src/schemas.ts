@@ -128,8 +128,7 @@ export const apiEnvSchema = commonEnvSchema
     IYZICO_API_KEY: nonEmpty.optional(),
     IYZICO_SECRET_KEY: nonEmpty.optional(),
     IYZICO_BASE_URL: z.string().url().optional(),
-    OPENAI_API_KEY: z.string().trim().optional(),
-    OPENAI_NEWS_MODEL: nonEmpty.default('gpt-5.4-mini'),
+    NEWS_AI_ENCRYPTION_KEY: nonEmpty.min(32).optional(),
     NEWS_IMPORT_HOSTS: z.string().trim().default(''),
     CDN_BASE_URL: z
       .string()
