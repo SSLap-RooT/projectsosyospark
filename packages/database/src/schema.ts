@@ -2690,6 +2690,9 @@ export const editorialAiSettings = pgTable(
     id: integer('id').primaryKey().default(1),
     enabled: boolean('enabled').notNull().default(false),
     encryptedKey: text('encrypted_key'),
+    apiBaseUrl: varchar('api_base_url', { length: 512 })
+      .notNull()
+      .default('https://openrouter.ai/api/v1'),
     textModel: varchar('text_model', { length: 160 }).notNull().default('openai/gpt-4.1-mini'),
     imageModel: varchar('image_model', { length: 160 })
       .notNull()

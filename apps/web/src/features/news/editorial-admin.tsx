@@ -55,10 +55,19 @@ function message(error: unknown, locale: Locale) {
     case 'EDITORIAL_RULES_REJECTED':
       return ai.rejected;
     case 'EDITORIAL_OPENROUTER_KEY':
+    case 'EDITORIAL_PROVIDER_KEY':
     case 'EDITORIAL_KEY_UNREADABLE':
       return ai.keyError;
     case 'EDITORIAL_OPENROUTER_BALANCE':
+    case 'EDITORIAL_PROVIDER_BALANCE':
       return ai.balance;
+    case 'EDITORIAL_ENDPOINT_INVALID':
+    case 'EDITORIAL_ENDPOINT_NOT_ALLOWED':
+    case 'EDITORIAL_ENDPOINT_UNREACHABLE':
+    case 'EDITORIAL_ENDPOINT_REDIRECT':
+      return ai.endpointError;
+    case 'EDITORIAL_ENDPOINT_KEY_REQUIRED':
+      return ai.endpointKey;
     case 'EDITORIAL_PUBLISHER_NOT_FOUND':
     case 'EDITORIAL_PUBLISHER_RESTRICTED':
       return ai.publisherError;
@@ -176,6 +185,7 @@ export function EditorialAdmin({ locale }: { locale: Locale }) {
           locale={locale}
           onSaved={setSettings}
           save={(input) => request('/settings', 'PATCH', input)}
+          testConnection={(input) => request('/settings/test', 'POST', input)}
           errorMessage={(cause) => message(cause, locale)}
         />
       ) : null}

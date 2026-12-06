@@ -1,7 +1,13 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { editorialAiSettingsSchema, type EditorialAiSettings } from '@sosyospark/contracts';
+import {
+  editorialAiSettingsSchema,
+  editorialAiTestResultSchema,
+  type EditorialAiSettings,
+  type EditorialAiTestRequest,
+  type EditorialAiTestResult,
+} from '@sosyospark/contracts';
 import type { Locale } from '../locale';
 import styles from './news.module.css';
 
@@ -12,7 +18,18 @@ export const editorialSettingsCopy = {
     disabled: 'Pasif',
     enable: 'Etkinleştir',
     disable: 'Pasifleştir',
-    apiKey: 'OpenRouter API anahtarı',
+    apiKey: 'API anahtarı',
+    endpoint: 'API adresi',
+    endpointHint: 'OmniRoute API kök adresini gir. Örnek https://ai.example.org/v1',
+    endpointError:
+      'API adresini ve /v1 yolunu kontrol et. Özel ağ adresleri sunucuda izinli olmalı.',
+    endpointKey: 'API adresi değiştiğinde yeni bir anahtar gir veya kayıtlı anahtarı kaldır.',
+    testTitle: 'Kaydedilen ayarları test et',
+    testSource: 'Denenecek haber bağlantısı',
+    testHint:
+      'Kayıtlı metin ve görsel modelleri bu bağlantıyla denenir. Test bir görsel üretir ve API bakiyesini kullanabilir. Önizleme yayımlanmaz.',
+    testWaiting: 'Metin, görsel ve kurallar denetleniyor…',
+    testPassed: (count: number) => `Metin ve görsel hazırlandı. ${count} kural doğrulandı.`,
     keySaved: 'Anahtar kayıtlı. Değiştirmek için yeni anahtar gir.',
     clear: 'Kayıtlı anahtarı kaldır',
     textModel: 'Metin ve denetim modeli',
@@ -27,12 +44,14 @@ export const editorialSettingsCopy = {
     saved: 'Yapay zekâ ayarları kaydedildi.',
     preview: 'Yapay zekâ ile üretilen temsili görsel',
     rejected: 'Haber veya görsel kaynak doğrulamasından ya da yayın kurallarından geçmedi.',
-    keyError: 'OpenRouter anahtarı kullanılamadı. Anahtarı kontrol et veya yenisini kaydet.',
-    balance: 'OpenRouter hesabında bu işlem için yeterli bakiye bulunmuyor.',
+    keyError: 'API anahtarı kabul edilmedi. Anahtarı ve API adresini kontrol et.',
+    balance: 'API hesabında bu işlem için yeterli bakiye bulunmuyor.',
     publisherError: 'Aktif, e-postası doğrulanmış ve paylaşım izni olan bir üye seç.',
     changed: 'Ayarlar değişti. En güncel ayarları görmek için sayfayı yenile.',
-    imageError: 'Görsel hazırlanamadı. OpenRouter görsel modelini kontrol et.',
-    aiError: 'Haber denetimi tamamlanamadı. Metin modelini ve OpenRouter hesabını kontrol et.',
+    imageError:
+      'Görsel hazırlanamadı. Modelin görsel üretim uç noktasında tanımlı olduğunu kontrol et.',
+    aiError:
+      'Metin isteği tamamlanamadı. Modelin yapılandırılmış çıktı ve görsel girdi desteğini kontrol et.',
   },
   en: {
     title: 'AI settings',
@@ -40,7 +59,18 @@ export const editorialSettingsCopy = {
     disabled: 'Disabled',
     enable: 'Enable',
     disable: 'Disable',
-    apiKey: 'OpenRouter API key',
+    apiKey: 'API key',
+    endpoint: 'API base URL',
+    endpointHint: 'Enter the OmniRoute API root. Example https://ai.example.org/v1',
+    endpointError:
+      'Check the API address and /v1 path. Private network addresses must be permitted on the server.',
+    endpointKey: 'Enter a new key or remove the saved key when changing the API address.',
+    testTitle: 'Test saved settings',
+    testSource: 'Article URL to test',
+    testHint:
+      'This runs the saved text and image models against one source. It generates an illustration and may use API credits. The preview stays unpublished.',
+    testWaiting: 'Checking the text, image and rules…',
+    testPassed: (count: number) => `Text and image generated. ${count} rules verified.`,
     keySaved: 'A key is saved. Enter a new key to replace it.',
     clear: 'Remove the saved key',
     textModel: 'Writing and review model',
@@ -55,12 +85,14 @@ export const editorialSettingsCopy = {
     saved: 'AI settings saved.',
     preview: 'AI-generated illustration',
     rejected: 'The article or illustration failed source verification or the publishing rules.',
-    keyError: 'The OpenRouter key could not be used. Check it or save a replacement.',
-    balance: 'The OpenRouter account lacks sufficient credits for this request.',
+    keyError: 'The provider rejected the API key. Check the key and API address.',
+    balance: 'The API account lacks sufficient credits for this request.',
     publisherError: 'Choose an active, verified member who can publish.',
     changed: 'The settings changed. Refresh this page for the latest values.',
-    imageError: 'The image could not be generated. Check the OpenRouter image model.',
-    aiError: 'The review could not be completed. Check the text model and OpenRouter account.',
+    imageError:
+      'The image could not be generated. Check that the model is configured for the image endpoint.',
+    aiError:
+      'The text request failed. Check that the model supports structured output and image input.',
   },
   de: {
     title: 'KI-Einstellungen',
@@ -68,7 +100,19 @@ export const editorialSettingsCopy = {
     disabled: 'Inaktiv',
     enable: 'Aktivieren',
     disable: 'Deaktivieren',
-    apiKey: 'OpenRouter-API-Schlüssel',
+    apiKey: 'API-Schlüssel',
+    endpoint: 'API-Basisadresse',
+    endpointHint: 'Gib die Basisadresse von OmniRoute ein. Beispiel https://ai.example.org/v1',
+    endpointError:
+      'Prüfe API-Adresse und /v1-Pfad. Private Netzwerkadressen müssen auf dem Server freigegeben sein.',
+    endpointKey:
+      'Gib beim Wechsel der API-Adresse einen neuen Schlüssel ein oder entferne den gespeicherten Schlüssel.',
+    testTitle: 'Gespeicherte Einstellungen testen',
+    testSource: 'Artikeladresse für den Test',
+    testHint:
+      'Text- und Bildmodell werden mit dieser Quelle getestet. Ein Bild wird erzeugt und kann Guthaben verbrauchen. Die Vorschau wird nicht veröffentlicht.',
+    testWaiting: 'Text, Bild und Regeln werden geprüft…',
+    testPassed: (count: number) => `Text und Bild erstellt. ${count} Regeln geprüft.`,
     keySaved: 'Ein Schlüssel ist gespeichert. Gib zum Ersetzen einen neuen Schlüssel ein.',
     clear: 'Gespeicherten Schlüssel entfernen',
     textModel: 'Schreib- und Prüfmodell',
@@ -84,13 +128,13 @@ export const editorialSettingsCopy = {
     preview: 'KI-generierte Illustration',
     rejected:
       'Der Artikel oder die Illustration hat die Quellenprüfung oder die Veröffentlichungsregeln nicht erfüllt.',
-    keyError: 'Der OpenRouter-Schlüssel konnte nicht verwendet werden. Prüfe oder ersetze ihn.',
-    balance: 'Das OpenRouter-Konto hat zu wenig Guthaben für diese Anfrage.',
+    keyError: 'Der Anbieter hat den API-Schlüssel abgelehnt. Prüfe Schlüssel und API-Adresse.',
+    balance: 'Das API-Konto hat zu wenig Guthaben für diese Anfrage.',
     publisherError: 'Wähle ein aktives, verifiziertes Mitglied mit Veröffentlichungsberechtigung.',
     changed: 'Die Einstellungen wurden geändert. Lade die Seite neu.',
-    imageError: 'Das Bild konnte nicht generiert werden. Prüfe das OpenRouter-Bildmodell.',
+    imageError: 'Das Bild konnte nicht generiert werden. Prüfe die Konfiguration des Bildmodells.',
     aiError:
-      'Die Prüfung konnte nicht abgeschlossen werden. Prüfe das Textmodell und das OpenRouter-Konto.',
+      'Die Textanfrage ist fehlgeschlagen. Prüfe die Unterstützung für strukturierte Ausgaben und Bildeingaben.',
   },
 } as const;
 
@@ -98,12 +142,14 @@ export function EditorialSettingsPanel({
   settings,
   locale,
   save,
+  testConnection,
   onSaved,
   errorMessage,
 }: {
   settings: EditorialAiSettings;
   locale: Locale;
   save: (input: unknown) => Promise<unknown>;
+  testConnection: (input: EditorialAiTestRequest) => Promise<unknown>;
   onSaved: (settings: EditorialAiSettings) => void;
   errorMessage: (error: unknown) => string;
 }) {
@@ -126,6 +172,7 @@ export function EditorialSettingsPanel({
       const updated = editorialAiSettingsSchema.parse(
         await save({
           enabled: removeKey ? false : toggle ? !settings.enabled : settings.enabled,
+          apiBaseUrl: fields.get('apiBaseUrl'),
           textModel: fields.get('textModel'),
           imageModel: fields.get('imageModel'),
           rules: fields.get('rules'),
@@ -152,92 +199,187 @@ export function EditorialSettingsPanel({
   }
 
   return (
-    <form
-      className={styles.aiSettings}
-      onSubmit={submit}
-      aria-labelledby="editorial-ai-settings-title"
-      key={settings.version}
-    >
-      <div className={styles.aiSettingsHead}>
-        <h3 id="editorial-ai-settings-title">{t.title}</h3>
-        <span className={settings.enabled ? 'ss-tag ss-tag--brand' : 'ss-tag'}>
-          {settings.enabled ? t.enabled : t.disabled}
-        </span>
-      </div>
-      <label className={styles.field}>
-        {t.apiKey}
-        <input
-          name="apiKey"
-          type="password"
-          minLength={12}
-          maxLength={512}
-          autoComplete="new-password"
-        />
-        {settings.hasApiKey ? <span className={styles.hint}>{t.keySaved}</span> : null}
-      </label>
-      {settings.hasApiKey ? (
-        <label className={styles.check}>
-          <input type="checkbox" name="removeKey" />
-          {t.clear}
+    <>
+      <form
+        className={styles.aiSettings}
+        onSubmit={submit}
+        aria-labelledby="editorial-ai-settings-title"
+        key={`settings-${settings.version}`}
+      >
+        <div className={styles.aiSettingsHead}>
+          <h3 id="editorial-ai-settings-title">{t.title}</h3>
+          <span className={settings.enabled ? 'ss-tag ss-tag--brand' : 'ss-tag'}>
+            {settings.enabled ? t.enabled : t.disabled}
+          </span>
+        </div>
+        <label className={styles.field}>
+          {t.endpoint}
+          <input
+            name="apiBaseUrl"
+            type="url"
+            required
+            maxLength={512}
+            defaultValue={settings.apiBaseUrl}
+          />
+          <span className={styles.hint}>{t.endpointHint}</span>
         </label>
+        <label className={styles.field}>
+          {t.apiKey}
+          <input
+            name="apiKey"
+            type="password"
+            minLength={12}
+            maxLength={512}
+            autoComplete="new-password"
+          />
+          {settings.hasApiKey ? <span className={styles.hint}>{t.keySaved}</span> : null}
+        </label>
+        {settings.hasApiKey ? (
+          <label className={styles.check}>
+            <input type="checkbox" name="removeKey" />
+            {t.clear}
+          </label>
+        ) : null}
+        <div className={styles.aiSettingsModels}>
+          <label className={styles.field}>
+            {t.textModel}
+            <input required name="textModel" maxLength={160} defaultValue={settings.textModel} />
+          </label>
+          <label className={styles.field}>
+            {t.imageModel}
+            <input required name="imageModel" maxLength={160} defaultValue={settings.imageModel} />
+          </label>
+        </div>
+        <p className={styles.hint}>{t.modelHint}</p>
+        <label className={styles.field}>
+          {t.publisher}
+          <input
+            name="publisherUsername"
+            autoComplete="off"
+            maxLength={64}
+            defaultValue={settings.publisherUsername ?? ''}
+          />
+        </label>
+        <label className={styles.field}>
+          {t.rules}
+          <textarea name="rules" rows={5} maxLength={4000} defaultValue={settings.rules} />
+          <span className={styles.hint}>{t.rulesHint}</span>
+        </label>
+        <label className={styles.field}>
+          {t.sources}
+          <textarea
+            name="sourceHosts"
+            rows={2}
+            maxLength={10000}
+            defaultValue={settings.sourceHosts.join('\n')}
+          />
+          <span className={styles.hint}>{t.noSources}</span>
+        </label>
+        <div className="ss-cluster">
+          <button type="submit" className="ss-button ss-button--primary" disabled={waiting}>
+            {t.save}
+          </button>
+          <button
+            type="submit"
+            value="toggle"
+            className="ss-button ss-button--secondary"
+            disabled={waiting}
+          >
+            {settings.enabled ? t.disable : t.enable}
+          </button>
+        </div>
+        {error ? (
+          <p role="alert" className={styles.error}>
+            {error}
+          </p>
+        ) : null}
+        {saved ? (
+          <p role="status" className={styles.success}>
+            {t.saved}
+          </p>
+        ) : null}
+      </form>
+      {settings.hasApiKey && settings.sourceHosts.length > 0 ? (
+        <EditorialConnectionTest
+          key={`test-${settings.version}`}
+          locale={locale}
+          version={settings.version}
+          run={testConnection}
+          errorMessage={errorMessage}
+        />
       ) : null}
-      <div className={styles.aiSettingsModels}>
-        <label className={styles.field}>
-          {t.textModel}
-          <input required name="textModel" maxLength={160} defaultValue={settings.textModel} />
-        </label>
-        <label className={styles.field}>
-          {t.imageModel}
-          <input required name="imageModel" maxLength={160} defaultValue={settings.imageModel} />
-        </label>
-      </div>
-      <p className={styles.hint}>{t.modelHint}</p>
+    </>
+  );
+}
+
+function EditorialConnectionTest({
+  locale,
+  version,
+  run,
+  errorMessage,
+}: {
+  locale: Locale;
+  version: number;
+  run: (input: EditorialAiTestRequest) => Promise<unknown>;
+  errorMessage: (error: unknown) => string;
+}) {
+  const t = editorialSettingsCopy[locale];
+  const [result, setResult] = useState<EditorialAiTestResult | null>(null);
+  const [waiting, setWaiting] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    setWaiting(true);
+    setError('');
+    setResult(null);
+    try {
+      setResult(
+        editorialAiTestResultSchema.parse(
+          await run({ sourceUrl: String(fields.get('sourceUrl')), expectedVersion: version }),
+        ),
+      );
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setWaiting(false);
+    }
+  }
+
+  return (
+    <form className={styles.aiSettings} onSubmit={submit} aria-labelledby="editorial-ai-test-title">
+      <h3 id="editorial-ai-test-title">{t.testTitle}</h3>
+      <p className={styles.hint}>{t.testHint}</p>
       <label className={styles.field}>
-        {t.publisher}
-        <input
-          name="publisherUsername"
-          autoComplete="off"
-          maxLength={64}
-          defaultValue={settings.publisherUsername ?? ''}
-        />
+        {t.testSource}
+        <input type="url" name="sourceUrl" required maxLength={2048} />
       </label>
-      <label className={styles.field}>
-        {t.rules}
-        <textarea name="rules" rows={5} maxLength={4000} defaultValue={settings.rules} />
-        <span className={styles.hint}>{t.rulesHint}</span>
-      </label>
-      <label className={styles.field}>
-        {t.sources}
-        <textarea
-          name="sourceHosts"
-          rows={2}
-          maxLength={10000}
-          defaultValue={settings.sourceHosts.join('\n')}
-        />
-        <span className={styles.hint}>{t.noSources}</span>
-      </label>
-      <div className="ss-cluster">
-        <button type="submit" className="ss-button ss-button--primary" disabled={waiting}>
-          {t.save}
-        </button>
-        <button
-          type="submit"
-          value="toggle"
-          className="ss-button ss-button--secondary"
-          disabled={waiting}
-        >
-          {settings.enabled ? t.disable : t.enable}
-        </button>
-      </div>
+      <button className="ss-button ss-button--secondary" type="submit" disabled={waiting}>
+        {waiting ? t.testWaiting : t.testTitle}
+      </button>
       {error ? (
         <p role="alert" className={styles.error}>
           {error}
         </p>
       ) : null}
-      {saved ? (
-        <p role="status" className={styles.success}>
-          {t.saved}
-        </p>
+      {result ? (
+        <div className={styles.form}>
+          <p role="status" className={styles.success}>
+            {t.testPassed(result.rulesChecked)}
+          </p>
+          <p className={styles.hint}>
+            {t.textModel} · {result.textModel}
+            <br />
+            {t.imageModel} · {result.imageModel}
+          </p>
+          <figure className={styles.aiPreview}>
+            <img src={result.imageUrl} alt={t.preview} width={640} height={360} />
+          </figure>
+          <h3>{result.title}</h3>
+          <p>{result.summary}</p>
+          <p>{result.body}</p>
+        </div>
       ) : null}
     </form>
   );

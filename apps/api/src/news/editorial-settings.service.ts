@@ -1,4 +1,4 @@
-import { HttpException, Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { ApiEnv } from '@sosyospark/config';
 import type { EditorialAiSettings, EditorialAiSettingsUpdate } from '@sosyospark/contracts';
 import type { DatabaseClient, TransactionSql } from '@sosyospark/database';
@@ -7,11 +7,17 @@ import { normalizeUsername } from '../auth/lib/normalize-username.js';
 import { auditScopeColumns } from '../common/audit-scope.js';
 import { requireSuperAdmin } from '../common/require-super-admin.js';
 import { API_ENV, DATABASE_CLIENT } from '../tokens.js';
+import { editorialError } from './editorial-error.js';
+import {
+  assertEditorialEndpointAllowed,
+  normalizeEditorialEndpoint,
+} from './editorial-provider.js';
 import { sourceHosts } from './editorial-source.js';
 
 type SettingsRow = {
   enabled: boolean;
   encrypted_key: string | null;
+  api_base_url: string;
   text_model: string;
   image_model: string;
   rules: string;
@@ -21,23 +27,25 @@ type SettingsRow = {
   version: number;
 };
 
-export type EditorialGeneration = {
+export type EditorialConnection = {
   apiKey: string;
+  apiBaseUrl: string;
+  trustedPrivate: boolean;
   textModel: string;
   imageModel: string;
   rules: string[];
   sourceHosts: ReadonlySet<string>;
+};
+
+export type EditorialGeneration = EditorialConnection & {
   publisherUserId: string;
   version: number;
 };
 
-export function editorialError(code: string, status = 422) {
-  return new HttpException({ code }, status);
-}
-
 @Injectable()
 export class EditorialSettingsService {
   private readonly defaultHosts: ReadonlySet<string>;
+  private readonly trustedEndpoints = new Set<string>();
   private readonly secretKey: Buffer;
 
   constructor(
@@ -45,6 +53,12 @@ export class EditorialSettingsService {
     @Inject(API_ENV) env: ApiEnv,
   ) {
     this.defaultHosts = sourceHosts(env.NEWS_IMPORT_HOSTS);
+    for (const endpoint of (env.NEWS_AI_TRUSTED_PRIVATE_ENDPOINTS ?? '')
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean)) {
+      this.trustedEndpoints.add(normalizeEditorialEndpoint(endpoint));
+    }
     this.secretKey = Buffer.from(
       hkdfSync(
         'sha256',
@@ -68,6 +82,15 @@ export class EditorialSettingsService {
       if (input.expectedVersion !== previous.version) {
         throw editorialError('EDITORIAL_SETTINGS_CONFLICT', 409);
       }
+      const endpoint = normalizeEditorialEndpoint(input.apiBaseUrl ?? previous.api_base_url);
+      assertEditorialEndpointAllowed(endpoint, this.trustedEndpoints.has(endpoint));
+      if (
+        endpoint !== previous.api_base_url &&
+        previous.encrypted_key &&
+        input.apiKey === undefined
+      ) {
+        throw editorialError('EDITORIAL_ENDPOINT_KEY_REQUIRED', 409);
+      }
       const username = input.publisherUsername && normalizeUsername(input.publisherUsername);
       const [publisher] = username
         ? await sql<{ id: string }[]>`
@@ -87,14 +110,14 @@ export class EditorialSettingsService {
       if (input.enabled && (!key || !publisher || !hosts.length)) {
         throw editorialError('EDITORIAL_IMPORT_NOT_CONFIGURED', 409);
       }
-      await sql`update editorial_ai_settings set enabled = ${input.enabled}, encrypted_key = ${key},
+      await sql`update editorial_ai_settings set enabled = ${input.enabled}, encrypted_key = ${key}, api_base_url = ${endpoint},
         text_model = ${input.textModel}, image_model = ${input.imageModel}, rules = ${input.rules},
         source_hosts = ${sql.array(hosts)}::text[],
         publisher_user_id = ${publisher?.id ?? null}, version = version + 1, updated_at = now()
         where id = 1`;
       await sql`insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
         values (${actor}, 'news.editorial_settings', 'editorial_news', ${publisher?.id ?? actor},
-          ${JSON.stringify({ enabled: input.enabled, version: previous.version + 1, keyChanged: input.apiKey !== undefined })}::jsonb,
+          ${JSON.stringify({ enabled: input.enabled, version: previous.version + 1, keyChanged: input.apiKey !== undefined, endpointChanged: previous.api_base_url !== endpoint })}::jsonb,
           ${auditScopeColumns(sql, actor)})`;
       return this.dto(await this.row(sql));
     });
@@ -103,10 +126,30 @@ export class EditorialSettingsService {
   async generation(): Promise<EditorialGeneration> {
     const row = await this.row(this.database.sql);
     if (!row.enabled) throw editorialError('EDITORIAL_AI_DISABLED', 409);
-    const hosts = new Set(row.source_hosts ?? this.defaultHosts);
-    if (!row.encrypted_key || !row.publisher_user_id || !hosts.size) {
+    if (!row.publisher_user_id) {
       throw editorialError('EDITORIAL_IMPORT_NOT_CONFIGURED', 409);
     }
+    return {
+      ...this.connection(row),
+      publisherUserId: row.publisher_user_id,
+      version: row.version,
+    };
+  }
+
+  async connectionForTest(actor: string, version: number) {
+    await requireSuperAdmin(this.database, actor);
+    const row = await this.row(this.database.sql);
+    if (row.version !== version) throw editorialError('EDITORIAL_SETTINGS_CONFLICT', 409);
+    return this.connection(row);
+  }
+
+  private connection(row: SettingsRow): EditorialConnection {
+    const hosts = new Set(row.source_hosts ?? this.defaultHosts);
+    if (!row.encrypted_key || !hosts.size)
+      throw editorialError('EDITORIAL_IMPORT_NOT_CONFIGURED', 409);
+    const endpoint = normalizeEditorialEndpoint(row.api_base_url);
+    const trustedPrivate = this.trustedEndpoints.has(endpoint);
+    assertEditorialEndpointAllowed(endpoint, trustedPrivate);
     const [version, iv, tag, payload] = row.encrypted_key.split(':');
     let apiKey: string;
     try {
@@ -122,6 +165,8 @@ export class EditorialSettingsService {
     }
     return {
       apiKey,
+      apiBaseUrl: endpoint,
+      trustedPrivate,
       textModel: row.text_model,
       imageModel: row.image_model,
       rules: row.rules
@@ -129,8 +174,6 @@ export class EditorialSettingsService {
         .map((rule) => rule.trim())
         .filter(Boolean),
       sourceHosts: hosts,
-      publisherUserId: row.publisher_user_id,
-      version: row.version,
     };
   }
 
@@ -164,6 +207,7 @@ export class EditorialSettingsService {
     return {
       enabled: row.enabled,
       hasApiKey: Boolean(row.encrypted_key),
+      apiBaseUrl: row.api_base_url,
       textModel: row.text_model,
       imageModel: row.image_model,
       rules: row.rules,

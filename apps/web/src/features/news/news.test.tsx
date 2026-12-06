@@ -81,6 +81,7 @@ describe('local news UI', () => {
     const settings = {
       enabled: false,
       hasApiKey: true,
+      apiBaseUrl: 'https://gateway.example.org/v1',
       textModel: 'openai/gpt-4.1-mini',
       imageModel: 'black-forest-labs/flux.2-pro',
       rules: '',
@@ -96,11 +97,13 @@ describe('local news UI', () => {
         settings={settings}
         locale="tr"
         save={save}
+        testConnection={vi.fn()}
         onSaved={onSaved}
         errorMessage={() => 'Hata'}
       />,
     );
-    expect(screen.getByLabelText(/openrouter api anahtarı/i)).toHaveValue('');
+    expect(screen.getByLabelText(/api anahtarı/i)).toHaveValue('');
+    expect(screen.getByLabelText(/api adresi/i)).toHaveValue(settings.apiBaseUrl);
     fireEvent.change(screen.getByLabelText(/yayın kuralları/i), { target: { value: saved.rules } });
     fireEvent.click(screen.getByRole('button', { name: 'Etkinleştir' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
@@ -109,10 +112,56 @@ describe('local news UI', () => {
       expectedVersion: 1,
       publisherUsername: 'yerel-haber',
       sourceHosts: ['example.org'],
+      apiBaseUrl: settings.apiBaseUrl,
       rules: saved.rules,
       textModel: settings.textModel,
       imageModel: settings.imageModel,
     });
+  });
+
+  it('tests both saved models and previews reviewed news from the entered link', async () => {
+    const sourceUrl = 'https://example.org/haber';
+    const imageUrl = 'data:image/webp;base64,AAAAAAAA';
+    const settings = {
+      enabled: false,
+      hasApiKey: true,
+      apiBaseUrl: 'https://gateway.example.org/v1',
+      textModel: 'news-writer',
+      imageModel: 'news-art',
+      rules: 'Tarihleri koru.',
+      publisherUsername: null,
+      sourceHosts: ['example.org'],
+      version: 2,
+    };
+    const run = vi.fn().mockResolvedValue({
+      title: 'Mahallede yeni bir etkinlik düzenleniyor',
+      summary: 'Etkinliğin tarihi ve yeri belli oldu.',
+      body: 'Belediyenin duyurusuna göre mahalle etkinliğinin tarihi ve yeri belli oldu.',
+      rulesChecked: 1,
+      imageUrl,
+      textModel: settings.textModel,
+      imageModel: settings.imageModel,
+    });
+    const save = vi.fn();
+    render(
+      <EditorialSettingsPanel
+        settings={settings}
+        locale="tr"
+        save={save}
+        testConnection={run}
+        onSaved={vi.fn()}
+        errorMessage={() => 'Hata'}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Denenecek haber bağlantısı'), {
+      target: { value: sourceUrl },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydedilen ayarları test et' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('1 kural doğrulandı.');
+    expect(screen.getByText(/news-writer/)).toHaveTextContent('news-art');
+    expect(screen.getByRole('img')).toHaveAttribute('src', imageUrl);
+    expect(run).toHaveBeenCalledWith({ sourceUrl, expectedVersion: settings.version });
+    expect(save).not.toHaveBeenCalled();
   });
   it('offers news, event and free choices in the approved compact order', () => {
     const select = vi.fn();

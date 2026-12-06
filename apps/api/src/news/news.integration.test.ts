@@ -244,8 +244,9 @@ describe('province news repository (real PostgreSQL)', () => {
     const previous = await settings.settings(admin.userId);
     const changes = {
       enabled: true,
-      textModel: previous.textModel,
-      imageModel: previous.imageModel,
+      apiBaseUrl: 'https://gateway.example.org/v1/chat/completions',
+      textModel: 'news-writer',
+      imageModel: 'vendor/art/news',
       publisherUsername: profile!.username,
       rules: 'Resmî kaynağa atıf yap.',
       sourceHosts: ['example.org'],
@@ -256,16 +257,41 @@ describe('province news repository (real PostgreSQL)', () => {
       apiKey: 'sk-or-v1-fixture-only-api-key',
     });
     expect(edited.hasApiKey).toBe(true);
+    expect(edited.apiBaseUrl).toBe('https://gateway.example.org/v1');
     expect(JSON.stringify(edited)).not.toContain('sk-or-v1');
+    await fails(
+      settings.update(admin.userId, {
+        ...changes,
+        apiBaseUrl: 'https://different.example.org/v1',
+        expectedVersion: edited.version,
+      }),
+      'EDITORIAL_ENDPOINT_KEY_REQUIRED',
+    );
     const [encrypted] = await db.sql`select encrypted_key from editorial_ai_settings where id = 1`;
     expect(encrypted?.encrypted_key).toMatch(/^v1:/);
     expect(encrypted?.encrypted_key).not.toContain('sk-or-v1');
+    const testInput = { sourceUrl: link, expectedVersion: edited.version };
+    await fails(editorial.testConnection(publisher.userId, testInput), 'SUPER_ADMIN_ONLY');
+    await expect(editorial.testConnection(admin.userId, testInput)).resolves.toMatchObject({
+      ...article,
+      rulesChecked: 1,
+      imageUrl: `data:image/webp;base64,${webp.toString('base64')}`,
+      textModel: changes.textModel,
+      imageModel: changes.imageModel,
+    });
+    expect(putObject).not.toHaveBeenCalled();
+    expect(await db.sql`select id from editorial_news where source_url = ${link}`).toHaveLength(0);
     const draft = await editorial.import(admin.userId, { ...attempt, publish: false });
     expect(draft.imageUrl).toBeTruthy();
     await fails(archive.article(draft.slug), 'PUBLIC_NEWS_NOT_FOUND');
     expect(putObject).toHaveBeenCalledOnce();
     expect(prepareEditorialArticle).toHaveBeenCalledWith(
-      expect.objectContaining({ rules: [changes.rules] }),
+      expect.objectContaining({
+        apiBaseUrl: edited.apiBaseUrl,
+        textModel: changes.textModel,
+        imageModel: changes.imageModel,
+        rules: [changes.rules],
+      }),
       source,
     );
     const newer = await settings.update(admin.userId, {

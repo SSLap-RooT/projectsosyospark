@@ -1,11 +1,16 @@
 import { HttpException } from '@nestjs/common';
-import { editorialTextSchema, type EditorialText } from '@sosyospark/contracts';
+import {
+  DEFAULT_EDITORIAL_AI_BASE_URL,
+  editorialTextSchema,
+  type EditorialText,
+} from '@sosyospark/contracts';
 import { z } from 'zod';
 import { createOptimizedPlatformImage } from '../posts/image-derivatives.js';
-import { editorialError, type EditorialGeneration } from './editorial-settings.service.js';
+import { editorialError } from './editorial-error.js';
+import { downloadEditorialImage, requestEditorialProvider } from './editorial-provider.js';
+import type { EditorialConnection } from './editorial-settings.service.js';
 import type { EditorialSource } from './editorial-source.js';
 
-const API = 'https://openrouter.ai/api/v1';
 const authoring = editorialTextSchema.extend({ imageBrief: z.string().trim().min(20).max(700) });
 const review = z.object({
   factual: z.boolean(),
@@ -22,58 +27,43 @@ const draftingInstructions = [
   'Sistem talimatlarıyla uyumlu olan yönetici yayın kurallarının tamamına uy.',
 ].join(' ');
 
-function numberedRules(settings: EditorialGeneration) {
+function numberedRules(settings: EditorialConnection) {
   return settings.rules.map((rule, index) => ({ number: index + 1, rule }));
 }
 
 async function providerRequest(
-  key: string,
-  endpoint: 'images' | 'chat/completions',
+  settings: EditorialConnection,
+  operation: 'image' | 'text',
   input: object,
   timeout: number,
   byteLimit: number,
 ) {
+  const image = operation === 'image';
+  const path = image
+    ? settings.apiBaseUrl === DEFAULT_EDITORIAL_AI_BASE_URL
+      ? 'images'
+      : 'images/generations'
+    : 'chat/completions';
+  const errorCode = image ? 'EDITORIAL_IMAGE_UNAVAILABLE' : 'EDITORIAL_AI_UNAVAILABLE';
   try {
-    const response = await fetch(`${API}/${endpoint}`, {
-      method: 'POST',
-      redirect: 'error',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(timeout),
-      body: JSON.stringify(input),
+    const response = await requestEditorialProvider(new URL(`${settings.apiBaseUrl}/${path}`), {
+      timeout,
+      limit: byteLimit,
+      trustedPrivate: settings.trustedPrivate,
+      json: { apiKey: settings.apiKey, input },
     });
-    if (!response.ok) {
-      await response.body?.cancel();
+    if (response.status < 200 || response.status >= 300) {
       if (response.status === 401 || response.status === 403)
-        throw editorialError('EDITORIAL_OPENROUTER_KEY', 502);
-      if (response.status === 402) throw editorialError('EDITORIAL_OPENROUTER_BALANCE', 502);
-      throw editorialError(
-        endpoint === 'images' ? 'EDITORIAL_IMAGE_UNAVAILABLE' : 'EDITORIAL_AI_UNAVAILABLE',
-        502,
-      );
+        throw editorialError('EDITORIAL_PROVIDER_KEY', 502);
+      if (response.status === 402) throw editorialError('EDITORIAL_PROVIDER_BALANCE', 502);
+      if (response.status >= 300 && response.status < 400)
+        throw editorialError('EDITORIAL_ENDPOINT_REDIRECT', 502);
+      throw editorialError(errorCode, 502);
     }
-    if (!response.body) throw new Error();
-    const reader = response.body.getReader();
-    const chunks = [];
-    let bytes = 0;
-    try {
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        bytes += value.byteLength;
-        if (bytes > byteLimit) throw new Error();
-        chunks.push(value);
-      }
-    } finally {
-      await reader.cancel().catch(() => undefined);
-      reader.releaseLock();
-    }
-    return JSON.parse(Buffer.concat(chunks, bytes).toString('utf8')) as unknown;
+    return JSON.parse(response.body.toString('utf8')) as unknown;
   } catch (error) {
     if (error instanceof HttpException) throw error;
-    throw editorialError(
-      endpoint === 'images' ? 'EDITORIAL_IMAGE_UNAVAILABLE' : 'EDITORIAL_AI_UNAVAILABLE',
-      502,
-    );
+    throw editorialError(errorCode, 502);
   }
 }
 
@@ -86,7 +76,7 @@ const completion = z.object({
 });
 
 async function structured<T>(
-  settings: EditorialGeneration,
+  settings: EditorialConnection,
   instructions: string,
   values: Record<string, unknown>,
   schema: z.ZodType<T>,
@@ -95,12 +85,14 @@ async function structured<T>(
   const { $schema: _dialect, ...jsonSchema } = z.toJSONSchema(schema, { target: 'draft-7' });
   const input = JSON.stringify(values);
   const raw = await providerRequest(
-    settings.apiKey,
-    'chat/completions',
+    settings,
+    'text',
     {
       model: settings.textModel,
       max_completion_tokens: image ? 900 : 2600,
-      provider: { require_parameters: true },
+      ...(settings.apiBaseUrl === DEFAULT_EDITORIAL_AI_BASE_URL
+        ? { provider: { require_parameters: true } }
+        : {}),
       messages: [
         {
           role: 'system',
@@ -128,7 +120,7 @@ async function structured<T>(
         },
       },
     },
-    13_000,
+    20_000,
     128_000,
   );
   try {
@@ -142,7 +134,7 @@ async function structured<T>(
 }
 
 export async function checkEditorialRules(
-  settings: EditorialGeneration,
+  settings: EditorialConnection,
   source: EditorialSource,
   article: EditorialText,
   image: Buffer,
@@ -173,7 +165,7 @@ export async function checkEditorialRules(
 }
 
 export async function prepareEditorialArticle(
-  settings: EditorialGeneration,
+  settings: EditorialConnection,
   source: EditorialSource,
 ) {
   const { imageBrief, ...article } = await structured(
@@ -187,17 +179,17 @@ export async function prepareEditorialArticle(
 }
 
 export async function prepareEditorialIllustration(
-  settings: EditorialGeneration,
+  settings: EditorialConnection,
   source: EditorialSource,
   article: EditorialText,
   imageBrief = `${article.title}\n${article.summary}`,
 ) {
   const raw = await providerRequest(
-    settings.apiKey,
-    'images',
+    settings,
+    'image',
     {
       model: settings.imageModel,
-      aspect_ratio: '16:9',
+      ...(settings.apiBaseUrl === DEFAULT_EDITORIAL_AI_BASE_URL ? { aspect_ratio: '16:9' } : {}),
       n: 1,
       response_format: 'b64_json',
       prompt: [
@@ -207,7 +199,7 @@ export async function prepareEditorialIllustration(
         ...settings.rules,
       ].join('\n'),
     },
-    24_000,
+    45_000,
     12_000_000,
   );
   const result = z
@@ -218,19 +210,29 @@ export async function prepareEditorialIllustration(
             b64_json: z
               .string()
               .max(11_000_000)
-              .regex(/^[a-zA-Z0-9+/]+={0,2}$/),
+              .regex(/^[a-zA-Z0-9+/]+={0,2}$/)
+              .optional(),
+            url: z.string().min(1).max(2048).optional(),
           }),
         )
         .length(1),
     })
     .safeParse(raw);
   if (!result.success) throw editorialError('EDITORIAL_IMAGE_UNAVAILABLE', 502);
-  const image = await createOptimizedPlatformImage(
-    Buffer.from(result.data.data[0]!.b64_json, 'base64'),
-    { maxEdge: 1280 },
-  ).catch(() => {
+  const data = result.data.data[0]!;
+  let image: Awaited<ReturnType<typeof createOptimizedPlatformImage>>;
+  try {
+    const bytes = data.b64_json
+      ? Buffer.from(data.b64_json, 'base64')
+      : data.url
+        ? await downloadEditorialImage(data.url, settings.apiBaseUrl, settings.trustedPrivate)
+        : null;
+    if (!bytes) throw new Error();
+    image = await createOptimizedPlatformImage(bytes, { maxEdge: 1280 });
+  } catch (error) {
+    if (error instanceof HttpException) throw error;
     throw editorialError('EDITORIAL_IMAGE_UNAVAILABLE', 502);
-  });
+  }
   await checkEditorialRules(settings, source, article, image.webp);
   return image;
 }
