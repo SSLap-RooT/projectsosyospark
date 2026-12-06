@@ -143,8 +143,25 @@ export class EditorialSettingsService {
     return this.connection(row);
   }
 
-  private connection(row: SettingsRow): EditorialConnection {
-    const hosts = new Set(row.source_hosts ?? this.defaultHosts);
+  async agentConnection(
+    hosts: ReadonlySet<string>,
+    sql: DatabaseClient['sql'] | TransactionSql = this.database.sql,
+  ) {
+    const row = await this.row(sql);
+    if (!row.encrypted_key) throw editorialError('EDITORIAL_AGENT_PROVIDER_REQUIRED', 409);
+    return { ...this.connection(row, hosts), version: row.version };
+  }
+
+  async assertAgentConnection(sql: TransactionSql, version: number) {
+    const [current] = await sql`select 1 from editorial_ai_settings
+      where id = 1 and version = ${version} and encrypted_key is not null for share`;
+    if (!current) throw editorialError('EDITORIAL_SETTINGS_CONFLICT', 409);
+  }
+
+  private connection(
+    row: SettingsRow,
+    hosts: ReadonlySet<string> = new Set(row.source_hosts ?? this.defaultHosts),
+  ): EditorialConnection {
     if (!row.encrypted_key || !hosts.size)
       throw editorialError('EDITORIAL_IMPORT_NOT_CONFIGURED', 409);
     const endpoint = normalizeEditorialEndpoint(row.api_base_url);

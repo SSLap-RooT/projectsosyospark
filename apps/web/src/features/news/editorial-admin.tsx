@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   apiErrorResponseSchema,
   editorialAdminListSchema,
@@ -15,6 +15,7 @@ import {
 } from '@sosyospark/contracts';
 import { AuthApiError, listProvinces } from '../auth/api';
 import type { Locale } from '../locale';
+import { EditorialAgentsPanel, editorialAgentError } from './editorial-agents-panel';
 import { editorialAdminCopy, editorialCategoryNames } from './editorial-copy';
 import { EditorialSettingsPanel, editorialSettingsCopy } from './editorial-settings-panel';
 import styles from './news.module.css';
@@ -60,6 +61,7 @@ function message(error: unknown, locale: Locale) {
       rules: ai.rulesInvalid,
       publisherUsername: ai.publisherError,
       sourceHosts: ai.sourceInvalid,
+      sourceUrl: ai.linkInvalid,
     };
     return (
       Object.entries(hints)
@@ -68,7 +70,10 @@ function message(error: unknown, locale: Locale) {
         .join(' ') || ai.inputInvalid
     );
   }
-  switch (error instanceof AuthApiError ? error.code : error.message) {
+  const code = error instanceof AuthApiError ? error.code : error.message;
+  const agentError = editorialAgentError(code, locale);
+  if (agentError) return agentError;
+  switch (code) {
     case 'EDITORIAL_SOURCE_ALREADY_IMPORTED':
       return t.duplicate;
     case 'EDITORIAL_UPDATE_CONFLICT':
@@ -77,6 +82,15 @@ function message(error: unknown, locale: Locale) {
       return t.notAllowed;
     case 'EDITORIAL_SOURCE_NO_ARTICLE':
       return t.noArticle;
+    case 'EDITORIAL_IMPORT_BUSY':
+    case 'EDITORIAL_PROVIDER_BUSY':
+      return ai.providerBusy;
+    case 'EDITORIAL_SOURCE_ADDRESS_NOT_ALLOWED':
+    case 'EDITORIAL_SOURCE_UNAVAILABLE':
+    case 'EDITORIAL_SOURCE_UNREADABLE':
+    case 'EDITORIAL_SOURCE_TOO_LARGE':
+    case 'EDITORIAL_SOURCE_REDIRECT_LIMIT':
+      return ai.sourceUnavailable;
     case 'EDITORIAL_IMPORT_NOT_CONFIGURED':
     case 'EDITORIAL_AI_DISABLED':
       return t.setup;
@@ -89,6 +103,8 @@ function message(error: unknown, locale: Locale) {
     case 'EDITORIAL_OPENROUTER_BALANCE':
     case 'EDITORIAL_PROVIDER_BALANCE':
       return ai.balance;
+    case 'EDITORIAL_PROVIDER_MODEL_UNLISTED':
+      return ai.modelUnlisted;
     case 'EDITORIAL_ENDPOINT_INVALID':
     case 'EDITORIAL_ENDPOINT_NOT_ALLOWED':
     case 'EDITORIAL_ENDPOINT_UNREACHABLE':
@@ -120,6 +136,7 @@ function Categories({ locale }: { locale: Locale }) {
 
 export function EditorialAdmin({ locale }: { locale: Locale }) {
   const t = editorialAdminCopy[locale];
+  const describeError = useCallback((cause: unknown) => message(cause, locale), [locale]);
   const [provinces, setProvinces] = useState<Province[]>([]);
   const [items, setItems] = useState<EditorialArticle[]>([]);
   const [settings, setSettings] = useState<EditorialAiSettings | null>(null);
@@ -214,7 +231,16 @@ export function EditorialAdmin({ locale }: { locale: Locale }) {
           onSaved={setSettings}
           save={(input) => request('/settings', 'PATCH', input)}
           testConnection={(input) => request('/settings/test', 'POST', input)}
-          errorMessage={(cause) => message(cause, locale)}
+          errorMessage={describeError}
+        />
+      ) : null}
+      {settings ? (
+        <EditorialAgentsPanel
+          locale={locale}
+          settings={settings}
+          provinces={provinces}
+          request={request}
+          errorMessage={describeError}
         />
       ) : null}
       <p className={styles.hint}>{configured === false ? t.setup : t.info}</p>

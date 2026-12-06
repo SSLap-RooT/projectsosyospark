@@ -91,6 +91,7 @@ type ProviderRequest = {
   timeout: number;
   limit: number;
   trustedPrivate?: boolean;
+  apiKey?: string;
   json?: { apiKey: string; input: object };
 };
 
@@ -103,6 +104,7 @@ export async function requestEditorialProvider(url: URL, options: ProviderReques
   const address = await pinnedAddress(url, options.trustedPrivate ?? false);
   const hostname = url.hostname.replace(/^\[|\]$/g, '');
   const body = options.json && JSON.stringify(options.json.input);
+  const key = options.json?.apiKey ?? options.apiKey;
   const request = url.protocol === 'https:' ? httpsRequest : httpRequest;
   return new Promise<{ status: number; body: Buffer; location?: string }>((resolve, reject) => {
     const req = request(
@@ -116,10 +118,10 @@ export async function requestEditorialProvider(url: URL, options: ProviderReques
         signal,
         headers: {
           Host: url.host,
-          Accept: options.json ? 'application/json' : 'image/*',
-          ...(options.json && body
+          Accept: key ? 'application/json' : 'image/*',
+          ...(key ? { Authorization: `Bearer ${key}` } : {}),
+          ...(body
             ? {
-                Authorization: `Bearer ${options.json.apiKey}`,
                 'Content-Type': 'application/json',
                 'Content-Length': Buffer.byteLength(body),
               }

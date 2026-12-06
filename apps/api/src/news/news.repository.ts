@@ -42,10 +42,18 @@ export const newsError = (code: string, status = 400) =>
 export class NewsRepository {
   constructor(@Inject(DATABASE_CLIENT) private readonly database: DatabaseClient) {}
 
+  private unlimitedFor(sql: DatabaseClient['sql'] | TransactionSql, scope: ViewerScope) {
+    return sql`(exists (
+      select 1 from editorial_ai_agents where publisher_user_id = ${scope.userId}
+        and province_id = ${scope.provinceId} and (district_id is null or district_id = ${scope.districtId})
+    ) or exists (select 1 from editorial_ai_settings where publisher_user_id = ${scope.userId}))`;
+  }
+
   async eligibility(scope: ViewerScope): Promise<NewsEligibility> {
     const sql = this.database.sql;
     const [row] = await sql<NewsEligibility[]>`
       select p.id as "provinceId", p.name as "provinceName",
+        ${this.unlimitedFor(sql, scope)} as unlimited,
         (select count(*)::int from local_news n where n.author_user_id = ${scope.userId}
           and (n.created_at at time zone 'Europe/Istanbul')::date = (now() at time zone 'Europe/Istanbul')::date) as "submissionsToday",
         (select count(*)::int from local_news n where n.author_user_id = ${scope.userId}
@@ -84,11 +92,12 @@ export class NewsRepository {
         news.current_revision += 1;
       } else {
         if (input.expectedRevision !== undefined) throw newsError('NEWS_REVISION_CONFLICT', 409);
-        const [count] = await sql<{ count: number }[]>`
-          select count(*)::int from local_news where author_user_id = ${scope.userId}
+        const [limit] = await sql<{ count: number; unlimited: boolean }[]>`
+          select ${this.unlimitedFor(sql, scope)} as unlimited, count(*)::int from local_news where author_user_id = ${scope.userId}
             and (created_at at time zone 'Europe/Istanbul')::date = (now() at time zone 'Europe/Istanbul')::date
         `;
-        if ((count?.count ?? 0) >= NEWS_DAILY_LIMIT) throw newsError('NEWS_DAILY_LIMIT', 429);
+        if (!limit?.unlimited && (limit?.count ?? 0) >= NEWS_DAILY_LIMIT)
+          throw newsError('NEWS_DAILY_LIMIT', 429);
         const [created] = await sql<NewsRow[]>`
           insert into local_news (author_user_id, province_id, district_id)
           values (${scope.userId}, ${location.province_id}, ${location.district_id}) returning *

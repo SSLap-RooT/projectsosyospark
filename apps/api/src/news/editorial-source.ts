@@ -31,7 +31,19 @@ export type EditorialSource = {
   name: string;
   title: string;
   content: string;
+  publishedAt?: string;
 };
+
+export function publicationTime(value: string | undefined) {
+  if (!value) return undefined;
+  const date = value.trim();
+  const iso = /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)$/i;
+  const rss =
+    /^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), )?\d{1,2} [A-Za-z]{3} \d{4} \d\d:\d\d(?::\d\d)? (?:[+-]\d{4}|GMT|UTC|UT)$/;
+  if (!iso.test(date) && !rss.test(date)) return undefined;
+  const time = Date.parse(date);
+  return Number.isFinite(time) ? time : undefined;
+}
 
 function sourceError(code: string, status = 422) {
   return new HttpException({ code }, status);
@@ -71,7 +83,7 @@ export function publicSourceIp(addresses: string[]): string {
   return address;
 }
 
-async function getPage(url: URL, signal: AbortSignal) {
+async function getPage(url: URL, signal: AbortSignal, discovery: boolean) {
   const resolver = new Resolver({ timeout: 1500, tries: 1 });
   const address = publicSourceIp(await resolver.resolve4(url.hostname));
   // Pin the reviewed DNS answer to the TLS request. TLS still validates the
@@ -87,7 +99,9 @@ async function getPage(url: URL, signal: AbortSignal) {
         signal,
         headers: {
           Host: url.hostname,
-          Accept: 'text/html, application/xhtml+xml',
+          Accept: discovery
+            ? 'text/html, application/xhtml+xml, application/rss+xml, application/atom+xml, application/xml, text/xml'
+            : 'text/html, application/xhtml+xml',
           'User-Agent': 'SosyoSparkEditorial/1.0',
         },
       },
@@ -100,10 +114,12 @@ async function getPage(url: URL, signal: AbortSignal) {
           resolve({ body: '', redirect: location });
           return;
         }
+        const mediaType = type?.split(';')[0]?.trim().toLowerCase();
+        const html = mediaType === 'text/html' || mediaType === 'application/xhtml+xml';
+        const xml = mediaType && /^(application|text)\/(?:rss\+|atom\+)?xml$/.test(mediaType);
         if (
           status !== 200 ||
-          !type ||
-          !/^(?:text\/html|application\/xhtml\+xml)\b/i.test(type) ||
+          !(html || (discovery && xml)) ||
           (length && Number(length) > maxPageBytes)
         ) {
           response.destroy();
@@ -128,11 +144,11 @@ async function getPage(url: URL, signal: AbortSignal) {
   });
 }
 
-function attr(node: Tree.Element, name: string): string {
+export function attr(node: Tree.Element, name: string): string {
   return node.attrs.find((attribute) => attribute.name === name)?.value ?? '';
 }
 
-function elements(root: Tree.Node, omit: ReadonlySet<string> = new Set()): Tree.Element[] {
+export function elements(root: Tree.Node, omit: ReadonlySet<string> = new Set()): Tree.Element[] {
   const found: Tree.Element[] = [];
   const nodes = [root];
   while (nodes.length) {
@@ -186,7 +202,9 @@ const omitted = new Set([
   'template',
 ]);
 
-function structuredArticle(value: unknown): { articleBody?: unknown; headline?: unknown } | null {
+function structuredArticle(
+  value: unknown,
+): { articleBody?: unknown; headline?: unknown; datePublished?: unknown } | null {
   const queue = [value];
   while (queue.length) {
     const entry = queue.pop();
@@ -213,7 +231,10 @@ export function parseEditorialSource(html: string, url: URL): EditorialSource {
   const meta = (name: string) =>
     tags.find(
       (tag) =>
-        tag.tagName === 'meta' && (attr(tag, 'property') === name || attr(tag, 'name') === name),
+        tag.tagName === 'meta' &&
+        (attr(tag, 'property') === name ||
+          attr(tag, 'name') === name ||
+          attr(tag, 'itemprop') === name),
     );
   const metaText = (name: string) => {
     const tag = meta(name);
@@ -231,8 +252,8 @@ export function parseEditorialSource(html: string, url: URL): EditorialSource {
       continue;
     }
   }
-  const main =
-    tags.find((node) => node.tagName === 'article') ?? tags.find((node) => node.tagName === 'main');
+  const articleNode = tags.find((node) => node.tagName === 'article');
+  const main = articleNode ?? tags.find((node) => node.tagName === 'main');
   const headline = tags.find((node) => node.tagName === 'h1');
   const title = tidy(
     typeof structured?.headline === 'string'
@@ -250,21 +271,45 @@ export function parseEditorialSource(html: string, url: URL): EditorialSource {
             .join('\n\n')
         : '';
   if (title.length < 5 || content.length < 100) throw sourceError('EDITORIAL_SOURCE_NO_ARTICLE');
+  const publishedTimeTag =
+    articleNode &&
+    elements(articleNode, omitted).find(
+      (tag) =>
+        tag.tagName === 'time' &&
+        (attr(tag, 'itemprop') === 'datePublished' ||
+          attr(tag, 'class').split(/\s+/).includes('published')),
+    );
+  const publishedAt = [
+    structured?.datePublished,
+    metaText('article:published_time'),
+    metaText('datePublished'),
+    publishedTimeTag && attr(publishedTimeTag, 'datetime'),
+  ]
+    .flatMap((value) => {
+      const time = typeof value === 'string' ? publicationTime(value) : undefined;
+      return time === undefined ? [] : [time];
+    })
+    .sort((a, b) => a - b)[0];
   return {
     url: url.href,
     name: (metaText('og:site_name') || url.hostname).slice(0, 160),
     title: title.slice(0, 250),
     content: content.slice(0, 24_000),
+    ...(publishedAt === undefined ? {} : { publishedAt: new Date(publishedAt).toISOString() }),
   };
 }
 
-export async function fetchEditorialSource(initial: URL, hosts: ReadonlySet<string>) {
+export async function fetchEditorialDocument(
+  initial: URL,
+  hosts: ReadonlySet<string>,
+  discovery: boolean,
+) {
   let url = initial;
   const signal = AbortSignal.timeout(9000);
   try {
     for (let hop = 0; hop <= 3; hop++) {
-      const page = await getPage(url, signal);
-      if (!page.redirect) return parseEditorialSource(page.body, url);
+      const page = await getPage(url, signal, discovery);
+      if (!page.redirect) return { body: page.body, url };
       url = approvedSource(new URL(page.redirect, url).href, hosts);
     }
     throw sourceError('EDITORIAL_SOURCE_REDIRECT_LIMIT');
@@ -272,4 +317,9 @@ export async function fetchEditorialSource(initial: URL, hosts: ReadonlySet<stri
     if (error instanceof HttpException) throw error;
     throw sourceError('EDITORIAL_SOURCE_UNAVAILABLE', 502);
   }
+}
+
+export async function fetchEditorialSource(initial: URL, hosts: ReadonlySet<string>) {
+  const { body, url } = await fetchEditorialDocument(initial, hosts, false);
+  return parseEditorialSource(body, url);
 }

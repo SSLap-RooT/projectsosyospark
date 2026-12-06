@@ -2693,6 +2693,8 @@ export const editorialAiSettings = pgTable(
     apiBaseUrl: varchar('api_base_url', { length: 512 })
       .notNull()
       .default('https://openrouter.ai/api/v1'),
+    automationLeaseId: uuid('automation_lease_id'),
+    automationLeaseUntil: timestamp('automation_lease_until', { withTimezone: true }),
     textModel: varchar('text_model', { length: 160 }).notNull().default('openai/gpt-4.1-mini'),
     imageModel: varchar('image_model', { length: 160 })
       .notNull()
@@ -2709,6 +2711,68 @@ export const editorialAiSettings = pgTable(
   ],
 );
 
+export const editorialAiAgents = pgTable(
+  'editorial_ai_agents',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: varchar('name', { length: 100 }).notNull(),
+    sourceUrl: varchar('source_url', { length: 2048 }).notNull(),
+    provinceId: uuid('province_id')
+      .notNull()
+      .references(() => provinces.id, { onDelete: 'restrict' }),
+    districtId: uuid('district_id').references(() => districts.id, { onDelete: 'restrict' }),
+    publisherUserId: uuid('publisher_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    category: varchar('category', { length: 24 }).notNull(),
+    textModel: varchar('text_model', { length: 160 }).notNull(),
+    imageModel: varchar('image_model', { length: 160 }).notNull(),
+    rules: text('rules').notNull().default(''),
+    enabled: boolean('enabled').notNull().default(false),
+    activatedAt: timestamp('activated_at', { withTimezone: true }),
+    nextScanAt: timestamp('next_scan_at', { withTimezone: true }).notNull().defaultNow(),
+    lastScanAt: timestamp('last_scan_at', { withTimezone: true }),
+    lastPublishedAt: timestamp('last_published_at', { withTimezone: true }),
+    lastResult: varchar('last_result', { length: 80 }),
+    version: integer('version').notNull().default(1),
+    actorUserId: uuid('actor_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+  },
+  (table) => [
+    index('editorial_ai_agents_scan_idx')
+      .on(table.nextScanAt, table.id)
+      .where(sql`${table.enabled}`),
+    index('editorial_ai_agents_publisher_idx').on(
+      table.publisherUserId,
+      table.provinceId,
+      table.districtId,
+    ),
+    check(
+      'editorial_ai_agents_category_check',
+      sql`${table.category} IN ('news', 'announcements', 'culture', 'sports', 'community')`,
+    ),
+    check('editorial_ai_agents_version_check', sql`${table.version} > 0`),
+    check(
+      'editorial_ai_agents_check',
+      sql`NOT ${table.enabled} OR ${table.activatedAt} IS NOT NULL`,
+    ),
+  ],
+);
+
+export const editorialAiAgentSkips = pgTable(
+  'editorial_ai_agent_skips',
+  {
+    agentId: uuid('agent_id')
+      .notNull()
+      .references(() => editorialAiAgents.id, { onDelete: 'cascade' }),
+    agentVersion: integer('agent_version').notNull(),
+    sourceUrl: varchar('source_url', { length: 2048 }).notNull(),
+    skippedAt: timestamp('skipped_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.agentId, table.agentVersion, table.sourceUrl] })],
+);
+
 export const editorialNews = pgTable(
   'editorial_news',
   {
@@ -2718,6 +2782,9 @@ export const editorialNews = pgTable(
     provinceId: uuid('province_id')
       .notNull()
       .references(() => provinces.id, { onDelete: 'restrict' }),
+    districtId: uuid('district_id').references(() => districts.id, { onDelete: 'restrict' }),
+    agentId: uuid('agent_id').references(() => editorialAiAgents.id, { onDelete: 'restrict' }),
+    sourcePublishedAt: timestamp('source_published_at', { withTimezone: true }),
     sourceUrl: text('source_url').notNull(),
     sourceName: varchar('source_name', { length: 160 }).notNull(),
     postId: uuid('post_id')

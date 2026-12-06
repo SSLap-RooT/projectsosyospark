@@ -2,7 +2,11 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import sharp from 'sharp';
-import { checkEditorialRules, prepareEditorialArticle } from './editorial-ai.js';
+import {
+  checkEditorialRules,
+  preflightEditorialModels,
+  prepareEditorialArticle,
+} from './editorial-ai.js';
 import {
   assertEditorialEndpointAllowed,
   normalizeEditorialEndpoint,
@@ -86,6 +90,25 @@ describe('OmniRoute editorial pipeline', () => {
   const draft = completion({
     ...article,
     imageBrief: 'A clearly stylized drawing of a town square.',
+  });
+
+  it('reports a model absent from the authenticated catalog before generating anything', async () => {
+    await withGateway(
+      () => ({ output: { data: [{ id: settings.textModel }] } }),
+      async (apiBaseUrl, requests) => {
+        await expect(preflightEditorialModels({ ...settings, apiBaseUrl })).rejects.toMatchObject({
+          response: { code: 'EDITORIAL_PROVIDER_MODEL_UNLISTED', stage: 'image' },
+        });
+        expect(requests).toEqual([
+          {
+            method: 'GET',
+            path: '/v1/models',
+            authorization: `Bearer ${settings.apiKey}`,
+            body: undefined,
+          },
+        ]);
+      },
+    );
   });
 
   it.each(['b64_json', 'url'] as const)(

@@ -6,7 +6,7 @@ import {
 } from '@sosyospark/contracts';
 import { z } from 'zod';
 import { createOptimizedPlatformImage } from '../posts/image-derivatives.js';
-import { editorialError } from './editorial-error.js';
+import { editorialDiagnostic, editorialError } from './editorial-error.js';
 import { downloadEditorialImage, requestEditorialProvider } from './editorial-provider.js';
 import type { EditorialConnection } from './editorial-settings.service.js';
 import type { EditorialSource } from './editorial-source.js';
@@ -33,7 +33,7 @@ function numberedRules(settings: EditorialConnection) {
 
 async function providerRequest(
   settings: EditorialConnection,
-  operation: 'image' | 'text',
+  operation: 'image' | 'text' | 'review',
   input: object,
   timeout: number,
   byteLimit: number,
@@ -53,18 +53,51 @@ async function providerRequest(
       json: { apiKey: settings.apiKey, input },
     });
     if (response.status < 200 || response.status >= 300) {
+      const diagnostic = { stage: operation, providerStatus: response.status };
       if (response.status === 401 || response.status === 403)
-        throw editorialError('EDITORIAL_PROVIDER_KEY', 502);
-      if (response.status === 402) throw editorialError('EDITORIAL_PROVIDER_BALANCE', 502);
+        throw editorialError('EDITORIAL_PROVIDER_KEY', 502, diagnostic);
+      if (response.status === 402)
+        throw editorialError('EDITORIAL_PROVIDER_BALANCE', 502, diagnostic);
+      if (response.status === 404)
+        throw editorialError('EDITORIAL_PROVIDER_MODEL_UNLISTED', 502, diagnostic);
+      if (response.status === 429) throw editorialError('EDITORIAL_PROVIDER_BUSY', 502, diagnostic);
       if (response.status >= 300 && response.status < 400)
-        throw editorialError('EDITORIAL_ENDPOINT_REDIRECT', 502);
-      throw editorialError(errorCode, 502);
+        throw editorialError('EDITORIAL_ENDPOINT_REDIRECT', 502, { stage: operation });
+      throw editorialError(errorCode, 502, diagnostic);
     }
     return JSON.parse(response.body.toString('utf8')) as unknown;
   } catch (error) {
-    if (error instanceof HttpException) throw error;
-    throw editorialError(errorCode, 502);
+    if (error instanceof HttpException) {
+      const diagnostic = editorialDiagnostic(error, operation);
+      if (diagnostic) throw editorialError(diagnostic.code, error.getStatus(), diagnostic);
+    }
+    throw editorialError(errorCode, 502, { stage: operation });
   }
+}
+
+const modelList = z.object({ data: z.array(z.object({ id: z.string() })).min(1) });
+
+export async function preflightEditorialModels(settings: EditorialConnection) {
+  if (settings.apiBaseUrl === DEFAULT_EDITORIAL_AI_BASE_URL) return;
+  let ids: Set<string>;
+  try {
+    const response = await requestEditorialProvider(new URL(`${settings.apiBaseUrl}/models`), {
+      timeout: 5000,
+      limit: 3_000_000,
+      trustedPrivate: settings.trustedPrivate,
+      apiKey: settings.apiKey,
+    });
+    if (response.status !== 200) return;
+    ids = new Set(
+      modelList.parse(JSON.parse(response.body.toString('utf8'))).data.map(({ id }) => id),
+    );
+  } catch {
+    return;
+  }
+  if (!ids.has(settings.textModel))
+    throw editorialError('EDITORIAL_PROVIDER_MODEL_UNLISTED', 422, { stage: 'text' });
+  if (!ids.has(settings.imageModel))
+    throw editorialError('EDITORIAL_PROVIDER_MODEL_UNLISTED', 422, { stage: 'image' });
 }
 
 const completion = z.object({
@@ -73,6 +106,11 @@ const completion = z.object({
       z.object({ finish_reason: z.literal('stop'), message: z.object({ content: z.string() }) }),
     )
     .min(1),
+});
+const declinedDraft = z.object({
+  title: z.literal(''),
+  summary: z.literal(''),
+  body: z.literal(''),
 });
 
 async function structured<T>(
@@ -86,10 +124,10 @@ async function structured<T>(
   const input = JSON.stringify(values);
   const raw = await providerRequest(
     settings,
-    'text',
+    image ? 'review' : 'text',
     {
       model: settings.textModel,
-      max_completion_tokens: image ? 900 : 2600,
+      max_completion_tokens: image ? 1400 : 2600,
       ...(settings.apiBaseUrl === DEFAULT_EDITORIAL_AI_BASE_URL
         ? { provider: { require_parameters: true } }
         : {}),
@@ -123,14 +161,20 @@ async function structured<T>(
     20_000,
     128_000,
   );
+  let output: unknown;
   try {
-    return schema.parse(JSON.parse(completion.parse(raw).choices[0]!.message.content));
+    output = JSON.parse(completion.parse(raw).choices[0]!.message.content);
   } catch {
-    throw editorialError(
-      image ? 'EDITORIAL_RULES_REJECTED' : 'EDITORIAL_AI_UNAVAILABLE',
-      image ? 422 : 502,
-    );
+    output = undefined;
   }
+  const parsed = schema.safeParse(output);
+  if (parsed.success) return parsed.data;
+  const rejected = Boolean(image) || declinedDraft.safeParse(output).success;
+  throw editorialError(
+    rejected ? 'EDITORIAL_RULES_REJECTED' : 'EDITORIAL_AI_UNAVAILABLE',
+    rejected ? 422 : 502,
+    { stage: image ? 'review' : 'text' },
+  );
 }
 
 export async function checkEditorialRules(
@@ -160,7 +204,7 @@ export async function checkEditorialRules(
     result.rules.length !== settings.rules.length ||
     !numberedRules(settings).every(({ number }) => approved.has(number))
   ) {
-    throw editorialError('EDITORIAL_RULES_REJECTED');
+    throw editorialError('EDITORIAL_RULES_REJECTED', 422, { stage: 'review' });
   }
 }
 
@@ -218,7 +262,7 @@ export async function prepareEditorialIllustration(
         .length(1),
     })
     .safeParse(raw);
-  if (!result.success) throw editorialError('EDITORIAL_IMAGE_UNAVAILABLE', 502);
+  if (!result.success) throw editorialError('EDITORIAL_IMAGE_UNAVAILABLE', 502, { stage: 'image' });
   const data = result.data.data[0]!;
   let image: Awaited<ReturnType<typeof createOptimizedPlatformImage>>;
   try {
@@ -230,8 +274,11 @@ export async function prepareEditorialIllustration(
     if (!bytes) throw new Error();
     image = await createOptimizedPlatformImage(bytes, { maxEdge: 1280 });
   } catch (error) {
-    if (error instanceof HttpException) throw error;
-    throw editorialError('EDITORIAL_IMAGE_UNAVAILABLE', 502);
+    if (error instanceof HttpException) {
+      const diagnostic = editorialDiagnostic(error, 'image');
+      if (diagnostic) throw editorialError(diagnostic.code, error.getStatus(), diagnostic);
+    }
+    throw editorialError('EDITORIAL_IMAGE_UNAVAILABLE', 502, { stage: 'image' });
   }
   await checkEditorialRules(settings, source, article, image.webp);
   return image;
