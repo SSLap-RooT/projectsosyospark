@@ -36,7 +36,7 @@ export const editorialAdminCopy = {
     auto: 'Kurallar sağlanırsa doğrudan yayımla',
     info: 'İzinli bir kaynak bağlantısından Türkçe haber ve temsili görsel oluşturur.',
     setup:
-      'OpenRouter anahtarını, yayıncıyı ve kaynak alan adlarını kaydedip asistanı etkinleştir.',
+      'API adresini, API anahtarını, yayıncıyı ve kaynak alan adlarını kaydedip asistanı etkinleştir.',
     loading: 'Haberler yükleniyor…',
     busy: 'Haber hazırlanıyor…',
     success: 'Haber kaydedildi.',
@@ -64,7 +64,7 @@ export const editorialAdminCopy = {
     draft: 'Prepare article',
     auto: 'Publish immediately if the rules are met',
     info: 'Creates a Turkish article and an illustration from an approved source link.',
-    setup: 'Save an OpenRouter key, publisher and source domains, then enable the assistant.',
+    setup: 'Save the API address, key, publisher and source domains, then enable the assistant.',
     loading: 'Loading articles…',
     busy: 'Preparing the article…',
     success: 'Article saved.',
@@ -93,7 +93,7 @@ export const editorialAdminCopy = {
     auto: 'Bei erfüllten Regeln sofort veröffentlichen',
     info: 'Erstellt einen türkischen Artikel und eine Illustration aus einer freigegebenen Quelle.',
     setup:
-      'Speichere OpenRouter-Schlüssel, Konto und Quelldomains. Aktiviere anschließend den Assistenten.',
+      'Speichere API-Adresse, API-Schlüssel, Konto und Quelldomains. Aktiviere anschließend den Assistenten.',
     loading: 'Artikel werden geladen…',
     busy: 'Artikel wird vorbereitet…',
     success: 'Artikel gespeichert.',

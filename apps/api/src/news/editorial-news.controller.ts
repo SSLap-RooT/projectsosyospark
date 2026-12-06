@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import {
   editorialAiSettingsUpdateSchema,
+  editorialAiTestRequestSchema,
   editorialImportSchema,
   editorialUpdateSchema,
   type SessionUser,
@@ -55,6 +56,15 @@ export class EditorialNewsController {
     @Query('cursor', new ParseUUIDPipe({ optional: true })) cursor?: string,
   ) {
     return this.editorial.list(auth.user.id, cursor);
+  }
+
+  @Post('settings/test')
+  @Header('Cache-Control', 'private, no-store')
+  testConnection(
+    @CurrentAuth() auth: { user: SessionUser },
+    @Body(new ZodValidationPipe(editorialAiTestRequestSchema)) input: unknown,
+  ) {
+    return this.editorial.testConnection(auth.user.id, editorialAiTestRequestSchema.parse(input));
   }
 
   @Post('import')

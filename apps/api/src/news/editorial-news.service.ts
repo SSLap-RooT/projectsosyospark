@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   editorialArticleSchema,
+  editorialAiTestResultSchema,
+  type EditorialAiTestRequest,
   type EditorialArticle,
   type EditorialImport,
   type EditorialText,
@@ -23,8 +25,8 @@ import {
   prepareEditorialArticle,
   prepareEditorialIllustration,
 } from './editorial-ai.js';
+import { editorialError } from './editorial-error.js';
 import {
-  editorialError,
   EditorialSettingsService,
   type EditorialGeneration,
 } from './editorial-settings.service.js';
@@ -98,6 +100,22 @@ export class EditorialNewsService {
       items: rows.slice(0, 20).map(dto),
       nextCursor: rows.length > 20 ? rows[19]!.publicId : null,
     };
+  }
+
+  async testConnection(actor: string, input: EditorialAiTestRequest) {
+    const config = await this.settings.connectionForTest(actor, input.expectedVersion);
+    const initial = approvedSource(input.sourceUrl, config.sourceHosts);
+    await this.rateLimit.assertUserAction(actor, 'editorial.test', 6, 3600);
+    const source = await fetchEditorialSource(initial, config.sourceHosts);
+    const { article, image } = await prepareEditorialArticle(config, source);
+    await this.settings.connectionForTest(actor, input.expectedVersion);
+    return editorialAiTestResultSchema.parse({
+      ...article,
+      textModel: config.textModel,
+      imageModel: config.imageModel,
+      rulesChecked: config.rules.length,
+      imageUrl: `data:image/webp;base64,${image.webp.toString('base64')}`,
+    });
   }
 
   async import(actor: string, input: EditorialImport): Promise<EditorialArticle> {

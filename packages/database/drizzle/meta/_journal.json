@@ -659,6 +659,13 @@
       "when": 1796428800003,
       "tag": "0094_editorial_ai_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1796428800004,
+      "tag": "0095_editorial_ai_endpoint",
+      "breakpoints": true
     }
   ]
 }

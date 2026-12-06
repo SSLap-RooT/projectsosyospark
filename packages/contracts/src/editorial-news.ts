@@ -18,11 +18,33 @@ const sourceUrl = z
 const uuid = z.string().uuid();
 const dateTime = z.string().datetime();
 
+export const DEFAULT_EDITORIAL_AI_BASE_URL = 'https://openrouter.ai/api/v1';
+
 const modelSlug = z
   .string()
   .trim()
   .max(160)
-  .regex(/^[a-z\d_.-]+\/[a-z\d_.:-]+$/i);
+  .regex(/^[a-z\d][a-z\d_.:-]*(?:\/[a-z\d][a-z\d_.:-]*)*$/i);
+
+const apiBaseUrl = z
+  .string()
+  .trim()
+  .max(512)
+  .url()
+  .refine((value) => {
+    try {
+      const url = new URL(value);
+      return (
+        ['http:', 'https:'].includes(url.protocol) &&
+        !url.username &&
+        !url.password &&
+        !url.search &&
+        !url.hash
+      );
+    } catch {
+      return false;
+    }
+  }, 'EDITORIAL_ENDPOINT_INVALID');
 const newsSourceHost = z
   .string()
   .trim()
@@ -44,6 +66,7 @@ const editorialRules = z
 export const editorialAiSettingsSchema = z.object({
   enabled: z.boolean(),
   hasApiKey: z.boolean(),
+  apiBaseUrl: apiBaseUrl.default(DEFAULT_EDITORIAL_AI_BASE_URL),
   textModel: modelSlug,
   imageModel: modelSlug,
   rules: editorialRules,
@@ -63,6 +86,7 @@ export const editorialAiSettingsUpdateSchema = editorialAiSettingsSchema
       .regex(/^[a-zA-Z\d_-]+$/)
       .nullable()
       .optional(),
+    apiBaseUrl: apiBaseUrl.optional(),
     publisherUsername: z.string().trim().min(2).max(64).nullable(),
     sourceHosts: z.array(newsSourceHost).max(40),
     expectedVersion: z.number().int().positive(),
@@ -72,11 +96,29 @@ export const editorialAiSettingsUpdateSchema = editorialAiSettingsSchema
 export type EditorialAiSettings = z.infer<typeof editorialAiSettingsSchema>;
 export type EditorialAiSettingsUpdate = z.infer<typeof editorialAiSettingsUpdateSchema>;
 
+export const editorialAiTestRequestSchema = z
+  .object({
+    sourceUrl,
+    expectedVersion: z.number().int().positive(),
+  })
+  .strict();
+
+export type EditorialAiTestRequest = z.infer<typeof editorialAiTestRequestSchema>;
+
 export const editorialTextSchema = z.object({
   title: z.string().trim().min(5).max(140),
   summary: z.string().trim().min(20).max(320),
   body: z.string().trim().min(50).max(6000),
 });
+
+export const editorialAiTestResultSchema = editorialTextSchema.extend({
+  textModel: modelSlug,
+  imageModel: modelSlug,
+  rulesChecked: z.number().int().nonnegative(),
+  imageUrl: z.string().max(2000000).startsWith('data:image/webp;base64,'),
+});
+
+export type EditorialAiTestResult = z.infer<typeof editorialAiTestResultSchema>;
 
 export const editorialArticleSchema = editorialTextSchema.extend({
   publicId: uuid,
