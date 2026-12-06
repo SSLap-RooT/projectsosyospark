@@ -2791,6 +2791,7 @@ export const editorialNews = pgTable(
       .unique()
       .references(() => posts.id, { onDelete: 'set null' }),
     imageStorageKey: varchar('image_storage_key', { length: 512 }),
+    imageGenerated: boolean('image_generated').notNull().default(true),
     imageWidth: integer('image_width'),
     imageHeight: integer('image_height'),
     imageSizeBytes: integer('image_size_bytes'),

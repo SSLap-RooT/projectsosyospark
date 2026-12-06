@@ -34,7 +34,7 @@ export const editorialAdminCopy = {
     category: 'Kategori',
     draft: 'Haber hazırla',
     auto: 'Kurallar sağlanırsa doğrudan yayımla',
-    info: 'İzinli bir kaynak bağlantısından Türkçe haber ve temsili görsel oluşturur.',
+    info: 'İzinli bir kaynak bağlantısından haber metnini ve görselini hazırlar.',
     setup:
       'API adresini, API anahtarını, yayıncıyı ve kaynak alan adlarını kaydedip asistanı etkinleştir.',
     loading: 'Haberler yükleniyor…',
@@ -63,7 +63,7 @@ export const editorialAdminCopy = {
     category: 'Category',
     draft: 'Prepare article',
     auto: 'Publish immediately if the rules are met',
-    info: 'Creates a Turkish article and an illustration from an approved source link.',
+    info: 'Prepares a Turkish article and an image from an approved source link.',
     setup: 'Save the API address, key, publisher and source domains, then enable the assistant.',
     loading: 'Loading articles…',
     busy: 'Preparing the article…',
@@ -91,7 +91,7 @@ export const editorialAdminCopy = {
     category: 'Kategorie',
     draft: 'Artikel vorbereiten',
     auto: 'Bei erfüllten Regeln sofort veröffentlichen',
-    info: 'Erstellt einen türkischen Artikel und eine Illustration aus einer freigegebenen Quelle.',
+    info: 'Bereitet einen türkischen Artikel und ein Bild aus einer freigegebenen Quelle vor.',
     setup:
       'Speichere API-Adresse, API-Schlüssel, Konto und Quelldomains. Aktiviere anschließend den Assistenten.',
     loading: 'Artikel werden geladen…',

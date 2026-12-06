@@ -25,6 +25,10 @@ const modelSlug = z
   .trim()
   .max(160)
   .regex(/^[a-z\d][a-z\d_.:-]*(?:\/[a-z\d][a-z\d_.:-]*)*$/i);
+const imageModelSlug = z
+  .string()
+  .trim()
+  .pipe(z.union([z.literal(''), modelSlug]));
 
 const apiBaseUrl = z
   .string()
@@ -82,7 +86,7 @@ export const editorialAiSettingsSchema = z.object({
   hasApiKey: z.boolean(),
   apiBaseUrl: apiBaseUrl.default(DEFAULT_EDITORIAL_AI_BASE_URL),
   textModel: modelSlug,
-  imageModel: modelSlug,
+  imageModel: imageModelSlug,
   rules: editorialRules,
   publisherUsername: z.string().nullable(),
   sourceHosts: z.array(z.string()),
@@ -127,7 +131,7 @@ export const editorialTextSchema = z.object({
 
 export const editorialAiTestResultSchema = editorialTextSchema.extend({
   textModel: modelSlug,
-  imageModel: modelSlug,
+  imageModel: imageModelSlug,
   rulesChecked: z.number().int().nonnegative(),
   imageUrl: z.string().max(2000000).startsWith('data:image/webp;base64,'),
 });
@@ -162,7 +166,7 @@ export const editorialAgentInputSchema = z
     publisherUsername: z.string().trim().min(2).max(64),
     category: editorialCategorySchema,
     textModel: modelSlug,
-    imageModel: modelSlug,
+    imageModel: imageModelSlug,
     rules: editorialRules,
   })
   .strict();

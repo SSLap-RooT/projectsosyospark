@@ -121,7 +121,10 @@ describe('local news UI', () => {
     });
   });
 
-  it('tests both saved models and previews reviewed news from the entered link', async () => {
+  it.each([
+    ['news-art', 'Yapay zekâ ile üretilen temsili görsel'],
+    ['', 'Haber kaynağından alınan görsel'],
+  ])('previews the reviewed article image with the saved model %j', async (imageModel, alt) => {
     const sourceUrl = 'https://example.org/haber';
     const imageUrl = 'data:image/webp;base64,AAAAAAAA';
     const settings = {
@@ -129,7 +132,7 @@ describe('local news UI', () => {
       hasApiKey: true,
       apiBaseUrl: 'https://gateway.example.org/v1',
       textModel: 'news-writer',
-      imageModel: 'news-art',
+      imageModel,
       rules: 'Tarihleri koru.',
       publisherUsername: null,
       sourceHosts: ['example.org'],
@@ -160,10 +163,41 @@ describe('local news UI', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Kaydedilen ayarları test et' }));
     expect(await screen.findByRole('status')).toHaveTextContent('1 kural doğrulandı.');
-    expect(screen.getByText(/news-writer/)).toHaveTextContent('news-art');
-    expect(screen.getByRole('img')).toHaveAttribute('src', imageUrl);
+    expect(screen.getByText(/news-writer/)).toHaveTextContent(imageModel || alt);
+    expect(screen.getByRole('img', { name: alt })).toHaveAttribute('src', imageUrl);
     expect(run).toHaveBeenCalledWith({ sourceUrl, expectedVersion: settings.version });
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it('saves the source image option by clearing the image model', async () => {
+    const settings = {
+      enabled: true,
+      hasApiKey: true,
+      apiBaseUrl: 'https://gateway.example.org/v1',
+      textModel: 'news-writer',
+      imageModel: 'news-art',
+      rules: '',
+      publisherUsername: 'yerel-haber',
+      sourceHosts: ['example.org'],
+      version: 1,
+    };
+    const saved = { ...settings, imageModel: '', version: 2 };
+    const save = vi.fn().mockResolvedValue(saved);
+    const onSaved = vi.fn();
+    render(
+      <EditorialSettingsPanel
+        settings={settings}
+        locale="tr"
+        save={save}
+        testConnection={vi.fn()}
+        onSaved={onSaved}
+        errorMessage={() => 'Hata'}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText(/görsel modeli/i), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Ayarları kaydet' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ imageModel: '' }));
   });
 
   it('explains nested source validation failures returned by the settings API', async () => {

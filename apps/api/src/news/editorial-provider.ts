@@ -159,25 +159,40 @@ export async function requestEditorialProvider(url: URL, options: ProviderReques
   });
 }
 
-export async function downloadEditorialImage(
-  value: string,
-  endpoint: string,
-  trustedPrivate: boolean,
+async function downloadImage(
+  initial: URL,
+  options: { deadline: number; trustedOrigin?: string; sourcePhoto?: boolean },
 ) {
-  let url = new URL(value, `${endpoint}/`);
-  const trustedOrigin = new URL(endpoint).origin;
-  const deadline = Date.now() + 6000;
+  let url = initial;
   for (let hop = 0; hop < 3; hop += 1) {
-    const timeout = deadline - Date.now();
+    const timeout = options.deadline - Date.now();
     if (timeout <= 0) break;
+    if (options.sourcePhoto) {
+      assertEditorialEndpointAllowed(url.href, false);
+      if (url.port || url.href.length > 2048) break;
+    }
     const response = await requestEditorialProvider(url, {
       timeout,
       limit: 8 * 1024 * 1024,
-      trustedPrivate: trustedPrivate && url.origin === trustedOrigin,
+      trustedPrivate: url.origin === options.trustedOrigin,
     });
     if (response.status === 200) return response.body;
     if (!response.location || ![301, 302, 303, 307, 308].includes(response.status)) break;
     url = new URL(response.location, url);
   }
   throw editorialError('EDITORIAL_IMAGE_UNAVAILABLE', 502);
+}
+
+export function downloadEditorialImage(value: string, endpoint: string, trustedPrivate: boolean) {
+  return downloadImage(new URL(value, `${endpoint}/`), {
+    deadline: Date.now() + 6000,
+    ...(trustedPrivate ? { trustedOrigin: new URL(endpoint).origin } : {}),
+  });
+}
+
+export function downloadEditorialSourceImage(value: string, deadline: number) {
+  return downloadImage(new URL(value), {
+    sourcePhoto: true,
+    deadline: Math.min(deadline, Date.now() + 4000),
+  });
 }

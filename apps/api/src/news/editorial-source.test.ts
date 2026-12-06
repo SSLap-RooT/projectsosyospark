@@ -37,4 +37,26 @@ describe('editorial sources', () => {
     expect(article.content).toContain('Pazarın yeri değişmedi.');
     expect(article.content).not.toContain('Reklam metni');
   });
+
+  it('finds the article’s structured, social and inline images in order', () => {
+    const article = parseEditorialSource(
+      `
+      <script type="application/ld+json">{"@type":"NewsArticle","image":[{"contentUrl":"/media/article.jpg"}]}</script>
+      <meta property="og:image" content="/media/article.jpg#same-image">
+      <meta name="twitter:image" content="https://cdn.example.org/town.webp">
+      <header><img src="/site-logo.png"></header>
+      <h1>Semt pazarı açılıyor</h1>
+      <article><p>Belediye, mahalle sakinlerine yaptığı açıklamada pazarın cumartesi günleri saat dokuzda açılacağını bildirdi.</p>
+        <img data-src="photos/market.jpg" src="data:image/png;base64,placeholder">
+        <img src="http://cdn.example.org/insecure.jpg">
+      </article>
+    `,
+      new URL('/yerel/haber', source),
+    );
+    expect(article.imageUrls).toEqual([
+      'https://news.example.org/media/article.jpg',
+      'https://cdn.example.org/town.webp',
+      'https://news.example.org/yerel/photos/market.jpg',
+    ]);
+  });
 });

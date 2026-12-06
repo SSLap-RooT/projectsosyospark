@@ -7,7 +7,7 @@ import { DATABASE_CLIENT } from '../tokens.js';
 type HeadlineRow = Omit<PublicNewsCard, 'publishedAt' | 'updatedAt' | 'imageUrl'> & {
   body: string;
   coverId: string | null;
-  generatedImageId: string | null;
+  editorialImageId: string | null;
   postId: string | null;
   publishedAt: Date | string;
   updatedAt: Date | string;
@@ -18,15 +18,15 @@ function mediaUrl(slug: string, id: string) {
 }
 
 function headline(row: HeadlineRow): PublicNewsCard {
-  const { coverId, generatedImageId, postId: _postId, body: _body, ...card } = row;
+  const { coverId, editorialImageId, postId: _postId, body: _body, ...card } = row;
   return {
     ...card,
-    imageUrl: generatedImageId
-      ? mediaUrl(generatedImageId, generatedImageId)
+    imageUrl: editorialImageId
+      ? mediaUrl(editorialImageId, editorialImageId)
       : coverId
         ? mediaUrl(row.slug, coverId)
         : null,
-    imageGenerated: Boolean(generatedImageId),
+    imageGenerated: Boolean(editorialImageId && row.imageGenerated),
     publishedAt: new Date(row.publishedAt).toISOString(),
     updatedAt: new Date(row.updatedAt).toISOString(),
   };
@@ -65,7 +65,8 @@ export class PublicNewsService {
             p.name as "provinceName", d.name as "districtName", e.source_name as "sourceName",
             e.source_url as "sourceUrl", date_trunc('milliseconds', e.published_at) as "publishedAt",
             e.updated_at as "updatedAt", null::uuid as "postId",
-            case when e.image_storage_key is not null then e.public_id end as "generatedImageId",
+            case when e.image_storage_key is not null then e.public_id end as "editorialImageId",
+            e.image_generated as "imageGenerated",
             publisher.username as "publisherUsername"
           from editorial_news e join provinces p on p.id = e.province_id
           left join districts d on d.id = e.district_id
@@ -80,7 +81,7 @@ export class PublicNewsService {
           select n.public_id::text, r.title, left(r.body, 240), r.body, r.category,
             p.slug, p.name, d.name, 'SosyoSpark', null,
             date_trunc('milliseconds', coalesce(post.published_at, n.created_at)),
-            coalesce(post.edited_at, post.published_at, n.created_at), post.id, null::uuid, null::text
+            coalesce(post.edited_at, post.published_at, n.created_at), post.id, null::uuid, false, null::text
           ${this.publicCommunity}
             ${region}
             ${query.category ? sql`and r.category = ${query.category}` : sql``}
@@ -131,7 +132,7 @@ export class PublicNewsService {
       ...card,
       body: row.body,
       media:
-        row.generatedImageId && card.imageUrl
+        row.editorialImageId && card.imageUrl
           ? [{ type: 'image' as const, url: card.imageUrl }]
           : media.map((item) => ({ type: item.type, url: mediaUrl(slug, item.id) })),
     };
