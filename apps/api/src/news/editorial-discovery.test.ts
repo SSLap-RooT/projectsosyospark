@@ -47,4 +47,16 @@ describe('regional editorial discovery', () => {
     expect(publicationTime('2026-12-06')).toBeUndefined();
     expect(publicationTime('2026-12-06T11:00')).toBeUndefined();
   });
+
+  it('follows XML indexes under a urlset without treating the files as articles', () => {
+    const result = discoveryLinks(
+      `<urlset><url><loc>/sitemap-2026-12.xml</loc></url>
+      <url><loc>/haber/yeni.html</loc></url>
+      <url><loc>https://elsewhere.example/other.xml</loc></url></urlset>`,
+      url,
+      hosts,
+    );
+    expect(result.maps.map(({ pathname }) => pathname)).toEqual(['/sitemap-2026-12.xml']);
+    expect(result.candidates.map(({ url }) => url.pathname)).toEqual(['/haber/yeni.html']);
+  });
 });

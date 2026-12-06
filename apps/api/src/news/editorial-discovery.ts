@@ -104,13 +104,14 @@ export function discoveryLinks(body: string, base: URL, hosts: ReadonlySet<strin
     for (const entry of entries) {
       const url = discoveredSourceUrl(entry.link!, base, hosts);
       if (!url) continue;
-      if (entry.type === 'sitemap') maps.push(url);
-      else {
+      const isXmlDocument = /\.xml(?:\.gz)?$/i.test(url.pathname);
+      if (entry.type === 'sitemap' || (entry.type === 'url' && isXmlDocument)) maps.push(url);
+      else if (!isXmlDocument) {
         const publishedAt = publicationTime(entry.date);
         candidates.push({ url, ...(publishedAt === undefined ? {} : { publishedAt }) });
       }
     }
-    return { maps, candidates };
+    return { maps, candidates, format: 'xml' as const };
   }
 
   const doc = parse(body);
@@ -140,7 +141,7 @@ export function discoveryLinks(body: string, base: URL, hosts: ReadonlySet<strin
         candidates.push({ url });
     }
   }
-  return { maps, candidates };
+  return { maps, candidates, format: 'html' as const };
 }
 
 export async function discoverEditorialArticles(start: URL, hosts: ReadonlySet<string>) {
@@ -155,7 +156,7 @@ export async function discoverEditorialArticles(start: URL, hosts: ReadonlySet<s
     try {
       const { body, url } = await fetchEditorialDocument(endpoint, hosts, true);
       read++;
-      const { maps, candidates } = discoveryLinks(body, url, hosts);
+      const { maps, candidates, format } = discoveryLinks(body, url, hosts);
       for (const candidate of candidates) {
         const existing = found.get(candidate.url.href);
         if (
@@ -166,7 +167,7 @@ export async function discoverEditorialArticles(start: URL, hosts: ReadonlySet<s
           found.set(candidate.url.href, candidate);
       }
       options.push(...maps.slice(0, 3));
-      if (endpoint === start) {
+      if (endpoint === start && format === 'html') {
         for (const path of ['/feed/', '/news-sitemap.xml', '/sitemap.xml'])
           options.push(new URL(path, url));
       }

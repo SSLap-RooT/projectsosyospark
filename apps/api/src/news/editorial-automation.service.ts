@@ -116,6 +116,7 @@ export class EditorialAutomationService implements OnModuleInit, OnModuleDestroy
         and source_url = any(${sql.array(urls)}::text[])`;
     const known = new Set(seen.map(({ source_url }) => source_url));
     let rejected = false;
+    let unreadable = false;
     let sourceImageError: string | undefined;
     for (const candidate of eligible.filter(({ url }) => !known.has(url.href)).slice(0, 8)) {
       if (this.stopped) return 'waiting';
@@ -145,32 +146,37 @@ export class EditorialAutomationService implements OnModuleInit, OnModuleDestroy
       } catch (error) {
         const code = editorialDiagnostic(error, 'source')?.code;
         if (!code) throw error;
-        if (code === 'EDITORIAL_SOURCE_UNAVAILABLE') continue;
-        if (code === 'EDITORIAL_SOURCE_IMAGE_UNAVAILABLE') {
-          sourceImageError = code;
-          continue;
-        }
-        if (code === 'EDITORIAL_SOURCE_IMAGE_MISSING') {
-          sourceImageError ??= code;
-        } else if (
-          ![
-            'EDITORIAL_RULES_REJECTED',
-            'EDITORIAL_SOURCE_ALREADY_IMPORTED',
-            'EDITORIAL_SOURCE_NO_ARTICLE',
-            'EDITORIAL_SOURCE_UNREADABLE',
-            'EDITORIAL_SOURCE_TOO_LARGE',
-            'EDITORIAL_SOURCE_ADDRESS_NOT_ALLOWED',
-          ].includes(code)
-        ) {
-          return code;
-        } else {
-          rejected = true;
+        switch (code) {
+          case 'EDITORIAL_SOURCE_UNAVAILABLE':
+            unreadable = true;
+            continue;
+          case 'EDITORIAL_SOURCE_IMAGE_UNAVAILABLE':
+            sourceImageError = code;
+            continue;
+          case 'EDITORIAL_SOURCE_IMAGE_MISSING':
+            sourceImageError ??= code;
+            break;
+          case 'EDITORIAL_RULES_REJECTED':
+            rejected = true;
+            break;
+          case 'EDITORIAL_SOURCE_NO_ARTICLE':
+          case 'EDITORIAL_SOURCE_UNREADABLE':
+          case 'EDITORIAL_SOURCE_TOO_LARGE':
+          case 'EDITORIAL_SOURCE_ADDRESS_NOT_ALLOWED':
+            unreadable = true;
+            break;
+          case 'EDITORIAL_SOURCE_ALREADY_IMPORTED':
+            break;
+          default:
+            return code;
         }
       }
       await sql`insert into editorial_ai_agent_skips (agent_id, agent_version, source_url)
         select id, version, ${candidate.url.href} from editorial_ai_agents
         where id = ${agent.id} and version = ${agent.version} on conflict do nothing`;
     }
-    return sourceImageError ?? (rejected ? 'review_rejected' : 'waiting');
+    if (sourceImageError) return sourceImageError;
+    if (rejected) return 'review_rejected';
+    return unreadable ? 'EDITORIAL_AGENT_SOURCE_UNREADABLE' : 'waiting';
   }
 }
