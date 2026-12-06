@@ -123,9 +123,9 @@ export class EditorialSettingsService {
     });
   }
 
-  async generation(): Promise<EditorialGeneration> {
+  async generation({ requireEnabled = true } = {}): Promise<EditorialGeneration> {
     const row = await this.row(this.database.sql);
-    if (!row.enabled) throw editorialError('EDITORIAL_AI_DISABLED', 409);
+    if (requireEnabled && !row.enabled) throw editorialError('EDITORIAL_AI_DISABLED', 409);
     if (!row.publisher_user_id) {
       throw editorialError('EDITORIAL_IMPORT_NOT_CONFIGURED', 409);
     }
@@ -194,8 +194,13 @@ export class EditorialSettingsService {
     };
   }
 
-  async assertCurrent(sql: TransactionSql, generation: EditorialGeneration) {
-    const [current] = await sql`select 1 from editorial_ai_settings where id = 1 and enabled
+  async assertCurrent(
+    sql: TransactionSql,
+    generation: EditorialGeneration,
+    { requireEnabled = true } = {},
+  ) {
+    const [current] =
+      await sql`select 1 from editorial_ai_settings where id = 1 and (enabled or ${!requireEnabled})
       and version = ${generation.version} and publisher_user_id = ${generation.publisherUserId} for share`;
     if (!current) throw editorialError('EDITORIAL_SETTINGS_CONFLICT', 409);
   }

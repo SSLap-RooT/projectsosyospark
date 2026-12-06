@@ -81,7 +81,9 @@ export class EditorialNewsService {
       n.public_id as "publicId", n.slug, p.slug as "provinceSlug", p.name as "provinceName", d.name as "districtName",
       n.category, n.title, n.summary, n.body, n.source_name as "sourceName", n.source_url as "sourceUrl",
       n.published_at as "publishedAt", n.updated_at as "updatedAt", n.status, n.version,
-      (n.image_storage_key is not null) as "hasImage", publisher.username as "publisherUsername"`;
+      (n.image_storage_key is not null) as "hasImage",
+      (n.image_storage_key is not null and n.image_generated) as "imageGenerated",
+      publisher.username as "publisherUsername"`;
   }
 
   async list(actor: string, cursor?: string) {
@@ -142,7 +144,9 @@ export class EditorialNewsService {
 
   async import(actor: string, input: EditorialImport): Promise<EditorialArticle> {
     await requireSuperAdmin(this.database, actor);
-    const config = await this.settings.generation();
+    const config = await this.settings.generation({
+      requireEnabled: input.publish || !input.manual,
+    });
     const initial = approvedSource(input.sourceUrl, config.sourceHosts);
     const [province] = await this.database
       .sql`select id from provinces where id = ${input.provinceId}`;
@@ -177,7 +181,7 @@ export class EditorialNewsService {
 
   private async saveGenerated(
     actor: string,
-    input: Pick<EditorialImport, 'provinceId' | 'category' | 'publish'>,
+    input: Pick<EditorialImport, 'provinceId' | 'category' | 'publish' | 'manual'>,
     config: EditorialGeneration,
     source: EditorialSource,
     automatic?: { row: EditorialAgentRow; publishedAt: Date },
@@ -196,7 +200,10 @@ export class EditorialNewsService {
       const key = imageKey;
       await this.database.sql.begin(async (sql) => {
         if (automatic) await this.agents.assertCurrent(sql, automatic.row, config);
-        else await this.settings.assertCurrent(sql, config);
+        else
+          await this.settings.assertCurrent(sql, config, {
+            requireEnabled: input.publish || !input.manual,
+          });
         const [created] = await sql<Draft[]>`
           insert into editorial_news
             (public_id, slug, province_id, source_url, source_name, category, title, summary, body,
@@ -241,7 +248,9 @@ export class EditorialNewsService {
     try {
       if (input.status === 'published') {
         if (preview.agent_id) agent = await this.agents.lookup(preview.agent_id);
-        config = agent ? await this.agents.generation(agent) : await this.settings.generation();
+        config = agent
+          ? await this.agents.generation(agent)
+          : await this.settings.generation({ requireEnabled: !input.manual });
         await this.rateLimit.assertUserAction(actor, 'editorial.review', 20, 3600);
         const source = await fetchEditorialSource(
           approvedSource(preview.source_url, config.sourceHosts),
@@ -282,7 +291,7 @@ export class EditorialNewsService {
       await this.database.sql.begin(async (sql) => {
         if (config) {
           if (agent) await this.agents.assertCurrent(sql, agent, config, false);
-          else await this.settings.assertCurrent(sql, config);
+          else await this.settings.assertCurrent(sql, config, { requireEnabled: !input.manual });
         }
         const [current] = await sql<
           Draft[]

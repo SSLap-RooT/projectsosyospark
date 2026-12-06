@@ -1023,9 +1023,15 @@ export class PostsService {
       originals.map((row, index) => [row.id, hydratedOriginals[index] ?? null] as const),
     );
     const newsByPostId = new Map(
-      newsRows.map(({ postId, editorialSlug, editorialBody, ...news }) => [
+      newsRows.map(({ postId, editorialSlug, editorialBody, imageGenerated, ...news }) => [
         postId,
-        { metadata: { ...news, ...(editorialSlug ? { editorialSlug } : {}) }, editorialBody },
+        {
+          metadata: {
+            ...news,
+            ...(editorialSlug ? { editorialSlug, imageGenerated: imageGenerated === true } : {}),
+          },
+          editorialBody,
+        },
       ]),
     );
     return rows.map((row) => {

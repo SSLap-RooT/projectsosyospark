@@ -1789,6 +1789,12 @@
   flex: 0 0 auto;
 }
 
+.post__news-context {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.875rem var(--ss-pad-card, 1rem) 0;
+}
+
 .post__interest-tag {
   min-width: 0;
   max-width: 100%;

@@ -96,8 +96,9 @@ function message(error: unknown, locale: Locale) {
     case 'EDITORIAL_SOURCE_REDIRECT_LIMIT':
       return ai.sourceUnavailable;
     case 'EDITORIAL_IMPORT_NOT_CONFIGURED':
-    case 'EDITORIAL_AI_DISABLED':
       return t.setup;
+    case 'EDITORIAL_AI_DISABLED':
+      return t.directDisabled;
     case 'EDITORIAL_RULES_REJECTED':
       return ai.rejected;
     case 'EDITORIAL_OPENROUTER_KEY':
@@ -146,16 +147,10 @@ export function EditorialAdmin({ locale }: { locale: Locale }) {
   const [settings, setSettings] = useState<EditorialAiSettings | null>(null);
   const configured =
     settings &&
-    Boolean(
-      settings.enabled &&
-      settings.hasApiKey &&
-      settings.publisherUsername &&
-      settings.sourceHosts.length,
-    );
+    Boolean(settings.hasApiKey && settings.publisherUsername && settings.sourceHosts.length);
   const [cursor, setCursor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -175,35 +170,6 @@ export function EditorialAdmin({ locale }: { locale: Locale }) {
       active = false;
     };
   }, [locale]);
-
-  async function importArticle(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const fields = new FormData(form);
-    setBusy(true);
-    setError('');
-    setSuccess('');
-    try {
-      const article = editorialArticleSchema.parse(
-        await request('/import', 'POST', {
-          sourceUrl: fields.get('sourceUrl'),
-          provinceId: fields.get('provinceId'),
-          category: fields.get('category'),
-          publish: fields.has('publish'),
-        }),
-      );
-      setItems((previous) => [
-        article,
-        ...previous.filter((entry) => entry.publicId !== article.publicId),
-      ]);
-      setSuccess(t.success);
-      form.reset();
-    } catch (cause) {
-      setError(message(cause, locale));
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function loadMore() {
     if (!cursor) return;
@@ -238,6 +204,21 @@ export function EditorialAdmin({ locale }: { locale: Locale }) {
           errorMessage={describeError}
         />
       ) : null}
+      {settings && configured ? (
+        <ManualEditorialPanel
+          locale={locale}
+          provinces={provinces}
+          directEnabled={settings.enabled}
+          onSaved={(article) =>
+            setItems((previous) => [
+              article,
+              ...previous.filter((entry) => entry.publicId !== article.publicId),
+            ])
+          }
+        />
+      ) : configured === false ? (
+        <p className={styles.hint}>{t.setup}</p>
+      ) : null}
       {settings ? (
         <EditorialAgentsPanel
           locale={locale}
@@ -247,48 +228,10 @@ export function EditorialAdmin({ locale }: { locale: Locale }) {
           errorMessage={describeError}
         />
       ) : null}
-      <p className={styles.hint}>{configured === false ? t.setup : t.info}</p>
       {configured === null && !error ? <p role="status">{t.loading}</p> : null}
-      {configured ? (
-        <form className={styles.form} onSubmit={importArticle}>
-          <label className={styles.field}>
-            {t.link}
-            <input type="url" name="sourceUrl" required maxLength={2048} />
-          </label>
-          <label className={styles.field}>
-            {t.province}
-            <select name="provinceId" defaultValue="" required>
-              <option value="">{t.select}</option>
-              {provinces.map((province) => (
-                <option key={province.id} value={province.id}>
-                  {province.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={styles.field}>
-            {t.category}
-            <select name="category">
-              <Categories locale={locale} />
-            </select>
-          </label>
-          <label className={styles.check}>
-            <input type="checkbox" name="publish" />
-            {t.auto}
-          </label>
-          <button type="submit" className="ss-button ss-button--primary" disabled={busy}>
-            {busy ? t.busy : t.draft}
-          </button>
-        </form>
-      ) : null}
       {error ? (
         <p role="alert" className={styles.error}>
           {error}
-        </p>
-      ) : null}
-      {success ? (
-        <p role="status" className={styles.success}>
-          {success}
         </p>
       ) : null}
       {configured !== null && !items.length ? <p>{t.missing}</p> : null}
@@ -318,6 +261,153 @@ export function EditorialAdmin({ locale }: { locale: Locale }) {
   );
 }
 
+function ManualEditorialPanel({
+  locale,
+  provinces,
+  directEnabled,
+  onSaved,
+}: {
+  locale: Locale;
+  provinces: Province[];
+  directEnabled: boolean;
+  onSaved: (article: EditorialArticle) => void;
+}) {
+  const t = editorialAdminCopy[locale];
+  const [article, setArticle] = useState<EditorialArticle | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function saveArticle(path: string, method: 'POST' | 'PATCH', input: unknown) {
+    setBusy(true);
+    setError('');
+    try {
+      const saved = editorialArticleSchema.parse(await request(path, method, input));
+      setArticle(saved);
+      onSaved(saved);
+    } catch (cause) {
+      setError(message(cause, locale));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function prepare(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const publish = directEnabled && submitter?.getAttribute('value') === 'publish';
+    setArticle(null);
+    void saveArticle('/import', 'POST', {
+      sourceUrl: fields.get('sourceUrl'),
+      provinceId: fields.get('provinceId'),
+      category: fields.get('category'),
+      publish,
+      ...(!publish ? { manual: true } : {}),
+    });
+  }
+
+  return (
+    <section className={styles.aiSettings} aria-labelledby="editorial-manual-title">
+      <h3 id="editorial-manual-title">{t.manual}</h3>
+      <form className={styles.form} onSubmit={prepare}>
+        <label className={styles.field}>
+          {t.link}
+          <input type="url" name="sourceUrl" required maxLength={2048} />
+        </label>
+        <div className={styles.aiSettingsModels}>
+          <label className={styles.field}>
+            {t.province}
+            <select name="provinceId" defaultValue="" required>
+              <option value="">{t.select}</option>
+              {provinces.map((province) => (
+                <option key={province.id} value={province.id}>
+                  {province.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={styles.field}>
+            {t.category}
+            <select name="category">
+              <Categories locale={locale} />
+            </select>
+          </label>
+        </div>
+        <div className={styles.actions}>
+          <button type="submit" className="ss-button ss-button--secondary" disabled={busy}>
+            {busy && !article ? t.busy : t.draft}
+          </button>
+          {directEnabled ? (
+            <button
+              type="submit"
+              value="publish"
+              className="ss-button ss-button--primary"
+              disabled={busy}
+            >
+              {t.auto}
+            </button>
+          ) : null}
+        </div>
+      </form>
+      {error ? (
+        <p role="alert" className={styles.error}>
+          {error}
+        </p>
+      ) : null}
+      {article ? (
+        <div className={styles.form}>
+          <p role="status" className={styles.success}>
+            {article.status === 'published' ? t.published : t.draftReady}
+          </p>
+          <EditorialArticleImage article={article} locale={locale} />
+          <h4>{article.title}</h4>
+          <p>{article.summary}</p>
+          <p className={styles.previewBody}>{article.body}</p>
+          {article.status === 'published' ? (
+            <Link className="ss-link" href={`/haberler/${article.slug}`}>
+              {t.viewArticle}
+            </Link>
+          ) : (
+            <button
+              type="button"
+              className="ss-button ss-button--primary"
+              disabled={busy}
+              onClick={() =>
+                void saveArticle(`/${article.publicId}`, 'PATCH', {
+                  title: article.title,
+                  summary: article.summary,
+                  body: article.body,
+                  category: article.category,
+                  status: 'published',
+                  expectedVersion: article.version,
+                  manual: true,
+                })
+              }
+            >
+              {busy ? t.publishing : t.publish}
+            </button>
+          )}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function EditorialArticleImage({ article, locale }: { article: EditorialArticle; locale: Locale }) {
+  if (!article.imageUrl) return null;
+  const t = editorialSettingsCopy[locale];
+  return (
+    <figure className={styles.aiPreview}>
+      <img src={article.imageUrl} alt="" loading="lazy" width={640} height={360} />
+      {article.imageGenerated !== undefined ? (
+        <figcaption className={styles.hint}>
+          {article.imageGenerated ? t.preview : t.sourceImage}
+        </figcaption>
+      ) : null}
+    </figure>
+  );
+}
+
 function Editor({
   article,
   locale,
@@ -334,6 +424,7 @@ function Editor({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
+    const status = fields.get('status');
     setBusy(true);
     setError('');
     try {
@@ -343,8 +434,9 @@ function Editor({
           summary: fields.get('summary'),
           body: fields.get('body'),
           category: fields.get('category') as EditorialCategory,
-          status: fields.get('status'),
+          status,
           expectedVersion: article.version,
+          ...(status === 'published' ? { manual: true } : {}),
         }),
       );
       onSaved(updated);
@@ -360,12 +452,7 @@ function Editor({
       <summary>
         {article.title} · {article.provinceName} · {t.statuses[article.status]}
       </summary>
-      {article.imageUrl ? (
-        <figure className={styles.aiPreview}>
-          <img src={article.imageUrl} alt="" loading="lazy" width={640} height={360} />
-          <figcaption className={styles.hint}>{editorialSettingsCopy[locale].preview}</figcaption>
-        </figure>
-      ) : null}
+      <EditorialArticleImage article={article} locale={locale} />
       {article.publisherUsername ? (
         <p className={styles.hint}>@{article.publisherUsername}</p>
       ) : null}

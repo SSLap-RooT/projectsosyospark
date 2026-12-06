@@ -251,6 +251,101 @@ describe('local news UI', () => {
     }
   });
 
+  it('previews and publishes a manual article with the direct-publish setting paused', async () => {
+    const sourceUrl = 'https://example.org/haber';
+    const settings = {
+      enabled: false,
+      hasApiKey: true,
+      apiBaseUrl: 'https://gateway.example.org/v1',
+      textModel: 'news-writer',
+      imageModel: '',
+      rules: 'Tarihleri koru.',
+      publisherUsername: 'yerel-haber',
+      sourceHosts: ['example.org'],
+      version: 1,
+    };
+    const draft = {
+      publicId: id,
+      slug: 'mahalle-etkinligi',
+      provinceSlug: 'amasya',
+      provinceName: 'Amasya',
+      category: 'news',
+      title: 'Mahallede yeni bir etkinlik düzenleniyor',
+      summary: 'Etkinliğin tarihi ve yeri belli oldu.',
+      body: 'Belediyenin duyurusuna göre mahalle etkinliğinin tarihi ve yeri belli oldu.',
+      sourceName: 'Yerel kaynak',
+      sourceUrl,
+      publishedAt: null,
+      updatedAt: '2026-10-17T12:00:00.000Z',
+      status: 'draft',
+      version: 1,
+      imageUrl: `/api/v1/admin/editorial-news/${id}/image`,
+      imageGenerated: false,
+    };
+    const fetch = vi.fn(async (input: string, init?: RequestInit) => {
+      if (input.endsWith('/settings')) return Response.json(settings);
+      if (input.endsWith('/agents')) return Response.json({ agents: [] });
+      if (input.endsWith('/locations/provinces'))
+        return Response.json({ provinces: [{ id, code: 5, name: 'Amasya', slug: 'amasya' }] });
+      if (input.endsWith('/import')) return Response.json(draft, { status: 201 });
+      if (input.endsWith(`/${id}`) && init?.method === 'PATCH')
+        return Response.json({
+          ...draft,
+          status: 'published',
+          publishedAt: draft.updatedAt,
+          version: 2,
+        });
+      return Response.json({ configured: false, items: [], nextCursor: null });
+    });
+    vi.stubGlobal('fetch', fetch);
+    try {
+      render(<EditorialAdmin locale="tr" />);
+      const panel = within(await screen.findByRole('region', { name: 'Manuel haber paylaşımı' }));
+      fireEvent.change(panel.getByLabelText('Haberin HTTPS bağlantısı'), {
+        target: { value: sourceUrl },
+      });
+      fireEvent.change(panel.getByLabelText('İl'), { target: { value: id } });
+      fireEvent.click(panel.getByRole('button', { name: 'Önizleme hazırla' }));
+      expect(await panel.findByRole('heading', { name: draft.title })).toBeVisible();
+      expect(panel.getByText('Haber kaynağından alınan görsel')).toBeVisible();
+      expect(fetch).toHaveBeenCalledWith(
+        '/api/v1/admin/editorial-news/import',
+        expect.objectContaining({
+          body: JSON.stringify({
+            sourceUrl,
+            provinceId: id,
+            category: 'news',
+            publish: false,
+            manual: true,
+          }),
+        }),
+      );
+      expect(fetch.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
+      fireEvent.click(panel.getByRole('button', { name: 'Akışta yayımla' }));
+      expect(await panel.findByRole('link', { name: 'Yayımlanan haberi aç' })).toHaveAttribute(
+        'href',
+        `/haberler/${draft.slug}`,
+      );
+      expect(fetch).toHaveBeenCalledWith(
+        `/api/v1/admin/editorial-news/${id}`,
+        expect.objectContaining({
+          method: 'PATCH',
+          body: JSON.stringify({
+            title: draft.title,
+            summary: draft.summary,
+            body: draft.body,
+            category: draft.category,
+            status: 'published',
+            expectedVersion: draft.version,
+            manual: true,
+          }),
+        }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('switches selected regional assistants using their current settings versions', async () => {
     const settings = {
       enabled: false,
