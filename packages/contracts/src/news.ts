@@ -48,6 +48,7 @@ export const newsEligibilitySchema = z.object({
   provinceName: z.string(),
   submissionsToday: z.number().int().nonnegative(),
   dailyLimit: z.literal(2),
+  unlimited: z.boolean().optional(),
   approvedCount: z.number().int().nonnegative(),
   reporterThreshold: z.literal(10),
   reporterStatus: z.enum(['none', 'active', 'revoked']),

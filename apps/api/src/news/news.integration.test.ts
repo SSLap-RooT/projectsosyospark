@@ -17,20 +17,29 @@ import type { RateLimitService } from '../auth/rate-limit.service.js';
 import { PostsRepository } from '../posts/posts.repository.js';
 import { BadgesService } from '../badges/badges.service.js';
 import type { ObjectStorageService } from '../posts/object-storage.service.js';
+import { EditorialAgentsService } from './editorial-agents.service.js';
+import { EditorialAutomationService } from './editorial-automation.service.js';
 import { EditorialNewsService } from './editorial-news.service.js';
 import { EditorialSettingsService } from './editorial-settings.service.js';
-import { checkEditorialRules, prepareEditorialArticle } from './editorial-ai.js';
+import {
+  checkEditorialRules,
+  preflightEditorialModels,
+  prepareEditorialArticle,
+} from './editorial-ai.js';
+import { editorialError } from './editorial-error.js';
 import * as editorialSource from './editorial-source.js';
 import { NewsRepository } from './news.repository.js';
 import { PublicNewsService } from './public-news.service.js';
 
 vi.mock('./editorial-ai.js', () => ({
+  preflightEditorialModels: vi.fn(),
   prepareEditorialArticle: vi.fn(),
   prepareEditorialIllustration: vi.fn(),
   checkEditorialRules: vi.fn(),
 }));
 vi.mock('./editorial-source.js', async (load) => ({
   ...(await load<typeof editorialSource>()),
+  fetchEditorialDocument: vi.fn(),
   fetchEditorialSource: vi.fn(),
 }));
 
@@ -170,6 +179,7 @@ describe('province news repository (real PostgreSQL)', () => {
       editorialSettings(),
       {} as RateLimitService,
       {} as ObjectStorageService,
+      new EditorialAgentsService(db, editorialSettings()),
     );
     const archive = new PublicNewsService(db, {} as ObjectStorageService);
     const slug = `amasya-etkinlik-takvimi-${randomUUID()}`;
@@ -218,7 +228,13 @@ describe('province news repository (real PostgreSQL)', () => {
       putObject,
       getObject: vi.fn(async () => ({ file: new StreamableFile(webp), contentType: 'image/webp' })),
     } as unknown as ObjectStorageService;
-    const editorial = new EditorialNewsService(db, settings, rate, storage);
+    const editorial = new EditorialNewsService(
+      db,
+      settings,
+      rate,
+      storage,
+      new EditorialAgentsService(db, settings),
+    );
     const archive = new PublicNewsService(db, storage);
     const link = `https://example.org/${randomUUID()}`;
     const source = {
@@ -281,6 +297,12 @@ describe('province news repository (real PostgreSQL)', () => {
     expect(encrypted?.encrypted_key).not.toContain('sk-or-v1');
     const testInput = { sourceUrl: link, expectedVersion: edited.version };
     await fails(editorial.testConnection(publisher.userId, testInput), 'SUPER_ADMIN_ONLY');
+    vi.mocked(preflightEditorialModels).mockRejectedValueOnce(
+      editorialError('EDITORIAL_PROVIDER_MODEL_UNLISTED', 422, { stage: 'image' }),
+    );
+    await expect(editorial.testConnection(admin.userId, testInput)).resolves.toEqual({
+      error: { code: 'EDITORIAL_PROVIDER_MODEL_UNLISTED', stage: 'image' },
+    });
     await expect(editorial.testConnection(admin.userId, testInput)).resolves.toMatchObject({
       ...article,
       rulesChecked: 1,
@@ -374,6 +396,162 @@ describe('province news repository (real PostgreSQL)', () => {
       expectedVersion: newer.version,
     });
     await fails(editorial.import(admin.userId, attempt), 'EDITORIAL_AI_DISABLED');
+  });
+
+  it('publishes only fresh articles to assigned regions and exempts selected publishers from the news quota', async () => {
+    const districtPublisher = await member();
+    const otherPublisher = await member('standard_user', otherProvinceId, outsideDistrictId);
+    const usernames = await db.sql<{ user_id: string; username: string }[]>`
+      select user_id, username from user_profiles where user_id in (${districtPublisher.userId}, ${otherPublisher.userId})`;
+    const nameFor = (id: string) => usernames.find((user) => user.user_id === id)!.username;
+    const settings = editorialSettings();
+    const agents = new EditorialAgentsService(db, settings);
+    const storage = { putObject: vi.fn(async () => {}) } as unknown as ObjectStorageService;
+    const editorial = new EditorialNewsService(
+      db,
+      settings,
+      {} as RateLimitService,
+      storage,
+      agents,
+    );
+    const scanner = new EditorialAutomationService(db, editorial, { NODE_ENV: 'test' } as ApiEnv);
+    const global = await settings.settings(admin.userId);
+    await settings.update(admin.userId, {
+      ...global,
+      enabled: false,
+      expectedVersion: global.version,
+      apiKey: 'fixture-key-for-automation',
+    });
+    const first = {
+      name: 'Yerel ilçe haberleri',
+      sourceUrl: 'https://amasya.example.org/',
+      provinceId,
+      districtId,
+      publisherUsername: nameFor(districtPublisher.userId),
+      category: 'news' as const,
+      textModel: 'amasya-writer',
+      imageModel: 'amasya-image',
+      rules: 'Yeri koru.',
+    };
+    await fails(
+      agents.save(admin.userId, { ...first, publisherUsername: nameFor(otherPublisher.userId) }),
+      'EDITORIAL_AGENT_PUBLISHER_REGION',
+    );
+    const district = await agents.save(admin.userId, first);
+    const city = await agents.save(admin.userId, {
+      ...first,
+      name: 'İzmir haberleri',
+      sourceUrl: 'https://izmir.example.net/',
+      provinceId: otherProvinceId,
+      districtId: null,
+      publisherUsername: nameFor(otherPublisher.userId),
+      textModel: 'izmir-writer',
+    });
+    expect(district).toMatchObject({ enabled: false, activatedAt: null });
+    const toggles = [district, city].map(({ id, version }) => ({ id, version }));
+    await fails(
+      agents.toggle(districtPublisher.userId, { enabled: true, agents: toggles }),
+      'SUPER_ADMIN_ONLY',
+    );
+    const active = (await agents.toggle(admin.userId, { enabled: true, agents: toggles })).agents;
+    expect(active.filter((row) => row.enabled && row.activatedAt)).toHaveLength(2);
+
+    const now = Date.now();
+    await db.sql`update editorial_ai_agents set activated_at = ${new Date(now - 10_000).toISOString()}
+      where id in (${district.id}, ${city.id})`;
+    const old = new Date(now - 15_000).toUTCString();
+    const recent = new Date(now - 2000).toUTCString();
+    vi.mocked(editorialSource.fetchEditorialDocument).mockImplementation(async (url) => ({
+      url,
+      body: `<rss><channel>
+        <item><link>${url.origin}/eski-haber</link><pubDate>${old}</pubDate></item>
+        <item><link>${url.origin}/yeni-haber</link><pubDate>${recent}</pubDate></item>
+        <item><link>${url.origin}/tarihsiz-haber</link></item>
+      </channel></rss>`,
+    }));
+    vi.mocked(editorialSource.fetchEditorialSource)
+      .mockClear()
+      .mockImplementation(async (url) => ({
+        url: url.href,
+        title: 'Özgün kaynak haberi',
+        name: 'Kaynak',
+        content: 'Haber kaynağından doğrulanan bölgesel içerik.',
+      }));
+    const webp = Buffer.from('automation test image');
+    vi.mocked(prepareEditorialArticle)
+      .mockClear()
+      .mockResolvedValue({
+        article: {
+          title: 'Yerel gelişme duyuruldu',
+          summary: 'Kentte beklenen gelişme kamuoyuna duyuruldu.',
+          body: 'Kentte beklenen gelişme hakkında yerel kaynaktan kamuoyuna açıklama yapıldı.',
+        },
+        image: {
+          webp,
+          width: 1280,
+          height: 720,
+          source: { buffer: webp, mimeType: 'image/webp', width: 1280, height: 720 },
+        },
+      });
+    await scanner.runNext();
+    await scanner.runNext();
+    expect(vi.mocked(prepareEditorialArticle)).toHaveBeenCalledTimes(2);
+    expect(prepareEditorialArticle).toHaveBeenCalledWith(
+      expect.objectContaining({
+        textModel: 'amasya-writer',
+        rules: expect.arrayContaining([expect.stringContaining('Amasya'), 'Yeri koru.']),
+      }),
+      expect.objectContaining({ url: 'https://amasya.example.org/yeni-haber' }),
+    );
+    const actual =
+      await db.sql`select n.slug, n.agent_id, n.source_url, p.scope, p.district_id, p.province_id, p.author_user_id
+      from editorial_news n join posts p on n.post_id = p.id where n.agent_id in (${district.id}, ${city.id})`;
+    expect(actual).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          agent_id: district.id,
+          scope: 'district',
+          district_id: districtId,
+          province_id: provinceId,
+          author_user_id: districtPublisher.userId,
+          source_url: 'https://amasya.example.org/yeni-haber',
+        }),
+        expect.objectContaining({
+          agent_id: city.id,
+          scope: 'province',
+          district_id: null,
+          province_id: otherProvinceId,
+          author_user_id: otherPublisher.userId,
+          source_url: 'https://izmir.example.net/yeni-haber',
+        }),
+      ]),
+    );
+    expect(actual).toHaveLength(2);
+    expect(
+      await new PublicNewsService(db, storage).article(
+        actual.find((row) => row.agent_id === district.id)!.slug,
+      ),
+    ).toMatchObject({ districtName: 'Merkez' });
+    expect((await news.eligibility(districtPublisher)).unlimited).toBe(true);
+    for (let index = 0; index < 3; index++)
+      await news.submit(districtPublisher, await input(districtPublisher));
+    expect(await news.eligibility(districtPublisher)).toMatchObject({
+      submissionsToday: 3,
+      unlimited: true,
+    });
+    const paused = await agents.toggle(admin.userId, {
+      enabled: false,
+      agents: active.map(({ id, version }) => ({ id, version })),
+    });
+    expect(paused.agents.every((row) => !row.enabled)).toBe(true);
+    const count = vi.mocked(editorialSource.fetchEditorialDocument).mock.calls.length;
+    await scanner.runNext();
+    expect(vi.mocked(editorialSource.fetchEditorialDocument)).toHaveBeenCalledTimes(count);
+    const resume = paused.agents.map(({ id, version }) => ({ id, version }));
+    await agents.toggle(admin.userId, { enabled: true, agents: resume });
+    await scanner.runNext();
+    await scanner.runNext();
+    expect(vi.mocked(prepareEditorialArticle)).toHaveBeenCalledTimes(2);
   });
 
   it('keeps submissions and media private until scoped review, then reaches all province districts without interests', async () => {

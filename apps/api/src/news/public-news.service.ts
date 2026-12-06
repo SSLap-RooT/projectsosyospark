@@ -62,12 +62,13 @@ export class PublicNewsService {
       from (
         select * from (
           select e.slug, e.title, e.summary, e.body, e.category, p.slug as "provinceSlug",
-            p.name as "provinceName", null::text as "districtName", e.source_name as "sourceName",
+            p.name as "provinceName", d.name as "districtName", e.source_name as "sourceName",
             e.source_url as "sourceUrl", date_trunc('milliseconds', e.published_at) as "publishedAt",
             e.updated_at as "updatedAt", null::uuid as "postId",
             case when e.image_storage_key is not null then e.public_id end as "generatedImageId",
             publisher.username as "publisherUsername"
           from editorial_news e join provinces p on p.id = e.province_id
+          left join districts d on d.id = e.district_id
           left join posts editorial_post on editorial_post.id = e.post_id
           left join user_profiles publisher on publisher.user_id = editorial_post.author_user_id
           where e.status = 'published' and e.published_at is not null

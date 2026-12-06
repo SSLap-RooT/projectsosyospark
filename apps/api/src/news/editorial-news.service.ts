@@ -22,15 +22,17 @@ import { ObjectStorageService } from '../posts/object-storage.service.js';
 import { DATABASE_CLIENT } from '../tokens.js';
 import {
   checkEditorialRules,
+  preflightEditorialModels,
   prepareEditorialArticle,
   prepareEditorialIllustration,
 } from './editorial-ai.js';
-import { editorialError } from './editorial-error.js';
+import { EditorialAgentsService, type EditorialAgentRow } from './editorial-agents.service.js';
+import { editorialDiagnostic, editorialError } from './editorial-error.js';
 import {
   EditorialSettingsService,
   type EditorialGeneration,
 } from './editorial-settings.service.js';
-import { approvedSource, fetchEditorialSource } from './editorial-source.js';
+import { approvedSource, fetchEditorialSource, type EditorialSource } from './editorial-source.js';
 
 type EditorialRow = Omit<EditorialArticle, 'publishedAt' | 'updatedAt'> & {
   publishedAt: Date | string | null;
@@ -40,6 +42,8 @@ type EditorialRow = Omit<EditorialArticle, 'publishedAt' | 'updatedAt'> & {
 type Draft = {
   id: string;
   province_id: string;
+  district_id: string | null;
+  agent_id: string | null;
   post_id: string | null;
   source_url: string;
   status: EditorialArticle['status'];
@@ -68,11 +72,12 @@ export class EditorialNewsService {
     @Inject(EditorialSettingsService) private readonly settings: EditorialSettingsService,
     @Inject(RateLimitService) private readonly rateLimit: RateLimitService,
     @Inject(ObjectStorageService) private readonly storage: ObjectStorageService,
+    @Inject(EditorialAgentsService) private readonly agents: EditorialAgentsService,
   ) {}
 
   private get projection() {
     return this.database.sql`
-      n.public_id as "publicId", n.slug, p.slug as "provinceSlug", p.name as "provinceName",
+      n.public_id as "publicId", n.slug, p.slug as "provinceSlug", p.name as "provinceName", d.name as "districtName",
       n.category, n.title, n.summary, n.body, n.source_name as "sourceName", n.source_url as "sourceUrl",
       n.published_at as "publishedAt", n.updated_at as "updatedAt", n.status, n.version,
       (n.image_storage_key is not null) as "hasImage", publisher.username as "publisherUsername"`;
@@ -84,6 +89,7 @@ export class EditorialNewsService {
     const rows = await sql<EditorialRow[]>`
       select ${this.projection}
       from editorial_news n join provinces p on p.id = n.province_id
+      left join districts d on d.id = n.district_id
       left join posts post on post.id = n.post_id left join user_profiles publisher on publisher.user_id = post.author_user_id
       where ${
         cursor
@@ -104,11 +110,26 @@ export class EditorialNewsService {
 
   async testConnection(actor: string, input: EditorialAiTestRequest) {
     const config = await this.settings.connectionForTest(actor, input.expectedVersion);
-    const initial = approvedSource(input.sourceUrl, config.sourceHosts);
     await this.rateLimit.assertUserAction(actor, 'editorial.test', 6, 3600);
-    const source = await fetchEditorialSource(initial, config.sourceHosts);
-    const { article, image } = await prepareEditorialArticle(config, source);
+    const attempt = await (async () => {
+      let stage: 'source' | 'text' = 'source';
+      try {
+        const initial = approvedSource(input.sourceUrl, config.sourceHosts);
+        stage = 'text';
+        await preflightEditorialModels(config);
+        stage = 'source';
+        const source = await fetchEditorialSource(initial, config.sourceHosts);
+        stage = 'text';
+        return await prepareEditorialArticle(config, source);
+      } catch (cause) {
+        const error = editorialDiagnostic(cause, stage);
+        if (!error) throw cause;
+        return { error };
+      }
+    })();
     await this.settings.connectionForTest(actor, input.expectedVersion);
+    if ('error' in attempt) return attempt;
+    const { article, image } = attempt;
     return editorialAiTestResultSchema.parse({
       ...article,
       textModel: config.textModel,
@@ -126,13 +147,45 @@ export class EditorialNewsService {
       .sql`select id from provinces where id = ${input.provinceId}`;
     if (!province) throw editorialError('EDITORIAL_PROVINCE_NOT_FOUND', 404);
     await this.assertNewSource(input.provinceId, initial.href);
+    await this.rateLimit.assertUserAction(actor, 'editorial.import', 12, 3600);
+    const source = await fetchEditorialSource(initial, config.sourceHosts);
+    return this.saveGenerated(actor, input, config, source);
+  }
+
+  async publishAutomatically(agent: EditorialAgentRow, source: EditorialSource, publishedAt: Date) {
+    if (
+      !agent.enabled ||
+      !agent.activated_at ||
+      publishedAt <= new Date(agent.activated_at) ||
+      publishedAt.getTime() > Date.now() ||
+      !Number.isFinite(publishedAt.getTime())
+    ) {
+      throw editorialError('EDITORIAL_AGENT_ARTICLE_NOT_NEW');
+    }
+    const config = await this.agents.generation(agent);
+    await requireSuperAdmin(this.database, agent.actor_user_id);
+    await preflightEditorialModels(config);
+    return this.saveGenerated(
+      agent.actor_user_id,
+      { provinceId: agent.province_id, category: agent.category, publish: true },
+      config,
+      source,
+      { row: agent, publishedAt },
+    );
+  }
+
+  private async saveGenerated(
+    actor: string,
+    input: Pick<EditorialImport, 'provinceId' | 'category' | 'publish'>,
+    config: EditorialGeneration,
+    source: EditorialSource,
+    automatic?: { row: EditorialAgentRow; publishedAt: Date },
+  ) {
+    await this.assertNewSource(input.provinceId, source.url);
     if (this.importing) throw editorialError('EDITORIAL_IMPORT_BUSY', 429);
     this.importing = true;
     let imageKey: string | undefined;
     try {
-      await this.rateLimit.assertUserAction(actor, 'editorial.import', 12, 3600);
-      const source = await fetchEditorialSource(initial, config.sourceHosts);
-      if (initial.href !== source.url) await this.assertNewSource(input.provinceId, source.url);
       const { article, image } = await prepareEditorialArticle(config, source);
       const publicId = randomUUID();
       const slug = `${slugifyLocationName(article.title).slice(0, 125).replace(/-+$/, '') || 'haber'}-${publicId}`;
@@ -141,20 +194,27 @@ export class EditorialNewsService {
       await requireSuperAdmin(this.database, actor);
       const key = imageKey;
       await this.database.sql.begin(async (sql) => {
-        await this.settings.assertCurrent(sql, config);
+        if (automatic) await this.agents.assertCurrent(sql, automatic.row, config);
+        else await this.settings.assertCurrent(sql, config);
         const [created] = await sql<Draft[]>`
           insert into editorial_news
             (public_id, slug, province_id, source_url, source_name, category, title, summary, body,
              image_storage_key, image_width, image_height, image_size_bytes, ai_settings_version,
-             status, published_at, created_by_user_id, updated_by_user_id)
+             status, published_at, created_by_user_id, updated_by_user_id, district_id, agent_id, source_published_at)
           values (${publicId}, ${slug}, ${input.provinceId}, ${source.url}, ${source.name}, ${input.category},
             ${article.title}, ${article.summary}, ${article.body}, ${key}, ${image.width}, ${image.height},
             ${image.webp.length}, ${config.version}, ${input.publish ? 'published' : 'draft'},
-            case when ${input.publish} then now() else null end, ${actor}, ${actor})
+            case when ${input.publish} then now() else null end, ${actor}, ${actor}, ${automatic?.row.district_id ?? null},
+            ${automatic?.row.id ?? null}, ${automatic?.publishedAt.toISOString() ?? null})
           on conflict (province_id, source_url) do nothing returning *`;
         if (!created) throw editorialError('EDITORIAL_SOURCE_ALREADY_IMPORTED', 409);
         if (input.publish) await this.publish(sql, created, config, article);
-        await this.record(sql, actor, publicId, input.publish ? 'publish' : 'create_draft');
+        await this.record(
+          sql,
+          actor,
+          publicId,
+          automatic ? 'auto_publish' : input.publish ? 'publish' : 'create_draft',
+        );
       });
       return this.byId(publicId);
     } catch (error) {
@@ -174,11 +234,13 @@ export class EditorialNewsService {
     if (preview.version !== input.expectedVersion)
       throw editorialError('EDITORIAL_UPDATE_CONFLICT', 409);
     let config: EditorialGeneration | undefined;
+    let agent: EditorialAgentRow | undefined;
     let illustration: OptimizedPlatformImage | undefined;
     let imageKey: string | undefined;
     try {
       if (input.status === 'published') {
-        config = await this.settings.generation();
+        if (preview.agent_id) agent = await this.agents.lookup(preview.agent_id);
+        config = agent ? await this.agents.generation(agent) : await this.settings.generation();
         await this.rateLimit.assertUserAction(actor, 'editorial.review', 20, 3600);
         const source = await fetchEditorialSource(
           approvedSource(preview.source_url, config.sourceHosts),
@@ -211,7 +273,10 @@ export class EditorialNewsService {
         await requireSuperAdmin(this.database, actor);
       }
       await this.database.sql.begin(async (sql) => {
-        if (config) await this.settings.assertCurrent(sql, config);
+        if (config) {
+          if (agent) await this.agents.assertCurrent(sql, agent, config, false);
+          else await this.settings.assertCurrent(sql, config);
+        }
         const [current] = await sql<
           Draft[]
         >`select * from editorial_news where id = ${preview.id} for update`;
@@ -301,8 +366,9 @@ export class EditorialNewsService {
     await this.settings.assertPublisher(sql, config.publisherUserId);
     const [post] = await sql<
       { id: string }[]
-    >`insert into posts (author_user_id, province_id, scope, visibility, body)
-      values (${config.publisherUserId}, ${draft.province_id}, 'province', 'same_city', ${body}) returning id`;
+    >`insert into posts (author_user_id, province_id, district_id, scope, visibility, body)
+      values (${config.publisherUserId}, ${draft.province_id}, ${draft.district_id},
+        ${draft.district_id ? 'district' : 'province'}, 'same_city', ${body}) returning id`;
     if (!post) throw editorialError('EDITORIAL_POST_UNAVAILABLE', 409);
     await sql`insert into post_media (post_id, storage_key, media_type, mime_type, width, height, size_bytes, position)
       values (${post.id}, ${draft.image_storage_key}, 'image', 'image/webp', ${draft.image_width}, ${draft.image_height}, ${draft.image_size_bytes}, 0)`;
@@ -329,6 +395,7 @@ export class EditorialNewsService {
   private async byId(publicId: string): Promise<EditorialArticle> {
     const [row] = await this.database.sql<EditorialRow[]>`
       select ${this.projection} from editorial_news n join provinces p on p.id = n.province_id
+      left join districts d on d.id = n.district_id
       left join posts post on post.id = n.post_id left join user_profiles publisher on publisher.user_id = post.author_user_id
       where n.public_id = ${publicId}`;
     if (!row) throw editorialError('EDITORIAL_NOT_FOUND', 404);

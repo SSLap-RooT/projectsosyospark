@@ -16,6 +16,7 @@ const tr = {
   ownership: 'Görselleri veya videoyu kendi telefonumla çektim; paylaşım hakkı bana ait.',
   mediaHint: 'Metin ve 1–4 fotoğraf ya da ses içeren tek video ekle. Başkasının içeriğini yükleme.',
   quota: 'Bugünkü haber hakkın',
+  unlimited: 'Sınırsız',
   progress: 'Onaylanan haber',
   reporter: 'Bu ilin SosyoSpark muhabirisin',
   revoked: 'Muhabir yetkin geri alındı. Haberlerin yeniden yönetici onayına gönderilecek.',
@@ -85,6 +86,7 @@ const en: Copy = {
   mediaHint:
     'Add text with 1–4 photos, or a single video with audio. Do not upload someone else’s content.',
   quota: 'Today’s news allowance',
+  unlimited: 'Unlimited',
   progress: 'Approved reports',
   reporter: 'You are this province’s SosyoSpark reporter',
   revoked: 'Your reporter authority was revoked. Your reports require review again.',
@@ -153,6 +155,7 @@ const de: Copy = {
   mediaHint:
     'Text mit 1–4 Fotos oder ein einzelnes Video mit Ton hinzufügen. Keine fremden Inhalte hochladen.',
   quota: 'Heutiges Nachrichtenkontingent',
+  unlimited: 'Unbegrenzt',
   progress: 'Genehmigte Berichte',
   reporter: 'Du bist SosyoSpark-Reporter dieser Provinz',
   revoked: 'Deine Reporterberechtigung wurde entzogen. Berichte werden wieder geprüft.',

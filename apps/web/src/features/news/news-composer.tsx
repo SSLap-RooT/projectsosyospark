@@ -140,7 +140,11 @@ export function NewsComposer({
           <div className={styles.quota}>
             <span>
               {eligibility.provinceName} · {t.quota}:{' '}
-              <strong>{Math.max(0, 2 - eligibility.submissionsToday)}/2</strong>
+              <strong>
+                {eligibility.unlimited
+                  ? t.unlimited
+                  : `${Math.max(0, eligibility.dailyLimit - eligibility.submissionsToday)}/${eligibility.dailyLimit}`}
+              </strong>
             </span>
             <span>
               {t.progress}: <strong>{eligibility.approvedCount}/10</strong>
@@ -153,7 +157,9 @@ export function NewsComposer({
             <p className={styles.hint}>{t.revoked}</p>
           ) : null}
           <div ref={formStart}>
-            {editing || eligibility.submissionsToday < 2 ? (
+            {editing ||
+            eligibility.unlimited ||
+            eligibility.submissionsToday < eligibility.dailyLimit ? (
               <NewsForm
                 key={editing?.publicId ?? `new-${formVersion}`}
                 locale={locale}

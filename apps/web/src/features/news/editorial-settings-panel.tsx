@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import {
   editorialAiSettingsSchema,
-  editorialAiTestResultSchema,
+  editorialAiTestResponseSchema,
   type EditorialAiSettings,
   type EditorialAiTestRequest,
   type EditorialAiTestResult,
@@ -29,6 +29,12 @@ export const editorialSettingsCopy = {
     testHint:
       'Kayıtlı metin ve görsel modelleri bu bağlantıyla denenir. Test bir görsel üretir ve API bakiyesini kullanabilir. Önizleme yayımlanmaz.',
     testWaiting: 'Metin, görsel ve kurallar denetleniyor…',
+    testStages: {
+      source: 'Haber kaynağı',
+      text: 'Metin modeli',
+      image: 'Görsel modeli',
+      review: 'Yayın denetimi',
+    },
     testPassed: (count: number) => `Metin ve görsel hazırlandı. ${count} kural doğrulandı.`,
     keySaved: 'Anahtar kayıtlı. Değiştirmek için yeni anahtar gir.',
     clear: 'Kayıtlı anahtarı kaldır',
@@ -43,6 +49,7 @@ export const editorialSettingsCopy = {
       'Alan adlarını veya haber bağlantılarını virgülle ya da ayrı satırlara yaz. Bağlantıdan yalnız alan adı kaydedilir.',
     sourceInvalid: 'Kaynaklar alanına en fazla 40 geçerli alan adı veya haber bağlantısı gir.',
     inputInvalid: 'Formdaki alanları kontrol et.',
+    linkInvalid: 'https:// ile başlayan geçerli bir kaynak adresi gir.',
     keyInvalid: 'API anahtarını OmniRoute panelinden tam olarak kopyala.',
     modelInvalid: (label: string) => `${label} alanına sağlayıcıdaki model kimliğini gir.`,
     rulesInvalid: 'En fazla 20 yayın kuralı gir. Her kural en fazla 500 karakter olabilir.',
@@ -51,6 +58,9 @@ export const editorialSettingsCopy = {
     preview: 'Yapay zekâ ile üretilen temsili görsel',
     rejected: 'Haber veya görsel kaynak doğrulamasından ya da yayın kurallarından geçmedi.',
     keyError: 'API anahtarı kabul edilmedi. Anahtarı ve API adresini kontrol et.',
+    modelUnlisted: 'Seçilen model bu API anahtarının erişebildiği modeller arasında bulunamadı.',
+    providerBusy: 'Sağlayıcının istek sınırına ulaşıldı. Bir süre sonra tekrar dene.',
+    sourceUnavailable: 'Haber kaynağı sayfayı açmadı veya okunabilir bir haber döndürmedi.',
     balance: 'API hesabında bu işlem için yeterli bakiye bulunmuyor.',
     publisherError: 'Aktif, e-postası doğrulanmış ve paylaşım izni olan bir üye seç.',
     changed: 'Ayarlar değişti. En güncel ayarları görmek için sayfayı yenile.',
@@ -76,6 +86,12 @@ export const editorialSettingsCopy = {
     testHint:
       'This runs the saved text and image models against one source. It generates an illustration and may use API credits. The preview stays unpublished.',
     testWaiting: 'Checking the text, image and rules…',
+    testStages: {
+      source: 'Article source',
+      text: 'Text model',
+      image: 'Image model',
+      review: 'Publication review',
+    },
     testPassed: (count: number) => `Text and image generated. ${count} rules verified.`,
     keySaved: 'A key is saved. Enter a new key to replace it.',
     clear: 'Remove the saved key',
@@ -90,6 +106,7 @@ export const editorialSettingsCopy = {
       'Separate domains or article links with commas or new lines. Links are saved as domains.',
     sourceInvalid: 'Enter up to 40 valid domains or article links in the sources field.',
     inputInvalid: 'Check the form fields.',
+    linkInvalid: 'Enter a valid source address starting with https://.',
     keyInvalid: 'Copy the full API key from the OmniRoute dashboard.',
     modelInvalid: (label: string) => `Enter the provider’s model ID in the ${label} field.`,
     rulesInvalid: 'Enter up to 20 publishing rules of 500 characters each.',
@@ -98,6 +115,9 @@ export const editorialSettingsCopy = {
     preview: 'AI-generated illustration',
     rejected: 'The article or illustration failed source verification or the publishing rules.',
     keyError: 'The provider rejected the API key. Check the key and API address.',
+    modelUnlisted: 'The selected model is unavailable to this API key.',
+    providerBusy: 'The provider reached its request limit. Try again later.',
+    sourceUnavailable: 'The source could not be reached or did not return a readable article.',
     balance: 'The API account lacks sufficient credits for this request.',
     publisherError: 'Choose an active, verified member who can publish.',
     changed: 'The settings changed. Refresh this page for the latest values.',
@@ -124,6 +144,12 @@ export const editorialSettingsCopy = {
     testHint:
       'Text- und Bildmodell werden mit dieser Quelle getestet. Ein Bild wird erzeugt und kann Guthaben verbrauchen. Die Vorschau wird nicht veröffentlicht.',
     testWaiting: 'Text, Bild und Regeln werden geprüft…',
+    testStages: {
+      source: 'Artikelquelle',
+      text: 'Textmodell',
+      image: 'Bildmodell',
+      review: 'Veröffentlichungsprüfung',
+    },
     testPassed: (count: number) => `Text und Bild erstellt. ${count} Regeln geprüft.`,
     keySaved: 'Ein Schlüssel ist gespeichert. Gib zum Ersetzen einen neuen Schlüssel ein.',
     clear: 'Gespeicherten Schlüssel entfernen',
@@ -138,6 +164,7 @@ export const editorialSettingsCopy = {
       'Trenne Domains oder Artikellinks mit Kommas oder Zeilenumbrüchen. Aus Links wird nur die Domain gespeichert.',
     sourceInvalid: 'Gib im Quellenfeld bis zu 40 gültige Domains oder Artikellinks ein.',
     inputInvalid: 'Prüfe die Formularfelder.',
+    linkInvalid: 'Gib eine gültige Quellenadresse mit https:// ein.',
     keyInvalid: 'Kopiere den vollständigen API-Schlüssel aus dem OmniRoute-Dashboard.',
     modelInvalid: (label: string) => `Gib im Feld ${label} die Modell-ID des Anbieters ein.`,
     rulesInvalid: 'Gib bis zu 20 Veröffentlichungsregeln mit je höchstens 500 Zeichen ein.',
@@ -147,6 +174,9 @@ export const editorialSettingsCopy = {
     rejected:
       'Der Artikel oder die Illustration hat die Quellenprüfung oder die Veröffentlichungsregeln nicht erfüllt.',
     keyError: 'Der Anbieter hat den API-Schlüssel abgelehnt. Prüfe Schlüssel und API-Adresse.',
+    modelUnlisted: 'Das ausgewählte Modell ist für diesen API-Schlüssel nicht verfügbar.',
+    providerBusy: 'Das Anfragelimit des Anbieters wurde erreicht. Versuche es später erneut.',
+    sourceUnavailable: 'Die Quelle war nicht erreichbar oder lieferte keinen lesbaren Artikel.',
     balance: 'Das API-Konto hat zu wenig Guthaben für diese Anfrage.',
     publisherError: 'Wähle ein aktives, verifiziertes Mitglied mit Veröffentlichungsberechtigung.',
     changed: 'Die Einstellungen wurden geändert. Lade die Seite neu.',
@@ -353,11 +383,16 @@ function EditorialConnectionTest({
     setError('');
     setResult(null);
     try {
-      setResult(
-        editorialAiTestResultSchema.parse(
-          await run({ sourceUrl: String(fields.get('sourceUrl')), expectedVersion: version }),
-        ),
+      const response = editorialAiTestResponseSchema.parse(
+        await run({ sourceUrl: String(fields.get('sourceUrl')), expectedVersion: version }),
       );
+      if ('error' in response) {
+        const { stage, code, providerStatus } = response.error;
+        const status = providerStatus ? ` (HTTP ${providerStatus})` : '';
+        setError(`${t.testStages[stage]}${status}. ${errorMessage(new Error(code))}`);
+      } else {
+        setResult(response);
+      }
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {

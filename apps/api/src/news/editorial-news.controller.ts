@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Header,
+  HttpCode,
   Inject,
   Param,
   ParseUUIDPipe,
@@ -59,6 +60,7 @@ export class EditorialNewsController {
   }
 
   @Post('settings/test')
+  @HttpCode(200)
   @Header('Cache-Control', 'private, no-store')
   testConnection(
     @CurrentAuth() auth: { user: SessionUser },

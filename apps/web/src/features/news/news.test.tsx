@@ -8,6 +8,7 @@ import { ShareKindPicker } from '../feed/share-kind-picker';
 import { NewsComposer } from './news-composer';
 import { NewsAdminPage } from './news-admin-page';
 import { EditorialAdmin } from './editorial-admin';
+import { EditorialAgentsPanel } from './editorial-agents-panel';
 import { EditorialSettingsPanel } from './editorial-settings-panel';
 import {
   decideNews,
@@ -193,6 +194,7 @@ describe('local news UI', () => {
         );
       }
       if (input.endsWith('/settings')) return Response.json(settings);
+      if (input.endsWith('/agents')) return Response.json({ agents: [] });
       if (input.endsWith('/locations/provinces')) return Response.json({ provinces: [] });
       return Response.json({ configured: false, items: [], nextCursor: null });
     });
@@ -213,6 +215,61 @@ describe('local news UI', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('switches selected regional assistants using their current settings versions', async () => {
+    const settings = {
+      enabled: false,
+      hasApiKey: true,
+      apiBaseUrl: 'https://gateway.example.org/v1',
+      textModel: 'news-writer',
+      imageModel: 'news-art',
+      rules: 'Tarihleri koru.',
+      publisherUsername: null,
+      sourceHosts: [],
+      version: 1,
+    };
+    const agents = [
+      {
+        id,
+        name: 'Amasya Haberleri',
+        sourceUrl: 'https://example.org/',
+        provinceId: id,
+        provinceName: 'Amasya',
+        districtId: null,
+        districtName: null,
+        publisherUsername: 'amasya-haber',
+        category: 'news',
+        textModel: 'news-writer',
+        imageModel: 'news-art',
+        rules: '',
+        enabled: false,
+        activatedAt: null,
+        lastScanAt: null,
+        lastPublishedAt: null,
+        lastResult: null,
+        version: 1,
+      },
+    ];
+    const request = vi.fn(async (_path: string, method?: string) => ({
+      agents: method === 'POST' ? [{ ...agents[0], enabled: true, version: 2 }] : agents,
+    }));
+    render(
+      <EditorialAgentsPanel
+        locale="tr"
+        provinces={[{ id, code: 5, name: 'Amasya', slug: 'amasya' }]}
+        settings={settings}
+        request={request}
+        errorMessage={() => 'Hata'}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Amasya Haberleri' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Seçilenleri etkinleştir' }));
+    expect(await screen.findByText('Etkin')).toBeInTheDocument();
+    expect(request).toHaveBeenCalledWith('/agents/status', 'POST', {
+      enabled: true,
+      agents: [{ id, version: 1 }],
+    });
   });
 
   it('offers news, event and free choices in the approved compact order', () => {

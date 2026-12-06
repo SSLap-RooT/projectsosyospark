@@ -134,11 +134,76 @@ export const editorialAiTestResultSchema = editorialTextSchema.extend({
 
 export type EditorialAiTestResult = z.infer<typeof editorialAiTestResultSchema>;
 
+export const editorialDiagnosticStageSchema = z.enum(['source', 'text', 'image', 'review']);
+
+export const editorialAiDiagnosticSchema = z.object({
+  stage: editorialDiagnosticStageSchema,
+  code: z.string().regex(/^EDITORIAL_[A-Z_]+$/),
+  providerStatus: z.number().int().min(400).max(599).optional(),
+});
+
+export const editorialAiTestResponseSchema = z.union([
+  editorialAiTestResultSchema,
+  z.object({ error: editorialAiDiagnosticSchema }),
+]);
+
+export type EditorialAiDiagnostic = z.infer<typeof editorialAiDiagnosticSchema>;
+
+export const editorialAgentInputSchema = z
+  .object({
+    name: z.string().trim().min(2).max(100),
+    sourceUrl: z
+      .string()
+      .trim()
+      .transform((value) => (/^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : `https://${value}`))
+      .pipe(sourceUrl),
+    provinceId: uuid,
+    districtId: uuid.nullable(),
+    publisherUsername: z.string().trim().min(2).max(64),
+    category: editorialCategorySchema,
+    textModel: modelSlug,
+    imageModel: modelSlug,
+    rules: editorialRules,
+  })
+  .strict();
+
+export const editorialAgentUpdateSchema = editorialAgentInputSchema.extend({
+  expectedVersion: z.number().int().positive(),
+});
+
+export const editorialAgentToggleSchema = z
+  .object({
+    enabled: z.boolean(),
+    agents: z
+      .array(z.object({ id: uuid, version: z.number().int().positive() }))
+      .min(1)
+      .max(1200),
+  })
+  .strict();
+
+export const editorialAgentSchema = editorialAgentInputSchema.extend({
+  id: uuid,
+  provinceName: z.string(),
+  districtName: z.string().nullable(),
+  enabled: z.boolean(),
+  activatedAt: dateTime.nullable(),
+  lastScanAt: dateTime.nullable(),
+  lastPublishedAt: dateTime.nullable(),
+  lastResult: z.string().nullable(),
+  version: z.number().int().positive(),
+});
+export const editorialAgentListSchema = z.object({ agents: z.array(editorialAgentSchema) });
+
+export type EditorialAgent = z.infer<typeof editorialAgentSchema>;
+export type EditorialAgentInput = z.infer<typeof editorialAgentInputSchema>;
+export type EditorialAgentToggle = z.infer<typeof editorialAgentToggleSchema>;
+
 export const editorialArticleSchema = editorialTextSchema.extend({
   publicId: uuid,
   slug: z.string().min(1),
   provinceSlug: z.string().min(1),
   provinceName: z.string().min(1),
+  districtName: z.string().nullable().optional(),
   category: editorialCategorySchema,
   sourceName: z.string().min(1).max(160),
   sourceUrl,
