@@ -284,6 +284,26 @@ describe('province news repository (real PostgreSQL)', () => {
     expect(edited.apiBaseUrl).toBe('https://gateway.example.org/v1');
     expect(edited.sourceHosts).toEqual(['example.org', 'www.example.net']);
     expect(JSON.stringify(edited)).not.toContain('sk-or-v1');
+    const catalog = { apiBaseUrl: changes.apiBaseUrl, expectedVersion: edited.version };
+    await expect(settings.catalogConnection(admin.userId, catalog)).resolves.toEqual({
+      apiBaseUrl: edited.apiBaseUrl,
+      apiKey: 'sk-or-v1-fixture-only-api-key',
+      trustedPrivate: false,
+      textModel: changes.textModel,
+      imageModel: changes.imageModel,
+    });
+    await fails(settings.catalogConnection(publisher.userId, catalog), 'SUPER_ADMIN_ONLY');
+    await fails(
+      settings.catalogConnection(admin.userId, {
+        ...catalog,
+        apiBaseUrl: 'https://different.example.org/v1',
+      }),
+      'EDITORIAL_ENDPOINT_KEY_REQUIRED',
+    );
+    await fails(
+      settings.catalogConnection(admin.userId, { ...catalog, expectedVersion: previous.version }),
+      'EDITORIAL_SETTINGS_CONFLICT',
+    );
     await fails(
       settings.update(admin.userId, {
         ...changes,

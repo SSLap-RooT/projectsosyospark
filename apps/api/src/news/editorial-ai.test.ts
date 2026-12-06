@@ -11,6 +11,7 @@ import {
   assertEditorialEndpointAllowed,
   normalizeEditorialEndpoint,
 } from './editorial-provider.js';
+import { modelCatalogOptions, readEditorialModels } from './editorial-models.js';
 
 const dateRule = 'Tarihleri koru.';
 const illustrationRule = 'Görselde yazı olmasın.';
@@ -107,6 +108,70 @@ describe('OmniRoute editorial pipeline', () => {
             body: undefined,
           },
         ]);
+      },
+    );
+  });
+
+  it('selects canonical OmniRoute IDs and filters image models by output capability', async () => {
+    await withGateway(
+      () => ({
+        output: {
+          data: [
+            { id: 'cx/gpt-6-astra-medium', owned_by: 'codex' },
+            { id: 'codex/gpt-image-2', type: 'image' },
+            { id: 'agy/gemini-3.1-flash-image', outputModalities: ['text'] },
+            {
+              id: 'agy/vision-chat',
+              inputModalities: ['text', 'image'],
+              outputModalities: ['text'],
+            },
+            { id: 'vendor/text-only', inputModalities: ['text'], outputModalities: ['text'] },
+          ],
+        },
+      }),
+      async (apiBaseUrl, requests) => {
+        const config = {
+          ...settings,
+          apiBaseUrl,
+          textModel: 'codex/gpt-6-astra-medium',
+          imageModel: 'cx/gpt-image-2',
+        };
+        const catalog = modelCatalogOptions(await readEditorialModels(config), config);
+        expect(catalog.imageModels.map(({ id }) => id)).toEqual(['codex/gpt-image-2']);
+        expect(catalog.textModels.map(({ id }) => id)).toEqual([
+          'agy/vision-chat',
+          'agy/gemini-3.1-flash-image',
+          'cx/gpt-6-astra-medium',
+        ]);
+        expect(catalog.selectedTextModel).toBe('cx/gpt-6-astra-medium');
+        expect(catalog.selectedImageModel).toBe('codex/gpt-image-2');
+        await expect(preflightEditorialModels(config)).resolves.toEqual({
+          textModel: 'cx/gpt-6-astra-medium',
+          imageModel: 'codex/gpt-image-2',
+        });
+        await expect(
+          preflightEditorialModels({ ...config, imageModel: 'agy/gemini-3.1-flash-image' }),
+        ).rejects.toMatchObject({
+          response: { code: 'EDITORIAL_PROVIDER_MODEL_INCOMPATIBLE', stage: 'image' },
+        });
+        expect(requests.every(({ method }) => method === 'GET')).toBe(true);
+      },
+    );
+  });
+
+  it.each([
+    ['upstream_auth_error', 'EDITORIAL_PROVIDER_ACCOUNT_AUTH'],
+    ['invalid_api_key', 'EDITORIAL_PROVIDER_KEY'],
+    ['unauthorized', 'EDITORIAL_PROVIDER_AUTH'],
+  ])('reports the cause of a denied model call (%s)', async (code, diagnostic) => {
+    await withGateway(
+      () => ({ output: { error: { code } }, status: 401 }),
+      async (apiBaseUrl) => {
+        await expect(
+          prepareEditorialArticle({ ...settings, apiBaseUrl }, source),
+        ).rejects.toMatchObject({
+          response: { code: diagnostic, stage: 'text', providerStatus: 401 },
+        });
       },
     );
   });
@@ -219,6 +284,9 @@ describe('OmniRoute editorial pipeline', () => {
     expect(
       normalizeEditorialEndpoint('https://router.example.org/service/v1/images/generations/'),
     ).toBe('https://router.example.org/service/v1');
+    expect(normalizeEditorialEndpoint('https://router.example.org/v1/models')).toBe(
+      'https://router.example.org/v1',
+    );
     expect(normalizeEditorialEndpoint('https://openrouter.ai')).toBe(
       'https://openrouter.ai/api/v1',
     );

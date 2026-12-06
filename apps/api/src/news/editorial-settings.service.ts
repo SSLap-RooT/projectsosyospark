@@ -1,6 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { ApiEnv } from '@sosyospark/config';
-import type { EditorialAiSettings, EditorialAiSettingsUpdate } from '@sosyospark/contracts';
+import type {
+  EditorialAiSettings,
+  EditorialAiSettingsUpdate,
+  EditorialModelCatalogRequest,
+} from '@sosyospark/contracts';
 import type { DatabaseClient, TransactionSql } from '@sosyospark/database';
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import { normalizeUsername } from '../auth/lib/normalize-username.js';
@@ -11,6 +15,7 @@ import { editorialError } from './editorial-error.js';
 import {
   assertEditorialEndpointAllowed,
   normalizeEditorialEndpoint,
+  type EditorialProvider,
 } from './editorial-provider.js';
 import { sourceHosts } from './editorial-source.js';
 
@@ -27,10 +32,7 @@ type SettingsRow = {
   version: number;
 };
 
-export type EditorialConnection = {
-  apiKey: string;
-  apiBaseUrl: string;
-  trustedPrivate: boolean;
+export type EditorialConnection = EditorialProvider & {
   textModel: string;
   imageModel: string;
   rules: string[];
@@ -143,6 +145,28 @@ export class EditorialSettingsService {
     return this.connection(row);
   }
 
+  async catalogConnection(actor: string, input: EditorialModelCatalogRequest) {
+    await requireSuperAdmin(this.database, actor);
+    const row = await this.row(this.database.sql);
+    if (row.version !== input.expectedVersion)
+      throw editorialError('EDITORIAL_SETTINGS_CONFLICT', 409);
+    const apiBaseUrl = normalizeEditorialEndpoint(input.apiBaseUrl);
+    const trustedPrivate = this.trustedEndpoints.has(apiBaseUrl);
+    assertEditorialEndpointAllowed(apiBaseUrl, trustedPrivate);
+    if (!input.apiKey && apiBaseUrl !== row.api_base_url && row.encrypted_key)
+      throw editorialError('EDITORIAL_ENDPOINT_KEY_REQUIRED', 409);
+    const apiKey =
+      input.apiKey ?? (row.encrypted_key ? this.decrypt(row.encrypted_key) : undefined);
+    if (!apiKey) throw editorialError('EDITORIAL_MODEL_CATALOG_KEY_REQUIRED', 422);
+    return {
+      apiKey,
+      apiBaseUrl,
+      trustedPrivate,
+      textModel: input.textModel ?? row.text_model,
+      imageModel: input.imageModel ?? row.image_model,
+    };
+  }
+
   async agentConnection(
     hosts: ReadonlySet<string>,
     sql: DatabaseClient['sql'] | TransactionSql = this.database.sql,
@@ -167,21 +191,8 @@ export class EditorialSettingsService {
     const endpoint = normalizeEditorialEndpoint(row.api_base_url);
     const trustedPrivate = this.trustedEndpoints.has(endpoint);
     assertEditorialEndpointAllowed(endpoint, trustedPrivate);
-    const [version, iv, tag, payload] = row.encrypted_key.split(':');
-    let apiKey: string;
-    try {
-      if (version !== 'v1' || !iv || !tag || !payload) throw new Error();
-      const decipher = createDecipheriv('aes-256-gcm', this.secretKey, Buffer.from(iv, 'base64'));
-      decipher.setAuthTag(Buffer.from(tag, 'base64'));
-      apiKey = Buffer.concat([
-        decipher.update(Buffer.from(payload, 'base64')),
-        decipher.final(),
-      ]).toString('utf8');
-    } catch {
-      throw editorialError('EDITORIAL_KEY_UNREADABLE', 409);
-    }
     return {
-      apiKey,
+      apiKey: this.decrypt(row.encrypted_key),
       apiBaseUrl: endpoint,
       trustedPrivate,
       textModel: row.text_model,
@@ -192,6 +203,21 @@ export class EditorialSettingsService {
         .filter(Boolean),
       sourceHosts: hosts,
     };
+  }
+
+  private decrypt(key: string) {
+    const [version, iv, tag, payload] = key.split(':');
+    try {
+      if (version !== 'v1' || !iv || !tag || !payload) throw new Error();
+      const decipher = createDecipheriv('aes-256-gcm', this.secretKey, Buffer.from(iv, 'base64'));
+      decipher.setAuthTag(Buffer.from(tag, 'base64'));
+      return Buffer.concat([
+        decipher.update(Buffer.from(payload, 'base64')),
+        decipher.final(),
+      ]).toString('utf8');
+    } catch {
+      throw editorialError('EDITORIAL_KEY_UNREADABLE', 409);
+    }
   }
 
   async assertCurrent(sql: TransactionSql, generation: EditorialGeneration) {

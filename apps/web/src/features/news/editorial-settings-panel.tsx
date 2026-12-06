@@ -1,12 +1,16 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   editorialAiSettingsSchema,
   editorialAiTestResponseSchema,
+  editorialModelCatalogSchema,
   type EditorialAiSettings,
   type EditorialAiTestRequest,
   type EditorialAiTestResult,
+  type EditorialModelCatalog,
+  type EditorialModelCatalogRequest,
+  type EditorialModelOption,
 } from '@sosyospark/contracts';
 import type { Locale } from '../locale';
 import styles from './news.module.css';
@@ -41,6 +45,20 @@ export const editorialSettingsCopy = {
     textModel: 'Metin ve denetim modeli',
     imageModel: 'Görsel modeli',
     modelHint: 'Metin modeli görsel girdi ve yapılandırılmış çıktı desteklemeli.',
+    loadModels: 'Modelleri yükle',
+    loadingModels: 'Modeller yükleniyor…',
+    selectModel: 'Model seç',
+    noModels: 'Sağlayıcı bu türü katalogda bildirmiyor. Model kimliğini elle girebilirsin.',
+    catalogUnavailable: 'API adresi kullanılabilir bir model listesi döndürmedi.',
+    catalogKey: 'Modelleri yüklemek için bu API adresine ait anahtarı gir.',
+    accountAuth:
+      'OmniRoute, modelin bağlı olduğu sağlayıcı hesabında oturum açamadı. OmniRoute üzerinden hesabı yeniden bağla.',
+    modelAuth:
+      'OmniRoute model çağrısına izin vermedi. Modelin bağlı olduğu hesabı ve API anahtarının model izinlerini kontrol et.',
+    modelAccess: 'OmniRoute API anahtarına bu model için izin ver.',
+    modelUnavailable:
+      'OmniRoute modeli çalıştıramadı. Sağlayıcı hesabındaki model erişimini kontrol et veya listeden başka bir model seç.',
+    modelIncompatible: 'Model, seçilen iş için gerekli girdi veya çıktı türünü desteklemiyor.',
     publisher: 'Akışta yayımlayacak kullanıcı adı',
     rules: 'Yayın kuralları',
     rulesHint: 'Her satıra bir kural yaz. En fazla 20 kural ve kural başına 500 karakter.',
@@ -98,6 +116,21 @@ export const editorialSettingsCopy = {
     textModel: 'Writing and review model',
     imageModel: 'Image model',
     modelHint: 'The text model must support image input and structured output.',
+    loadModels: 'Load models',
+    loadingModels: 'Loading models…',
+    selectModel: 'Select a model',
+    noModels:
+      'The provider does not label this model type in its catalog. You can enter a model ID manually.',
+    catalogUnavailable: 'The API address did not return a usable model catalog.',
+    catalogKey: 'Enter the API key for this address to load models.',
+    accountAuth:
+      'OmniRoute could not sign in to the account connected to this model. Reconnect the account in OmniRoute.',
+    modelAuth:
+      'OmniRoute denied the model request. Check the connected provider account and the API key’s model permissions.',
+    modelAccess: 'Grant your OmniRoute API key access to this model.',
+    modelUnavailable:
+      'OmniRoute could not run the model. Check model access in the connected account or choose another model.',
+    modelIncompatible: 'The model does not support the input or output required for this task.',
     publisher: 'Username to publish in the feed',
     rules: 'Publishing rules',
     rulesHint: 'Enter one rule per line, up to 20 rules and 500 characters per rule.',
@@ -156,6 +189,22 @@ export const editorialSettingsCopy = {
     textModel: 'Schreib- und Prüfmodell',
     imageModel: 'Bildmodell',
     modelHint: 'Das Textmodell muss Bildeingaben und strukturierte Ausgaben unterstützen.',
+    loadModels: 'Modelle laden',
+    loadingModels: 'Modelle werden geladen…',
+    selectModel: 'Modell auswählen',
+    noModels:
+      'Der Anbieter kennzeichnet diesen Modelltyp im Katalog nicht. Du kannst eine Modell-ID manuell eingeben.',
+    catalogUnavailable: 'Die API-Adresse hat keinen verwendbaren Modellkatalog geliefert.',
+    catalogKey: 'Gib zum Laden der Modelle den API-Schlüssel für diese Adresse ein.',
+    accountAuth:
+      'OmniRoute konnte sich beim verknüpften Anbieterkonto nicht anmelden. Verbinde das Konto in OmniRoute erneut.',
+    modelAuth:
+      'OmniRoute hat die Modellanfrage abgelehnt. Prüfe das verknüpfte Konto und die Modellberechtigungen des API-Schlüssels.',
+    modelAccess: 'Erlaube deinem OmniRoute-API-Schlüssel den Zugriff auf dieses Modell.',
+    modelUnavailable:
+      'OmniRoute konnte das Modell nicht ausführen. Prüfe den Zugriff im Anbieter-Konto oder wähle ein anderes Modell.',
+    modelIncompatible:
+      'Das Modell unterstützt die benötigten Ein- oder Ausgaben für diese Aufgabe nicht.',
     publisher: 'Benutzername für Veröffentlichungen im Feed',
     rules: 'Veröffentlichungsregeln',
     rulesHint: 'Eine Regel pro Zeile, maximal 20 Regeln mit je 500 Zeichen.',
@@ -186,25 +235,153 @@ export const editorialSettingsCopy = {
   },
 } as const;
 
+export function EditorialModelField({
+  locale,
+  name,
+  value,
+  options,
+}: {
+  locale: Locale;
+  name: 'textModel' | 'imageModel';
+  value: string;
+  options: EditorialModelOption[] | undefined;
+}) {
+  const t = editorialSettingsCopy[locale];
+  const selected = options?.some(({ id }) => id === value) ? value : '';
+  return (
+    <label className={styles.field}>
+      {t[name]}
+      {options?.length ? (
+        <select required name={name} defaultValue={selected} key={selected}>
+          <option value="" disabled>
+            {t.selectModel}
+          </option>
+          {options.map(({ id, name: modelName }) => (
+            <option key={id} value={id}>
+              {modelName === id ? id : `${modelName} (${id})`}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input required name={name} maxLength={160} defaultValue={value} />
+      )}
+      {options?.length === 0 ? <span className={styles.hint}>{t.noModels}</span> : null}
+    </label>
+  );
+}
+
 export function EditorialSettingsPanel({
   settings,
   locale,
   save,
+  loadModels,
   testConnection,
   onSaved,
+  onSavedCatalog,
   errorMessage,
 }: {
   settings: EditorialAiSettings;
   locale: Locale;
   save: (input: unknown) => Promise<unknown>;
+  loadModels: (input: EditorialModelCatalogRequest) => Promise<unknown>;
   testConnection: (input: EditorialAiTestRequest) => Promise<unknown>;
   onSaved: (settings: EditorialAiSettings) => void;
+  onSavedCatalog?: (catalog: EditorialModelCatalog | undefined) => void;
   errorMessage: (error: unknown) => string;
 }) {
   const t = editorialSettingsCopy[locale];
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  const catalogRequest = useRef(0);
+  const [catalog, setCatalog] = useState<EditorialModelCatalog>();
+  const [loadingModels, setLoadingModels] = useState(false);
+  const [catalogError, setCatalogError] = useState('');
+  const [manualModels, setManualModels] = useState({
+    textModel: settings.textModel,
+    imageModel: settings.imageModel,
+  });
+
+  const fetchModels = useCallback(
+    async (input: EditorialModelCatalogRequest, savedConnection: boolean) => {
+      const request = ++catalogRequest.current;
+      setLoadingModels(true);
+      setCatalogError('');
+      try {
+        const models = editorialModelCatalogSchema.parse(await loadModels(input));
+        if (request === catalogRequest.current) {
+          setCatalog(models);
+          if (savedConnection) onSavedCatalog?.(models);
+        }
+      } catch (cause) {
+        if (request === catalogRequest.current) setCatalogError(errorMessage(cause));
+      } finally {
+        if (request === catalogRequest.current) setLoadingModels(false);
+      }
+    },
+    [errorMessage, loadModels, onSavedCatalog],
+  );
+
+  useEffect(() => {
+    if (settings.hasApiKey) {
+      void fetchModels(
+        {
+          apiBaseUrl: settings.apiBaseUrl,
+          expectedVersion: settings.version,
+          textModel: settings.textModel,
+          imageModel: settings.imageModel,
+        },
+        true,
+      );
+    }
+    return () => {
+      catalogRequest.current++;
+    };
+  }, [
+    fetchModels,
+    settings.apiBaseUrl,
+    settings.hasApiKey,
+    settings.imageModel,
+    settings.textModel,
+    settings.version,
+  ]);
+
+  function draftValues(element: HTMLFormElement) {
+    const fields = new FormData(element);
+    return {
+      apiBaseUrl: String(fields.get('apiBaseUrl') ?? '').trim(),
+      apiKey: String(fields.get('apiKey') ?? '').trim(),
+      textModel: String(fields.get('textModel') ?? '').trim(),
+      imageModel: String(fields.get('imageModel') ?? '').trim(),
+    };
+  }
+
+  function resetCatalog() {
+    if (!form.current) return;
+    const { textModel, imageModel } = draftValues(form.current);
+    setManualModels({ textModel, imageModel });
+    catalogRequest.current++;
+    setCatalog(undefined);
+    setLoadingModels(false);
+    setCatalogError('');
+  }
+
+  function loadDraftModels() {
+    if (!form.current) return;
+    const { apiBaseUrl, apiKey, textModel, imageModel } = draftValues(form.current);
+    setManualModels({ textModel, imageModel });
+    void fetchModels(
+      {
+        apiBaseUrl,
+        expectedVersion: settings.version,
+        ...(apiKey ? { apiKey } : {}),
+        ...(textModel ? { textModel } : {}),
+        ...(imageModel ? { imageModel } : {}),
+      },
+      settings.apiBaseUrl === apiBaseUrl && !apiKey,
+    );
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -237,6 +414,12 @@ export function EditorialSettingsPanel({
           ...(removeKey ? { apiKey: null } : apiKey ? { apiKey } : {}),
         }),
       );
+      catalogRequest.current++;
+      setLoadingModels(false);
+      setCatalog(undefined);
+      setCatalogError('');
+      setManualModels({ textModel: updated.textModel, imageModel: updated.imageModel });
+      onSavedCatalog?.(undefined);
       onSaved(updated);
       setSaved(true);
     } catch (cause) {
@@ -249,6 +432,7 @@ export function EditorialSettingsPanel({
   return (
     <>
       <form
+        ref={form}
         className={styles.aiSettings}
         onSubmit={submit}
         aria-labelledby="editorial-ai-settings-title"
@@ -268,6 +452,7 @@ export function EditorialSettingsPanel({
             required
             maxLength={512}
             defaultValue={settings.apiBaseUrl}
+            onChange={resetCatalog}
           />
           <span className={styles.hint}>{t.endpointHint}</span>
         </label>
@@ -279,6 +464,7 @@ export function EditorialSettingsPanel({
             minLength={12}
             maxLength={512}
             autoComplete="new-password"
+            onChange={resetCatalog}
           />
           {settings.hasApiKey ? <span className={styles.hint}>{t.keySaved}</span> : null}
         </label>
@@ -288,15 +474,36 @@ export function EditorialSettingsPanel({
             {t.clear}
           </label>
         ) : null}
+        <div className="ss-cluster">
+          <button
+            type="button"
+            className="ss-button ss-button--secondary"
+            disabled={loadingModels || waiting}
+            onClick={loadDraftModels}
+          >
+            {loadingModels ? t.loadingModels : t.loadModels}
+          </button>
+        </div>
+        {catalogError ? (
+          <p role="alert" className={styles.hint}>
+            {catalogError}
+          </p>
+        ) : null}
         <div className={styles.aiSettingsModels}>
-          <label className={styles.field}>
-            {t.textModel}
-            <input required name="textModel" maxLength={160} defaultValue={settings.textModel} />
-          </label>
-          <label className={styles.field}>
-            {t.imageModel}
-            <input required name="imageModel" maxLength={160} defaultValue={settings.imageModel} />
-          </label>
+          {(['textModel', 'imageModel'] as const).map((name) => {
+            const options = name === 'textModel' ? catalog?.textModels : catalog?.imageModels;
+            const selected =
+              name === 'textModel' ? catalog?.selectedTextModel : catalog?.selectedImageModel;
+            return (
+              <EditorialModelField
+                key={name}
+                locale={locale}
+                name={name}
+                value={options?.length ? (selected ?? '') : manualModels[name]}
+                options={options}
+              />
+            );
+          })}
         </div>
         <p className={styles.hint}>{t.modelHint}</p>
         <label className={styles.field}>

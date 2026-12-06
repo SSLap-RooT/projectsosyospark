@@ -26,6 +26,13 @@ const modelSlug = z
   .max(160)
   .regex(/^[a-z\d][a-z\d_.:-]*(?:\/[a-z\d][a-z\d_.:-]*)*$/i);
 
+const editorialApiKey = z
+  .string()
+  .trim()
+  .min(12)
+  .max(512)
+  .regex(/^[a-zA-Z\d_-]+$/);
+
 const apiBaseUrl = z
   .string()
   .trim()
@@ -92,14 +99,7 @@ export const editorialAiSettingsSchema = z.object({
 export const editorialAiSettingsUpdateSchema = editorialAiSettingsSchema
   .pick({ enabled: true, textModel: true, imageModel: true, rules: true })
   .extend({
-    apiKey: z
-      .string()
-      .trim()
-      .min(12)
-      .max(512)
-      .regex(/^[a-zA-Z\d_-]+$/)
-      .nullable()
-      .optional(),
+    apiKey: editorialApiKey.nullable().optional(),
     apiBaseUrl: apiBaseUrl.optional(),
     publisherUsername: z.string().trim().min(2).max(64).nullable(),
     sourceHosts: z.array(newsSourceHost).max(40),
@@ -109,6 +109,32 @@ export const editorialAiSettingsUpdateSchema = editorialAiSettingsSchema
 
 export type EditorialAiSettings = z.infer<typeof editorialAiSettingsSchema>;
 export type EditorialAiSettingsUpdate = z.infer<typeof editorialAiSettingsUpdateSchema>;
+
+export const editorialModelCatalogRequestSchema = z
+  .object({
+    apiBaseUrl,
+    apiKey: editorialApiKey.optional(),
+    expectedVersion: z.number().int().positive(),
+    textModel: modelSlug.optional(),
+    imageModel: modelSlug.optional(),
+  })
+  .strict();
+
+export const editorialModelOptionSchema = z.object({
+  id: modelSlug,
+  name: z.string().min(1).max(160),
+});
+
+export const editorialModelCatalogSchema = z.object({
+  textModels: z.array(editorialModelOptionSchema).max(3000),
+  imageModels: z.array(editorialModelOptionSchema).max(3000),
+  selectedTextModel: modelSlug.nullable(),
+  selectedImageModel: modelSlug.nullable(),
+});
+
+export type EditorialModelCatalogRequest = z.infer<typeof editorialModelCatalogRequestSchema>;
+export type EditorialModelCatalog = z.infer<typeof editorialModelCatalogSchema>;
+export type EditorialModelOption = z.infer<typeof editorialModelOptionSchema>;
 
 export const editorialAiTestRequestSchema = z
   .object({

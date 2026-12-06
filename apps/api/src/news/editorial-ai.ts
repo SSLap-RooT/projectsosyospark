@@ -6,7 +6,12 @@ import {
 } from '@sosyospark/contracts';
 import { z } from 'zod';
 import { createOptimizedPlatformImage } from '../posts/image-derivatives.js';
-import { editorialDiagnostic, editorialError } from './editorial-error.js';
+import {
+  editorialDiagnostic,
+  editorialError,
+  editorialProviderAuthCode,
+} from './editorial-error.js';
+import { readEditorialModels, resolveEditorialModel } from './editorial-models.js';
 import { downloadEditorialImage, requestEditorialProvider } from './editorial-provider.js';
 import type { EditorialConnection } from './editorial-settings.service.js';
 import type { EditorialSource } from './editorial-source.js';
@@ -55,11 +60,15 @@ async function providerRequest(
     if (response.status < 200 || response.status >= 300) {
       const diagnostic = { stage: operation, providerStatus: response.status };
       if (response.status === 401 || response.status === 403)
-        throw editorialError('EDITORIAL_PROVIDER_KEY', 502, diagnostic);
+        throw editorialError(
+          editorialProviderAuthCode(response.body, 'EDITORIAL_PROVIDER_AUTH'),
+          502,
+          diagnostic,
+        );
       if (response.status === 402)
         throw editorialError('EDITORIAL_PROVIDER_BALANCE', 502, diagnostic);
       if (response.status === 404)
-        throw editorialError('EDITORIAL_PROVIDER_MODEL_UNLISTED', 502, diagnostic);
+        throw editorialError('EDITORIAL_PROVIDER_MODEL_UNAVAILABLE', 502, diagnostic);
       if (response.status === 429) throw editorialError('EDITORIAL_PROVIDER_BUSY', 502, diagnostic);
       if (response.status >= 300 && response.status < 400)
         throw editorialError('EDITORIAL_ENDPOINT_REDIRECT', 502, { stage: operation });
@@ -75,29 +84,19 @@ async function providerRequest(
   }
 }
 
-const modelList = z.object({ data: z.array(z.object({ id: z.string() })).min(1) });
-
-export async function preflightEditorialModels(settings: EditorialConnection) {
+export async function preflightEditorialModels(
+  settings: EditorialConnection,
+  { generateImage = true } = {},
+) {
   if (settings.apiBaseUrl === DEFAULT_EDITORIAL_AI_BASE_URL) return;
-  let ids: Set<string>;
-  try {
-    const response = await requestEditorialProvider(new URL(`${settings.apiBaseUrl}/models`), {
-      timeout: 5000,
-      limit: 3_000_000,
-      trustedPrivate: settings.trustedPrivate,
-      apiKey: settings.apiKey,
-    });
-    if (response.status !== 200) return;
-    ids = new Set(
-      modelList.parse(JSON.parse(response.body.toString('utf8'))).data.map(({ id }) => id),
-    );
-  } catch {
-    return;
-  }
-  if (!ids.has(settings.textModel))
-    throw editorialError('EDITORIAL_PROVIDER_MODEL_UNLISTED', 422, { stage: 'text' });
-  if (!ids.has(settings.imageModel))
-    throw editorialError('EDITORIAL_PROVIDER_MODEL_UNLISTED', 422, { stage: 'image' });
+  const models = await readEditorialModels(settings).catch(() => undefined);
+  if (!models) return;
+  return {
+    textModel: resolveEditorialModel(models, settings.textModel, 'text'),
+    imageModel: generateImage
+      ? resolveEditorialModel(models, settings.imageModel, 'image')
+      : settings.imageModel,
+  };
 }
 
 const completion = z.object({

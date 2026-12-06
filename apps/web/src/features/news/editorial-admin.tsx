@@ -11,6 +11,8 @@ import {
   type EditorialArticle,
   type EditorialAiSettings,
   type EditorialCategory,
+  type EditorialModelCatalog,
+  type EditorialModelCatalogRequest,
   type Province,
 } from '@sosyospark/contracts';
 import { AuthApiError, listProvinces } from '../auth/api';
@@ -43,6 +45,10 @@ async function request(path: string, method = 'GET', body?: unknown) {
     });
   }
   return data;
+}
+
+function loadModels(input: EditorialModelCatalogRequest) {
+  return request('/settings/models', 'POST', input);
 }
 
 function message(error: unknown, locale: Locale) {
@@ -100,11 +106,25 @@ function message(error: unknown, locale: Locale) {
     case 'EDITORIAL_PROVIDER_KEY':
     case 'EDITORIAL_KEY_UNREADABLE':
       return ai.keyError;
+    case 'EDITORIAL_PROVIDER_ACCOUNT_AUTH':
+      return ai.accountAuth;
+    case 'EDITORIAL_PROVIDER_AUTH':
+      return ai.modelAuth;
+    case 'EDITORIAL_PROVIDER_ACCESS':
+      return ai.modelAccess;
     case 'EDITORIAL_OPENROUTER_BALANCE':
     case 'EDITORIAL_PROVIDER_BALANCE':
       return ai.balance;
     case 'EDITORIAL_PROVIDER_MODEL_UNLISTED':
       return ai.modelUnlisted;
+    case 'EDITORIAL_PROVIDER_MODEL_UNAVAILABLE':
+      return ai.modelUnavailable;
+    case 'EDITORIAL_PROVIDER_MODEL_INCOMPATIBLE':
+      return ai.modelIncompatible;
+    case 'EDITORIAL_MODEL_CATALOG_UNAVAILABLE':
+      return ai.catalogUnavailable;
+    case 'EDITORIAL_MODEL_CATALOG_KEY_REQUIRED':
+      return ai.catalogKey;
     case 'EDITORIAL_ENDPOINT_INVALID':
     case 'EDITORIAL_ENDPOINT_NOT_ALLOWED':
     case 'EDITORIAL_ENDPOINT_UNREACHABLE':
@@ -140,6 +160,7 @@ export function EditorialAdmin({ locale }: { locale: Locale }) {
   const [provinces, setProvinces] = useState<Province[]>([]);
   const [items, setItems] = useState<EditorialArticle[]>([]);
   const [settings, setSettings] = useState<EditorialAiSettings | null>(null);
+  const [savedModelCatalog, setSavedModelCatalog] = useState<EditorialModelCatalog>();
   const configured =
     settings &&
     Boolean(
@@ -229,6 +250,8 @@ export function EditorialAdmin({ locale }: { locale: Locale }) {
           settings={settings}
           locale={locale}
           onSaved={setSettings}
+          onSavedCatalog={setSavedModelCatalog}
+          loadModels={loadModels}
           save={(input) => request('/settings', 'PATCH', input)}
           testConnection={(input) => request('/settings/test', 'POST', input)}
           errorMessage={describeError}
@@ -239,6 +262,7 @@ export function EditorialAdmin({ locale }: { locale: Locale }) {
           locale={locale}
           settings={settings}
           provinces={provinces}
+          modelCatalog={savedModelCatalog}
           request={request}
           errorMessage={describeError}
         />

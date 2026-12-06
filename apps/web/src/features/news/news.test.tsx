@@ -63,6 +63,13 @@ const eligibility = {
   reporterStatus: 'none' as const,
 };
 
+const emptyModelCatalog = {
+  textModels: [],
+  imageModels: [],
+  selectedTextModel: null,
+  selectedImageModel: null,
+};
+
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(fetchNewsEligibility).mockResolvedValue(eligibility);
@@ -99,6 +106,7 @@ describe('local news UI', () => {
         settings={settings}
         locale="tr"
         save={save}
+        loadModels={vi.fn().mockResolvedValue(emptyModelCatalog)}
         testConnection={vi.fn()}
         onSaved={onSaved}
         errorMessage={() => 'Hata'}
@@ -119,6 +127,66 @@ describe('local news UI', () => {
       textModel: settings.textModel,
       imageModel: settings.imageModel,
     });
+  });
+
+  it('loads models from the entered gateway and saves the canonical IDs', async () => {
+    const settings = {
+      enabled: false,
+      hasApiKey: false,
+      apiBaseUrl: 'https://openrouter.ai/api/v1',
+      textModel: 'news-writer',
+      imageModel: 'cx/gpt-image-2',
+      rules: '',
+      publisherUsername: null,
+      sourceHosts: [],
+      version: 1,
+    };
+    const apiBaseUrl = 'https://gateway.example.org/v1';
+    const apiKey = 'fixture-gateway-key-do-not-use';
+    const textModel = 'cx/gpt-6-astra-medium';
+    const imageModel = 'codex/gpt-image-2';
+    const loadModels = vi.fn().mockResolvedValue({
+      textModels: [{ id: textModel, name: 'GPT 6 Astra Medium' }],
+      imageModels: [{ id: imageModel, name: 'GPT Image 2' }],
+      selectedTextModel: null,
+      selectedImageModel: imageModel,
+    });
+    const save = vi.fn().mockResolvedValue({ ...settings, apiBaseUrl, textModel, imageModel });
+    render(
+      <EditorialSettingsPanel
+        settings={settings}
+        locale="tr"
+        save={save}
+        loadModels={loadModels}
+        testConnection={vi.fn()}
+        onSaved={vi.fn()}
+        errorMessage={() => 'Hata'}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText(/api adresi/i), { target: { value: apiBaseUrl } });
+    fireEvent.change(screen.getByLabelText(/api anahtarı/i), { target: { value: apiKey } });
+    fireEvent.click(screen.getByRole('button', { name: 'Modelleri yükle' }));
+    const textSelect = await screen.findByRole('combobox', { name: 'Metin ve denetim modeli' });
+    expect(screen.getByRole('combobox', { name: 'Görsel modeli' })).toHaveValue(imageModel);
+    expect(loadModels).toHaveBeenCalledWith({
+      apiBaseUrl,
+      apiKey,
+      textModel: settings.textModel,
+      imageModel: settings.imageModel,
+      expectedVersion: settings.version,
+    });
+    fireEvent.change(textSelect, { target: { value: textModel } });
+    fireEvent.click(screen.getByRole('button', { name: 'Ayarları kaydet' }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          apiBaseUrl,
+          apiKey,
+          textModel,
+          imageModel,
+        }),
+      ),
+    );
   });
 
   it('tests both saved models and previews reviewed news from the entered link', async () => {
@@ -150,6 +218,7 @@ describe('local news UI', () => {
         settings={settings}
         locale="tr"
         save={save}
+        loadModels={vi.fn().mockResolvedValue(emptyModelCatalog)}
         testConnection={run}
         onSaved={vi.fn()}
         errorMessage={() => 'Hata'}

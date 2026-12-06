@@ -36,7 +36,7 @@ export function normalizeEditorialEndpoint(value: string): string {
   }
   const path = url.pathname
     .replace(/\/+$/, '')
-    .replace(/\/(?:chat\/completions|images(?:\/generations)?)$/, '');
+    .replace(/\/(?:chat\/completions|images(?:\/generations)?|models|responses)$/, '');
   if (url.origin === 'https://openrouter.ai' && (!path || path === '/v1'))
     return DEFAULT_EDITORIAL_AI_BASE_URL;
   if (!path) return `${url.origin}/v1`;
@@ -87,6 +87,12 @@ async function pinnedAddress(url: URL, trustedPrivate: boolean) {
   );
 }
 
+export type EditorialProvider = {
+  apiKey: string;
+  apiBaseUrl: string;
+  trustedPrivate: boolean;
+};
+
 type ProviderRequest = {
   timeout: number;
   limit: number;
@@ -132,26 +138,37 @@ export async function requestEditorialProvider(url: URL, options: ProviderReques
         const status = response.statusCode ?? 0;
         const location = response.headers.location;
         response.on('error', reject);
-        if (status < 200 || status >= 300) {
-          resolve({ status, body: Buffer.alloc(0), ...(location ? { location } : {}) });
+        const success = status >= 200 && status < 300;
+        const headers = { status, ...(location ? { location } : {}) };
+        const finish = (body: Buffer = Buffer.alloc(0)) => resolve({ ...headers, body });
+        const limit = success ? options.limit : key && status >= 400 ? 8192 : 0;
+        if (!limit) {
+          finish();
           response.destroy();
           return;
         }
-        if (Number(response.headers['content-length']) > options.limit) {
-          response.destroy(new Error('Provider response exceeds limit'));
+        const exceeded = () => {
+          if (success) response.destroy(new Error('Provider response exceeds limit'));
+          else {
+            finish();
+            response.destroy();
+          }
+        };
+        if (Number(response.headers['content-length']) > limit) {
+          exceeded();
           return;
         }
         const chunks: Buffer[] = [];
         let size = 0;
         response.on('data', (chunk: Buffer) => {
           size += chunk.length;
-          if (size > options.limit) {
-            response.destroy(new Error('Provider response exceeds limit'));
+          if (size > limit) {
+            exceeded();
           } else {
             chunks.push(chunk);
           }
         });
-        response.on('end', () => resolve({ status, body: Buffer.concat(chunks, size) }));
+        response.on('end', () => finish(Buffer.concat(chunks, size)));
       },
     );
     req.on('error', reject);

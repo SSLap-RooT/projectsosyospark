@@ -17,6 +17,7 @@ import {
   editorialAiSettingsUpdateSchema,
   editorialAiTestRequestSchema,
   editorialImportSchema,
+  editorialModelCatalogRequestSchema,
   editorialUpdateSchema,
   type SessionUser,
 } from '@sosyospark/contracts';
@@ -57,6 +58,19 @@ export class EditorialNewsController {
     @Query('cursor', new ParseUUIDPipe({ optional: true })) cursor?: string,
   ) {
     return this.editorial.list(auth.user.id, cursor);
+  }
+
+  @Post('settings/models')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  models(
+    @CurrentAuth() auth: { user: SessionUser },
+    @Body(new ZodValidationPipe(editorialModelCatalogRequestSchema)) input: unknown,
+  ) {
+    return this.editorial.modelCatalog(
+      auth.user.id,
+      editorialModelCatalogRequestSchema.parse(input),
+    );
   }
 
   @Post('settings/test')

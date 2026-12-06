@@ -8,12 +8,13 @@ import {
   type District,
   type EditorialAgent,
   type EditorialAiSettings,
+  type EditorialModelCatalog,
   type Province,
 } from '@sosyospark/contracts';
 import { listDistricts } from '../auth/api';
 import type { Locale } from '../locale';
 import { editorialCategoryNames } from './editorial-copy';
-import { editorialSettingsCopy } from './editorial-settings-panel';
+import { EditorialModelField, editorialSettingsCopy } from './editorial-settings-panel';
 import styles from './news.module.css';
 
 type Request = (path: string, method?: string, body?: unknown) => Promise<unknown>;
@@ -151,12 +152,14 @@ export function EditorialAgentsPanel({
   locale,
   provinces,
   settings,
+  modelCatalog,
   request,
   errorMessage,
 }: {
   locale: Locale;
   provinces: Province[];
   settings: EditorialAiSettings;
+  modelCatalog?: EditorialModelCatalog | undefined;
   request: Request;
   errorMessage: ErrorMessage;
 }) {
@@ -248,6 +251,7 @@ export function EditorialAgentsPanel({
           current={form === 'new' ? null : form}
           locale={locale}
           settings={settings}
+          modelCatalog={modelCatalog}
           provinces={provinces}
           request={request}
           errorMessage={errorMessage}
@@ -394,6 +398,7 @@ function AgentForm({
   current,
   locale,
   settings,
+  modelCatalog,
   provinces,
   request,
   errorMessage,
@@ -403,6 +408,7 @@ function AgentForm({
   current: EditorialAgent | null;
   locale: Locale;
   settings: EditorialAiSettings;
+  modelCatalog: EditorialModelCatalog | undefined;
   provinces: Province[];
   request: Request;
   errorMessage: ErrorMessage;
@@ -544,24 +550,18 @@ function AgentForm({
         </select>
       </label>
       <div className={styles.aiSettingsModels}>
-        <label className={styles.field}>
-          {ai.textModel}
-          <input
-            name="textModel"
-            defaultValue={current?.textModel ?? settings.textModel}
-            maxLength={160}
-            required
-          />
-        </label>
-        <label className={styles.field}>
-          {ai.imageModel}
-          <input
-            name="imageModel"
-            defaultValue={current?.imageModel ?? settings.imageModel}
-            maxLength={160}
-            required
-          />
-        </label>
+        <EditorialModelField
+          locale={locale}
+          name="textModel"
+          value={current?.textModel ?? modelCatalog?.selectedTextModel ?? settings.textModel}
+          options={modelCatalog?.textModels}
+        />
+        <EditorialModelField
+          locale={locale}
+          name="imageModel"
+          value={current?.imageModel ?? modelCatalog?.selectedImageModel ?? settings.imageModel}
+          options={modelCatalog?.imageModels}
+        />
       </div>
       <label className={styles.field}>
         {ai.rules}

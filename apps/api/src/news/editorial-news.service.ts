@@ -5,6 +5,7 @@ import {
   type EditorialAiTestRequest,
   type EditorialArticle,
   type EditorialImport,
+  type EditorialModelCatalogRequest,
   type EditorialText,
   type EditorialUpdate,
 } from '@sosyospark/contracts';
@@ -28,6 +29,7 @@ import {
 } from './editorial-ai.js';
 import { EditorialAgentsService, type EditorialAgentRow } from './editorial-agents.service.js';
 import { editorialDiagnostic, editorialError } from './editorial-error.js';
+import { modelCatalogOptions, readEditorialModels } from './editorial-models.js';
 import {
   EditorialSettingsService,
   type EditorialGeneration,
@@ -108,6 +110,12 @@ export class EditorialNewsService {
     };
   }
 
+  async modelCatalog(actor: string, input: EditorialModelCatalogRequest) {
+    const config = await this.settings.catalogConnection(actor, input);
+    await this.rateLimit.assertUserAction(actor, 'editorial.models', 30, 3600);
+    return modelCatalogOptions(await readEditorialModels(config), config);
+  }
+
   async testConnection(actor: string, input: EditorialAiTestRequest) {
     const config = await this.settings.connectionForTest(actor, input.expectedVersion);
     await this.rateLimit.assertUserAction(actor, 'editorial.test', 6, 3600);
@@ -116,11 +124,11 @@ export class EditorialNewsService {
       try {
         const initial = approvedSource(input.sourceUrl, config.sourceHosts);
         stage = 'text';
-        await preflightEditorialModels(config);
+        const models = await preflightEditorialModels(config);
         stage = 'source';
         const source = await fetchEditorialSource(initial, config.sourceHosts);
         stage = 'text';
-        return await prepareEditorialArticle(config, source);
+        return { ...(await prepareEditorialArticle({ ...config, ...models }, source)), models };
       } catch (cause) {
         const error = editorialDiagnostic(cause, stage);
         if (!error) throw cause;
@@ -132,8 +140,8 @@ export class EditorialNewsService {
     const { article, image } = attempt;
     return editorialAiTestResultSchema.parse({
       ...article,
-      textModel: config.textModel,
-      imageModel: config.imageModel,
+      textModel: attempt.models?.textModel ?? config.textModel,
+      imageModel: attempt.models?.imageModel ?? config.imageModel,
       rulesChecked: config.rules.length,
       imageUrl: `data:image/webp;base64,${image.webp.toString('base64')}`,
     });
@@ -164,7 +172,6 @@ export class EditorialNewsService {
     }
     const config = await this.agents.generation(agent);
     await requireSuperAdmin(this.database, agent.actor_user_id);
-    await preflightEditorialModels(config);
     return this.saveGenerated(
       agent.actor_user_id,
       { provinceId: agent.province_id, category: agent.category, publish: true },
@@ -186,7 +193,8 @@ export class EditorialNewsService {
     this.importing = true;
     let imageKey: string | undefined;
     try {
-      const { article, image } = await prepareEditorialArticle(config, source);
+      const models = await preflightEditorialModels(config);
+      const { article, image } = await prepareEditorialArticle({ ...config, ...models }, source);
       const publicId = randomUUID();
       const slug = `${slugifyLocationName(article.title).slice(0, 125).replace(/-+$/, '') || 'haber'}-${publicId}`;
       imageKey = `editorial-news/${publicId}/${randomUUID()}.webp`;
@@ -242,6 +250,10 @@ export class EditorialNewsService {
         if (preview.agent_id) agent = await this.agents.lookup(preview.agent_id);
         config = agent ? await this.agents.generation(agent) : await this.settings.generation();
         await this.rateLimit.assertUserAction(actor, 'editorial.review', 20, 3600);
+        const models = await preflightEditorialModels(config, {
+          generateImage: !preview.image_storage_key || !preview.image_size_bytes,
+        });
+        config = { ...config, ...models };
         const source = await fetchEditorialSource(
           approvedSource(preview.source_url, config.sourceHosts),
           config.sourceHosts,
