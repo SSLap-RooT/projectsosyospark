@@ -230,7 +230,7 @@ export function PostCard({
         </div>
       ) : null}
       {current.news ? (
-        <div className="post__interest">
+        <div className="post__context post__news-context">
           <span className="ss-tag post__interest-tag">
             {current.news.provinceName} ·{' '}
             {locale === 'tr' ? 'Yerel haber' : locale === 'de' ? 'Lokalnachricht' : 'Local news'}
@@ -383,13 +383,15 @@ export function PostCard({
 
       {editorialSlug ? (
         <>
-          <p className="post__body ss-muted-text">
-            {locale === 'tr'
-              ? 'Yapay zekâ ile üretilen temsili görsel'
-              : locale === 'de'
-                ? 'KI-generierte Illustration'
-                : 'AI-generated illustration'}
-          </p>
+          {current.news?.imageGenerated ? (
+            <p className="post__body ss-muted-text">
+              {locale === 'tr'
+                ? 'Yapay zekâ ile üretilen temsili görsel'
+                : locale === 'de'
+                  ? 'KI-generierte Illustration'
+                  : 'AI-generated illustration'}
+            </p>
+          ) : null}
           {postText}
           <p className="post__body">
             <Link className="ss-link" href={`/haberler/${editorialSlug}`}>

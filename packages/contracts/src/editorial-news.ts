@@ -216,6 +216,7 @@ export const editorialArticleSchema = editorialTextSchema.extend({
   status: z.enum(['draft', 'published', 'withdrawn']),
   version: z.number().int().positive(),
   imageUrl: z.string().nullable().optional(),
+  imageGenerated: z.boolean().optional(),
   publisherUsername: z.string().nullable().optional(),
 });
 
@@ -225,6 +226,7 @@ export const editorialImportSchema = z
     provinceId: uuid,
     category: editorialCategorySchema,
     publish: z.boolean().default(false),
+    manual: z.literal(true).optional(),
   })
   .strict();
 
@@ -233,6 +235,7 @@ export const editorialUpdateSchema = editorialTextSchema
     category: editorialCategorySchema,
     status: editorialArticleSchema.shape.status,
     expectedVersion: editorialArticleSchema.shape.version,
+    manual: z.literal(true).optional(),
   })
   .strict();
 

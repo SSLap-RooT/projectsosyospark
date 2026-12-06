@@ -226,6 +226,41 @@ describe('FeedExperience interactions', () => {
     );
   });
 
+  it('shows the padded news label only for news and captions generated images', async () => {
+    const news = {
+      publicId: post().publicId,
+      provinceName: 'Amasya',
+      isReporter: false,
+      editorialSlug: 'local-article',
+    };
+    vi.mocked(fetchFeed).mockResolvedValue({
+      posts: [
+        post(),
+        post({
+          publicId: '10000000-0000-4000-8000-000000000002',
+          body: 'Source article',
+          news: { ...news, imageGenerated: false },
+        }),
+        post({
+          publicId: '10000000-0000-4000-8000-000000000003',
+          body: 'Illustrated article',
+          news: { ...news, imageGenerated: true },
+        }),
+      ],
+      nextCursor: null,
+    });
+    render(<FeedExperience messages={messages} locale="en" user={user} />);
+    const ordinary = (await screen.findByText('Hello neighbors')).closest('article')!;
+    expect(ordinary.querySelector('.post__news-context')).toBeNull();
+    const sourced = screen.getByText('Source article').closest('article')!;
+    expect(within(sourced).getByText('Amasya · Local news').parentElement).toHaveClass(
+      'post__news-context',
+    );
+    expect(within(sourced).queryByText('AI-generated illustration')).not.toBeInTheDocument();
+    const illustrated = screen.getByText('Illustrated article').closest('article')!;
+    expect(within(illustrated).getByText('AI-generated illustration')).toBeVisible();
+  });
+
   it('creates an event post from the feed card dialog and refreshes authoritative data', async () => {
     const eligibleEvent: EligibleEvent = {
       publicId: '50000000-0000-4000-8000-000000000001',

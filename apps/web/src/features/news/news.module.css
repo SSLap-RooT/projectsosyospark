@@ -6,6 +6,7 @@
 }
 .panel h2,
 .panel h3,
+.panel h4,
 .panel p {
   margin: 0;
   overflow-wrap: anywhere;
@@ -63,6 +64,9 @@
   max-width: 100%;
   height: auto;
   border-radius: var(--ss-radius-md);
+}
+.previewBody {
+  white-space: pre-wrap;
 }
 .field {
   display: grid;

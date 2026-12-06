@@ -385,7 +385,11 @@ describe('province news repository (real PostgreSQL)', () => {
     const [directPost] = await db.sql<{ post_id: string }[]>`
       select post_id from editorial_news where public_id = ${direct.publicId}`;
     expect(await posts.listNewsForPosts([directPost!.post_id])).toMatchObject([
-      { editorialSlug: direct.slug, editorialBody: article.title + '\n\n' + article.body },
+      {
+        editorialSlug: direct.slug,
+        editorialBody: article.title + '\n\n' + article.body,
+        imageGenerated: true,
+      },
     ]);
     expect(await archive.article(direct.slug)).toMatchObject({
       imageGenerated: true,
@@ -394,9 +398,40 @@ describe('province news repository (real PostgreSQL)', () => {
     await settings.update(admin.userId, {
       ...changes,
       enabled: false,
+      imageModel: '',
       expectedVersion: newer.version,
     });
     await fails(editorial.import(admin.userId, attempt), 'EDITORIAL_AI_DISABLED');
+
+    const manualSource = { ...source, url: `https://example.org/${randomUUID()}` };
+    vi.mocked(editorialSource.fetchEditorialSource)
+      .mockResolvedValueOnce(manualSource)
+      .mockResolvedValueOnce(manualSource);
+    const manualDraft = await editorial.import(admin.userId, {
+      ...attempt,
+      sourceUrl: manualSource.url,
+      publish: false,
+      manual: true,
+    });
+    expect(manualDraft).toMatchObject({ status: 'draft', imageGenerated: false });
+    await fails(archive.article(manualDraft.slug), 'PUBLIC_NEWS_NOT_FOUND');
+    const imageWrites = putObject.mock.calls.length;
+    const manual = await editorial.update(admin.userId, manualDraft.publicId, {
+      ...publish,
+      expectedVersion: manualDraft.version,
+      manual: true,
+    });
+    expect(manual).toMatchObject({
+      status: 'published',
+      publisherUsername: profile!.username,
+      imageGenerated: false,
+    });
+    expect(putObject).toHaveBeenCalledTimes(imageWrites);
+    const [manualPost] = await db.sql<{ post_id: string }[]>`
+      select post_id from editorial_news where public_id = ${manual.publicId}`;
+    expect(await posts.listNewsForPosts([manualPost!.post_id])).toMatchObject([
+      { editorialSlug: manual.slug, imageGenerated: false },
+    ]);
   });
 
   it('publishes only fresh articles to assigned regions and exempts selected publishers from the news quota', async () => {

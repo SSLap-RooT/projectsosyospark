@@ -184,17 +184,19 @@ export class PostsRepository {
         isReporter: boolean;
         editorialSlug: string | null;
         editorialBody: string | null;
+        imageGenerated: boolean | null;
       }[]
     >`
       select n.post_id as "postId", n.public_id as "publicId", p.name as "provinceName",
         exists (select 1 from local_reporters r join user_locations ul on ul.user_id = r.user_id and ul.is_active = true
           where r.user_id = n.author_user_id and r.province_id = n.province_id and r.status = 'active'
             and ul.province_id = r.province_id) as "isReporter", null::text as "editorialSlug",
-        null::text as "editorialBody"
+        null::text as "editorialBody", null::boolean as "imageGenerated"
       from local_news n join provinces p on p.id = n.province_id
       where n.post_id in ${this.database.sql([...postIds])}
       union all
-      select n.post_id, n.public_id, p.name, false, n.slug, n.title || chr(10) || chr(10) || n.body
+      select n.post_id, n.public_id, p.name, false, n.slug, n.title || chr(10) || chr(10) || n.body,
+        n.image_storage_key is not null and n.image_generated
       from editorial_news n join provinces p on p.id = n.province_id
       where n.status = 'published' and n.post_id in ${this.database.sql([...postIds])}
     `;
