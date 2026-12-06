@@ -48,9 +48,23 @@ const apiBaseUrl = z
 const newsSourceHost = z
   .string()
   .trim()
-  .toLowerCase()
-  .max(253)
-  .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/);
+  .max(2048)
+  .transform((value) => {
+    if (!/^https?:\/\//i.test(value)) return value;
+    try {
+      const url = new URL(value);
+      return url.username || url.password || url.port ? value : url.hostname;
+    } catch {
+      return value;
+    }
+  })
+  .pipe(
+    z
+      .string()
+      .toLowerCase()
+      .max(253)
+      .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/),
+  );
 const editorialRules = z
   .string()
   .trim()

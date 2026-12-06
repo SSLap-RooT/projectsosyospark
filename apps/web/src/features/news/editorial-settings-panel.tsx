@@ -37,9 +37,15 @@ export const editorialSettingsCopy = {
     modelHint: 'Metin modeli görsel girdi ve yapılandırılmış çıktı desteklemeli.',
     publisher: 'Akışta yayımlayacak kullanıcı adı',
     rules: 'Yayın kuralları',
-    rulesHint: 'Her satıra bir kural yaz. En fazla 20 kural ekleyebilirsin.',
+    rulesHint: 'Her satıra bir kural yaz. En fazla 20 kural ve kural başına 500 karakter.',
     sources: 'İzinli kaynak alan adları',
-    noSources: 'Alan adlarını virgülle veya ayrı satırlara yaz. Örnek: www.example.org',
+    sourceHint:
+      'Alan adlarını veya haber bağlantılarını virgülle ya da ayrı satırlara yaz. Bağlantıdan yalnız alan adı kaydedilir.',
+    sourceInvalid: 'Kaynaklar alanına en fazla 40 geçerli alan adı veya haber bağlantısı gir.',
+    inputInvalid: 'Formdaki alanları kontrol et.',
+    keyInvalid: 'API anahtarını OmniRoute panelinden tam olarak kopyala.',
+    modelInvalid: (label: string) => `${label} alanına sağlayıcıdaki model kimliğini gir.`,
+    rulesInvalid: 'En fazla 20 yayın kuralı gir. Her kural en fazla 500 karakter olabilir.',
     save: 'Ayarları kaydet',
     saved: 'Yapay zekâ ayarları kaydedildi.',
     preview: 'Yapay zekâ ile üretilen temsili görsel',
@@ -78,9 +84,15 @@ export const editorialSettingsCopy = {
     modelHint: 'The text model must support image input and structured output.',
     publisher: 'Username to publish in the feed',
     rules: 'Publishing rules',
-    rulesHint: 'Enter one rule per line, up to 20 rules.',
+    rulesHint: 'Enter one rule per line, up to 20 rules and 500 characters per rule.',
     sources: 'Approved source domains',
-    noSources: 'Separate domains with commas or new lines. Example: www.example.org',
+    sourceHint:
+      'Separate domains or article links with commas or new lines. Links are saved as domains.',
+    sourceInvalid: 'Enter up to 40 valid domains or article links in the sources field.',
+    inputInvalid: 'Check the form fields.',
+    keyInvalid: 'Copy the full API key from the OmniRoute dashboard.',
+    modelInvalid: (label: string) => `Enter the provider’s model ID in the ${label} field.`,
+    rulesInvalid: 'Enter up to 20 publishing rules of 500 characters each.',
     save: 'Save settings',
     saved: 'AI settings saved.',
     preview: 'AI-generated illustration',
@@ -120,9 +132,15 @@ export const editorialSettingsCopy = {
     modelHint: 'Das Textmodell muss Bildeingaben und strukturierte Ausgaben unterstützen.',
     publisher: 'Benutzername für Veröffentlichungen im Feed',
     rules: 'Veröffentlichungsregeln',
-    rulesHint: 'Eine Regel pro Zeile, maximal 20 Regeln.',
+    rulesHint: 'Eine Regel pro Zeile, maximal 20 Regeln mit je 500 Zeichen.',
     sources: 'Freigegebene Quelldomains',
-    noSources: 'Trenne Domains mit Kommas oder Zeilenumbrüchen. Beispiel: www.example.org',
+    sourceHint:
+      'Trenne Domains oder Artikellinks mit Kommas oder Zeilenumbrüchen. Aus Links wird nur die Domain gespeichert.',
+    sourceInvalid: 'Gib im Quellenfeld bis zu 40 gültige Domains oder Artikellinks ein.',
+    inputInvalid: 'Prüfe die Formularfelder.',
+    keyInvalid: 'Kopiere den vollständigen API-Schlüssel aus dem OmniRoute-Dashboard.',
+    modelInvalid: (label: string) => `Gib im Feld ${label} die Modell-ID des Anbieters ein.`,
+    rulesInvalid: 'Gib bis zu 20 Veröffentlichungsregeln mit je höchstens 500 Zeichen ein.',
     save: 'Einstellungen speichern',
     saved: 'KI-Einstellungen gespeichert.',
     preview: 'KI-generierte Illustration',
@@ -273,7 +291,7 @@ export function EditorialSettingsPanel({
             maxLength={10000}
             defaultValue={settings.sourceHosts.join('\n')}
           />
-          <span className={styles.hint}>{t.noSources}</span>
+          <span className={styles.hint}>{t.sourceHint}</span>
         </label>
         <div className="ss-cluster">
           <button type="submit" className="ss-button ss-button--primary" disabled={waiting}>

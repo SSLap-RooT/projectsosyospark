@@ -13,7 +13,7 @@ import {
   type EditorialCategory,
   type Province,
 } from '@sosyospark/contracts';
-import { listProvinces } from '../auth/api';
+import { AuthApiError, listProvinces } from '../auth/api';
 import type { Locale } from '../locale';
 import { editorialAdminCopy, editorialCategoryNames } from './editorial-copy';
 import { EditorialSettingsPanel, editorialSettingsCopy } from './editorial-settings-panel';
@@ -31,7 +31,15 @@ async function request(path: string, method = 'GET', body?: unknown) {
   const data: unknown = await response.json();
   if (!response.ok) {
     const result = apiErrorResponseSchema.safeParse(data);
-    throw new Error(result.success ? result.data.code : 'EDITORIAL_ERROR');
+    if (!result.success) throw new Error('EDITORIAL_ERROR');
+    const { code, message, requestId, fieldErrors } = result.data;
+    throw new AuthApiError({
+      code,
+      message,
+      requestId,
+      status: response.status,
+      ...(fieldErrors ? { fieldErrors } : {}),
+    });
   }
   return data;
 }
@@ -40,7 +48,27 @@ function message(error: unknown, locale: Locale) {
   const t = editorialAdminCopy[locale];
   const ai = editorialSettingsCopy[locale];
   if (!(error instanceof Error)) return t.error;
-  switch (error.message) {
+  if (error instanceof AuthApiError && error.code === 'VALIDATION_FAILED') {
+    const fields = new Set(
+      Object.keys(error.fieldErrors ?? {}).map((field) => field.split('.')[0]),
+    );
+    const hints = {
+      apiBaseUrl: ai.endpointError,
+      apiKey: ai.keyInvalid,
+      textModel: ai.modelInvalid(ai.textModel),
+      imageModel: ai.modelInvalid(ai.imageModel),
+      rules: ai.rulesInvalid,
+      publisherUsername: ai.publisherError,
+      sourceHosts: ai.sourceInvalid,
+    };
+    return (
+      Object.entries(hints)
+        .filter(([field]) => fields.has(field))
+        .map(([, hint]) => hint)
+        .join(' ') || ai.inputInvalid
+    );
+  }
+  switch (error instanceof AuthApiError ? error.code : error.message) {
     case 'EDITORIAL_SOURCE_ALREADY_IMPORTED':
       return t.duplicate;
     case 'EDITORIAL_UPDATE_CONFLICT':

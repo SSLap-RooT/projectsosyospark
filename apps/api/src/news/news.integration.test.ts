@@ -7,7 +7,11 @@ import {
   seedTurkiyeLocations,
   type DatabaseClient,
 } from '@sosyospark/database';
-import { newsItemSchema, type NewsSubmission } from '@sosyospark/contracts';
+import {
+  editorialAiSettingsUpdateSchema,
+  newsItemSchema,
+  type NewsSubmission,
+} from '@sosyospark/contracts';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import type { RateLimitService } from '../auth/rate-limit.service.js';
 import { PostsRepository } from '../posts/posts.repository.js';
@@ -251,13 +255,18 @@ describe('province news repository (real PostgreSQL)', () => {
       rules: 'Resmî kaynağa atıf yap.',
       sourceHosts: ['example.org'],
     };
-    const edited = await settings.update(admin.userId, {
-      ...changes,
-      expectedVersion: previous.version,
-      apiKey: 'sk-or-v1-fixture-only-api-key',
-    });
+    const edited = await settings.update(
+      admin.userId,
+      editorialAiSettingsUpdateSchema.parse({
+        ...changes,
+        sourceHosts: [link, 'https://WWW.example.net/arsiv?bolge=amasya'],
+        expectedVersion: previous.version,
+        apiKey: 'sk-or-v1-fixture-only-api-key',
+      }),
+    );
     expect(edited.hasApiKey).toBe(true);
     expect(edited.apiBaseUrl).toBe('https://gateway.example.org/v1');
+    expect(edited.sourceHosts).toEqual(['example.org', 'www.example.net']);
     expect(JSON.stringify(edited)).not.toContain('sk-or-v1');
     await fails(
       settings.update(admin.userId, {
