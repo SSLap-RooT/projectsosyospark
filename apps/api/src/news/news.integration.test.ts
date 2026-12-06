@@ -463,14 +463,16 @@ describe('province news repository (real PostgreSQL)', () => {
       where id in (${district.id}, ${city.id})`;
     const old = new Date(now - 15_000).toUTCString();
     const recent = new Date(now - 2000).toUTCString();
-    vi.mocked(editorialSource.fetchEditorialDocument).mockImplementation(async (url) => ({
-      url,
-      body: `<rss><channel>
-        <item><link>${url.origin}/eski-haber</link><pubDate>${old}</pubDate></item>
-        <item><link>${url.origin}/yeni-haber</link><pubDate>${recent}</pubDate></item>
-        <item><link>${url.origin}/tarihsiz-haber</link></item>
-      </channel></rss>`,
-    }));
+    vi.mocked(editorialSource.fetchEditorialDocument)
+      .mockClear()
+      .mockImplementation(async (url) => ({
+        url,
+        body: `<rss><channel>
+          <item><link>${url.origin}/eski-haber</link><pubDate>${old}</pubDate></item>
+          <item><link>${url.origin}/yeni-haber</link><pubDate>${recent}</pubDate></item>
+          <item><link>${url.origin}/tarihsiz-haber</link></item>
+        </channel></rss>`,
+      }));
     vi.mocked(editorialSource.fetchEditorialSource)
       .mockClear()
       .mockImplementation(async (url) => ({
@@ -497,6 +499,12 @@ describe('province news repository (real PostgreSQL)', () => {
       });
     await scanner.runNext();
     await scanner.runNext();
+    expect(
+      vi
+        .mocked(editorialSource.fetchEditorialDocument)
+        .mock.calls.map(([url]) => url.href)
+        .sort(),
+    ).toEqual(['https://amasya.example.org/', 'https://izmir.example.net/']);
     expect(vi.mocked(prepareEditorialArticle)).toHaveBeenCalledTimes(2);
     expect(prepareEditorialArticle).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -567,6 +575,24 @@ describe('province news repository (real PostgreSQL)', () => {
     await scanner.runNext();
     await scanner.runNext();
     expect(vi.mocked(prepareEditorialArticle)).toHaveBeenCalledTimes(2);
+    expect(
+      (await agents.list(admin.userId)).agents.every(({ lastResult }) => lastResult === 'waiting'),
+    ).toBe(true);
+
+    await db.sql`update editorial_ai_agents set next_scan_at = now(), activated_at = ${new Date(now - 10_000).toISOString()}
+      where id = ${district.id}`;
+    vi.mocked(editorialSource.fetchEditorialDocument).mockResolvedValueOnce({
+      url: new URL(first.sourceUrl),
+      body: `<rss><channel><item><link>/okunamayan-haber</link><pubDate>${recent}</pubDate></item></channel></rss>`,
+    });
+    vi.mocked(editorialSource.fetchEditorialSource).mockRejectedValueOnce(
+      editorialError('EDITORIAL_SOURCE_NO_ARTICLE'),
+    );
+    await scanner.runNext();
+    expect((await agents.lookup(district.id)).last_result).toBe(
+      'EDITORIAL_AGENT_SOURCE_UNREADABLE',
+    );
+    expect(prepareEditorialArticle).toHaveBeenCalledTimes(2);
   });
 
   it('keeps submissions and media private until scoped review, then reaches all province districts without interests', async () => {
