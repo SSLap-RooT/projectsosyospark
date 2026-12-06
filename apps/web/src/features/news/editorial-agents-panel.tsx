@@ -559,8 +559,8 @@ function AgentForm({
             name="imageModel"
             defaultValue={current?.imageModel ?? settings.imageModel}
             maxLength={160}
-            required
           />
+          <span className={styles.hint}>{ai.imageModelHint}</span>
         </label>
       </div>
       <label className={styles.field}>

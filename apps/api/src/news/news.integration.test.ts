@@ -34,7 +34,7 @@ import { PublicNewsService } from './public-news.service.js';
 vi.mock('./editorial-ai.js', () => ({
   preflightEditorialModels: vi.fn(),
   prepareEditorialArticle: vi.fn(),
-  prepareEditorialIllustration: vi.fn(),
+  prepareEditorialImage: vi.fn(),
   checkEditorialRules: vi.fn(),
 }));
 vi.mock('./editorial-source.js', async (load) => ({
@@ -350,6 +350,7 @@ describe('province news repository (real PostgreSQL)', () => {
       source,
       article,
       webp,
+      true,
     );
     expect(published.publisherUsername).toBe(profile!.username);
     const [post] = await db.sql<
@@ -430,7 +431,7 @@ describe('province news repository (real PostgreSQL)', () => {
       publisherUsername: nameFor(districtPublisher.userId),
       category: 'news' as const,
       textModel: 'amasya-writer',
-      imageModel: 'amasya-image',
+      imageModel: '',
       rules: 'Yeri koru.',
     };
     await fails(
@@ -446,6 +447,7 @@ describe('province news repository (real PostgreSQL)', () => {
       districtId: null,
       publisherUsername: nameFor(otherPublisher.userId),
       textModel: 'izmir-writer',
+      imageModel: 'izmir-image',
     });
     expect(district).toMatchObject({ enabled: false, activatedAt: null });
     const toggles = [district, city].map(({ id, version }) => ({ id, version }));
@@ -499,12 +501,14 @@ describe('province news repository (real PostgreSQL)', () => {
     expect(prepareEditorialArticle).toHaveBeenCalledWith(
       expect.objectContaining({
         textModel: 'amasya-writer',
+        imageModel: '',
         rules: expect.arrayContaining([expect.stringContaining('Amasya'), 'Yeri koru.']),
       }),
       expect.objectContaining({ url: 'https://amasya.example.org/yeni-haber' }),
     );
-    const actual =
-      await db.sql`select n.slug, n.agent_id, n.source_url, p.scope, p.district_id, p.province_id, p.author_user_id
+    const actual = await db.sql<
+      { slug: string; agent_id: string }[]
+    >`select n.slug, n.agent_id, n.source_url, p.scope, p.district_id, p.province_id, p.author_user_id
       from editorial_news n join posts p on n.post_id = p.id where n.agent_id in (${district.id}, ${city.id})`;
     expect(actual).toEqual(
       expect.arrayContaining([
@@ -526,6 +530,17 @@ describe('province news repository (real PostgreSQL)', () => {
         }),
       ]),
     );
+    const districtArticle = actual.find((row) => row.agent_id === district.id);
+    const archive = new PublicNewsService(db, storage);
+    expect(await archive.article(districtArticle!.slug)).toMatchObject({
+      imageGenerated: false,
+      media: [{ type: 'image', url: expect.stringMatching(/^\/api\/v1\/public\/news\//) }],
+    });
+    expect(storage.putObject).toHaveBeenCalledWith({
+      key: expect.stringMatching(/\.webp$/),
+      body: webp,
+      mimeType: 'image/webp',
+    });
     expect(actual).toHaveLength(2);
     expect(
       await new PublicNewsService(db, storage).article(

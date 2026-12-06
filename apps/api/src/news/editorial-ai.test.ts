@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import sharp from 'sharp';
 import {
   checkEditorialRules,
@@ -11,6 +11,7 @@ import {
   assertEditorialEndpointAllowed,
   normalizeEditorialEndpoint,
 } from './editorial-provider.js';
+import * as provider from './editorial-provider.js';
 
 const dateRule = 'Tarihleri koru.';
 const illustrationRule = 'Görselde yazı olmasın.';
@@ -111,6 +112,72 @@ describe('OmniRoute editorial pipeline', () => {
     );
   });
 
+  it('downloads and verifies the source photo without using an image model', async () => {
+    const png = await sharp({
+      create: { width: 64, height: 36, channels: 3, background: '#50b5ff' },
+    })
+      .png()
+      .toBuffer();
+    const download = vi
+      .spyOn(provider, 'downloadEditorialSourceImage')
+      .mockResolvedValueOnce(Buffer.from('unreadable photo'))
+      .mockResolvedValueOnce(png);
+    const imageUrls = ['https://example.org/cover.jpg', 'https://cdn.example.org/market.png'];
+    try {
+      await withGateway(
+        (request, index) => ({
+          output:
+            request.method === 'GET'
+              ? { data: [{ id: settings.textModel }] }
+              : completion(index === 1 ? article : approved),
+        }),
+        async (apiBaseUrl, requests) => {
+          const config = { ...settings, apiBaseUrl, imageModel: '' };
+          await preflightEditorialModels(config);
+          const result = await prepareEditorialArticle(config, { ...source, imageUrls });
+          expect(result.article).toEqual(article);
+          expect(result.image.webp.subarray(8, 12).toString()).toBe('WEBP');
+          expect(download.mock.calls.map(([url]) => url)).toEqual(imageUrls);
+          expect(requests.map(({ path }) => path)).toEqual([
+            '/v1/models',
+            '/v1/chat/completions',
+            '/v1/chat/completions',
+          ]);
+          const draftRequest = JSON.stringify(requests[1]?.body);
+          expect(draftRequest).not.toContain('imageBrief');
+          expect(draftRequest).not.toContain('cover.jpg');
+          expect(requests[2]?.body).toMatchObject({
+            messages: [
+              { content: expect.stringContaining('Görsel haber kaynağından alınmıştır.') },
+              {
+                content: [
+                  expect.anything(),
+                  { image_url: { url: expect.stringMatching(/^data:image\/webp;base64,/) } },
+                ],
+              },
+            ],
+          });
+        },
+      );
+    } finally {
+      download.mockRestore();
+    }
+  });
+
+  it('reports a missing source image without asking the provider to create one', async () => {
+    await withGateway(
+      () => ({ output: draft }),
+      async (apiBaseUrl, requests) => {
+        await expect(
+          prepareEditorialArticle({ ...settings, apiBaseUrl, imageModel: '' }, source),
+        ).rejects.toMatchObject({
+          response: { code: 'EDITORIAL_SOURCE_IMAGE_MISSING', stage: 'image' },
+        });
+        expect(requests).toHaveLength(0);
+      },
+    );
+  });
+
   it.each(['b64_json', 'url'] as const)(
     'routes each selected model and checks the actual %s image and saved rules',
     async (format) => {
@@ -197,7 +264,13 @@ describe('OmniRoute editorial pipeline', () => {
       () => ({ output: completion(review) }),
       async (apiBaseUrl) => {
         await expect(
-          checkEditorialRules({ ...settings, apiBaseUrl }, source, article, Buffer.from('fixture')),
+          checkEditorialRules(
+            { ...settings, apiBaseUrl },
+            source,
+            article,
+            Buffer.from('fixture'),
+            true,
+          ),
         ).rejects.toMatchObject({ response: { code: 'EDITORIAL_RULES_REJECTED' } });
       },
     );

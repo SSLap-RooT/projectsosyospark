@@ -32,6 +32,7 @@ export type EditorialSource = {
   title: string;
   content: string;
   publishedAt?: string;
+  imageUrls?: string[];
 };
 
 export function publicationTime(value: string | undefined) {
@@ -204,7 +205,7 @@ const omitted = new Set([
 
 function structuredArticle(
   value: unknown,
-): { articleBody?: unknown; headline?: unknown; datePublished?: unknown } | null {
+): { articleBody?: unknown; headline?: unknown; datePublished?: unknown; image?: unknown } | null {
   const queue = [value];
   while (queue.length) {
     const entry = queue.pop();
@@ -223,6 +224,29 @@ function structuredArticle(
     }
   }
   return null;
+}
+
+function structuredImageLinks(value: unknown) {
+  const entries = Array.isArray(value) ? value : [value];
+  return entries.slice(0, 8).flatMap((entry: unknown): string[] => {
+    if (typeof entry === 'string') return [entry];
+    if (!entry || typeof entry !== 'object') return [];
+    const { contentUrl, url } = entry as Record<string, unknown>;
+    return [contentUrl, url].filter((link): link is string => typeof link === 'string');
+  });
+}
+
+function articleImageUrls(values: string[], page: URL) {
+  const urls = new Set<string>();
+  for (const value of values) {
+    if (!value || value.length > 2048) continue;
+    const url = URL.canParse(value, page) ? new URL(value, page) : null;
+    if (!url || url.protocol !== 'https:' || url.username || url.password || url.port) continue;
+    url.hash = '';
+    if (url.href.length <= 2048) urls.add(url.href);
+    if (urls.size === 4) break;
+  }
+  return [...urls];
 }
 
 export function parseEditorialSource(html: string, url: URL): EditorialSource {
@@ -254,6 +278,7 @@ export function parseEditorialSource(html: string, url: URL): EditorialSource {
   }
   const articleNode = tags.find((node) => node.tagName === 'article');
   const main = articleNode ?? tags.find((node) => node.tagName === 'main');
+  const articleElements = main ? elements(main, omitted) : [];
   const headline = tags.find((node) => node.tagName === 'h1');
   const title = tidy(
     typeof structured?.headline === 'string'
@@ -263,13 +288,11 @@ export function parseEditorialSource(html: string, url: URL): EditorialSource {
   const content =
     typeof structured?.articleBody === 'string'
       ? tidy(structured.articleBody)
-      : main
-        ? elements(main, omitted)
-            .filter((node) => node.tagName === 'p')
-            .map(plain)
-            .filter(Boolean)
-            .join('\n\n')
-        : '';
+      : articleElements
+          .filter((node) => node.tagName === 'p')
+          .map(plain)
+          .filter(Boolean)
+          .join('\n\n');
   if (title.length < 5 || content.length < 100) throw sourceError('EDITORIAL_SOURCE_NO_ARTICLE');
   const publishedTimeTag =
     articleNode &&
@@ -290,12 +313,32 @@ export function parseEditorialSource(html: string, url: URL): EditorialSource {
       return time === undefined ? [] : [time];
     })
     .sort((a, b) => a - b)[0];
+  const imageUrls = articleImageUrls(
+    [
+      ...structuredImageLinks(structured?.image),
+      ...[
+        'og:image:secure_url',
+        'og:image',
+        'og:image:url',
+        'twitter:image',
+        'twitter:image:src',
+      ].map(metaText),
+      ...articleElements
+        .filter((node) => node.tagName === 'img')
+        .slice(0, 8)
+        .flatMap((node) =>
+          ['data-src', 'data-original', 'src'].map((name) => attr(node, name).trim()),
+        ),
+    ],
+    url,
+  );
   return {
     url: url.href,
     name: (metaText('og:site_name') || url.hostname).slice(0, 160),
     title: title.slice(0, 250),
     content: content.slice(0, 24_000),
     ...(publishedAt === undefined ? {} : { publishedAt: new Date(publishedAt).toISOString() }),
+    ...(imageUrls.length ? { imageUrls } : {}),
   };
 }
 

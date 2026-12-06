@@ -24,7 +24,7 @@ import {
   checkEditorialRules,
   preflightEditorialModels,
   prepareEditorialArticle,
-  prepareEditorialIllustration,
+  prepareEditorialImage,
 } from './editorial-ai.js';
 import { EditorialAgentsService, type EditorialAgentRow } from './editorial-agents.service.js';
 import { editorialDiagnostic, editorialError } from './editorial-error.js';
@@ -48,6 +48,7 @@ type Draft = {
   source_url: string;
   status: EditorialArticle['status'];
   image_storage_key: string | null;
+  image_generated: boolean;
   image_width: number | null;
   image_height: number | null;
   image_size_bytes: number | null;
@@ -199,10 +200,10 @@ export class EditorialNewsService {
         const [created] = await sql<Draft[]>`
           insert into editorial_news
             (public_id, slug, province_id, source_url, source_name, category, title, summary, body,
-             image_storage_key, image_width, image_height, image_size_bytes, ai_settings_version,
+             image_storage_key, image_generated, image_width, image_height, image_size_bytes, ai_settings_version,
              status, published_at, created_by_user_id, updated_by_user_id, district_id, agent_id, source_published_at)
           values (${publicId}, ${slug}, ${input.provinceId}, ${source.url}, ${source.name}, ${input.category},
-            ${article.title}, ${article.summary}, ${article.body}, ${key}, ${image.width}, ${image.height},
+            ${article.title}, ${article.summary}, ${article.body}, ${key}, ${Boolean(config.imageModel)}, ${image.width}, ${image.height},
             ${image.webp.length}, ${config.version}, ${input.publish ? 'published' : 'draft'},
             case when ${input.publish} then now() else null end, ${actor}, ${actor}, ${automatic?.row.district_id ?? null},
             ${automatic?.row.id ?? null}, ${automatic?.publishedAt.toISOString() ?? null})
@@ -235,7 +236,7 @@ export class EditorialNewsService {
       throw editorialError('EDITORIAL_UPDATE_CONFLICT', 409);
     let config: EditorialGeneration | undefined;
     let agent: EditorialAgentRow | undefined;
-    let illustration: OptimizedPlatformImage | undefined;
+    let image: OptimizedPlatformImage | undefined;
     let imageKey: string | undefined;
     try {
       if (input.status === 'published') {
@@ -260,13 +261,19 @@ export class EditorialNewsService {
           }
           if (bytes !== preview.image_size_bytes)
             throw editorialError('EDITORIAL_IMAGE_UNAVAILABLE', 502);
-          await checkEditorialRules(config, source, article, Buffer.concat(chunks, bytes));
+          await checkEditorialRules(
+            config,
+            source,
+            article,
+            Buffer.concat(chunks, bytes),
+            preview.image_generated,
+          );
         } else {
-          illustration = await prepareEditorialIllustration(config, source, article);
+          image = await prepareEditorialImage(config, source, article);
           imageKey = `editorial-news/${publicId}/${randomUUID()}.webp`;
           await this.storage.putObject({
             key: imageKey,
-            body: illustration.webp,
+            body: image.webp,
             mimeType: 'image/webp',
           });
         }
@@ -285,13 +292,13 @@ export class EditorialNewsService {
         if (config)
           await this.publish(
             sql,
-            imageKey && illustration
+            imageKey && image
               ? {
                   ...current,
                   image_storage_key: imageKey,
-                  image_width: illustration.width,
-                  image_height: illustration.height,
-                  image_size_bytes: illustration.webp.length,
+                  image_width: image.width,
+                  image_height: image.height,
+                  image_size_bytes: image.webp.length,
                 }
               : current,
             config,
@@ -305,9 +312,10 @@ export class EditorialNewsService {
         category = ${input.category}, status = ${input.status}, updated_at = now(), updated_by_user_id = ${actor},
         version = version + 1, ai_settings_version = coalesce(${config?.version ?? null}::integer, ai_settings_version),
         image_storage_key = coalesce(${imageKey ?? null}::text, image_storage_key),
-        image_width = coalesce(${illustration?.width ?? null}::integer, image_width),
-        image_height = coalesce(${illustration?.height ?? null}::integer, image_height),
-        image_size_bytes = coalesce(${illustration?.webp.length ?? null}::integer, image_size_bytes),
+        image_generated = coalesce(${image ? Boolean(config?.imageModel) : null}::boolean, image_generated),
+        image_width = coalesce(${image?.width ?? null}::integer, image_width),
+        image_height = coalesce(${image?.height ?? null}::integer, image_height),
+        image_size_bytes = coalesce(${image?.webp.length ?? null}::integer, image_size_bytes),
         published_at = case when ${input.status} = 'published' then coalesce(published_at, now()) else published_at end
         where id = ${current.id}`;
         await this.record(

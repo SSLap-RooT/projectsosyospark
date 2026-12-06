@@ -82,6 +82,10 @@ function message(error: unknown, locale: Locale) {
       return t.notAllowed;
     case 'EDITORIAL_SOURCE_NO_ARTICLE':
       return t.noArticle;
+    case 'EDITORIAL_SOURCE_IMAGE_MISSING':
+      return ai.sourceImageMissing;
+    case 'EDITORIAL_SOURCE_IMAGE_UNAVAILABLE':
+      return ai.sourceImageUnavailable;
     case 'EDITORIAL_IMPORT_BUSY':
     case 'EDITORIAL_PROVIDER_BUSY':
       return ai.providerBusy;

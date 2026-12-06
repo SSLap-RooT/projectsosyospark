@@ -27,12 +27,12 @@ export const editorialSettingsCopy = {
     testTitle: 'Kaydedilen ayarları test et',
     testSource: 'Denenecek haber bağlantısı',
     testHint:
-      'Kayıtlı metin ve görsel modelleri bu bağlantıyla denenir. Test bir görsel üretir ve API bakiyesini kullanabilir. Önizleme yayımlanmaz.',
+      'Bir haber bağlantısıyla metin, görsel ve yayın kuralları denenir. Test API bakiyesini kullanabilir. Önizleme yayımlanmaz.',
     testWaiting: 'Metin, görsel ve kurallar denetleniyor…',
     testStages: {
       source: 'Haber kaynağı',
       text: 'Metin modeli',
-      image: 'Görsel modeli',
+      image: 'Haber görseli',
       review: 'Yayın denetimi',
     },
     testPassed: (count: number) => `Metin ve görsel hazırlandı. ${count} kural doğrulandı.`,
@@ -40,6 +40,7 @@ export const editorialSettingsCopy = {
     clear: 'Kayıtlı anahtarı kaldır',
     textModel: 'Metin ve denetim modeli',
     imageModel: 'Görsel modeli',
+    imageModelHint: 'Boş bırakırsan haberin görseli kaynaktan alınır ve SosyoSpark’a yüklenir.',
     modelHint: 'Metin modeli görsel girdi ve yapılandırılmış çıktı desteklemeli.',
     publisher: 'Akışta yayımlayacak kullanıcı adı',
     rules: 'Yayın kuralları',
@@ -56,6 +57,9 @@ export const editorialSettingsCopy = {
     save: 'Ayarları kaydet',
     saved: 'Yapay zekâ ayarları kaydedildi.',
     preview: 'Yapay zekâ ile üretilen temsili görsel',
+    sourceImage: 'Haber kaynağından alınan görsel',
+    sourceImageMissing: 'Haber bağlantısında bir kaynak görseli bulunamadı.',
+    sourceImageUnavailable: 'Haberin kaynak görseli indirilemedi veya işlenemedi.',
     rejected: 'Haber veya görsel kaynak doğrulamasından ya da yayın kurallarından geçmedi.',
     keyError: 'API anahtarı kabul edilmedi. Anahtarı ve API adresini kontrol et.',
     modelUnlisted: 'Seçilen model bu API anahtarının erişebildiği modeller arasında bulunamadı.',
@@ -84,19 +88,20 @@ export const editorialSettingsCopy = {
     testTitle: 'Test saved settings',
     testSource: 'Article URL to test',
     testHint:
-      'This runs the saved text and image models against one source. It generates an illustration and may use API credits. The preview stays unpublished.',
+      'Checks the text, image and publishing rules against one source. The test may use API credits. The preview stays unpublished.',
     testWaiting: 'Checking the text, image and rules…',
     testStages: {
       source: 'Article source',
       text: 'Text model',
-      image: 'Image model',
+      image: 'Article image',
       review: 'Publication review',
     },
-    testPassed: (count: number) => `Text and image generated. ${count} rules verified.`,
+    testPassed: (count: number) => `Text and image ready. ${count} rules verified.`,
     keySaved: 'A key is saved. Enter a new key to replace it.',
     clear: 'Remove the saved key',
     textModel: 'Writing and review model',
     imageModel: 'Image model',
+    imageModelHint: 'Leave blank to copy the article’s original image to SosyoSpark.',
     modelHint: 'The text model must support image input and structured output.',
     publisher: 'Username to publish in the feed',
     rules: 'Publishing rules',
@@ -113,6 +118,9 @@ export const editorialSettingsCopy = {
     save: 'Save settings',
     saved: 'AI settings saved.',
     preview: 'AI-generated illustration',
+    sourceImage: 'Image from the article source',
+    sourceImageMissing: 'The article link did not provide a source image.',
+    sourceImageUnavailable: 'The source image could not be downloaded or processed.',
     rejected: 'The article or illustration failed source verification or the publishing rules.',
     keyError: 'The provider rejected the API key. Check the key and API address.',
     modelUnlisted: 'The selected model is unavailable to this API key.',
@@ -142,19 +150,21 @@ export const editorialSettingsCopy = {
     testTitle: 'Gespeicherte Einstellungen testen',
     testSource: 'Artikeladresse für den Test',
     testHint:
-      'Text- und Bildmodell werden mit dieser Quelle getestet. Ein Bild wird erzeugt und kann Guthaben verbrauchen. Die Vorschau wird nicht veröffentlicht.',
+      'Text, Bild und Veröffentlichungsregeln werden mit dieser Quelle getestet. Der Test kann Guthaben verbrauchen. Die Vorschau wird nicht veröffentlicht.',
     testWaiting: 'Text, Bild und Regeln werden geprüft…',
     testStages: {
       source: 'Artikelquelle',
       text: 'Textmodell',
-      image: 'Bildmodell',
+      image: 'Artikelbild',
       review: 'Veröffentlichungsprüfung',
     },
-    testPassed: (count: number) => `Text und Bild erstellt. ${count} Regeln geprüft.`,
+    testPassed: (count: number) => `Text und Bild sind bereit. ${count} Regeln geprüft.`,
     keySaved: 'Ein Schlüssel ist gespeichert. Gib zum Ersetzen einen neuen Schlüssel ein.',
     clear: 'Gespeicherten Schlüssel entfernen',
     textModel: 'Schreib- und Prüfmodell',
     imageModel: 'Bildmodell',
+    imageModelHint:
+      'Lass das Feld leer, um das Originalbild des Artikels in SosyoSpark zu speichern.',
     modelHint: 'Das Textmodell muss Bildeingaben und strukturierte Ausgaben unterstützen.',
     publisher: 'Benutzername für Veröffentlichungen im Feed',
     rules: 'Veröffentlichungsregeln',
@@ -171,6 +181,9 @@ export const editorialSettingsCopy = {
     save: 'Einstellungen speichern',
     saved: 'KI-Einstellungen gespeichert.',
     preview: 'KI-generierte Illustration',
+    sourceImage: 'Bild aus der Nachrichtenquelle',
+    sourceImageMissing: 'Der Artikel enthält kein Bild aus der Quelle.',
+    sourceImageUnavailable: 'Das Bild aus der Quelle konnte nicht geladen oder verarbeitet werden.',
     rejected:
       'Der Artikel oder die Illustration hat die Quellenprüfung oder die Veröffentlichungsregeln nicht erfüllt.',
     keyError: 'Der Anbieter hat den API-Schlüssel abgelehnt. Prüfe Schlüssel und API-Adresse.',
@@ -295,7 +308,8 @@ export function EditorialSettingsPanel({
           </label>
           <label className={styles.field}>
             {t.imageModel}
-            <input required name="imageModel" maxLength={160} defaultValue={settings.imageModel} />
+            <input name="imageModel" maxLength={160} defaultValue={settings.imageModel} />
+            <span className={styles.hint}>{t.imageModelHint}</span>
           </label>
         </div>
         <p className={styles.hint}>{t.modelHint}</p>
@@ -424,10 +438,15 @@ function EditorialConnectionTest({
           <p className={styles.hint}>
             {t.textModel} · {result.textModel}
             <br />
-            {t.imageModel} · {result.imageModel}
+            {result.imageModel ? `${t.imageModel} · ${result.imageModel}` : t.sourceImage}
           </p>
           <figure className={styles.aiPreview}>
-            <img src={result.imageUrl} alt={t.preview} width={640} height={360} />
+            <img
+              src={result.imageUrl}
+              alt={result.imageModel ? t.preview : t.sourceImage}
+              width={640}
+              height={360}
+            />
           </figure>
           <h3>{result.title}</h3>
           <p>{result.summary}</p>

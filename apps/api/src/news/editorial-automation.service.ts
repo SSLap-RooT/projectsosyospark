@@ -116,6 +116,7 @@ export class EditorialAutomationService implements OnModuleInit, OnModuleDestroy
         and source_url = any(${sql.array(urls)}::text[])`;
     const known = new Set(seen.map(({ source_url }) => source_url));
     let rejected = false;
+    let sourceImageError: string | undefined;
     for (const candidate of eligible.filter(({ url }) => !known.has(url.href)).slice(0, 8)) {
       if (this.stopped) return 'waiting';
       const [current] = await sql`select 1 from editorial_ai_agents
@@ -145,7 +146,13 @@ export class EditorialAutomationService implements OnModuleInit, OnModuleDestroy
         const code = editorialDiagnostic(error, 'source')?.code;
         if (!code) throw error;
         if (code === 'EDITORIAL_SOURCE_UNAVAILABLE') continue;
-        if (
+        if (code === 'EDITORIAL_SOURCE_IMAGE_UNAVAILABLE') {
+          sourceImageError = code;
+          continue;
+        }
+        if (code === 'EDITORIAL_SOURCE_IMAGE_MISSING') {
+          sourceImageError ??= code;
+        } else if (
           ![
             'EDITORIAL_RULES_REJECTED',
             'EDITORIAL_SOURCE_ALREADY_IMPORTED',
@@ -154,14 +161,16 @@ export class EditorialAutomationService implements OnModuleInit, OnModuleDestroy
             'EDITORIAL_SOURCE_TOO_LARGE',
             'EDITORIAL_SOURCE_ADDRESS_NOT_ALLOWED',
           ].includes(code)
-        )
+        ) {
           return code;
-        rejected = true;
+        } else {
+          rejected = true;
+        }
       }
       await sql`insert into editorial_ai_agent_skips (agent_id, agent_version, source_url)
         select id, version, ${candidate.url.href} from editorial_ai_agents
         where id = ${agent.id} and version = ${agent.version} on conflict do nothing`;
     }
-    return rejected ? 'review_rejected' : 'waiting';
+    return sourceImageError ?? (rejected ? 'review_rejected' : 'waiting');
   }
 }
