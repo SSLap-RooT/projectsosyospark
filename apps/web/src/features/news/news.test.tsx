@@ -7,6 +7,7 @@ import type * as FeedApi from '../feed/feed-api';
 import { ShareKindPicker } from '../feed/share-kind-picker';
 import { NewsComposer } from './news-composer';
 import { NewsAdminPage } from './news-admin-page';
+import { EditorialAdmin } from './editorial-admin';
 import { EditorialSettingsPanel } from './editorial-settings-panel';
 import {
   decideNews,
@@ -163,6 +164,57 @@ describe('local news UI', () => {
     expect(run).toHaveBeenCalledWith({ sourceUrl, expectedVersion: settings.version });
     expect(save).not.toHaveBeenCalled();
   });
+
+  it('explains nested source validation failures returned by the settings API', async () => {
+    const settings = {
+      enabled: false,
+      hasApiKey: false,
+      apiBaseUrl: 'https://gateway.example.org/v1',
+      textModel: 'news-writer',
+      imageModel: 'news-art',
+      rules: '',
+      publisherUsername: null,
+      sourceHosts: [],
+      version: 1,
+    };
+    const fetch = vi.fn(async (input: string, init?: RequestInit) => {
+      if (init?.method === 'PATCH') {
+        return Response.json(
+          {
+            code: 'VALIDATION_FAILED',
+            message: 'Validation failed',
+            requestId: id,
+            fieldErrors: {
+              'sourceHosts.0': ['INVALID_STRING'],
+              'sourceHosts.1': ['INVALID_STRING'],
+            },
+          },
+          { status: 400 },
+        );
+      }
+      if (input.endsWith('/settings')) return Response.json(settings);
+      if (input.endsWith('/locations/provinces')) return Response.json({ provinces: [] });
+      return Response.json({ configured: false, items: [], nextCursor: null });
+    });
+    vi.stubGlobal('fetch', fetch);
+    try {
+      render(<EditorialAdmin locale="tr" />);
+      fireEvent.change(await screen.findByLabelText(/İzinli kaynak alan adları/), {
+        target: { value: 'geçersiz kaynak\nbaşka bir geçersiz kaynak' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Ayarları kaydet' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Kaynaklar alanına en fazla 40 geçerli alan adı veya haber bağlantısı gir.',
+      );
+      expect(fetch).toHaveBeenCalledWith(
+        '/api/v1/admin/editorial-news/settings',
+        expect.objectContaining({ method: 'PATCH' }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('offers news, event and free choices in the approved compact order', () => {
     const select = vi.fn();
     render(<ShareKindPicker locale="tr" quota="3/3" onSelect={select} />);
