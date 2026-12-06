@@ -240,8 +240,13 @@ function articleImageUrls(values: string[], page: URL) {
   const urls = new Set<string>();
   for (const value of values) {
     if (!value || value.length > 2048) continue;
-    const url = URL.canParse(value, page) ? new URL(value, page) : null;
-    if (!url || url.protocol !== 'https:' || url.username || url.password || url.port) continue;
+    let url: URL;
+    try {
+      url = new URL(value, page);
+    } catch {
+      continue;
+    }
+    if (url.protocol !== 'https:' || url.username || url.password || url.port) continue;
     url.hash = '';
     if (url.href.length <= 2048) urls.add(url.href);
     if (urls.size === 4) break;
