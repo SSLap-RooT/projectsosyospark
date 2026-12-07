@@ -1,11 +1,16 @@
-import { NewsArchiveRoute, type NewsSearchParams } from '../../features/news/news-archive-route';
-import { publicNewsCopy } from '../../features/news/public-news';
+import {
+  NewsArchiveRoute,
+  newsArchiveMetadata,
+  type NewsSearchParams,
+} from '../../features/news/news-archive-route';
 
-export const metadata = {
-  title: publicNewsCopy.tr.title,
-  description: publicNewsCopy.tr.description,
-  alternates: { canonical: '/haberler' },
-};
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<NewsSearchParams>;
+}) {
+  return newsArchiveMetadata('tr', await searchParams);
+}
 
 export default async function Page({ searchParams }: { searchParams: Promise<NewsSearchParams> }) {
   return <NewsArchiveRoute locale="tr" params={await searchParams} />;

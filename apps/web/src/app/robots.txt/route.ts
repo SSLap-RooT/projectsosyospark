@@ -20,6 +20,7 @@ export async function GET() {
       `Allow: /kampanyalar/`,
       `Allow: /kullanici/`,
       `Allow: /gonderi/`,
+      `Allow: /haberler`,
       `Allow: /hakkimizda`,
       `Allow: /yardim`,
       `Allow: /gizlilik`,
@@ -69,6 +70,8 @@ export async function GET() {
       `Disallow: /nobetci-eczaneler/veri`,
       ``,
       `Sitemap: ${site}/sitemap.xml`,
+      `Sitemap: ${site}/news-archive-sitemap.xml`,
+      `Sitemap: ${site}/news-sitemap.xml`,
       ``,
     ].join('\n'),
     {

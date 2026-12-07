@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import Link from 'next/link';
+import { notFound, permanentRedirect } from 'next/navigation';
 import { formatDateTime } from '../../../components/format';
 import { PageHeader, Panel, PanelBody } from '../../../components/ui';
 import { editorialCategoryNames } from '../../../features/news/editorial-copy';
@@ -9,14 +10,19 @@ import { loadNewsArticle } from '../../../features/news/public-news-fetch';
 import styles from '../../../features/news/public-news.module.css';
 import { siteOrigin } from '../../../features/public/site-origin';
 import { JsonLd } from '../../../features/seo/json-ld';
+import { publicUserPath } from '../../../features/auth/routes';
 
 type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const article = await loadNewsArticle((await params).slug);
   if (!article) return { robots: { index: false, follow: false } };
-  const url = `${await siteOrigin()}/haberler/${article.slug}`;
-  const description = article.summary || article.title;
+  const origin = await siteOrigin();
+  const url = `${origin}/haberler/${article.slug}`;
+  const description = article.summary.replace(/\s+/g, ' ').trim().slice(0, 160) || article.title;
+  const authorPath = article.publisherUsername
+    ? publicUserPath('tr', article.publisherUsername)
+    : null;
   return {
     title: article.title,
     description,
@@ -30,18 +36,30 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       locale: 'tr_TR',
       publishedTime: article.publishedAt,
       modifiedTime: article.updatedAt,
+      ...(authorPath ? { authors: [`${origin}${authorPath}`] } : {}),
+      ...(article.imageUrl ? { images: [article.imageUrl] } : {}),
+    },
+    twitter: {
+      card: article.imageUrl ? 'summary_large_image' : 'summary',
+      title: article.title,
+      description,
       ...(article.imageUrl ? { images: [article.imageUrl] } : {}),
     },
   };
 }
 
 export default async function Page({ params }: Props) {
-  const article = await loadNewsArticle((await params).slug);
+  const { slug } = await params;
+  const article = await loadNewsArticle(slug);
   if (!article) notFound();
+  if (article.slug !== slug) permanentRedirect(`/haberler/${article.slug}`);
   const t = publicNewsCopy.tr;
   const category = editorialCategoryNames.tr[article.category];
   const origin = await siteOrigin();
   const url = `${origin}/haberler/${article.slug}`;
+  const author = article.publisherUsername
+    ? { username: article.publisherUsername, path: publicUserPath('tr', article.publisherUsername) }
+    : null;
   return (
     <NewsFrame locale="tr">
       <JsonLd
@@ -56,7 +74,14 @@ export default async function Page({ params }: Props) {
           dateModified: article.updatedAt,
           inLanguage: 'tr',
           mainEntityOfPage: url,
-          author: { '@type': 'Organization', name: 'SosyoSpark', url: origin },
+          author: author
+            ? {
+                '@type': 'Person',
+                '@id': `${origin}${author.path}#person`,
+                name: author.username,
+                url: `${origin}${author.path}`,
+              }
+            : { '@type': 'Organization', name: 'SosyoSpark', url: origin },
           publisher: { '@type': 'Organization', name: 'SosyoSpark', url: origin },
           ...(article.sourceUrl ? { citation: article.sourceUrl } : {}),
           ...(article.imageUrl ? { image: [`${origin}${article.imageUrl}`] } : {}),
@@ -101,7 +126,16 @@ export default async function Page({ params }: Props) {
                     article.sourceName
                   )}
                 </p>
-                {article.publisherUsername ? <p>@{article.publisherUsername}</p> : null}
+                <p>
+                  {t.byline}{' '}
+                  {author ? (
+                    <Link className="ss-link" href={author.path}>
+                      @{author.username}
+                    </Link>
+                  ) : (
+                    'SosyoSpark'
+                  )}
+                </p>
               </div>
               {article.media.map((media) =>
                 media.type === 'image' ? (

@@ -1,5 +1,9 @@
 import { HttpException, Inject, Injectable } from '@nestjs/common';
-import type { PublicNewsCard, PublicNewsQuery } from '@sosyospark/contracts';
+import {
+  publicNewsSitemapPageSize,
+  type PublicNewsCard,
+  type PublicNewsQuery,
+} from '@sosyospark/contracts';
 import type { DatabaseClient } from '@sosyospark/database';
 import { ObjectStorageService } from '../posts/object-storage.service.js';
 import { DATABASE_CLIENT } from '../tokens.js';
@@ -8,6 +12,7 @@ type HeadlineRow = Omit<PublicNewsCard, 'publishedAt' | 'updatedAt' | 'imageUrl'
   body: string;
   coverId: string | null;
   editorialImageId: string | null;
+  publicId: string;
   postId: string | null;
   publishedAt: Date | string;
   updatedAt: Date | string;
@@ -18,13 +23,13 @@ function mediaUrl(slug: string, id: string) {
 }
 
 function headline(row: HeadlineRow): PublicNewsCard {
-  const { coverId, editorialImageId, postId: _postId, body: _body, ...card } = row;
+  const { coverId, editorialImageId, publicId, postId: _postId, body: _body, ...card } = row;
   return {
     ...card,
     imageUrl: editorialImageId
       ? mediaUrl(editorialImageId, editorialImageId)
       : coverId
-        ? mediaUrl(row.slug, coverId)
+        ? mediaUrl(publicId, coverId)
         : null,
     imageGenerated: Boolean(editorialImageId && row.imageGenerated),
     publishedAt: new Date(row.publishedAt).toISOString(),
@@ -39,62 +44,39 @@ export class PublicNewsService {
     @Inject(ObjectStorageService) private readonly storage: ObjectStorageService,
   ) {}
 
-  private get publicCommunity() {
-    return this.database.sql`
-      from local_news n
-      join local_news_revisions r on r.news_id = n.id and r.revision = n.published_revision
-      join local_news_revisions latest on latest.news_id = n.id and latest.revision = n.current_revision
-      join posts post on post.id = n.post_id
-      join users author on author.id = n.author_user_id and author.status = 'active'
-      join provinces p on p.id = n.province_id
-      join districts d on d.id = n.district_id
-      where r.public_archive and latest.public_archive and n.status <> 'removed'
-        and post.status = 'published'`;
-  }
-
   private async headlines(query: PublicNewsQuery, slug?: string) {
     const sql = this.database.sql;
-    const region = query.province ? sql`and p.slug = ${query.province}` : sql``;
     const timestamp = query.before ?? null;
     const after = query.beforeSlug ?? null;
+    const legacyId = slug && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(slug) ? slug : null;
     return sql<HeadlineRow[]>`
       select chosen.*, picture.id as "coverId"
       from (
-        select * from (
-          select e.slug, e.title, e.summary, e.body, e.category, p.slug as "provinceSlug",
-            p.name as "provinceName", d.name as "districtName", e.source_name as "sourceName",
-            e.source_url as "sourceUrl", date_trunc('milliseconds', e.published_at) as "publishedAt",
-            e.updated_at as "updatedAt", null::uuid as "postId",
-            case when e.image_storage_key is not null then e.public_id end as "editorialImageId",
-            e.image_generated as "imageGenerated",
-            publisher.username as "publisherUsername"
-          from editorial_news e join provinces p on p.id = e.province_id
-          left join districts d on d.id = e.district_id
-          left join posts editorial_post on editorial_post.id = e.post_id
-          left join user_profiles publisher on publisher.user_id = editorial_post.author_user_id
-          where e.status = 'published' and e.published_at is not null
-            and (e.post_id is null or editorial_post.status = 'published')
-            ${region}
-            ${query.category ? sql`and e.category = ${query.category}` : sql``}
-            ${slug ? sql`and e.slug = ${slug}` : sql``}
-          union all
-          select n.public_id::text, r.title, left(r.body, 240), r.body, r.category,
-            p.slug, p.name, d.name, 'SosyoSpark', null,
-            date_trunc('milliseconds', coalesce(post.published_at, n.created_at)),
-            coalesce(post.edited_at, post.published_at, n.created_at), post.id, null::uuid, false, null::text
-          ${this.publicCommunity}
-            ${region}
-            ${query.category ? sql`and r.category = ${query.category}` : sql``}
-            ${
-              slug && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(slug)
-                ? sql`and n.public_id = ${slug}::uuid`
-                : slug
-                  ? sql`and false`
-                  : sql``
-            }
-        ) entries
-        where (${timestamp}::timestamptz is null or ("publishedAt", slug) < (${timestamp}::timestamptz, ${after}::text))
-        order by "publishedAt" desc, slug desc limit ${query.limit + 1}
+        select publication.slug, publication.public_id as "publicId",
+          coalesce(e.title, r.title) as title, coalesce(e.summary, left(r.body, 160)) as summary,
+          coalesce(e.body, r.body) as body, coalesce(e.category, r.category) as category,
+          p.slug as "provinceSlug", p.name as "provinceName", d.name as "districtName",
+          coalesce(e.source_name, 'SosyoSpark') as "sourceName", e.source_url as "sourceUrl",
+          publication.published_at as "publishedAt", publication.updated_at as "updatedAt",
+          case when publication.origin = 'community' then publication.post_id end as "postId",
+          case when e.image_storage_key is not null then e.public_id end as "editorialImageId",
+          coalesce(e.image_generated, false) as "imageGenerated",
+          publisher.username as "publisherUsername"
+        from public_news_publications publication
+        left join editorial_news e on publication.origin = 'editorial' and e.public_id = publication.public_id
+        left join local_news n on publication.origin = 'community' and n.public_id = publication.public_id
+        left join local_news_revisions r on r.news_id = n.id and r.revision = n.published_revision
+        join provinces p on p.id = publication.province_id
+        left join districts d on d.id = coalesce(e.district_id, n.district_id)
+        left join users publisher_account on publisher_account.id = publication.publisher_user_id
+          and publisher_account.status = 'active' and publisher_account.account_kind = 'member'
+        left join user_profiles publisher on publisher.user_id = publisher_account.id
+        where (${timestamp}::timestamptz is null or (publication.published_at, publication.slug) < (${timestamp}::timestamptz, ${after}::text))
+        ${query.province ? sql`and p.slug = ${query.province}` : sql``}
+        ${query.category ? sql`and coalesce(e.category, r.category) = ${query.category}` : sql``}
+        ${query.publisher ? sql`and publisher.username = ${query.publisher}` : sql``}
+        ${slug ? sql`and (publication.slug = ${slug} or (publication.origin = 'community' and publication.public_id = ${legacyId}::uuid))` : sql``}
+        order by publication.published_at desc, publication.slug desc limit ${query.limit + 1}
       ) chosen
       left join lateral (
         select id from post_media where post_id = chosen."postId" and media_type = 'image'
@@ -122,9 +104,8 @@ export class PublicNewsService {
     const media = row.postId
       ? await this.database.sql<{ id: string; type: 'image' | 'video' }[]>`
       select m.id, m.media_type as type
-      from post_media m where m.post_id in (
-        select post.id ${this.publicCommunity} and n.public_id = ${row.slug}::uuid
-      )
+      from post_media m join public_news_publications publication on publication.post_id = m.post_id
+      where publication.origin = 'community' and publication.public_id = ${row.publicId}
       order by m.position`
       : [];
     const card = headline(row);
@@ -134,7 +115,7 @@ export class PublicNewsService {
       media:
         row.editorialImageId && card.imageUrl
           ? [{ type: 'image' as const, url: card.imageUrl }]
-          : media.map((item) => ({ type: item.type, url: mediaUrl(slug, item.id) })),
+          : media.map((item) => ({ type: item.type, url: mediaUrl(row.publicId, item.id) })),
     };
   }
 
@@ -142,16 +123,51 @@ export class PublicNewsService {
     const sql = this.database.sql;
     const [row] = await sql<{ storageKey: string; type: 'image' | 'video' }[]>`
       select e.image_storage_key as "storageKey", 'image'::text as type
-      from editorial_news e left join posts post on post.id = e.post_id
-      where e.public_id = ${newsId} and e.public_id = ${mediaId} and e.status = 'published'
-        and e.image_storage_key is not null and (e.post_id is null or post.status = 'published')
+      from editorial_news e join public_news_publications publication
+        on publication.origin = 'editorial' and publication.public_id = e.public_id
+      where e.public_id = ${newsId} and e.public_id = ${mediaId}
+        and e.image_storage_key is not null
       union all
       select pm.storage_key as "storageKey", pm.media_type::text as type
-      from post_media pm
-      where pm.id = ${mediaId} and pm.post_id in (
-        select post.id ${this.publicCommunity} and n.public_id = ${newsId}
-      )`;
+      from post_media pm join public_news_publications publication on publication.post_id = pm.post_id
+      where pm.id = ${mediaId} and publication.origin = 'community' and publication.public_id = ${newsId}`;
     if (!row) throw new HttpException({ code: 'PUBLIC_NEWS_NOT_FOUND' }, 404);
     return this.storage.getObject(row.storageKey, { original: row.type === 'video' });
+  }
+
+  async sitemapIndex() {
+    return this.database.sql<{ month: string; pages: number }[]>`
+      select to_char(published_at at time zone 'UTC', 'YYYY-MM') as month,
+        ceil(count(*)::numeric / ${publicNewsSitemapPageSize})::int as pages
+      from public_news_publications
+      group by 1
+      order by 1 desc`;
+  }
+
+  async sitemapEntries(range?: { month: string; page: number }) {
+    const sql = this.database.sql;
+    const start = range ? `${range.month}-01T00:00:00Z` : null;
+    const rows = await sql<
+      { slug: string; title: string; publishedAt: Date | string; updatedAt: Date | string }[]
+    >`
+      select publication.slug, coalesce(e.title, r.title) as title,
+        publication.published_at as "publishedAt", publication.updated_at as "updatedAt"
+      from public_news_publications publication
+      left join editorial_news e on publication.origin = 'editorial' and e.public_id = publication.public_id
+      left join local_news n on publication.origin = 'community' and n.public_id = publication.public_id
+      left join local_news_revisions r on r.news_id = n.id and r.revision = n.published_revision
+      where ${
+        start
+          ? sql`publication.published_at >= ${start}::timestamptz
+            and publication.published_at < ((${start}::timestamptz at time zone 'UTC') + interval '1 month') at time zone 'UTC'`
+          : sql`publication.published_at >= now() - interval '48 hours' and publication.published_at <= now()`
+      }
+      order by publication.published_at desc, publication.slug desc
+      limit ${publicNewsSitemapPageSize} offset ${range ? (range.page - 1) * publicNewsSitemapPageSize : 0}`;
+    return rows.map((row) => ({
+      ...row,
+      publishedAt: new Date(row.publishedAt).toISOString(),
+      updatedAt: new Date(row.updatedAt).toISOString(),
+    }));
   }
 }

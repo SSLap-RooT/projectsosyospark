@@ -12,6 +12,9 @@ type Copy = {
   empty: string;
   next: string;
   events: string;
+  pastEvents: string;
+  pastEventsLead: string;
+  upcomingEvents: string;
   groups: string;
   organizations: string;
   campaigns: string;
@@ -24,6 +27,9 @@ const COPY: Record<Locale, Copy> = {
     empty: 'Bu listede henüz içerik yok.',
     next: 'Sonraki sayfa',
     events: 'Etkinlikler',
+    pastEvents: 'Geçmiş etkinlikler',
+    pastEventsLead: 'Daha önce düzenlenen topluluk buluşmalarını ve etkinlik ayrıntılarını incele.',
+    upcomingEvents: 'Yaklaşan etkinlikler',
     groups: 'Topluluklar',
     organizations: 'İşletmeler',
     campaigns: 'Kampanyalar',
@@ -39,6 +45,9 @@ const COPY: Record<Locale, Copy> = {
     empty: 'Nothing in this list yet.',
     next: 'Next page',
     events: 'Events',
+    pastEvents: 'Past events',
+    pastEventsLead: 'Browse past community gatherings and event details.',
+    upcomingEvents: 'Upcoming events',
     groups: 'Communities',
     organizations: 'Businesses',
     campaigns: 'Campaigns',
@@ -54,6 +63,9 @@ const COPY: Record<Locale, Copy> = {
     empty: 'In dieser Liste gibt es noch nichts.',
     next: 'Nächste Seite',
     events: 'Veranstaltungen',
+    pastEvents: 'Vergangene Veranstaltungen',
+    pastEventsLead: 'Finde frühere Community-Treffen und Veranstaltungsdetails.',
+    upcomingEvents: 'Kommende Veranstaltungen',
     groups: 'Communities',
     organizations: 'Betriebe',
     campaigns: 'Kampagnen',
@@ -82,21 +94,32 @@ export function PublicListPage({
   locale,
   kind,
   data,
+  pastEvents = false,
 }: {
   locale: Locale;
   kind: Kind;
   data: PublicListResponse;
+  pastEvents?: boolean;
 }) {
   const copy = COPY[locale];
   const base = PREFIX[kind][locale];
-  const title = copy[kind];
+  const title = pastEvents ? copy.pastEvents : copy[kind];
+  const listPath = pastEvents ? `${base}?timing=past` : base;
   return (
-    <GuestActionProvider locale={locale} returnPath={base}>
+    <GuestActionProvider locale={locale} returnPath={listPath}>
       <div className="ss-page plist-page">
         <header className="ss-head">
           <h1 className="ss-head__title">{title}</h1>
-          <p className="ss-head__lead">{copy.leads[kind]}</p>
+          <p className="ss-head__lead">{pastEvents ? copy.pastEventsLead : copy.leads[kind]}</p>
           <GuestLink className="ss-button ss-button--primary">{copy.join}</GuestLink>
+          {kind === 'events' ? (
+            <Link
+              className="ss-button ss-button--secondary"
+              href={pastEvents ? base : `${base}?timing=past`}
+            >
+              {pastEvents ? copy.upcomingEvents : copy.pastEvents}
+            </Link>
+          ) : null}
         </header>
 
         {data.entries.length ? (
@@ -137,7 +160,7 @@ export function PublicListPage({
           <nav className="plist-pager" aria-label={copy.next}>
             <Link
               className="ss-button ss-button--secondary"
-              href={`${base}?cursor=${encodeURIComponent(data.nextCursor)}`}
+              href={`${listPath}${pastEvents ? '&' : '?'}cursor=${encodeURIComponent(data.nextCursor)}`}
             >
               {copy.next}
             </Link>

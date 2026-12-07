@@ -417,56 +417,73 @@ describe('local news UI', () => {
     expect(select).toHaveBeenLastCalledWith('free');
   });
 
-  it('requires ownership and media, then submits a private report and resets the form', async () => {
-    vi.mocked(uploadPostMedia).mockResolvedValue({
-      mediaToken: token,
-      media: { mediaType: 'image' },
-    } as Awaited<ReturnType<typeof uploadPostMedia>>);
-    render(<NewsComposer locale="tr" />);
-    expect(await screen.findByText('2/2')).toBeInTheDocument();
-    const submit = screen.getByRole('button', { name: 'Onaya gönder' });
-    expect(submit).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Haber başlığı'), { target: { value: item.title } });
-    fireEvent.change(screen.getByLabelText('Haber metni'), { target: { value: item.body } });
-    fireEvent.change(screen.getByLabelText('Galeriden fotoğraf / sesli video seç'), {
-      target: { files: [new File(['image'], 'camera.jpg', { type: 'image/jpeg' })] },
-    });
-    await waitFor(() => expect(uploadPostMedia).toHaveBeenCalledOnce());
-    await screen.findByRole('button', { name: 'Kaldır 1' });
-    expect(submit).toBeDisabled();
-    expect(
-      screen.getByRole('checkbox', { name: /açık haber arşivinde yayımla/i }),
-    ).not.toBeChecked();
-    fireEvent.click(screen.getByRole('checkbox', { name: /paylaşım hakkı bana ait/i }));
-    await waitFor(() => expect(submit).toBeEnabled());
-    fireEvent.click(submit);
-    await waitFor(() =>
-      expect(submitNews).toHaveBeenCalledWith(
-        { title: item.title, body: item.body, mediaTokens: [token], originalMediaConfirmed: true },
-        undefined,
-      ),
-    );
-    await screen.findByText('Haberin kaydedildi.');
-    expect(screen.getByLabelText('Haber başlığı')).toHaveValue('');
-    expect(screen.getByRole('checkbox', { name: /paylaşım hakkı bana ait/i })).not.toBeChecked();
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:fixture');
-  });
+  it.each([true, false])(
+    'requires ownership and media, then submits and resets (public archive: %s)',
+    async (publicArchive) => {
+      vi.mocked(uploadPostMedia).mockResolvedValue({
+        mediaToken: token,
+        media: { mediaType: 'image' },
+      } as Awaited<ReturnType<typeof uploadPostMedia>>);
+      render(<NewsComposer locale="tr" />);
+      expect(await screen.findByText('2/2')).toBeInTheDocument();
+      const archive = screen.getByRole('checkbox', { name: /herkese açık arşivde yayımla/i });
+      expect(archive).toBeChecked();
+      if (!publicArchive) fireEvent.click(archive);
+      const submit = screen.getByRole('button', {
+        name: publicArchive ? 'Herkese açık haber olarak onaya gönder' : 'Onaya gönder',
+      });
+      expect(submit).toBeDisabled();
+      fireEvent.change(screen.getByLabelText('Haber başlığı'), { target: { value: item.title } });
+      fireEvent.change(screen.getByLabelText('Haber metni'), { target: { value: item.body } });
+      fireEvent.change(screen.getByLabelText('Galeriden fotoğraf / sesli video seç'), {
+        target: { files: [new File(['image'], 'camera.jpg', { type: 'image/jpeg' })] },
+      });
+      await waitFor(() => expect(uploadPostMedia).toHaveBeenCalledOnce());
+      await screen.findByRole('button', { name: 'Kaldır 1' });
+      expect(submit).toBeDisabled();
+      fireEvent.click(screen.getByRole('checkbox', { name: /paylaşım hakkı bana ait/i }));
+      await waitFor(() => expect(submit).toBeEnabled());
+      fireEvent.click(submit);
+      await waitFor(() =>
+        expect(submitNews).toHaveBeenCalledWith(
+          {
+            title: item.title,
+            body: item.body,
+            mediaTokens: [token],
+            originalMediaConfirmed: true,
+            publicArchive,
+          },
+          undefined,
+        ),
+      );
+      await screen.findByText('Haberin kaydedildi.');
+      expect(screen.getByLabelText('Haber başlığı')).toHaveValue('');
+      expect(screen.getByRole('checkbox', { name: /herkese açık arşivde yayımla/i })).toBeChecked();
+      expect(screen.getByRole('checkbox', { name: /paylaşım hakkı bana ait/i })).not.toBeChecked();
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:fixture');
+    },
+  );
 
   it('shows exhausted daily allowance without hiding revision controls', async () => {
     vi.mocked(fetchNewsEligibility).mockResolvedValue({ ...eligibility, submissionsToday: 2 });
     vi.mocked(fetchNews).mockResolvedValue({ items: [item], nextCursor: null });
     render(<NewsComposer locale="tr" />);
     expect(await screen.findByText('0/2')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Onaya gönder' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /onaya gönder/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Düzenle' }));
     expect(screen.getByLabelText('Haber başlığı')).toHaveValue(item.title);
     expect(screen.getByRole('button', { name: 'Düzeltmeyi gönder' })).toBeDisabled();
+    expect(
+      screen.getByRole('checkbox', { name: /herkese açık arşivde yayımla/i }),
+    ).not.toBeChecked();
   });
 
   it('uses direct publishing only when the province reporter authority is active', async () => {
     vi.mocked(fetchNewsEligibility).mockResolvedValue({ ...eligibility, reporterStatus: 'active' });
     render(<NewsComposer locale="tr" />);
-    expect(await screen.findByRole('button', { name: 'Haberi yayımla' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Herkese açık yayımla' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: /herkese açık arşivde yayımla/i }));
+    expect(screen.getByRole('button', { name: 'Haberi yayımla' })).toBeDisabled();
     expect(screen.getByText('Bu ilin SosyoSpark muhabirisin')).toBeInTheDocument();
   });
 

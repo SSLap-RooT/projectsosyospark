@@ -509,6 +509,7 @@ export class PublicService {
       hasCover: boolean;
       startsAt: Date | string;
     };
+    const past = input.timing === 'past';
     const rows = await this.database.sql<Row[]>`
       select e.slug, e.title, e.starts_at as "startsAt",
         coalesce(e.venue_name, d.name, pv.name) as meta,
@@ -516,11 +517,10 @@ export class PublicService {
       from events e
       join provinces pv on pv.id = e.province_id
       left join districts d on d.id = e.district_id
-      where e.status = 'published'
-        -- The hub is headed "upcoming events". Discovery and the home page both
-        -- already gate on this; leaving it off here put finished events, with
-        -- their live join buttons, in a list that promises the opposite.
-        and e.starts_at > now()
+      where (
+        (not ${past}::boolean and e.status = 'published' and e.starts_at > now())
+        or (${past}::boolean and e.status in ('published', 'completed') and e.ends_at <= now())
+      )
         and (${input.province ?? null}::text is null or pv.slug = ${input.province ?? null})
         and (${input.district ?? null}::text is null or d.slug = ${input.district ?? null})
         and (${input.cursor ?? null}::text is null or e.slug > ${input.cursor ?? null})
@@ -668,9 +668,8 @@ export class PublicService {
             and o.status = 'active' and op.status = 'active'
             and pc.starts_at <= now() and pc.ends_at > now()) as campaigns,
         (select count(*)::int from posts p
-          where p.province_id = pv.id) as posts,
-        (select count(*)::int from editorial_news n
-          where n.province_id = pv.id and n.status = 'published') as news,
+          where p.province_id = pv.id and p.status = 'published' and p.visibility = 'public') as posts,
+        coalesce(news.count, 0) as news,
         -- Newest change among the province's public items. The sitemap turns
         -- this into <lastmod>; GREATEST ignores NULLs, so a province whose
         -- content is only one kind still carries that kind's timestamp.
@@ -689,11 +688,14 @@ export class PublicService {
               and o.status = 'active' and op.status = 'active'
               and pc.starts_at <= now() and pc.ends_at > now()),
           (select max(p.updated_at) from posts p
-            where p.province_id = pv.id),
-          (select max(n.updated_at) from editorial_news n
-            where n.province_id = pv.id and n.status = 'published')
+            where p.province_id = pv.id and p.status = 'published' and p.visibility = 'public'),
+          news.updated_at
         ) as "updatedAt"
       from provinces pv
+      left join (
+        select province_id, count(*)::int as count, max(updated_at) as updated_at
+        from public_news_publications group by province_id
+      ) news on news.province_id = pv.id
       order by pv.name asc
     `;
   }

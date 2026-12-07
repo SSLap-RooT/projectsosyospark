@@ -40,6 +40,7 @@ export async function generateMetadata({
     title: data.organization.displayName,
     description:
       (data.organization.description ?? '').slice(0, 160) || data.organization.displayName,
+    location: data.organization,
     image: data.organization.coverUrl,
   });
 }

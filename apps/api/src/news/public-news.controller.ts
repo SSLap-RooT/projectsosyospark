@@ -3,6 +3,10 @@ import {
   publicNewsArticleSchema,
   publicNewsListSchema,
   publicNewsQuerySchema,
+  publicNewsSitemapEntriesSchema,
+  publicNewsSitemapIndexSchema,
+  publicNewsSitemapMonthSchema,
+  publicNewsSitemapPageSchema,
   publicNewsSlugSchema,
 } from '@sosyospark/contracts';
 import type { Response } from 'express';
@@ -17,6 +21,27 @@ export class PublicNewsController {
   @Header('Cache-Control', 'no-store')
   async list(@Query(new ZodValidationPipe(publicNewsQuerySchema)) query: unknown) {
     return publicNewsListSchema.parse(await this.news.list(publicNewsQuerySchema.parse(query)));
+  }
+
+  @Get('sitemap-index')
+  @Header('Cache-Control', 'no-store')
+  async sitemapIndex() {
+    return publicNewsSitemapIndexSchema.parse(await this.news.sitemapIndex());
+  }
+
+  @Get('sitemap-recent')
+  @Header('Cache-Control', 'no-store')
+  async recentSitemap() {
+    return publicNewsSitemapEntriesSchema.parse(await this.news.sitemapEntries());
+  }
+
+  @Get('sitemap/:month/:page')
+  @Header('Cache-Control', 'no-store')
+  async monthSitemap(
+    @Param('month', new ZodValidationPipe(publicNewsSitemapMonthSchema)) month: string,
+    @Param('page', new ZodValidationPipe(publicNewsSitemapPageSchema)) page: number,
+  ) {
+    return publicNewsSitemapEntriesSchema.parse(await this.news.sitemapEntries({ month, page }));
   }
 
   @Get(':slug')

@@ -39,6 +39,7 @@ export async function generateMetadata({
     slug,
     title: data.group.name,
     description: data.group.description,
+    location: data.group,
     image: data.group.coverUrl,
   });
 }

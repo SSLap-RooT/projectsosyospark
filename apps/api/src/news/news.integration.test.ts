@@ -160,17 +160,68 @@ describe('province news repository (real PostgreSQL)', () => {
     expect(article.title).toBe(original.title);
     expect(article.category).toBe('culture');
     expect(article.media).toHaveLength(1);
+    expect(article.slug).toBe(`arsiv-icin-onaylanacak-haber-${id}`);
+    expect(await archive.article(article.slug)).toEqual(article);
+    expect(article.publisherUsername).toBeTruthy();
+    expect(
+      (await archive.list({ publisher: article.publisherUsername!, limit: 10 })).entries[0]?.slug,
+    ).toBe(article.slug);
+    const [published] = await db.sql<
+      { post_id: string }[]
+    >`select post_id from local_news where public_id = ${id}`;
+    expect((await posts.listNewsForPosts([published!.post_id]))[0]?.publicSlug).toBe(article.slug);
     expect(
       (await archive.list({ province: 'amasya', category: 'culture', limit: 50 })).entries,
-    ).toEqual(expect.arrayContaining([expect.objectContaining({ slug: id })]));
+    ).toEqual(expect.arrayContaining([expect.objectContaining({ slug: article.slug })]));
 
-    await news.submit(author, { ...original, publicArchive: false, expectedRevision: 1 }, id);
+    await news.submit(
+      author,
+      { ...original, title: 'Haberin güncellenmiş başlığı', expectedRevision: 1 },
+      id,
+    );
+    expect((await archive.article(article.slug)).title).toBe(original.title);
+    await approve(id, 2);
+    expect((await archive.article(id)).slug).toBe(article.slug);
+    expect(await archive.article(article.slug)).toMatchObject({
+      title: 'Haberin güncellenmiş başlığı',
+      publishedAt: article.publishedAt,
+    });
+
+    await news.submit(author, { ...original, publicArchive: false, expectedRevision: 2 }, id);
     await fails(archive.article(id), 'PUBLIC_NEWS_NOT_FOUND');
+    await fails(archive.article(article.slug), 'PUBLIC_NEWS_NOT_FOUND');
     const mediaId = article.media[0]!.url.split('/').at(-1)!;
     await fails(archive.media(id, mediaId), 'PUBLIC_NEWS_NOT_FOUND');
+    expect((await posts.listNewsForPosts([published!.post_id]))[0]?.publicSlug).toBeNull();
     expect(
       (await archive.list({ province: 'amasya', category: 'culture', limit: 50 })).entries,
-    ).not.toEqual(expect.arrayContaining([expect.objectContaining({ slug: id })]));
+    ).not.toEqual(expect.arrayContaining([expect.objectContaining({ slug: article.slug })]));
+    expect((await archive.sitemapEntries()).map((entry) => entry.slug)).not.toContain(article.slug);
+  });
+
+  it('lists older public stories across archive sitemap files and keeps them out of the recent news sitemap', async () => {
+    const archive = new PublicNewsService(db, {} as ObjectStorageService);
+    const suffix = randomUUID();
+    await db.sql`
+      insert into editorial_news (slug, province_id, source_url, source_name, category, title,
+        summary, body, status, published_at, created_by_user_id, updated_by_user_id)
+      select 'sitemap-' || i || '-' || ${suffix}, ${provinceId},
+        'https://example.org/sitemap/' || ${suffix} || '/' || i, 'SosyoSpark', 'news',
+        'Arşiv haberi ' || i, 'Yerel topluluk etkinliğine ilişkin arşiv özeti.',
+        'Önceden düzenlenen yerel etkinliğin ayrıntıları haber arşivinde yer alıyor.',
+        'published', '2020-02-29T23:59:59Z'::timestamptz, ${admin.userId}, ${admin.userId}
+      from generate_series(1, 1001) as list(i)`;
+
+    expect(await archive.sitemapIndex()).toContainEqual({ month: '2020-02', pages: 2 });
+    const first = await archive.sitemapEntries({ month: '2020-02', page: 1 });
+    const second = await archive.sitemapEntries({ month: '2020-02', page: 2 });
+    expect(first).toHaveLength(1000);
+    expect(second).toHaveLength(1);
+    expect(new Set([...first, ...second].map((entry) => entry.slug)).size).toBe(1001);
+    expect(await archive.sitemapEntries({ month: '2020-03', page: 1 })).toEqual([]);
+    expect((await archive.sitemapEntries()).some((entry) => entry.slug.endsWith(suffix))).toBe(
+      false,
+    );
   });
 
   it('keeps old published articles readable and protects their unpublished drafts', async () => {

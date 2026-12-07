@@ -17,15 +17,19 @@ function cursorOf(value: string | string[] | undefined): string | undefined {
 export async function generateMetadata({
   searchParams,
 }: {
-  searchParams: Promise<{ cursor?: string | string[] }>;
+  searchParams: Promise<{ timing?: string | string[]; cursor?: string | string[] }>;
 }): Promise<Metadata> {
+  const params = await searchParams;
+  const past = params.timing === 'past';
   return buildListMetadata({
     kind: 'events',
     locale: 'tr',
-    title: 'Yaklaşan Etkinlikler',
-    description:
-      'Şehrindeki ve yakınındaki yaklaşan etkinlikleri keşfet; topluluk buluşmalarına, atölyelere ve organizasyonlara katıl.',
-    page: cursorOf((await searchParams).cursor),
+    title: past ? 'Geçmiş etkinlikler' : 'Yaklaşan Etkinlikler',
+    description: past
+      ? 'Geçmiş topluluk buluşmalarını, atölyeleri ve organizasyonları keşfet.'
+      : 'Şehrindeki ve yakınındaki yaklaşan etkinlikleri keşfet; topluluk buluşmalarına, atölyelere ve organizasyonlara katıl.',
+    page: cursorOf(params.cursor),
+    timing: past ? 'past' : undefined,
   });
 }
 
@@ -36,8 +40,16 @@ export default async function Page({
 }) {
   const params = await searchParams;
   const activeOnly = params.timing === 'active';
+  const past = params.timing === 'past';
   const cursor = cursorOf(params.cursor);
-  const data = await loadPublicList('events', cursor);
+  const data = await loadPublicList(
+    'events',
+    cursor,
+    undefined,
+    undefined,
+    past ? 'past' : undefined,
+  );
+  const list = <PublicListPage locale="tr" kind="events" data={data} pastEvents={past} />;
   return (
     <PublicListGate
       locale="tr"
@@ -46,13 +58,27 @@ export default async function Page({
         <AuthenticatedAppShell
           locale="tr"
           messages={getMessages('tr')}
-          returnPath={activeOnly ? '/etkinlikler?timing=active' : '/etkinlikler'}
+          returnPath={
+            past
+              ? '/etkinlikler?timing=past'
+              : activeOnly
+                ? '/etkinlikler?timing=active'
+                : '/etkinlikler'
+          }
           active="events"
         >
-          <EventsListPage key={activeOnly ? 'active' : 'all'} locale="tr" activeOnly={activeOnly} />
+          {past ? (
+            list
+          ) : (
+            <EventsListPage
+              key={activeOnly ? 'active' : 'all'}
+              locale="tr"
+              activeOnly={activeOnly}
+            />
+          )}
         </AuthenticatedAppShell>
       }
-      node={<PublicListPage locale="tr" kind="events" data={data} />}
+      node={list}
     />
   );
 }
