@@ -81,6 +81,19 @@ describe('Neighborhood membership and district polls', () => {
     await b.send(root + '/selection', { id: j.id }).expect(201);
     await a.send(root + '/posts', { ...draft, details: { place: 'Park' } }).expect(400);
     const written = await a.send(root + '/posts', draft).expect(201);
+    const poll = await a
+      .send(root + '/posts', {
+        category: 'poll',
+        title: 'Hangi parkı seçelim?',
+        body: '',
+        details: { first: 'Kent parkı', second: 'Sahil parkı' },
+      })
+      .expect(201);
+    const responsePath = root + '/posts/' + poll.body.id + '/response';
+    await a.send(responsePath, { choice: 0 }).expect(201);
+    await a.send(responsePath, { choice: 1 }).expect(201);
+    const polls = await a.agent.get(root + '/posts?category=poll').expect(200);
+    expect(polls.body[0]).toMatchObject({ choice: 0, counts: [1, 0, 0, 0] });
     const path = root + '/posts/' + written.body.id;
     expect((await a.agent.get(root + '/posts?category=alert')).body).toEqual([]);
     expect((await a.agent.get(root + '/posts?category=meet')).body[0]).toMatchObject({
@@ -96,7 +109,7 @@ describe('Neighborhood membership and district polls', () => {
       name: 'Ada',
       username: a.username,
     });
-    expect((await a.agent.get(root + '/posts')).body[0]).toMatchObject({
+    expect((await a.agent.get(root + '/posts?category=meet')).body[0]).toMatchObject({
       replies: 1,
       counts: [1, 0, 0, 0],
     });

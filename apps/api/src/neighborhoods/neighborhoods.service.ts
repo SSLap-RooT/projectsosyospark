@@ -111,7 +111,7 @@ export class NeighborhoodsService {
     return this.db.sql.begin(async (tx) => {
       const h = await this.access(tx, user, undefined, true);
       const [row] =
-        await tx`insert into neighborhood_posts(neighborhood_id,author_id,category,title,body,details) values(${h.id},${user},${p.category},${p.title},${p.body},${tx.json(p.details)}) returning id`;
+        await tx`insert into neighborhood_posts(neighborhood_id,author_id,category,title,body,details) values(${h.id},${user},${p.category},${p.title},${p.body},${JSON.stringify(p.details)}::jsonb) returning id`;
       return { id: row!.id };
     });
   }
