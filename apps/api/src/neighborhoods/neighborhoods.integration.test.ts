@@ -4,6 +4,7 @@ import request from 'supertest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
 import { createApiApp, type CreatedApi } from '../create-app.js';
+import { createTestIpAllocator } from '../auth/test-client-ip.js';
 import { registerMember } from '../auth/test-register-member.js';
 
 describe('Neighborhood membership and district polls', () => {
@@ -21,6 +22,8 @@ describe('Neighborhood membership and district polls', () => {
         SESSION_COOKIE_SECURE: 'false',
         PASSWORD_ARGON2_MEMORY_KIB: '4096',
         PASSWORD_ARGON2_TIME_COST: '1',
+        AUTH_RATE_LIMIT_REGISTER_IP_MAX: '500',
+        AUTH_RATE_LIMIT_LOGIN_IP_MAX: '500',
       }),
     );
     await app.app.init();
@@ -33,20 +36,27 @@ describe('Neighborhood membership and district polls', () => {
     await app?.app.close();
     await app?.db.close();
   });
+  const nextAuthIp = createTestIpAllocator(31);
   async function member() {
     const agent = request.agent(app.app.getHttpServer());
     const username = 'n' + randomUUID().replaceAll('-', '').slice(0, 12);
-    const logged = await registerMember(app, agent, {
-      username,
-      email: username + '@example.com',
-      password: 'ValidPass12',
-      firstName: 'Ada',
-      lastName: 'Test',
-      hideLastName: true,
-      birthDate: '1990-01-15',
-      termsAccepted: true,
-      privacyAccepted: true,
-    });
+    const logged = await registerMember(
+      app,
+      agent,
+      {
+        username,
+        email: username + '@example.com',
+        password: 'ValidPass12',
+        firstName: 'Ada',
+        lastName: 'Test',
+        hideLastName: true,
+        birthDate: '1990-01-15',
+        termsAccepted: true,
+        privacyAccepted: true,
+      },
+      nextAuthIp(),
+    );
+    expect(logged.status).toBe(200);
     const id = logged.body.user.id;
     await agent
       .post('/api/v1/profile/location')
