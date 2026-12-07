@@ -61,7 +61,9 @@ export class PublicNewsService {
           case when publication.origin = 'community' then publication.post_id end as "postId",
           case when e.image_storage_key is not null then e.public_id end as "editorialImageId",
           coalesce(e.image_generated, false) as "imageGenerated",
-          publisher.username as "publisherUsername"
+          publisher.username as "publisherUsername",
+          nullif(trim(concat_ws(' ', publisher.first_name,
+            case when not publisher.hide_last_name then publisher.last_name end)), '') as "publisherDisplayName"
         from public_news_publications publication
         left join editorial_news e on publication.origin = 'editorial' and e.public_id = publication.public_id
         left join local_news n on publication.origin = 'community' and n.public_id = publication.public_id

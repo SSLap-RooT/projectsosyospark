@@ -105,7 +105,10 @@ export function NewsCards({
               <h3 lang="tr">{item.title}</h3>
               {item.summary ? <p lang="tr">{item.summary}</p> : null}
               <div className={styles.cardMeta}>
-                <span>{item.sourceName}</span>
+                <span>
+                  {item.publisherDisplayName ??
+                    (item.publisherUsername ? `@${item.publisherUsername}` : 'SosyoSpark')}
+                </span>
                 <time dateTime={item.publishedAt}>{formatDateTime(item.publishedAt, locale)}</time>
               </div>
             </div>
