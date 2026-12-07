@@ -3,9 +3,10 @@ import { GET as archiveIndex } from '../../app/news-archive-sitemap.xml/route';
 import { GET as archivePage } from '../../app/news-archive-sitemap/[month]/[file]/route';
 import { GET as newsSitemap } from '../../app/news-sitemap.xml/route';
 import { GET as robots } from '../../app/robots.txt/route';
+import type * as SiteOrigin from '../public/site-origin';
 
 vi.mock('../public/site-origin', async (load) => ({
-  ...(await load<typeof import('../public/site-origin')>()),
+  ...(await load<typeof SiteOrigin>()),
   siteOrigin: async () => 'https://sosyospark.com',
 }));
 vi.mock('../public/public-detail-gate', () => ({
