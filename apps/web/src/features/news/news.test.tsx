@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { newsItemSchema } from '@sosyospark/contracts';
 import { useIsSuperAdmin } from '../admin/admin-role';
+import { AuthApiError } from '../auth/api';
 import { uploadPostMedia } from '../feed/feed-api';
 import type * as FeedApi from '../feed/feed-api';
 import { ShareKindPicker } from '../feed/share-kind-picker';
@@ -107,6 +108,39 @@ describe('local news UI', () => {
     const card = screen.getByRole('link', { name: /Amasya Haber/ });
     expect(card).toHaveAttribute('href', '/haberler/amasya-haberi');
     expect(within(card).queryByText('Amasyagram')).not.toBeInTheDocument();
+  });
+
+  it('explains the local test limit when the server responds with HTTP 429', async () => {
+    const testConnection = vi
+      .fn()
+      .mockRejectedValue(
+        new AuthApiError({ code: 'RATE_LIMITED', message: 'Too many requests', status: 429 }),
+      );
+    render(
+      <EditorialSettingsPanel
+        locale="tr"
+        settings={{
+          enabled: false,
+          hasApiKey: true,
+          apiBaseUrl: 'https://gateway.example.org/v1',
+          textModel: 'news-writer',
+          imageModel: '',
+          rules: '',
+          publisherUsername: 'muhabir',
+          sourceHosts: ['example.org'],
+          version: 1,
+        }}
+        save={vi.fn()}
+        testConnection={testConnection}
+        onSaved={vi.fn()}
+        errorMessage={() => 'İşlem tamamlanamadı.'}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Denenecek haber bağlantısı'), {
+      target: { value: 'https://example.org/haber' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydedilen ayarları test et' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Bir saat içinde en fazla 6 test');
   });
 
   it('enables the assistant with the selected publisher and rules without resending the stored key', async () => {

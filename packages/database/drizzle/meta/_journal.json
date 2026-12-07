@@ -687,6 +687,13 @@
       "when": 1796428800007,
       "tag": "0098_public_news_canonical",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1796428800008,
+      "tag": "0099_editorial_story_identity",
+      "breakpoints": true
     }
   ]
 }

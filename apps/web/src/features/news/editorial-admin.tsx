@@ -76,6 +76,8 @@ function message(error: unknown, locale: Locale) {
   switch (code) {
     case 'EDITORIAL_SOURCE_ALREADY_IMPORTED':
       return t.duplicate;
+    case 'EDITORIAL_STORY_ALREADY_PUBLISHED':
+      return t.storyAlreadyPublished;
     case 'EDITORIAL_UPDATE_CONFLICT':
       return t.conflict;
     case 'EDITORIAL_SOURCE_HOST_NOT_ALLOWED':
