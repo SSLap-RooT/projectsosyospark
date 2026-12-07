@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
+import { Panel, PanelBody, PanelHead } from '../../components/ui';
 import type {
   NeighborhoodPlace,
   NeighborhoodState,
@@ -45,11 +46,17 @@ export function NeighborhoodSettings({ locale: l }: { locale: Locale }) {
     }
   }
   return (
-    <section className="rail-card" id="mahalle">
-      <div className="rail-card__head">
-        <h2>{tr(l, 'Mahalle', 'Neighborhood', 'Nachbarschaft')}</h2>
-      </div>
-      <div className={styles.body}>
+    <Panel id="mahalle">
+      <PanelHead
+        title={tr(l, 'Mahallem', 'My neighborhood', 'Meine Nachbarschaft')}
+        description={tr(
+          l,
+          'Kayıtlı il ve ilçendeki mahalleni buradan seçebilirsin.',
+          'Choose a neighborhood in your registered province and district here.',
+          'Wähle hier eine Nachbarschaft in deiner eingetragenen Provinz und deinem Bezirk.',
+        )}
+      />
+      <PanelBody className={styles.stream ?? ''}>
         {error && (
           <button onClick={reload}>{tr(l, 'Tekrar dene', 'Retry', 'Erneut versuchen')}</button>
         )}
@@ -66,6 +73,21 @@ export function NeighborhoodSettings({ locale: l }: { locale: Locale }) {
                     'Noch nicht ausgewählt',
                   )}
             </strong>
+            <p>
+              {s.current
+                ? tr(
+                    l,
+                    'Mahalle değişikliği talebin yönetici onayıyla uygulanır.',
+                    'Neighborhood changes take effect after administrator approval.',
+                    'Änderungen der Nachbarschaft gelten nach Genehmigung durch die Verwaltung.',
+                  )
+                : tr(
+                    l,
+                    'İlk mahalle seçimin kaydettiğinde hemen geçerli olur.',
+                    'Your first neighborhood selection takes effect as soon as you save it.',
+                    'Deine erste Nachbarschaftsauswahl gilt sofort nach dem Speichern.',
+                  )}
+            </p>
             {s.pending ? (
               <p role="status">
                 {tr(l, 'Onay bekleniyor', 'Pending approval', 'Genehmigung ausstehend')} ·{' '}
@@ -99,7 +121,9 @@ export function NeighborhoodSettings({ locale: l }: { locale: Locale }) {
                 )}
                 {!open && (
                   <button
-                    className="ss-button ss-button--secondary"
+                    className={
+                      'ss-button ' + (s.current ? 'ss-button--secondary' : 'ss-button--primary')
+                    }
                     onClick={() => {
                       setSearch('');
                       setOpen(true);
@@ -166,14 +190,6 @@ export function NeighborhoodSettings({ locale: l }: { locale: Locale }) {
                     />
                   </label>
                 )}
-                <small>
-                  {tr(
-                    l,
-                    'İlk seçim hemen geçerli olur. Sonraki değişiklikleri yönetici onaylar.',
-                    'First selection takes effect immediately. Later changes require approval.',
-                    'Die erste Auswahl gilt sofort. Änderungen benötigen eine Genehmigung.',
-                  )}
-                </small>
                 <div className={styles.actions}>
                   <button disabled={busy} className="ss-button ss-button--primary">
                     {s.current
@@ -202,8 +218,8 @@ export function NeighborhoodSettings({ locale: l }: { locale: Locale }) {
             )}
           </p>
         )}
-      </div>
-    </section>
+      </PanelBody>
+    </Panel>
   );
 }
 export function NeighborhoodCard({ locale: l }: { locale: Locale }) {
