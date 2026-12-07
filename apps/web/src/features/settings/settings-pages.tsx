@@ -13,7 +13,15 @@ import {
   IconSun,
   IconUser,
 } from '../../components/icons';
-import { InlineAlert, Note, Panel, PanelBody, RowSkeleton, TabNav } from '../../components/ui';
+import {
+  InlineAlert,
+  Note,
+  Panel,
+  PanelBody,
+  PanelHead,
+  RowSkeleton,
+  TabNav,
+} from '../../components/ui';
 import { ChangePasswordForm } from '../auth/change-password-form';
 import { LocationSettings } from '../auth/location-settings';
 import { ProfileEditForm } from '../auth/profile-edit-form';
@@ -31,7 +39,10 @@ const copy = {
     privacy: 'Gizlilik',
     privacyLead: 'Soyadını gizleyebilir, profil görünürlüğünü sınırlayabilirsin.',
     location: 'Konum',
-    locationLead: 'Feed ve keşif içerikleri konumuna göre belirlenir.',
+    locationLead: 'Mahalleni seçebilir, il ve ilçe bilgilerini buradan yönetebilirsin.',
+    locationChange: 'İl / ilçe değişikliği',
+    locationChangeLead:
+      'Başka bir il veya ilçeye taşındığında değişiklik talebini buradan iletebilirsin.',
     password: 'Şifre',
     passwordLead: 'Hesabını güçlü bir şifre ile koru.',
     notifications: 'Bildirimler',
@@ -71,7 +82,10 @@ const copy = {
     privacy: 'Privacy',
     privacyLead: 'Hide your last name and limit profile visibility.',
     location: 'Location',
-    locationLead: 'Feed and discovery content follow your location.',
+    locationLead: 'Choose your neighborhood and manage your province and district here.',
+    locationChange: 'Change province / district',
+    locationChangeLead:
+      'Submit a change request here when you move to another province or district.',
     password: 'Password',
     passwordLead: 'Protect your account with a strong password.',
     notifications: 'Notifications',
@@ -111,7 +125,10 @@ const copy = {
     privacy: 'Privatsphäre',
     privacyLead: 'Nachnamen verbergen und Profilsichtbarkeit einschränken.',
     location: 'Standort',
-    locationLead: 'Feed und Entdecken richten sich nach deinem Standort.',
+    locationLead: 'Wähle deine Nachbarschaft und verwalte hier deine Provinz und deinen Bezirk.',
+    locationChange: 'Provinz / Bezirk ändern',
+    locationChangeLead:
+      'Beantrage hier eine Änderung, wenn du in eine andere Provinz oder einen anderen Bezirk ziehst.',
     password: 'Passwort',
     passwordLead: 'Schütze dein Konto mit einem starken Passwort.',
     notifications: 'Benachrichtigungen',
@@ -309,12 +326,13 @@ export function LocationSettingsPage({
       lead={t.locationLead}
       icon={<IconMapPin size={20} />}
     >
+      {initialLocation && <NeighborhoodSettings locale={locale} />}
       <Panel>
+        <PanelHead title={t.locationChange} description={t.locationChangeLead} />
         <PanelBody>
           <LocationSettings locale={locale} messages={messages} initialLocation={initialLocation} />
         </PanelBody>
       </Panel>
-      {initialLocation && <NeighborhoodSettings locale={locale} />}
     </SettingsSurface>
   );
 }
