@@ -83,7 +83,6 @@ export default async function Page({ params }: Props) {
               }
             : { '@type': 'Organization', name: 'SosyoSpark', url: origin },
           publisher: { '@type': 'Organization', name: 'SosyoSpark', url: origin },
-          ...(article.sourceUrl ? { citation: article.sourceUrl } : {}),
           ...(article.imageUrl ? { image: [`${origin}${article.imageUrl}`] } : {}),
         }}
       />
@@ -115,16 +114,6 @@ export default async function Page({ params }: Props) {
                   <time dateTime={article.updatedAt}>
                     {formatDateTime(article.updatedAt, 'tr')}
                   </time>
-                </p>
-                <p>
-                  {t.source}{' '}
-                  {article.sourceUrl ? (
-                    <a className="ss-link" href={article.sourceUrl} rel="noopener noreferrer">
-                      {article.sourceName}
-                    </a>
-                  ) : (
-                    article.sourceName
-                  )}
                 </p>
                 <p>
                   {t.byline}{' '}
