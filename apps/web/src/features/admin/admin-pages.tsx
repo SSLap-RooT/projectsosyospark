@@ -1,4 +1,6 @@
 'use client';
+import { NeighborhoodQueue } from '../neighborhoods/preferences';
+import { WeeklyEditor } from '../neighborhoods/weekly';
 import { AdminBroadcasts } from '../support/admin-support';
 
 import { AdminBadgesPage } from './admin-badges-page';
@@ -109,7 +111,13 @@ export function AdminPage({ locale, view }: { locale: Locale; view: View }) {
 
       {view === 'dashboard' ? <DashboardView locale={locale} /> : null}
       {view === 'users' ? <UsersView locale={locale} /> : null}
-      {view === 'locationChanges' ? <LocationChangeQueue locale={locale} /> : null}
+      {view === 'locationChanges' ? (
+        <>
+          <LocationChangeQueue locale={locale} />
+          <NeighborhoodQueue locale={locale} />
+          <WeeklyEditor locale={locale} />
+        </>
+      ) : null}
       {view === 'reports' ? <ReportsView locale={locale} /> : null}
       {view === 'sanctions' ? <SanctionsView locale={locale} /> : null}
       {view === 'appeals' ? <AppealsView locale={locale} /> : null}

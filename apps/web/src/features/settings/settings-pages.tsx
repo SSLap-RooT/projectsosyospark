@@ -1,5 +1,6 @@
 'use client';
 
+import { NeighborhoodSettings } from '../neighborhoods/preferences';
 import type { NotificationPreferences, SessionUser, UserLocation } from '@sosyospark/contracts';
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -313,6 +314,7 @@ export function LocationSettingsPage({
           <LocationSettings locale={locale} messages={messages} initialLocation={initialLocation} />
         </PanelBody>
       </Panel>
+      {initialLocation && <NeighborhoodSettings locale={locale} />}
     </SettingsSurface>
   );
 }

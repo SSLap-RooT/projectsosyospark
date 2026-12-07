@@ -1,5 +1,7 @@
 'use client';
 
+import { WeeklyStrip } from '../neighborhoods/weekly';
+import { MobileNeighborhoodCards } from '../shell/right-rail';
 import { acquireRealtimeStream } from '../messages/realtime-stream';
 
 import {
@@ -324,6 +326,7 @@ export function FeedExperience({
         />
       ) : null}
 
+      <WeeklyStrip locale={locale} />
       <EventFeedComposer
         messages={messages}
         locale={locale}
@@ -337,6 +340,7 @@ export function FeedExperience({
         }}
       />
 
+      <MobileNeighborhoodCards messages={messages} locale={locale} />
       {loading ? (
         <div className="feed__list" aria-label={messages.feed.loading}>
           <PostSkeleton />
