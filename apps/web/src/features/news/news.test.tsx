@@ -7,6 +7,7 @@ import type * as FeedApi from '../feed/feed-api';
 import { ShareKindPicker } from '../feed/share-kind-picker';
 import { NewsComposer } from './news-composer';
 import { NewsAdminPage } from './news-admin-page';
+import { NewsCards } from './public-news';
 import { EditorialAdmin } from './editorial-admin';
 import { EditorialAgentsPanel } from './editorial-agents-panel';
 import { EditorialSettingsPanel } from './editorial-settings-panel';
@@ -79,6 +80,35 @@ beforeEach(() => {
 });
 
 describe('local news UI', () => {
+  it('credits the publishing member on the archive card', () => {
+    render(
+      <NewsCards
+        locale="tr"
+        items={[
+          {
+            slug: 'amasya-haberi',
+            title: item.title,
+            summary: item.body,
+            category: 'news',
+            provinceSlug: 'amasya',
+            provinceName: 'Amasya',
+            districtName: 'Merkez',
+            sourceName: 'Amasyagram',
+            sourceUrl: 'https://example.org/haber',
+            publisherUsername: 'AmasyaHaber',
+            publisherDisplayName: 'Amasya Haber',
+            imageUrl: null,
+            publishedAt: item.createdAt,
+            updatedAt: item.createdAt,
+          },
+        ]}
+      />,
+    );
+    const card = screen.getByRole('link', { name: /Amasya Haber/ });
+    expect(card).toHaveAttribute('href', '/haberler/amasya-haberi');
+    expect(within(card).queryByText('Amasyagram')).not.toBeInTheDocument();
+  });
+
   it('enables the assistant with the selected publisher and rules without resending the stored key', async () => {
     const settings = {
       enabled: false,

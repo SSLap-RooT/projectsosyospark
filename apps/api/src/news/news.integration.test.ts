@@ -163,9 +163,11 @@ describe('province news repository (real PostgreSQL)', () => {
     expect(article.slug).toBe(`arsiv-icin-onaylanacak-haber-${id}`);
     expect(await archive.article(article.slug)).toEqual(article);
     expect(article.publisherUsername).toBeTruthy();
+    expect(article.publisherDisplayName).toBe('News Fixture');
+    await db.sql`update user_profiles set hide_last_name = true where user_id = ${author.userId}`;
     expect(
-      (await archive.list({ publisher: article.publisherUsername!, limit: 10 })).entries[0]?.slug,
-    ).toBe(article.slug);
+      (await archive.list({ publisher: article.publisherUsername!, limit: 10 })).entries[0],
+    ).toMatchObject({ slug: article.slug, publisherDisplayName: 'News' });
     const [published] = await db.sql<
       { post_id: string }[]
     >`select post_id from local_news where public_id = ${id}`;
@@ -411,6 +413,10 @@ describe('province news repository (real PostgreSQL)', () => {
       where n.public_id = ${draft.publicId} and p.status = 'published' and p.scope = 'province' and p.show_in_feed`;
     expect(post).toMatchObject({ author_user_id: publisher.userId, province_id: provinceId });
     const publicArticle = await archive.article(draft.slug);
+    expect(publicArticle).toMatchObject({
+      publisherUsername: profile!.username,
+      publisherDisplayName: 'News Fixture',
+    });
     expect(publicArticle.imageGenerated).toBe(true);
     expect(publicArticle.media).toHaveLength(1);
     expect(await archive.media(draft.publicId, draft.publicId)).toHaveProperty(
