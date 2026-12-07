@@ -1,5 +1,6 @@
 'use client';
 
+import { PublicWeekly } from '../neighborhoods/weekly';
 import Link from 'next/link';
 import type { PublicHomeItem, PublicHomeResponse, PublicNewsCard } from '@sosyospark/contracts';
 import { IconCalendar, IconGroups, IconMapPin } from '../../components/icons';
@@ -187,6 +188,7 @@ export function PublicHomePage({
             </div>
           </dl>
         </header>
+        <PublicWeekly locale={locale} />
 
         <PublicNewsSection items={news} locale={locale} />
         {data.cities.length ? (

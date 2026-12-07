@@ -332,6 +332,9 @@ export class LocationsRepository {
       .set({ isActive: false, updatedAt: params.now })
       .where(and(eq(userLocations.userId, params.userId), eq(userLocations.isActive, true)));
 
+    await params.tx
+      .execute(sql`update neighborhood_changes set status='cancelled', reviewed_at=now()
+      where user_id=${params.userId} and status='pending'`);
     await params.tx.insert(userLocations).values({
       userId: params.userId,
       provinceId: params.toProvinceId,

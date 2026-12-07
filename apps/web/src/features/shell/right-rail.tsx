@@ -1,5 +1,7 @@
 'use client';
 
+import { NeighborhoodCard } from '../neighborhoods/preferences';
+import neighborhoodStyles from '../neighborhoods/surface.module.css';
 import { Skeleton } from '@sosyospark/ui';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -30,10 +32,12 @@ export function RightRail({
   messages,
   locale,
   premium,
+  showNeighborhood = false,
 }: {
   messages: Messages;
   locale: Locale;
   premium?: PremiumEntitlementSummary;
+  showNeighborhood?: boolean;
 }) {
   const [events, setEvents] = useState<Event[] | null>(null);
   const [activeEvents, setActiveEvents] = useState<Event[] | null>(null);
@@ -95,6 +99,7 @@ export function RightRail({
   return (
     <div className="app-rail__inner">
       <RecommendationRail locale={locale} surface="rail" />
+      {showNeighborhood && <NeighborhoodCard locale={locale} />}
       <RailEventsCard
         id="rail-events"
         title={messages.upcomingEventsTitle}
@@ -236,5 +241,55 @@ function RailEventsCard({
         </ul>
       )}
     </section>
+  );
+}
+
+export function MobileNeighborhoodCards({
+  locale,
+  messages,
+}: {
+  locale: Locale;
+  messages: Messages;
+}) {
+  const [mobile, setMobile] = useState(false),
+    [items, setItems] = useState<Event[] | null>(null);
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const m = window.matchMedia('(max-width:1199px)');
+    const update = () => setMobile(m.matches);
+    update();
+    m.addEventListener('change', update);
+    return () => m.removeEventListener('change', update);
+  }, []);
+  useEffect(() => {
+    if (!mobile) return;
+    let live = true;
+    void cachedRequest('rail:events:upcoming', 30000, () =>
+      fetchEvents({ limit: 3, timing: 'upcoming', recommended: true }),
+    )
+      .then((r) => {
+        if (live) setItems(r.events.slice(0, 3));
+      })
+      .catch(() => {
+        if (live) setItems([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [mobile]);
+  if (!mobile) return null;
+  return (
+    <div className={neighborhoodStyles.mobileOnly}>
+      <NeighborhoodCard locale={locale} />
+      <RailEventsCard
+        id="mobile-upcoming-events"
+        title={messages.upcomingEventsTitle}
+        empty={messages.shell.upcomingEventsEmpty}
+        events={items}
+        locale={locale}
+        moreHref={authPath(locale, 'events')}
+        moreLabel={messages.shell.viewAll}
+      />
+    </div>
   );
 }

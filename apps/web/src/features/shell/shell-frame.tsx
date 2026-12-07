@@ -267,7 +267,12 @@ export function ShellFrame({
 
         {rail ? (
           <aside className="app-rail" aria-label={messages.shell.discoverSection}>
-            <RightRail messages={messages} locale={locale} {...(premium ? { premium } : {})} />
+            <RightRail
+              showNeighborhood={active === 'home' && Boolean(composeUser)}
+              messages={messages}
+              locale={locale}
+              {...(premium ? { premium } : {})}
+            />
           </aside>
         ) : null}
       </div>
