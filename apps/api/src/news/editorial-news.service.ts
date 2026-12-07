@@ -33,6 +33,13 @@ import {
   type EditorialGeneration,
 } from './editorial-settings.service.js';
 import { approvedSource, fetchEditorialSource, type EditorialSource } from './editorial-source.js';
+import {
+  editorialStory,
+  editorialStorySignature,
+  matchesEditorialStory,
+  type EditorialStory,
+  type EditorialStorySignature,
+} from './editorial-story.js';
 
 type EditorialRow = Omit<EditorialArticle, 'publishedAt' | 'updatedAt'> & {
   publishedAt: Date | string | null;
@@ -47,6 +54,7 @@ type Draft = {
   post_id: string | null;
   source_url: string;
   status: EditorialArticle['status'];
+  published_at: Date | string | null;
   image_storage_key: string | null;
   image_generated: boolean;
   image_width: number | null;
@@ -169,7 +177,6 @@ export class EditorialNewsService {
     }
     const config = await this.agents.generation(agent);
     await requireSuperAdmin(this.database, agent.actor_user_id);
-    await preflightEditorialModels(config);
     return this.saveGenerated(
       agent.actor_user_id,
       { provinceId: agent.province_id, category: agent.category, publish: true },
@@ -187,10 +194,13 @@ export class EditorialNewsService {
     automatic?: { row: EditorialAgentRow; publishedAt: Date },
   ) {
     await this.assertNewSource(input.provinceId, source.url);
+    const story = editorialStory(source, automatic?.publishedAt);
+    await this.assertNewStory(this.database.sql, story, input.provinceId);
     if (this.importing) throw editorialError('EDITORIAL_IMPORT_BUSY', 429);
     this.importing = true;
     let imageKey: string | undefined;
     try {
+      if (automatic) await preflightEditorialModels(config);
       const { article, image } = await prepareEditorialArticle(config, source);
       const publicId = randomUUID();
       const slug = `${slugifyLocationName(article.title).slice(0, 125).replace(/-+$/, '') || 'haber'}-${publicId}`;
@@ -204,16 +214,19 @@ export class EditorialNewsService {
           await this.settings.assertCurrent(sql, config, {
             requireEnabled: input.publish || !input.manual,
           });
+        if (input.publish) await this.reserveStoryPublication(sql, story, input.provinceId);
         const [created] = await sql<Draft[]>`
           insert into editorial_news
             (public_id, slug, province_id, source_url, source_name, category, title, summary, body,
              image_storage_key, image_generated, image_width, image_height, image_size_bytes, ai_settings_version,
-             status, published_at, created_by_user_id, updated_by_user_id, district_id, agent_id, source_published_at)
+             status, published_at, created_by_user_id, updated_by_user_id, district_id, agent_id,
+             source_published_at, source_story_signature, source_story_hash)
           values (${publicId}, ${slug}, ${input.provinceId}, ${source.url}, ${source.name}, ${input.category},
             ${article.title}, ${article.summary}, ${article.body}, ${key}, ${Boolean(config.imageModel)}, ${image.width}, ${image.height},
             ${image.webp.length}, ${config.version}, ${input.publish ? 'published' : 'draft'},
             case when ${input.publish} then now() else null end, ${actor}, ${actor}, ${automatic?.row.district_id ?? null},
-            ${automatic?.row.id ?? null}, ${automatic?.publishedAt.toISOString() ?? null})
+            ${automatic?.row.id ?? null}, ${story.date?.toISOString() ?? null},
+            ${JSON.stringify(story.signature)}::jsonb, ${story.bodyHash})
           on conflict (province_id, source_url) do nothing returning *`;
         if (!created) throw editorialError('EDITORIAL_SOURCE_ALREADY_IMPORTED', 409);
         if (input.publish) await this.publish(sql, created, config, article);
@@ -245,6 +258,7 @@ export class EditorialNewsService {
     let agent: EditorialAgentRow | undefined;
     let image: OptimizedPlatformImage | undefined;
     let imageKey: string | undefined;
+    let story: EditorialStory | undefined;
     try {
       if (input.status === 'published') {
         if (preview.agent_id) agent = await this.agents.lookup(preview.agent_id);
@@ -256,6 +270,10 @@ export class EditorialNewsService {
           approvedSource(preview.source_url, config.sourceHosts),
           config.sourceHosts,
         );
+        if (!preview.published_at) {
+          story = editorialStory(source);
+          await this.assertNewStory(this.database.sql, story, preview.province_id, preview.id);
+        }
         const article = { title: input.title, summary: input.summary, body: input.body };
         if (preview.image_storage_key && preview.image_size_bytes) {
           const { file } = await this.storage.getObject(preview.image_storage_key);
@@ -293,6 +311,7 @@ export class EditorialNewsService {
           if (agent) await this.agents.assertCurrent(sql, agent, config, false);
           else await this.settings.assertCurrent(sql, config, { requireEnabled: !input.manual });
         }
+        if (story) await this.reserveStoryPublication(sql, story, preview.province_id, preview.id);
         const [current] = await sql<
           Draft[]
         >`select * from editorial_news where id = ${preview.id} for update`;
@@ -325,7 +344,10 @@ export class EditorialNewsService {
         image_width = coalesce(${image?.width ?? null}::integer, image_width),
         image_height = coalesce(${image?.height ?? null}::integer, image_height),
         image_size_bytes = coalesce(${image?.webp.length ?? null}::integer, image_size_bytes),
-        published_at = case when ${input.status} = 'published' then coalesce(published_at, now()) else published_at end
+        published_at = case when ${input.status} = 'published' then coalesce(published_at, now()) else published_at end,
+        source_published_at = coalesce(${story?.date?.toISOString() ?? null}::timestamptz, source_published_at),
+        source_story_signature = coalesce(${story ? JSON.stringify(story.signature) : null}::jsonb, source_story_signature),
+        source_story_hash = coalesce(${story?.bodyHash ?? null}::text, source_story_hash)
         where id = ${current.id}`;
         await this.record(
           sql,
@@ -396,6 +418,59 @@ export class EditorialNewsService {
     const [row] = await this.database.sql`
       select 1 from editorial_news where province_id = ${provinceId} and source_url = ${url}`;
     if (row) throw editorialError('EDITORIAL_SOURCE_ALREADY_IMPORTED', 409);
+  }
+
+  private async assertNewStory(
+    sql: DatabaseClient['sql'] | TransactionSql,
+    story: EditorialStory,
+    provinceId: string,
+    excludeId?: string,
+  ) {
+    const date = story.reference.toISOString();
+    const candidates = await sql<
+      {
+        exact: boolean;
+        signature: EditorialStorySignature | null;
+        sameProvince: boolean;
+        title: string;
+        body: string;
+      }[]
+    >`
+      select source_url = ${story.url} or coalesce(source_story_hash = ${story.bodyHash}, false) as exact,
+        source_story_signature as signature, province_id = ${provinceId} as "sameProvince", title, body
+      from editorial_news
+      where published_at is not null
+        ${excludeId ? sql`and id <> ${excludeId}` : sql``}
+        and (
+          source_url = ${story.url} or source_story_hash = ${story.bodyHash}
+          or coalesce(source_published_at, published_at)
+            between ${date}::timestamptz - interval '72 hours'
+                and ${date}::timestamptz + interval '72 hours'
+        )`;
+    if (
+      candidates.some(
+        ({ exact, signature, sameProvince, title, body }) =>
+          exact ||
+          matchesEditorialStory(
+            story.signature,
+            signature ?? editorialStorySignature(title, body),
+            !sameProvince,
+          ),
+      )
+    ) {
+      throw editorialError('EDITORIAL_STORY_ALREADY_PUBLISHED', 409, { stage: 'source' });
+    }
+  }
+
+  private async reserveStoryPublication(
+    sql: TransactionSql,
+    story: EditorialStory,
+    provinceId: string,
+    excludeId?: string,
+  ) {
+    // Different source URLs can describe the same event, so serialize the database check and publish.
+    await sql`select pg_advisory_xact_lock(hashtextextended('editorial-story-publication', 0))`;
+    await this.assertNewStory(sql, story, provinceId, excludeId);
   }
 
   private async cleanUnusedImage(key: string) {

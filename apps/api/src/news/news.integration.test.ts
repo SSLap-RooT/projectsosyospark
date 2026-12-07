@@ -436,6 +436,8 @@ describe('province news repository (real PostgreSQL)', () => {
     vi.mocked(editorialSource.fetchEditorialSource).mockResolvedValueOnce({
       ...source,
       url: directUrl,
+      title: 'Belediye kültür etkinliğinin takvimini duyurdu',
+      content: article.body,
     });
     const direct = await editorial.import(admin.userId, { ...attempt, sourceUrl: directUrl });
     expect(direct).toMatchObject({ status: 'published', publisherUsername: profile!.username });
@@ -460,7 +462,12 @@ describe('province news repository (real PostgreSQL)', () => {
     });
     await fails(editorial.import(admin.userId, attempt), 'EDITORIAL_AI_DISABLED');
 
-    const manualSource = { ...source, url: `https://example.org/${randomUUID()}` };
+    const manualSource = {
+      ...source,
+      url: `https://example.org/${randomUUID()}`,
+      title: 'Mahalle kütüphanesi ziyaretçilere açıldı',
+      content: 'Mahalle kütüphanesi onarımın ardından hafta içi yeniden ziyaretçi kabul ediyor.',
+    };
     vi.mocked(editorialSource.fetchEditorialSource)
       .mockResolvedValueOnce(manualSource)
       .mockResolvedValueOnce(manualSource);
@@ -489,6 +496,96 @@ describe('province news repository (real PostgreSQL)', () => {
     expect(await posts.listNewsForPosts([manualPost!.post_id])).toMatchObject([
       { editorialSlug: manual.slug, imageGenerated: false },
     ]);
+  });
+
+  it('publishes only one draft when different sources report the same event concurrently', async () => {
+    const publisher = await member();
+    const [profile] = await db.sql<{ username: string }[]>`
+      select username from user_profiles where user_id = ${publisher.userId}`;
+    const settings = editorialSettings();
+    const current = await settings.settings(admin.userId);
+    await settings.update(admin.userId, {
+      ...current,
+      enabled: false,
+      apiKey: 'fixture-key-for-story-deduplication',
+      publisherUsername: profile!.username,
+      sourceHosts: ['north.example.org', 'local.example.org'],
+      expectedVersion: current.version,
+    });
+    const webp = Buffer.from('deduplication fixture image');
+    const storage = {
+      putObject: vi.fn(async () => {}),
+      getObject: vi.fn(async () => ({ file: new StreamableFile(webp), contentType: 'image/webp' })),
+    } as unknown as ObjectStorageService;
+    const makeService = () =>
+      new EditorialNewsService(
+        db,
+        settings,
+        { assertUserAction: vi.fn() } as unknown as RateLimitService,
+        storage,
+        new EditorialAgentsService(db, settings),
+      );
+    const a = makeService();
+    const b = makeService();
+    const sources = [
+      {
+        url: 'https://north.example.org/kar-yagisi-koy-yollari',
+        title: 'Amasya genelinde kar yağışı nedeniyle 30 köy yolu ulaşıma kapandı',
+        content:
+          'Yoğun kar yağışı Amasya genelinde 30 köy yolunu kapattı. İl Özel İdaresi ekipleri kapanan yolları yeniden ulaşıma açmak için çalışmalarını sürdürüyor.',
+        name: 'North',
+      },
+      {
+        url: 'https://local.example.org/amasya-kardan-kapanan-yollar',
+        title: "Amasya'da 30 Köyün Yolu Kardan Kapandı!",
+        content:
+          'Amasya’da kar yüzünden kapanan 30 köy yoluna İl Özel İdaresi ekipleri müdahale ediyor. Çalışmaların ardından yolların yeniden açılması bekleniyor.',
+        name: 'Local',
+      },
+    ];
+    const article = {
+      title: 'Amasya’da kar nedeniyle 30 köy yoluna ulaşım kapandı',
+      summary: 'İl Özel İdaresi, kapanan 30 köy yolunda çalışma yürütüyor.',
+      body: 'Amasya’da yağan kar nedeniyle 30 köy yolu kapandı. İl Özel İdaresi ekipleri ulaşımı sağlamak için çalışmalarına devam ediyor.',
+    };
+    vi.mocked(editorialSource.fetchEditorialSource).mockImplementation(async (url) =>
+      sources.find((source) => source.url === url.href)!,
+    );
+    vi.mocked(prepareEditorialArticle).mockResolvedValue({
+      article,
+      image: {
+        webp,
+        width: 640,
+        height: 360,
+        source: { buffer: webp, mimeType: 'image/webp', width: 640, height: 360 },
+      },
+    });
+    const draft = (service: EditorialNewsService, sourceUrl: string) =>
+      service.import(admin.userId, {
+        sourceUrl,
+        provinceId,
+        category: 'news',
+        manual: true,
+        publish: false,
+      });
+    const [first, second] = [await draft(a, sources[0]!.url), await draft(b, sources[1]!.url)];
+    const publish = (service: EditorialNewsService, candidate: typeof first) =>
+      service.update(admin.userId, candidate.publicId, {
+        ...article,
+        category: 'news',
+        status: 'published',
+        manual: true,
+        expectedVersion: candidate.version,
+      });
+    const results = await Promise.allSettled([publish(a, first), publish(b, second)]);
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.find((result) => result.status === 'rejected')).toMatchObject({
+      reason: { response: { code: 'EDITORIAL_STORY_ALREADY_PUBLISHED' } },
+    });
+    const rows = await db.sql<{ status: string; post_id: string | null }[]>`
+      select status, post_id from editorial_news where public_id in (${first.publicId}, ${second.publicId})`;
+    expect(rows.filter((row) => row.status === 'published' && row.post_id)).toHaveLength(1);
+    expect(rows).toContainEqual({ status: 'draft', post_id: null });
   });
 
   it('publishes only fresh articles to assigned regions and exempts selected publishers from the news quota', async () => {
@@ -569,9 +666,13 @@ describe('province news repository (real PostgreSQL)', () => {
       .mockClear()
       .mockImplementation(async (url) => ({
         url: url.href,
-        title: 'Özgün kaynak haberi',
+        title: url.hostname.startsWith('amasya')
+          ? 'Amasya’da taş köprü onarılıyor'
+          : 'İzmir vapur hatları değişiyor',
         name: 'Kaynak',
-        content: 'Haber kaynağından doğrulanan bölgesel içerik.',
+        content: url.hostname.startsWith('amasya')
+          ? 'Amasya kent merkezinde bulunan tarihi taş köprünün onarımı için belediye çalışma başlattı.'
+          : 'İzmir Körfezi’nde çalışan vapurlar yaz sezonunda iskeleler arasında yeni bir tarife uygulayacak.',
       }));
     const webp = Buffer.from('automation test image');
     vi.mocked(prepareEditorialArticle)

@@ -2785,6 +2785,8 @@ export const editorialNews = pgTable(
     districtId: uuid('district_id').references(() => districts.id, { onDelete: 'restrict' }),
     agentId: uuid('agent_id').references(() => editorialAiAgents.id, { onDelete: 'restrict' }),
     sourcePublishedAt: timestamp('source_published_at', { withTimezone: true }),
+    sourceStorySignature: jsonb('source_story_signature'),
+    sourceStoryHash: text('source_story_hash'),
     sourceUrl: text('source_url').notNull(),
     sourceName: varchar('source_name', { length: 160 }).notNull(),
     postId: uuid('post_id')
@@ -2843,6 +2845,15 @@ export const editorialNews = pgTable(
     index('editorial_news_province_order_idx')
       .on(table.provinceId, table.publishedAt.desc(), table.publicId.desc())
       .where(sql`${table.status} = 'published'`),
+    index('editorial_news_story_date_idx')
+      .on(sql`coalesce(${table.sourcePublishedAt}, ${table.publishedAt})`)
+      .where(sql`${table.publishedAt} IS NOT NULL`),
+    index('editorial_news_story_hash_idx')
+      .on(table.sourceStoryHash)
+      .where(sql`${table.publishedAt} IS NOT NULL AND ${table.sourceStoryHash} IS NOT NULL`),
+    index('editorial_news_published_source_idx')
+      .on(table.sourceUrl)
+      .where(sql`${table.publishedAt} IS NOT NULL`),
   ],
 );
 

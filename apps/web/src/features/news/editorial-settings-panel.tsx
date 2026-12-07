@@ -8,6 +8,7 @@ import {
   type EditorialAiTestRequest,
   type EditorialAiTestResult,
 } from '@sosyospark/contracts';
+import { AuthApiError } from '../auth/api';
 import type { Locale } from '../locale';
 import styles from './news.module.css';
 
@@ -29,6 +30,8 @@ export const editorialSettingsCopy = {
     testHint:
       'Bir haber bağlantısıyla metin, görsel ve yayın kuralları denenir. Test API bakiyesini kullanabilir. Önizleme yayımlanmaz.',
     testWaiting: 'Metin, görsel ve kurallar denetleniyor…',
+    testRateLimited:
+      'Bir saat içinde en fazla 6 test yapılabilir. Sayaç yenilendiğinde tekrar dene.',
     testStages: {
       source: 'Haber kaynağı',
       text: 'Metin modeli',
@@ -90,6 +93,7 @@ export const editorialSettingsCopy = {
     testHint:
       'Checks the text, image and publishing rules against one source. The test may use API credits. The preview stays unpublished.',
     testWaiting: 'Checking the text, image and rules…',
+    testRateLimited: 'You can run up to 6 tests per hour. Try again when the limit resets.',
     testStages: {
       source: 'Article source',
       text: 'Text model',
@@ -152,6 +156,8 @@ export const editorialSettingsCopy = {
     testHint:
       'Text, Bild und Veröffentlichungsregeln werden mit dieser Quelle getestet. Der Test kann Guthaben verbrauchen. Die Vorschau wird nicht veröffentlicht.',
     testWaiting: 'Text, Bild und Regeln werden geprüft…',
+    testRateLimited:
+      'Pro Stunde sind bis zu 6 Tests möglich. Versuche es nach der Rücksetzung erneut.',
     testStages: {
       source: 'Artikelquelle',
       text: 'Textmodell',
@@ -408,7 +414,11 @@ function EditorialConnectionTest({
         setResult(response);
       }
     } catch (cause) {
-      setError(errorMessage(cause));
+      setError(
+        cause instanceof AuthApiError && cause.code === 'RATE_LIMITED'
+          ? t.testRateLimited
+          : errorMessage(cause),
+      );
     } finally {
       setWaiting(false);
     }

@@ -19,7 +19,7 @@ describe('editorial sources', () => {
     expect(() => publicSourceIp(['192.168.10.3'])).toThrow();
   });
 
-  it('isolates article paragraphs and removes non-editorial areas', () => {
+  it('retains article paragraphs and lists while removing non-editorial areas', () => {
     const article = parseEditorialSource(
       `
       <meta property="og:site_name" content="Kent Belediyesi">
@@ -28,13 +28,17 @@ describe('editorial sources', () => {
         <p>Belediye, mahalle sakinlerine yaptığı açıklamada pazarın cumartesi günleri saat 09.00'da açılacağını bildirdi.</p>
         <aside><p>Reklam metni.</p></aside>
         <p>Pazarın yeri değişmedi. Ulaşım için normal otobüs güzergâhı kullanılabilir.</p>
+        <ul><li><p>Birinci durak: Merkez.</p></li><li>İkinci durak: Çarşı.</li></ul>
+        <p>Pazarın yeri değişmedi. Ulaşım için normal otobüs güzergâhı kullanılabilir.</p>
       </article>
     `,
       source,
     );
     expect(article.name).toBe('Kent Belediyesi');
     expect(article.title).toBe('Semt pazarının saati güncellendi');
-    expect(article.content).toContain('Pazarın yeri değişmedi.');
+    expect(article.content).toContain('Birinci durak: Merkez.\n\nİkinci durak: Çarşı.');
+    expect(article.content.match(/Birinci durak/g)).toHaveLength(1);
+    expect(article.content.match(/Pazarın yeri değişmedi/g)).toHaveLength(1);
     expect(article.content).not.toContain('Reklam metni');
   });
 

@@ -191,6 +191,21 @@ function tidy(text: string) {
   return text.replace(/\s+/g, ' ').trim();
 }
 
+function storyText(elements: Tree.Element[]) {
+  const blocks = new Set<string>();
+  for (const element of elements) {
+    if (element.tagName !== 'p' && element.tagName !== 'li') continue;
+    let parent = element.parentNode;
+    while (parent && !('tagName' in parent && parent.tagName === 'li')) {
+      parent = 'parentNode' in parent ? parent.parentNode : null;
+    }
+    if (parent) continue;
+    const text = plain(element);
+    if (text) blocks.add(text);
+  }
+  return [...blocks].join('\n\n');
+}
+
 const omitted = new Set([
   'script',
   'style',
@@ -293,11 +308,7 @@ export function parseEditorialSource(html: string, url: URL): EditorialSource {
   const content =
     typeof structured?.articleBody === 'string'
       ? tidy(structured.articleBody)
-      : articleElements
-          .filter((node) => node.tagName === 'p')
-          .map(plain)
-          .filter(Boolean)
-          .join('\n\n');
+      : storyText(articleElements);
   if (title.length < 5 || content.length < 100) throw sourceError('EDITORIAL_SOURCE_NO_ARTICLE');
   const publishedTimeTag =
     articleNode &&

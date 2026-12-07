@@ -116,6 +116,7 @@ export class EditorialAutomationService implements OnModuleInit, OnModuleDestroy
         and source_url = any(${sql.array(urls)}::text[])`;
     const known = new Set(seen.map(({ source_url }) => source_url));
     let rejected = false;
+    let duplicate = false;
     let unreadable = false;
     let sourceImageError: string | undefined;
     for (const candidate of eligible.filter(({ url }) => !known.has(url.href)).slice(0, 8)) {
@@ -166,6 +167,8 @@ export class EditorialAutomationService implements OnModuleInit, OnModuleDestroy
             unreadable = true;
             break;
           case 'EDITORIAL_SOURCE_ALREADY_IMPORTED':
+          case 'EDITORIAL_STORY_ALREADY_PUBLISHED':
+            duplicate = true;
             break;
           default:
             return code;
@@ -177,6 +180,7 @@ export class EditorialAutomationService implements OnModuleInit, OnModuleDestroy
     }
     if (sourceImageError) return sourceImageError;
     if (rejected) return 'review_rejected';
+    if (duplicate && !unreadable) return 'EDITORIAL_STORY_ALREADY_PUBLISHED';
     return unreadable ? 'EDITORIAL_AGENT_SOURCE_UNREADABLE' : 'waiting';
   }
 }
