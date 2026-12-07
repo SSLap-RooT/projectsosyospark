@@ -13,13 +13,13 @@ import {
 } from './news-api';
 import { newsCopy } from './news-copy';
 import { editorialAdminCopy, editorialCategoryNames } from './editorial-copy';
+import styles from './news.module.css';
 
 const archiveConsent = {
-  tr: 'Onaylanan haberimi ve görsellerimi herkese açık haber arşivinde yayımla.',
-  en: 'Publish my approved article and media in the public news archive.',
-  de: 'Veröffentliche meinen freigegebenen Artikel und seine Medien im öffentlichen Nachrichtenarchiv.',
+  tr: 'Onaylanan haberimi, kullanıcı adımı ve görsellerimi herkese açık arşivde yayımla. Ziyaretçiler üye olmadan okuyabilir ve haber Google’da görünebilir. Seçimi kaldırırsan haber yalnızca ilindeki akışta yayımlanır.',
+  en: 'Publish my approved story, username and media in the public archive. Visitors can read it without an account and it may appear on Google. Clear this option to publish only in your province’s feed.',
+  de: 'Veröffentliche meine freigegebene Nachricht, meinen Benutzernamen und meine Medien im öffentlichen Archiv. Besucher können sie ohne Konto lesen und sie kann bei Google erscheinen. Ohne diese Auswahl erscheint sie nur im Feed deiner Provinz.',
 } as const;
-import styles from './news.module.css';
 
 export function newsErrorText(error: unknown, locale: Locale) {
   const t = newsCopy[locale];
@@ -322,7 +322,7 @@ function NewsForm({
   const t = newsCopy[locale];
   const [title, setTitle] = useState(item?.title ?? '');
   const [body, setBody] = useState(item?.body ?? '');
-  const [publicArchive, setPublicArchive] = useState(item?.publicArchive ?? false);
+  const [publicArchive, setPublicArchive] = useState(item ? (item.publicArchive ?? false) : true);
   const [category, setCategory] = useState<NonNullable<NewsItem['category']>>(
     item?.category ?? 'news',
   );
@@ -339,6 +339,17 @@ function NewsForm({
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const submitLabel = publicArchive
+    ? item
+      ? t.publicRevise
+      : reporter
+        ? t.publicPublish
+        : t.publicSubmit
+    : item
+      ? t.revise
+      : reporter
+        ? t.publish
+        : t.submit;
   async function upload(files: FileList | null) {
     if (!files?.length || busy) return;
     setBusy(true);
@@ -369,7 +380,7 @@ function NewsForm({
           body,
           mediaTokens: media.map((m) => m.token),
           originalMediaConfirmed: true,
-          ...(publicArchive ? { publicArchive } : {}),
+          publicArchive,
           ...(category !== 'news' ? { category } : {}),
           ...(item ? { expectedRevision: item.revision } : {}),
         },
@@ -516,7 +527,7 @@ function NewsForm({
           className="ss-button ss-button--primary"
           disabled={busy || !confirmed || !media.length}
         >
-          {busy ? t.loading : item ? t.revise : reporter ? t.publish : t.submit}
+          {busy ? t.loading : submitLabel}
         </button>
         {item ? (
           <button

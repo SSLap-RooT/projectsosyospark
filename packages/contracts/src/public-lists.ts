@@ -22,6 +22,7 @@ export const publicListQuerySchema = z
     province: z.string().max(80).optional(),
     /** District slug, only meaningful together with `province`. Set by a district hub. */
     district: z.string().max(80).optional(),
+    timing: z.literal('past').optional(),
   })
   .strict();
 

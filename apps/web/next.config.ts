@@ -23,6 +23,10 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       {
+        source: '/news-archive-sitemap-:month(\\d{4}-\\d{2})-:page(\\d+)\\.xml',
+        destination: '/news-archive-sitemap/:month/:page.xml',
+      },
+      {
         source: '/api/v1/:path*',
         destination: `${apiInternalUrl}/api/v1/:path*`,
       },

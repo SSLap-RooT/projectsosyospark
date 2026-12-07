@@ -8,11 +8,22 @@ vi.mock('next/headers', () => ({
 
 const { GET } = await import('./route');
 
-/** The sitemap body as text, with the API sections stubbed out by a failed fetch. */
-async function sitemapXml(ifNoneMatch?: string): Promise<Response> {
+async function sitemapXml(ifNoneMatch?: string, failed = false): Promise<Response> {
+  const item = (slug: string) => [{ slug, updatedAt: '2026-01-01T00:00:00.000Z' }];
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => new Response('{}', { status: 500 })),
+    vi.fn(async (url: string) => {
+      if (failed) return new Response('{}', { status: 500 });
+      if (url.endsWith('/cities')) return Response.json({ cities: [] });
+      if (url.endsWith('/districts')) return Response.json({ districts: [] });
+      return Response.json({
+        events: item('bilim-bulusmasi'),
+        groups: item('kitap-kulubu'),
+        organizations: item('yerel-isletme'),
+        profiles: item('AmasyaHaber'),
+        campaigns: [],
+      });
+    }),
   );
   const response = await GET(
     new Request('http://localhost:3000/sitemap.xml', {
@@ -59,6 +70,27 @@ describe('sitemap homepages', () => {
 });
 
 describe('sitemap conditional requests', () => {
+  it('lists canonical anonymous entity URLs in each language', async () => {
+    const urls = locs(await (await sitemapXml()).text());
+    expect(urls).toEqual(
+      expect.arrayContaining([
+        'https://sosyospark.com/etkinlikler/bilim-bulusmasi',
+        'https://sosyospark.com/gruplar/kitap-kulubu',
+        'https://sosyospark.com/isletmeler/yerel-isletme',
+        'https://sosyospark.com/kullanici/AmasyaHaber',
+        'https://sosyospark.com/en/user/AmasyaHaber',
+        'https://sosyospark.com/de/benutzer/AmasyaHaber',
+      ]),
+    );
+    expect(urls).not.toContain('https://sosyospark.com/kullanici/amasyahaber');
+  });
+
+  it('signals temporary failure instead of serving a successful partial sitemap', async () => {
+    const response = await sitemapXml(undefined, true);
+    expect(response.status).toBe(503);
+    expect(response.headers.get('retry-after')).toBe('300');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
   it('answers 304 when the caller already has the current body', async () => {
     const first = await sitemapXml();
     const etag = first.headers.get('etag') ?? '';

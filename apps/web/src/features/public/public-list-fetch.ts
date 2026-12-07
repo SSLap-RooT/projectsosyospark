@@ -29,11 +29,13 @@ export async function loadPublicList(
   cursor: string | undefined,
   province?: string,
   district?: string,
+  timing?: 'past',
 ): Promise<PublicListResponse> {
   const params = new URLSearchParams();
   if (cursor) params.set('cursor', cursor);
   if (province) params.set('province', province);
   if (province && district) params.set('district', district);
+  if (timing) params.set('timing', timing);
   const query = params.toString() ? `?${params.toString()}` : '';
   try {
     const response = await fetch(`${publicApiBase()}/${ENDPOINT[kind]}${query}`, {

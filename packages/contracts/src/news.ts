@@ -97,6 +97,7 @@ export const newsPostMetadataSchema = z.object({
   publicId: z.string().uuid(),
   provinceName: z.string(),
   isReporter: z.boolean(),
+  publicSlug: z.string().optional(),
   editorialSlug: z.string().optional(),
   imageGenerated: z.boolean().optional(),
 });

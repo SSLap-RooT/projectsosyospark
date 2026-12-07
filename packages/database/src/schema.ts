@@ -2851,6 +2851,8 @@ export const localNews = pgTable(
   {
     id: uuid('id').defaultRandom().primaryKey(),
     publicId: uuid('public_id').notNull().defaultRandom().unique(),
+    publicSlug: text('public_slug').unique(),
+    publicPublishedAt: timestamp('public_published_at', { withTimezone: true }),
     authorUserId: uuid('author_user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),

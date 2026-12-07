@@ -376,8 +376,14 @@ export class NewsRepository {
       select ${postId}, u.storage_key, u.media_type, u.mime_type, u.width, u.height, u.size_bytes, m.sort_order
       from local_news_revision_media m join post_media_uploads u on u.id = m.upload_id
       where m.news_id = ${news.id} and m.revision = ${news.current_revision}`;
-    await sql`update local_news set post_id = ${postId}, status = 'approved', published_revision = ${news.current_revision},
-      reason = null, updated_at = now() where id = ${news.id}`;
+    await sql`update local_news n set post_id = ${postId}, status = 'approved',
+      published_revision = r.revision, reason = null, updated_at = now(),
+      public_slug = case when r.public_archive then coalesce(n.public_slug, local_news_public_slug(r.title, n.public_id))
+        else n.public_slug end,
+      public_published_at = case when r.public_archive then coalesce(n.public_published_at, now())
+        else n.public_published_at end
+      from local_news_revisions r where n.id = ${news.id}
+        and r.news_id = n.id and r.revision = ${news.current_revision}`;
   }
 
   private async record(

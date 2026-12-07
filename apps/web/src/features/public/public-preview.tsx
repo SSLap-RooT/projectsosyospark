@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import { DEFAULT_EVENT_COVER } from '@sosyospark/contracts';
 import type {
   PublicBusinessCatalog,
@@ -13,7 +14,7 @@ import type {
 import { UserAvatar } from '../../components/ui';
 import { formatMoney } from '../../components/format';
 import { StatusBadge } from '../../components/status-badge';
-import { authPath, campaignPath, organizationPath } from '../auth/routes';
+import { authPath, campaignPath, organizationPath, publicUserPath } from '../auth/routes';
 import { eventCategoryDisplay } from '../events/events-pages';
 import { getMessages } from '../locale/messages';
 import {
@@ -65,6 +66,7 @@ type Copy = {
   participants: string;
   join: string;
   tickets: string;
+  pastEvent: string;
   aboutGroup: string;
   members: string;
   groupPosts: string;
@@ -136,6 +138,7 @@ const COPY: Record<Locale, Copy> = {
     participants: 'Katılımcılar',
     join: 'Katıl',
     tickets: 'Biletlerim',
+    pastEvent: 'Etkinlik sona erdi',
     aboutGroup: 'Grup hakkında',
     members: 'üye',
     groupPosts: 'gönderi',
@@ -205,6 +208,7 @@ const COPY: Record<Locale, Copy> = {
     participants: 'Participants',
     join: 'Join',
     tickets: 'My tickets',
+    pastEvent: 'This event has ended',
     aboutGroup: 'About this group',
     members: 'members',
     groupPosts: 'posts',
@@ -274,6 +278,7 @@ const COPY: Record<Locale, Copy> = {
     participants: 'Teilnehmende',
     join: 'Beitreten',
     tickets: 'Meine Tickets',
+    pastEvent: 'Die Veranstaltung ist beendet',
     aboutGroup: 'Über diese Gruppe',
     members: 'Mitglieder',
     groupPosts: 'Beiträge',
@@ -385,6 +390,7 @@ export function PublicEventPreviewPage({
   preview: PublicEventPreview;
 }) {
   const t = COPY[locale];
+  const ended = preview.status === 'completed' || Date.parse(preview.endsAt) <= Date.now();
   const filled = Math.min(
     100,
     Math.round((preview.confirmedCount / Math.max(preview.capacity, 1)) * 100),
@@ -431,8 +437,14 @@ export function PublicEventPreviewPage({
               </span>
             </div>
             <div className="event-hero__actions">
-              <GuestButton>{t.join}</GuestButton>
-              <GuestLink>{t.tickets}</GuestLink>
+              {ended ? (
+                <span className="ss-tag">{t.pastEvent}</span>
+              ) : (
+                <>
+                  <GuestButton>{t.join}</GuestButton>
+                  <GuestLink>{t.tickets}</GuestLink>
+                </>
+              )}
             </div>
           </div>
         </section>
@@ -946,13 +958,15 @@ export function PublicCampaignPreviewPage({
 export function PublicProfilePreviewPage({
   locale,
   preview,
+  children,
 }: {
   locale: Locale;
   preview: PublicProfilePreview;
+  children?: ReactNode;
 }) {
   const t = COPY[locale];
   return (
-    <GuestActionProvider locale={locale} returnPath={`/kullanici/${preview.username}`}>
+    <GuestActionProvider locale={locale} returnPath={publicUserPath(locale, preview.username)}>
       <div className="ss-page">
         <section className="profile" aria-label={preview.displayName}>
           <div className="profile__cover">
@@ -1036,9 +1050,11 @@ export function PublicProfilePreviewPage({
             ) : null}
           </aside>
           <div className="profile-timeline">
-            <Panel title={t.posts}>
-              <p className="ss-muted-text">{t.postsEmpty}</p>
-            </Panel>
+            {children ?? (
+              <Panel title={t.posts}>
+                <p className="ss-muted-text">{t.postsEmpty}</p>
+              </Panel>
+            )}
           </div>
         </div>
       </div>

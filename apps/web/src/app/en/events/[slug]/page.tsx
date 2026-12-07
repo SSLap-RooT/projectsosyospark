@@ -37,7 +37,8 @@ export async function generateMetadata({
     locale: 'en',
     slug,
     title: data.event.title,
-    description: data.event.description,
+    description: data.event.summary || data.event.description,
+    location: data.event,
     image: data.event.coverUrl,
     type: 'article',
   });

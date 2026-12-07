@@ -82,14 +82,21 @@ export function buildListMetadata(input: {
   title: string;
   description: string;
   page?: string | undefined;
+  timing?: 'past' | undefined;
 }): Metadata {
-  const base = LIST_PATH[input.kind][input.locale];
-  const canonical = input.page ? `${base}?cursor=${encodeURIComponent(input.page)}` : base;
+  const withPage = (locale: Locale, page?: string) => {
+    const base = LIST_PATH[input.kind][locale];
+    const params = new URLSearchParams();
+    if (input.timing) params.set('timing', input.timing);
+    if (page) params.set('cursor', page);
+    return params.size ? `${base}?${params}` : base;
+  };
+  const canonical = withPage(input.locale, input.page);
   const languages = {
-    tr: LIST_PATH[input.kind].tr,
-    en: LIST_PATH[input.kind].en,
-    de: LIST_PATH[input.kind].de,
-    'x-default': LIST_PATH[input.kind].tr,
+    tr: withPage('tr'),
+    en: withPage('en'),
+    de: withPage('de'),
+    'x-default': withPage('tr'),
   };
   return {
     title: input.title,
@@ -251,12 +258,19 @@ export function buildEntityMetadata(input: {
   slug: string;
   title: string;
   description: string;
+  location?: { provinceName: string; districtName: string | null };
   image?: string | null;
   type?: 'website' | 'article' | 'profile';
 }): Metadata {
   const canonical = canonicalFor(input.kind, input.locale, input.slug);
   const languages = languagesFor(input.kind, input.slug);
-  const description = input.description.slice(0, 160);
+  const location = input.location
+    ? [input.location.districtName, input.location.provinceName].filter(Boolean).join(', ')
+    : '';
+  const description = [location, input.description.replace(/\s+/g, ' ').trim()]
+    .filter(Boolean)
+    .join(' · ')
+    .slice(0, 160);
   const images = input.image ? [input.image] : undefined;
   return {
     title: input.title,
@@ -445,14 +459,23 @@ export function profileJsonLd(input: {
   displayName: string;
   description: string | null;
   image: string | null;
+  dateCreated: string;
 }): JsonLd {
+  const url = absoluteUrl(input.origin, 'profile', input.locale, input.username);
   return compact({
     '@context': 'https://schema.org',
-    '@type': 'Person',
-    name: input.displayName,
-    url: absoluteUrl(input.origin, 'profile', input.locale, input.username),
-    ...(input.description ? { description: input.description } : {}),
-    ...(input.image ? { image: `${input.origin}${input.image}` } : {}),
+    '@type': 'ProfilePage',
+    url,
+    dateCreated: input.dateCreated,
+    mainEntity: compact({
+      '@type': 'Person',
+      '@id': `${url}#person`,
+      name: input.displayName,
+      alternateName: input.username,
+      url,
+      description: input.description,
+      ...(input.image ? { image: `${input.origin}${input.image}` } : {}),
+    }),
   });
 }
 

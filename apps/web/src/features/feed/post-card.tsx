@@ -208,6 +208,7 @@ export function PostCard({
         : messages.feed.scopeProvince;
 
   const editorialSlug = current.news?.editorialSlug;
+  const publicNewsHref = current.news?.publicSlug ? `/haberler/${current.news.publicSlug}` : null;
   const postText = current.body ? (
     <p className="post__body">
       <MentionedText text={current.body} locale={locale} />
@@ -393,16 +394,15 @@ export function PostCard({
             </p>
           ) : null}
           {postText}
-          <p className="post__body">
-            <Link className="ss-link" href={`/haberler/${editorialSlug}`}>
-              {locale === 'tr'
-                ? 'Haberin tamamı ve kaynak'
-                : locale === 'de'
-                  ? 'Vollständiger Artikel und Quelle'
-                  : 'Full article and source'}
-            </Link>
-          </p>
         </>
+      ) : null}
+
+      {publicNewsHref ? (
+        <p className="post__body">
+          <Link className="ss-link" href={publicNewsHref}>
+            {newsCopy[locale].readPublicArticle}
+          </Link>
+        </p>
       ) : null}
 
       {current.originalPost ? (
@@ -645,7 +645,7 @@ export function PostCard({
           open
           onOpenChange={setShareOpen}
           locale={locale}
-          path={postPath(locale, current.publicId)}
+          path={publicNewsHref ?? postPath(locale, current.publicId)}
         />
       ) : null}
       <ConfirmDialog

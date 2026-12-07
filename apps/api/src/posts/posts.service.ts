@@ -1023,16 +1023,19 @@ export class PostsService {
       originals.map((row, index) => [row.id, hydratedOriginals[index] ?? null] as const),
     );
     const newsByPostId = new Map(
-      newsRows.map(({ postId, editorialSlug, editorialBody, imageGenerated, ...news }) => [
-        postId,
-        {
-          metadata: {
-            ...news,
-            ...(editorialSlug ? { editorialSlug, imageGenerated: imageGenerated === true } : {}),
+      newsRows.map(
+        ({ postId, editorialSlug, editorialBody, publicSlug, imageGenerated, ...news }) => [
+          postId,
+          {
+            metadata: {
+              ...news,
+              ...(publicSlug ? { publicSlug } : {}),
+              ...(editorialSlug ? { editorialSlug, imageGenerated: imageGenerated === true } : {}),
+            },
+            editorialBody,
           },
-          editorialBody,
-        },
-      ]),
+        ],
+      ),
     );
     return rows.map((row) => {
       const news = newsByPostId.get(row.id);
