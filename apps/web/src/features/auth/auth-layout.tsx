@@ -118,7 +118,7 @@ export function AuthLayout({
                   {t.login}
                 </Link>
                 <Link
-                  href={authPath(locale, 'registerMember')}
+                  href={authPath(locale, 'register')}
                   aria-current={mode === 'register' ? 'page' : undefined}
                 >
                   {t.register}

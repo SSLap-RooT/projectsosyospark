@@ -154,7 +154,7 @@ export function LoginForm({ locale, messages, returnUrl, passwordReset = false }
 
       <p className="auth-form__footer">
         {authDiscoveryCopy[locale].noAccount}{' '}
-        <LinkButton href={authPath(locale, 'registerMember')} variant="link">
+        <LinkButton href={authPath(locale, 'register')} variant="link">
           {m.goToRegister}
         </LinkButton>
       </p>
