@@ -121,7 +121,17 @@ export const weeklyQuestionInput = z.object({
 });
 export interface WeeklyQuestion {
   id: string;
+  districtId: string;
   district: string;
+  provinceSlug: string;
+  districtSlug: string;
   question: string;
-  options: string[];
+  options: { id: string; body: string; votes: number }[];
+  totalVotes: number;
+  viewerOptionId: string | null;
+  active: boolean;
+  closedAt: string | null;
 }
+export const weeklyQuestionEditInput = weeklyQuestionInput.omit({ districtId: true }).extend({
+  resetVotes: z.boolean().default(false),
+});

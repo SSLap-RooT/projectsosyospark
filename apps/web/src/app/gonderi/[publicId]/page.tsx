@@ -1,3 +1,6 @@
+import { redirect } from 'next/navigation';
+import { loadWeeklyQuestion } from '../../../features/neighborhoods/weekly-route';
+import { weeklyPath } from '../../../features/neighborhoods/shared';
 import type { Metadata } from 'next';
 import { publicPostPreviewResponseSchema } from '@sosyospark/contracts';
 import { getMessages } from '../../../features/locale';
@@ -34,6 +37,12 @@ export async function generateMetadata({
   params: Promise<{ publicId: string }>;
 }): Promise<Metadata> {
   const { publicId } = await params;
+  const question = await loadWeeklyQuestion(publicId);
+  if (question)
+    return {
+      title: question.question + ' · SosyoSpark',
+      alternates: { canonical: weeklyPath('tr', publicId) },
+    };
   const data = await loadPost(publicId);
   if (!data) return { title: 'Gönderi' };
   return buildEntityMetadata({
@@ -51,6 +60,7 @@ export async function generateMetadata({
 export default async function Page({ params }: { params: Promise<{ publicId: string }> }) {
   const { publicId } = await params;
   const messages = getMessages('tr');
+  if (await loadWeeklyQuestion(publicId)) redirect(weeklyPath('tr', publicId));
   const data = await loadPost(publicId);
   const origin = await siteOrigin();
   return (

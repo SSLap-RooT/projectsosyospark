@@ -3,6 +3,10 @@ import type { NeighborhoodCategory } from '@sosyospark/contracts';
 export const tr = (locale: Locale, t: string, e: string, d: string) =>
   ({ tr: t, en: e, de: d })[locale];
 export const hoodPath = (l: Locale) => tr(l, '/mahallem', '/en/neighborhood', '/de/nachbarschaft');
+export const weeklyPath = (locale: Locale, id: string) =>
+  tr(locale, '/ilcenin-sorusu/', '/en/district-question/', '/de/bezirksfrage/') + id;
+export const weeklyHeading = (locale: Locale) =>
+  tr(locale, 'İlçenin haftalık sorusu', 'District question of the week', 'Wochenfrage des Bezirks');
 const labels: Record<string, [string, string, string]> = {
   alert: ['Uyarı', 'Alert', 'Warnung'],
   lost: ['Kayıp / bulundu', 'Lost / found', 'Fundbüro'],

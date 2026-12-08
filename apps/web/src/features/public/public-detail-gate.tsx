@@ -23,10 +23,12 @@ export async function PublicDetailGate({
   authed,
   active,
   fetchPreview,
+  homeHref = '/',
 }: {
   locale: Locale;
   authed: ReactNode;
   active: ShellNavKey;
+  homeHref?: string;
   fetchPreview: () => Promise<{
     provinceLabel: string;
     districtLabel: string;
@@ -54,7 +56,7 @@ export async function PublicDetailGate({
         locale={locale}
         provinceLabel={preview.provinceLabel}
         districtLabel={preview.districtLabel}
-        homeHref="/"
+        homeHref={homeHref}
         active={active}
         {...(mobileActive ? { mobileActive } : {})}
         rail={false}

@@ -98,6 +98,14 @@
 .preview:hover {
   text-decoration: underline;
 }
+.platformPoll :global(.poll__option) {
+  min-height: 44px;
+  padding-block: 0.65rem;
+}
+.platformPoll :global(.poll__label) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .mobileOnly {
   display: none;
 }

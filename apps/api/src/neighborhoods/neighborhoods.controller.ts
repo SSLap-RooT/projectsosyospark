@@ -9,11 +9,13 @@ import {
   Post,
   Query,
   UseGuards,
+  Sse,
 } from '@nestjs/common';
 import {
   neighborhoodCategory,
   neighborhoodPostInput,
   weeklyQuestionInput,
+  weeklyQuestionEditInput,
   type NeighborhoodCategory,
   type NeighborhoodDraft,
   type SessionUser,
@@ -101,6 +103,19 @@ export class NeighborhoodController {
   @Get('weekly') @Header('Cache-Control', 'private, no-store') current(@CurrentAuth() a: Auth) {
     return this.weekly.current(a.user.id);
   }
+  @Get('weekly/:id') @Header('Cache-Control', 'private, no-store') question(
+    @CurrentAuth() a: Auth,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.weekly.detail(a.user.id, id);
+  }
+  @Post('weekly/:id/vote') vote(
+    @CurrentAuth() a: Auth,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(valid(z.object({ optionId: z.uuid() }))) b: { optionId: string },
+  ) {
+    return this.weekly.vote(a.user.id, id, b.optionId);
+  }
 }
 @Controller('admin/neighborhood')
 @UseGuards(SessionGuard, OriginGuard)
@@ -130,6 +145,22 @@ export class AdminNeighborhoodController {
   ) {
     return this.weekly.create(a.user.id, b.districtId, b.question, b.options);
   }
+  @Get('weekly') @Header('Cache-Control', 'private, no-store') questions(@CurrentAuth() a: Auth) {
+    return this.weekly.managed(a.user.id);
+  }
+  @Post('weekly/:id/edit') edit(
+    @CurrentAuth() a: Auth,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(valid(weeklyQuestionEditInput)) b: z.infer<typeof weeklyQuestionEditInput>,
+  ) {
+    return this.weekly.update(a.user.id, id, b.question, b.options, b.resetVotes);
+  }
+  @Post('weekly/:id/delete') remove(
+    @CurrentAuth() a: Auth,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.weekly.remove(a.user.id, id);
+  }
 }
 @Controller('public/weekly-questions')
 export class PublicWeeklyController {
@@ -138,5 +169,11 @@ export class PublicWeeklyController {
     @Query('post', valid(z.uuid().optional())) id?: string,
   ) {
     return this.weekly.list(undefined, id);
+  }
+  @Sse('stream')
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Accel-Buffering', 'no')
+  stream(@Query('post', valid(z.uuid().optional())) id?: string) {
+    return this.weekly.stream(id);
   }
 }

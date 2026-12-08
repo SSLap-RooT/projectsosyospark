@@ -1,11 +1,11 @@
 import { publicHomeResponseSchema, type PublicHomeResponse } from '@sosyospark/contracts';
 import { fetchSession } from '../auth/session';
-import { HtmlLang } from '../locale/html-lang';
-import { getMessages, type Locale } from '../locale';
-import { AuthenticatedAppShell } from '../shell/authenticated-app-shell';
+import type { Locale } from '../locale';
 import { PublicDetailGate, publicApiBase } from './public-detail-gate';
 import { PublicHomePage } from './public-home-page';
 import { loadPublicNews } from '../news/public-news-fetch';
+import { redirect } from 'next/navigation';
+import { postLoginPath } from '../auth/account-kind';
 
 /**
  * Shared body for the three homepages.
@@ -33,34 +33,13 @@ const PROVINCE_LABEL: Record<Locale, string> = {
 };
 
 export async function PublicHomeRoute({ locale }: { locale: Locale }) {
-  const messages = getMessages(locale);
   const session = await fetchSession();
-  const data = await loadHome();
-  const home = locale === 'tr' ? '/' : `/${locale}`;
 
-  // Signed-in members get the feed, not the marketing homepage.
-  //
-  // `PublicHomePage` is a guest surface: hero, "Ücretsiz katıl" and platform
-  // totals. Handing it to a signed-in member as `children` made `/` look like a
-  // logged-out landing page even though the top bar showed the signed-in user,
-  // which reads as "the site thinks I am logged out". `AuthenticatedAppShell`
-  // without children falls through to `AppShell`'s `feedUser` branch, which
-  // renders `FeedExperience` — the same feed as `/kesfet`.
   if (session.authenticated) {
-    return (
-      <>
-        <HtmlLang locale={locale} />
-        <AuthenticatedAppShell
-          locale={locale}
-          messages={messages}
-          returnPath={home}
-          active="home"
-          user={session.user}
-        />
-      </>
-    );
+    redirect(postLoginPath(session.user, locale));
   }
 
+  const data = await loadHome();
   return (
     <PublicDetailGate
       locale={locale}
