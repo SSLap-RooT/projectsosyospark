@@ -144,6 +144,11 @@ export const editorialAiDiagnosticSchema = z.object({
   stage: editorialDiagnosticStageSchema,
   code: z.string().regex(/^EDITORIAL_[A-Z_]+$/),
   providerStatus: z.number().int().min(400).max(599).optional(),
+  reviewIssues: z
+    .array(z.enum(['facts', 'image', 'rules']))
+    .max(3)
+    .optional(),
+  rejectedRules: z.array(z.string().max(4000)).optional(),
 });
 
 export const editorialAiTestResponseSchema = z.union([

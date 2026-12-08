@@ -7,6 +7,7 @@ import {
   type EditorialAiSettings,
   type EditorialAiTestRequest,
   type EditorialAiTestResult,
+  type EditorialAiDiagnostic,
 } from '@sosyospark/contracts';
 import { AuthApiError } from '../auth/api';
 import type { Locale } from '../locale';
@@ -64,6 +65,10 @@ export const editorialSettingsCopy = {
     sourceImageMissing: 'Haber bağlantısında bir kaynak görseli bulunamadı.',
     sourceImageUnavailable: 'Haberin kaynak görseli indirilemedi veya işlenemedi.',
     rejected: 'Haber veya görsel kaynak doğrulamasından ya da yayın kurallarından geçmedi.',
+    reviewFacts: 'Üretilen metinde kaynakla doğrulanamayan bilgiler bulundu.',
+    reviewImage: 'Görsel haberle ilişkili veya uygun bulunmadı.',
+    reviewRules: 'Karşılanmayan yayın kuralları',
+    reviewResponse: 'Denetim modelinin yanıtı eksik veya okunamadı. Tekrar deneyin.',
     keyError: 'API anahtarı kabul edilmedi. Anahtarı ve API adresini kontrol et.',
     modelUnlisted: 'Seçilen model bu API anahtarının erişebildiği modeller arasında bulunamadı.',
     providerBusy: 'Sağlayıcının istek sınırına ulaşıldı. Bir süre sonra tekrar dene.',
@@ -126,6 +131,11 @@ export const editorialSettingsCopy = {
     sourceImageMissing: 'The article link did not provide a source image.',
     sourceImageUnavailable: 'The source image could not be downloaded or processed.',
     rejected: 'The article or illustration failed source verification or the publishing rules.',
+    reviewFacts:
+      'The generated article contains facts that could not be verified against the source.',
+    reviewImage: 'The image was not considered relevant or appropriate.',
+    reviewRules: 'Unmet publishing rules',
+    reviewResponse: 'The review model returned an incomplete or unreadable response. Please retry.',
     keyError: 'The provider rejected the API key. Check the key and API address.',
     modelUnlisted: 'The selected model is unavailable to this API key.',
     providerBusy: 'The provider reached its request limit. Try again later.',
@@ -192,6 +202,11 @@ export const editorialSettingsCopy = {
     sourceImageUnavailable: 'Das Bild aus der Quelle konnte nicht geladen oder verarbeitet werden.',
     rejected:
       'Der Artikel oder die Illustration hat die Quellenprüfung oder die Veröffentlichungsregeln nicht erfüllt.',
+    reviewFacts:
+      'Der erzeugte Text enthält Angaben, die anhand der Quelle nicht bestätigt werden konnten.',
+    reviewImage: 'Das Bild wurde als nicht passend oder ungeeignet bewertet.',
+    reviewRules: 'Nicht erfüllte Veröffentlichungsregeln',
+    reviewResponse: 'Die Prüfantwort ist unvollständig oder unlesbar. Bitte erneut versuchen.',
     keyError: 'Der Anbieter hat den API-Schlüssel abgelehnt. Prüfe Schlüssel und API-Adresse.',
     modelUnlisted: 'Das ausgewählte Modell ist für diesen API-Schlüssel nicht verfügbar.',
     providerBusy: 'Das Anfragelimit des Anbieters wurde erreicht. Versuche es später erneut.',
@@ -204,6 +219,19 @@ export const editorialSettingsCopy = {
       'Die Textanfrage ist fehlgeschlagen. Prüfe die Unterstützung für strukturierte Ausgaben und Bildeingaben.',
   },
 } as const;
+
+export function editorialReviewMessage(diagnostic: EditorialAiDiagnostic, locale: Locale) {
+  const copy = editorialSettingsCopy[locale];
+  return [
+    diagnostic.reviewIssues?.includes('facts') ? copy.reviewFacts : '',
+    diagnostic.reviewIssues?.includes('image') ? copy.reviewImage : '',
+    diagnostic.rejectedRules?.length
+      ? `${copy.reviewRules}. ${diagnostic.rejectedRules.join(' · ')}`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
 
 export function EditorialSettingsPanel({
   settings,
@@ -409,7 +437,9 @@ function EditorialConnectionTest({
       if ('error' in response) {
         const { stage, code, providerStatus } = response.error;
         const status = providerStatus ? ` (HTTP ${providerStatus})` : '';
-        setError(`${t.testStages[stage]}${status}. ${errorMessage(new Error(code))}`);
+        setError(
+          `${t.testStages[stage]}${status}. ${editorialReviewMessage(response.error, locale) || errorMessage(new Error(code))}`,
+        );
       } else {
         setResult(response);
       }

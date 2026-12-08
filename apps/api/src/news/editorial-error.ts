@@ -6,7 +6,10 @@ export function editorialError(
   status = 422,
   diagnostic?: Omit<EditorialAiDiagnostic, 'code'>,
 ) {
-  return new HttpException({ code, ...diagnostic }, status);
+  return new HttpException(
+    { code, ...diagnostic, ...(diagnostic ? { details: diagnostic } : {}) },
+    status,
+  );
 }
 
 export function editorialDiagnostic(error: unknown, fallbackStage: EditorialAiDiagnostic['stage']) {

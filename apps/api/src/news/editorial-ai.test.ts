@@ -252,14 +252,23 @@ describe('OmniRoute editorial pipeline', () => {
   );
 
   it.each([
-    ['a missing rule', { ...approved, rules: approved.rules.slice(0, 1) }],
-    ['a duplicate rule', { ...approved, rules: [approved.rules[0], approved.rules[0]] }],
+    [
+      'a missing rule',
+      { ...approved, rules: approved.rules.slice(0, 1) },
+      'EDITORIAL_REVIEW_INVALID',
+    ],
+    [
+      'a duplicate rule',
+      { ...approved, rules: [approved.rules[0], approved.rules[0]] },
+      'EDITORIAL_REVIEW_INVALID',
+    ],
     [
       'a violated rule',
       { ...approved, rules: [approved.rules[0], { number: 2, satisfied: false }] },
+      'EDITORIAL_RULES_REJECTED',
     ],
-    ['an unsuitable image', { ...approved, imageAppropriate: false }],
-  ])('rejects editorial review with %s', async (_case, review) => {
+    ['an unsuitable image', { ...approved, imageAppropriate: false }, 'EDITORIAL_RULES_REJECTED'],
+  ])('rejects editorial review with %s', async (_case, review, code) => {
     await withGateway(
       () => ({ output: completion(review) }),
       async (apiBaseUrl) => {
@@ -271,7 +280,98 @@ describe('OmniRoute editorial pipeline', () => {
             Buffer.from('fixture'),
             true,
           ),
-        ).rejects.toMatchObject({ response: { code: 'EDITORIAL_RULES_REJECTED' } });
+        ).rejects.toMatchObject({ response: { code } });
+      },
+    );
+  });
+
+  it.each([true, false])(
+    'revises a source-attribution violation once and rechecks every rule, approved=%s',
+    async (finalApproval) => {
+      const png = await sharp({
+        create: { width: 64, height: 36, channels: 3, background: '#50b5ff' },
+      })
+        .png()
+        .toBuffer();
+      const download = vi.spyOn(provider, 'downloadEditorialSourceImage').mockResolvedValue(png);
+      const rule = 'Herhangi bir kaynak belirtme';
+      const rejected = {
+        factual: true,
+        imageAppropriate: true,
+        rules: [{ number: 1, satisfied: false }],
+      };
+      const pass = { ...rejected, rules: [{ number: 1, satisfied: true }] };
+      const first = {
+        ...article,
+        body: 'Belediyenin açıklamasına göre Yeni Mahalle’de doğal gaz altyapı çalışmaları başlatıldı.',
+      };
+      const revised = {
+        ...article,
+        body: 'Amasya’nın Yeni Mahalle bölgesinde doğal gaz hattı döşenmesine başlandı. Hat Yeşilırmak’ın altından geçecek.',
+      };
+      try {
+        await withGateway(
+          (_request, index) => ({
+            output: completion([first, rejected, revised, finalApproval ? pass : rejected][index]),
+          }),
+          async (apiBaseUrl, requests) => {
+            const operation = prepareEditorialArticle(
+              { ...settings, apiBaseUrl, imageModel: '', rules: [rule] },
+              {
+                ...source,
+                title: 'Yeni Mahalle’de doğal gaz çalışmaları başladı',
+                imageUrls: ['https://example.org/gas.jpg'],
+              },
+            );
+            if (finalApproval) expect((await operation).article).toEqual(revised);
+            else
+              await expect(operation).rejects.toMatchObject({
+                response: {
+                  code: 'EDITORIAL_RULES_REJECTED',
+                  stage: 'review',
+                  reviewIssues: ['rules'],
+                  rejectedRules: [rule],
+                },
+              });
+            expect(requests).toHaveLength(4);
+            expect(download).toHaveBeenCalledTimes(1);
+            expect(requests[2]?.body).toMatchObject({
+              messages: [
+                { content: expect.stringContaining(rule) },
+                { content: expect.stringContaining('corrections') },
+              ],
+            });
+            for (const index of [1, 3])
+              expect(requests[index]?.body).toMatchObject({
+                messages: [
+                  { content: expect.stringContaining('yalnızca yayımlanacak article') },
+                  expect.anything(),
+                ],
+              });
+          },
+        );
+      } finally {
+        download.mockRestore();
+      }
+    },
+  );
+
+  it('reports a malformed reviewer response as a provider failure', async () => {
+    await withGateway(
+      () => ({ output: completion({ approved: true }) }),
+      async (apiBaseUrl) => {
+        await expect(
+          checkEditorialRules(
+            { ...settings, apiBaseUrl },
+            source,
+            article,
+            Buffer.from('fixture'),
+            false,
+          ),
+        ).rejects.toMatchObject({
+          response: { code: 'EDITORIAL_REVIEW_INVALID', stage: 'review' },
+          status: 502,
+        });
       },
     );
   });

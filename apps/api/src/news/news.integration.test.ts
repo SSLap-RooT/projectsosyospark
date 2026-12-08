@@ -786,6 +786,26 @@ describe('province news repository (real PostgreSQL)', () => {
       'EDITORIAL_AGENT_SOURCE_UNREADABLE',
     );
     expect(prepareEditorialArticle).toHaveBeenCalledTimes(2);
+    const attempts = vi.mocked(editorialSource.fetchEditorialSource).mock.calls.length;
+    const unreadable = {
+      url: new URL(first.sourceUrl),
+      body: `<rss><channel><item><link>/okunamayan-haber</link><pubDate>${recent}</pubDate></item></channel></rss>`,
+    };
+    await db.sql`update editorial_ai_agents set next_scan_at=now() where id=${district.id}`;
+    vi.mocked(editorialSource.fetchEditorialDocument).mockResolvedValueOnce(unreadable);
+    await scanner.runNext();
+    expect(editorialSource.fetchEditorialSource).toHaveBeenCalledTimes(attempts);
+    await db.sql`update editorial_ai_agent_skips set skipped_at=now()-interval '61 minutes' where agent_id=${district.id} and source_url like '%/okunamayan-haber'`;
+    await db.sql`update editorial_ai_agents set next_scan_at=now() where id=${district.id}`;
+    vi.mocked(editorialSource.fetchEditorialDocument).mockResolvedValueOnce(unreadable);
+    vi.mocked(editorialSource.fetchEditorialSource).mockRejectedValueOnce(
+      editorialError('EDITORIAL_SOURCE_NO_ARTICLE'),
+    );
+    await scanner.runNext();
+    expect(editorialSource.fetchEditorialSource).toHaveBeenCalledTimes(attempts + 1);
+    const [retry] =
+      await db.sql`select skipped_at>now()-interval '1 minute' as refreshed from editorial_ai_agent_skips where agent_id=${district.id} and source_url like '%/okunamayan-haber'`;
+    expect(retry!.refreshed).toBe(true);
   });
 
   it('keeps submissions and media private until scoped review, then reaches all province districts without interests', async () => {
