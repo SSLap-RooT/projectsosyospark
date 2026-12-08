@@ -111,7 +111,8 @@ export class EditorialAutomationService implements OnModuleInit, OnModuleDestroy
     const urls = eligible.map(({ url }) => url.href);
     if (!urls.length) return 'waiting';
     const seen = await sql<{ source_url: string }[]>`select source_url from editorial_ai_agent_skips
-      where agent_id = ${agent.id} and agent_version = ${agent.version} and source_url = any(${sql.array(urls)}::text[])
+      where agent_id = ${agent.id} and agent_version = ${agent.version} and skipped_at > now() - interval '1 hour'
+        and source_url = any(${sql.array(urls)}::text[])
       union select source_url from editorial_news where province_id = ${agent.province_id}
         and source_url = any(${sql.array(urls)}::text[])`;
     const known = new Set(seen.map(({ source_url }) => source_url));
@@ -145,8 +146,10 @@ export class EditorialAutomationService implements OnModuleInit, OnModuleDestroy
         }
         if (publishedAt !== Infinity && publishedAt > now) continue;
       } catch (error) {
-        const code = editorialDiagnostic(error, 'source')?.code;
+        const diagnostic = editorialDiagnostic(error, 'source');
+        const code = diagnostic?.code;
         if (!code) throw error;
+        this.logger.warn({ agentId: agent.id, sourceUrl: candidate.url.href, diagnostic });
         switch (code) {
           case 'EDITORIAL_SOURCE_UNAVAILABLE':
             unreadable = true;
@@ -176,7 +179,8 @@ export class EditorialAutomationService implements OnModuleInit, OnModuleDestroy
       }
       await sql`insert into editorial_ai_agent_skips (agent_id, agent_version, source_url)
         select id, version, ${candidate.url.href} from editorial_ai_agents
-        where id = ${agent.id} and version = ${agent.version} on conflict do nothing`;
+        where id = ${agent.id} and version = ${agent.version}
+        on conflict (agent_id, agent_version, source_url) do update set skipped_at = excluded.skipped_at`;
     }
     if (sourceImageError) return sourceImageError;
     if (rejected) return 'review_rejected';

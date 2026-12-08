@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   apiErrorResponseSchema,
+  editorialAiDiagnosticSchema,
   editorialAdminListSchema,
   editorialAiSettingsSchema,
   editorialArticleSchema,
@@ -17,7 +18,11 @@ import { AuthApiError, listProvinces } from '../auth/api';
 import type { Locale } from '../locale';
 import { EditorialAgentsPanel, editorialAgentError } from './editorial-agents-panel';
 import { editorialAdminCopy, editorialCategoryNames } from './editorial-copy';
-import { EditorialSettingsPanel, editorialSettingsCopy } from './editorial-settings-panel';
+import {
+  EditorialSettingsPanel,
+  editorialSettingsCopy,
+  editorialReviewMessage,
+} from './editorial-settings-panel';
 import styles from './news.module.css';
 
 async function request(path: string, method = 'GET', body?: unknown) {
@@ -33,13 +38,14 @@ async function request(path: string, method = 'GET', body?: unknown) {
   if (!response.ok) {
     const result = apiErrorResponseSchema.safeParse(data);
     if (!result.success) throw new Error('EDITORIAL_ERROR');
-    const { code, message, requestId, fieldErrors } = result.data;
+    const { code, message, requestId, fieldErrors, details } = result.data;
     throw new AuthApiError({
       code,
       message,
       requestId,
       status: response.status,
       ...(fieldErrors ? { fieldErrors } : {}),
+      ...(details ? { details } : {}),
     });
   }
   return data;
@@ -49,6 +55,16 @@ function message(error: unknown, locale: Locale) {
   const t = editorialAdminCopy[locale];
   const ai = editorialSettingsCopy[locale];
   if (!(error instanceof Error)) return t.error;
+  if (error instanceof AuthApiError && error.code === 'EDITORIAL_RULES_REJECTED') {
+    const diagnostic = editorialAiDiagnosticSchema.safeParse({
+      ...error.details,
+      code: error.code,
+    });
+    if (diagnostic.success) {
+      const reason = editorialReviewMessage(diagnostic.data, locale);
+      if (reason) return reason;
+    }
+  }
   if (error instanceof AuthApiError && error.code === 'VALIDATION_FAILED') {
     const fields = new Set(
       Object.keys(error.fieldErrors ?? {}).map((field) => field.split('.')[0]),
@@ -128,6 +144,8 @@ function message(error: unknown, locale: Locale) {
       return ai.imageError;
     case 'EDITORIAL_AI_UNAVAILABLE':
       return ai.aiError;
+    case 'EDITORIAL_REVIEW_INVALID':
+      return ai.reviewResponse;
     default:
       return t.error;
   }

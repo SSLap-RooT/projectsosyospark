@@ -233,6 +233,46 @@ describe('local news UI', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('shows the rejected rule returned by the reviewer in the saved-settings test', async () => {
+    const settings = {
+      enabled: false,
+      hasApiKey: true,
+      apiBaseUrl: 'https://gateway.example.org/v1',
+      textModel: 'news-writer',
+      imageModel: '',
+      rules: 'Herhangi bir kaynak belirtme',
+      publisherUsername: null,
+      sourceHosts: ['example.org'],
+      version: 2,
+    };
+    const run = vi.fn().mockResolvedValue({
+      error: {
+        code: 'EDITORIAL_RULES_REJECTED',
+        stage: 'review',
+        reviewIssues: ['rules'],
+        rejectedRules: ['Herhangi bir kaynak belirtme'],
+      },
+    });
+    render(
+      <EditorialSettingsPanel
+        settings={settings}
+        locale="tr"
+        save={vi.fn()}
+        testConnection={run}
+        onSaved={vi.fn()}
+        errorMessage={() => 'Genel hata'}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Denenecek haber bağlantısı'), {
+      target: { value: 'https://example.org/haber' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydedilen ayarları test et' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Yayın denetimi. Karşılanmayan yayın kuralları. Herhangi bir kaynak belirtme',
+    );
+    expect(screen.queryByText('Genel hata')).not.toBeInTheDocument();
+  });
+
   it('saves the source image option by clearing the image model', async () => {
     const settings = {
       enabled: true,
