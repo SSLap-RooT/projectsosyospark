@@ -37,6 +37,12 @@ export async function generateMetadata({
   params: Promise<{ publicId: string }>;
 }): Promise<Metadata> {
   const { publicId } = await params;
+  const question = await loadWeeklyQuestion(publicId);
+  if (question)
+    return {
+      title: question.question + ' · SosyoSpark',
+      alternates: { canonical: weeklyPath('tr', publicId) },
+    };
   const data = await loadPost(publicId);
   if (!data) return { title: 'Gönderi' };
   return buildEntityMetadata({
@@ -54,8 +60,8 @@ export async function generateMetadata({
 export default async function Page({ params }: { params: Promise<{ publicId: string }> }) {
   const { publicId } = await params;
   const messages = getMessages('tr');
+  if (await loadWeeklyQuestion(publicId)) redirect(weeklyPath('tr', publicId));
   const data = await loadPost(publicId);
-  if (!data && (await loadWeeklyQuestion(publicId))) redirect(weeklyPath('tr', publicId));
   const origin = await siteOrigin();
   return (
     <>
