@@ -68,13 +68,22 @@ describe('neighborhood interactions', () => {
           id: 'p',
           district: 'Amasya · Merkez',
           question: 'Nereye gidelim?',
-          options: ['Park', 'Kale'],
+          options: [
+            { id: 'o1', body: 'Park', votes: 3 },
+            { id: 'o2', body: 'Kale', votes: 1 },
+          ],
+          totalVotes: 4,
+          viewerOptionId: null,
+          active: true,
+          closedAt: null,
         },
       ],
     }));
     vi.stubGlobal('fetch', fetcher);
     render(<PublicWeekly locale="tr" />);
-    await user.click(await screen.findByRole('button', { name: 'Park' }));
+    await user.click(await screen.findByRole('button', { name: /Park/ }));
+    expect(screen.getByText('75% · 3')).toBeInTheDocument();
+    expect(screen.getByText('25% · 1')).toBeInTheDocument();
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(fetcher).toHaveBeenCalledTimes(1);
   });

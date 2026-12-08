@@ -1,3 +1,6 @@
+import { redirect } from 'next/navigation';
+import { loadWeeklyQuestion } from '../../../../features/neighborhoods/weekly-route';
+import { weeklyPath } from '../../../../features/neighborhoods/shared';
 import type { Metadata } from 'next';
 import { publicPostPreviewResponseSchema } from '@sosyospark/contracts';
 import { getMessages } from '../../../../features/locale';
@@ -52,6 +55,7 @@ export default async function Page({ params }: { params: Promise<{ publicId: str
   const { publicId } = await params;
   const messages = getMessages('de');
   const data = await loadPost(publicId);
+  if (!data && (await loadWeeklyQuestion(publicId))) redirect(weeklyPath('de', publicId));
   const origin = await siteOrigin();
   return (
     <>

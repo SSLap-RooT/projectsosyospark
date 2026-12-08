@@ -719,13 +719,16 @@ export function PollView({
   poll,
   messages,
   onVote,
+  showResults = false,
 }: {
   poll: NonNullable<Post['poll']>;
   messages: Messages;
   onVote?: (optionPublicId: string) => void;
+  showResults?: boolean;
 }) {
   const closed = poll.closesAt ? new Date(poll.closesAt).getTime() < Date.now() : false;
   const voted = poll.viewerOptionPublicId !== null;
+  const resultsVisible = showResults || voted || closed;
 
   return (
     <div className="poll">
@@ -742,14 +745,18 @@ export function PollView({
             aria-pressed={option.votedByViewer}
             onClick={() => onVote?.(option.publicId)}
           >
-            <span className="poll__fill" style={{ width: `${voted || closed ? percent : 0}%` }} />
+            <span className="poll__fill" style={{ width: `${resultsVisible ? percent : 0}%` }} />
             <span className="poll__label">{option.body}</span>
             {option.votedByViewer ? (
               <span className="poll__check">
                 <IconGroups size={16} />
               </span>
             ) : null}
-            {voted || closed ? <span className="poll__pct">{percent}%</span> : null}
+            {resultsVisible ? (
+              <span className="poll__pct">
+                {percent}%{showResults ? ` · ${option.voteCount}` : ''}
+              </span>
+            ) : null}
           </button>
         );
       })}
