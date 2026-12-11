@@ -15,11 +15,11 @@ Web/sunucu yayını VDS'deki mevcut `sudo /usr/local/sbin/sosyospark-deploy rele
 
 Sürüm adını, Play'deki son sürüm kodunu ve imzalama parolasını sorar. Son sürüm kodu aynı bilgisayarda saklanır; sonraki çalıştırmalarda Enter yeterlidir. Başka bilgisayara geçersen Play Console'daki en yüksek kodu gir. Yeni kod hem kayıtlı koddan hem girilen koddan büyük seçilir; başarısız bir derlemenin kodu da tekrar kullanılmaz.
 
-Başarılı sonuçta `mobile\artifacts` klasörü açılır. **`sosyospark-SURUM-KOD-production.aab`** dosyasını Play Console'daki uygun sürüme yükle. Yanındaki JSON, kaynak commit'i, SHA256 özeti, upload sertifikası ve yapılan teknik kontrollerin kaydıdır; Play'e bu JSON yüklenmez.
+Varsayılan Auto modu kabul eksikleri varsa test adayı için devam onayı ister; üretim kabulünü tamamlanmış saymaz. Başarılı sonuçta `mobile\artifacts` klasörü açılır. **`...-candidate.aab`** test adayıdır; üretim kabulü tamamlandıysa **`...-production.aab`** üretilir. İlgili `.aab` dosyasını Play Console'daki uygun test/yayın sürümüne yükle. Yanındaki JSON, kaynak commit'i, SHA256 özeti, upload sertifikası ve yapılan teknik kontrollerin kaydıdır; Play'e bu JSON yüklenmez.
 
 ## Mevcut adayın test derlemesi
 
-Bu uygulamada tüm özellikler, cihaz testleri ve Play politikası kabulü henüz tamamlanmadı. Normal yayın komutu bunlar tamamlanana kadar durur. Kontrolleri tamamlanmış gibi işaretleme. Yalnız imzalı test adayı oluşturmak için:
+Bu uygulamada tüm özellikler, cihaz testleri ve Play politikası kabulü henüz tamamlanmadı. Açıkça üretim isteyen `Publish-Mobile.ps1 -Target Production` komutu bunlar tamamlanana kadar durur; varsayılan Auto modu test adayı önerir. Kontrolleri tamamlanmış gibi işaretleme. Yalnız imzalı test adayı oluşturmak için:
 
 ```powershell
 & "C:\ss-review\mobile\Publish-Mobile.ps1" -Target Candidate

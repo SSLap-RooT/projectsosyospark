@@ -1,4 +1,4 @@
-param([ValidateSet('Production', 'Candidate')][string]$Target = 'Production')
+param([ValidateSet('Auto', 'Production', 'Candidate')][string]$Target = 'Auto')
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'scripts\windows-release-tools.ps1')
 $SosyoOldLocation = Get-Location
@@ -44,6 +44,11 @@ try {
     & node scripts/release-plan.mjs $SosyoRequest $SosyoPlan
     if ($LASTEXITCODE -ne 0) { throw 'Production requirements incomplete. Use -Target Candidate only for a test AAB.' }
     $SosyoRelease = Get-Content -LiteralPath $SosyoPlan -Raw | ConvertFrom-Json
+    if ($SosyoRelease.target -eq 'Candidate') {
+        Write-Host 'This creates only a labelled test AAB; it does not approve production.'
+        $SosyoContinue = Read-Host 'Continue with test AAB? (Enter/Y = yes, N = cancel)'
+        if ($SosyoContinue -match '^[NnHh]') { Write-Host 'Cancelled; no AAB created.'; return }
+    }
     if (-not (Test-Path -LiteralPath 'google-services.json')) {
         $SosyoFirebaseCache = Join-Path $SosyoHome 'google-services.json'
         if (Test-Path -LiteralPath $SosyoFirebaseCache) { Copy-Item -LiteralPath $SosyoFirebaseCache -Destination 'google-services.json' }
@@ -59,7 +64,7 @@ try {
     $SosyoState.lastIssuedVersionCode = $SosyoRelease.versionCode
     Write-SosyoJsonAtomic $SosyoStateFile $SosyoState
     $env:SOSYO_EXPECTED_UPLOAD_CERT_SHA256 = $SosyoState.uploadCertificateSha256
-    & (Join-Path $PSScriptRoot 'scripts\Build-Aab.ps1') -Target $Target -PlanFile $SosyoPlan
+    & (Join-Path $PSScriptRoot 'scripts\Build-Aab.ps1') -Target $SosyoRelease.target -PlanFile $SosyoPlan
     $SosyoBuilt = Get-Content -LiteralPath (Join-Path $SosyoArtifacts 'latest-build.json') -Raw | ConvertFrom-Json
     if ($SosyoBuilt.sourceCommit -ne $SosyoSource.sourceCommit -or $SosyoBuilt.versionCode -ne $SosyoRelease.versionCode) {
         throw 'Build receipt does not match this source/version.'

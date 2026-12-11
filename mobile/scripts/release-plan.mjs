@@ -20,7 +20,8 @@ export function createReleasePlan({
   sourceCommit,
   readiness,
 }) {
-  if (!['Production', 'Candidate'].includes(target)) throw new Error('Unknown release target');
+  if (!['Auto', 'Production', 'Candidate'].includes(target))
+    throw new Error('Unknown release target');
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Version must look like 1.2.3');
   if (!Number.isInteger(lastCode) || lastCode < 0 || lastCode >= 2100000000)
     throw new Error('Invalid previous Play version code');
@@ -29,6 +30,7 @@ export function createReleasePlan({
   const versionCode = Math.max(lastCode + 1, Math.floor(now / 60000), 1);
   if (versionCode > 2100000000) throw new Error('Android version code limit exceeded');
   const unfinished = productionChecks.filter((key) => readiness?.checks?.[key] !== true);
+  if (target === 'Auto') target = unfinished.length ? 'Candidate' : 'Production';
   if (target === 'Production' && unfinished.length)
     throw new Error(`Production release blocked: ${unfinished.join(', ')}`);
   return {

@@ -30,6 +30,8 @@ test('production blocks missing acceptance while a candidate reports every missi
     0,
   );
   assert.deepEqual(base.readiness.checks, {});
+  assert.equal(createReleasePlan({ ...base, target: 'Auto' }).target, 'Candidate');
+  assert.equal(createReleasePlan({ ...base, readiness, target: 'Auto' }).target, 'Production');
 });
 test('invalid versions, source identities and exhausted Play version codes are refused', () => {
   for (const update of [
