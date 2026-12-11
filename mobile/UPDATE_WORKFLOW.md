@@ -15,9 +15,9 @@ Web/API/worker/ortak sözleşme/veritabanı veya native çalışma kodunu deği�
 
 Yerel kontrol: `node mobile/scripts/check-change-impact.mjs --staged`.
 
-Mevcut `Quality gates` işine eklenen CI adımı aynı bildirimi PR base/head ve push before/after aralığında kontrol eder. Kontrol GitHub'a gönderilip mevcut branch protection tarafından zorunlu iş olarak işletilmeden etkin sayılmaz. Commit, push veya uzak depo ayarı bu hazırlık sırasında yapılmadı.
+CI içinde native TypeScript/test ve Windows PowerShell 5.1 imzalama testleri ayrı işlerde çalışır; `Quality gates` bu işlere bağlıdır. Mobil workspace kendi dondurulmuş pnpm kilidini kullanır. Web/sunucu release gate'i korunur.
 
-Bu kontrol tam native TypeScript/Android derlemesi yapmaz. Native tip, test, derleme ve cihaz kontrolleri ayrıca gereklidir. Mobil workspace'in doğrulanmış `pnpm-lock.yaml` dosyası henüz bu kaynakta yoktur; dondurulmuş bağımlılıklarla tam native CI işi bu dosya alınmadan hazır sayılmaz. Mevcut web/sunucu release gate'i korunur.
+Başarılı `main` CI sonrasında **Mobile source package** iş akışı yalnız mobil kaynakları ve derlenmiş ortak sözleşmeleri bir Windows artifact'ı olarak hazırlar. Server deploy'u başlatmaz. Ayrı Windows AAB aracı, imzalama anahtarı, sürüm kodu ve Play yükleme adımları için [RELEASE_WINDOWS.md](RELEASE_WINDOWS.md) kullanılır.
 
 Yeni API uçları ve alanları önce uyumlu şekilde eklenir; eski uygulamalar hâlâ kurulu olabileceği için mevcut API alanları web deploy'u ile birden kaldırılmaz. Yeni özelliğin native arayüzü ve gerekiyorsa mağaza sürümü aynı PR planında yer alır.
 

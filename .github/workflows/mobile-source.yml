@@ -1,0 +1,65 @@
+name: Mobile source package
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  package:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Verify canonical main and exact successful CI
+        uses: actions/github-script@v7
+        id: verify
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const sha = context.eventName === 'workflow_run' ? context.payload.workflow_run.head_sha : context.sha;
+            const main = await github.rest.git.getRef({owner, repo, ref: 'heads/main'});
+            if (sha !== main.data.object.sha) throw new Error('Only the current canonical main can be packaged');
+            const response = await github.rest.actions.listWorkflowRuns({owner, repo, workflow_id: 'ci.yml',
+              branch: 'main', event: 'push', head_sha: sha, per_page: 10});
+            const run = response.data.workflow_runs[0];
+            if (!run || run.head_sha !== sha || run.status !== 'completed' || run.conclusion !== 'success')
+              throw new Error('Exact-main CI must pass before source packaging');
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {owner, repo, run_id: run.id});
+            const required = jobs.filter(job => job.name === 'Quality gates');
+            if (required.length !== 1 || required[0].conclusion !== 'success') throw new Error('Quality gate missing');
+            core.setOutput('sha', sha);
+            core.setOutput('ci_url', run.html_url);
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.verify.outputs.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Build shared contracts
+        run: |
+          corepack enable
+          corepack prepare pnpm@9.15.9 --activate
+          pnpm --filter @sosyospark/contracts... install --frozen-lockfile
+          pnpm --filter @sosyospark/contracts build
+
+      - name: Assemble verified Windows source package
+        run: node mobile/scripts/package-source.mjs "$RUNNER_TEMP/sosyospark-mobile-source" "${{ steps.verify.outputs.ci_url }}" "${{ steps.verify.outputs.sha }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sosyospark-mobile-windows
+          path: ${{ runner.temp }}/sosyospark-mobile-source/**
+          include-hidden-files: true
+          retention-days: 14
+          if-no-files-found: error

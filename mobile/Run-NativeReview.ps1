@@ -20,7 +20,7 @@ if (-not $env:JAVA_HOME) {
     if (Test-Path -LiteralPath (Join-Path $SosyoJdk 'bin\java.exe')) { $env:JAVA_HOME = $SosyoJdk }
 }
 
-corepack pnpm install
+corepack pnpm install --frozen-lockfile
 if ($LASTEXITCODE -ne 0) { throw 'Mobile dependency installation failed.' }
 corepack pnpm typecheck
 if ($LASTEXITCODE -ne 0) { throw 'Native TypeScript failed. Android generation was not started.' }

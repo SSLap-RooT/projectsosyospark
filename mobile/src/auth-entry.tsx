@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
+  Keyboard,
   Linking,
   Pressable,
   ScrollView,
@@ -76,6 +77,24 @@ const mappedErrors: Record<string, string> = {
 
 export function AuthEntry({ onLogin }: { onLogin: (user: SessionUser) => void }) {
   const submitting = useRef(false);
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const focusedInput = useRef<
+    | Parameters<
+        React.ComponentRef<typeof ScrollView>['scrollResponderScrollNativeHandleToKeyboard']
+      >[0]
+    | null
+  >(null);
+  const revealFocusedInput = useCallback(() => {
+    requestAnimationFrame(() => {
+      if (focusedInput.current !== null) {
+        scroll.current?.scrollResponderScrollNativeHandleToKeyboard(focusedInput.current, 24, true);
+      }
+    });
+  }, []);
+  useEffect(() => {
+    const listener = Keyboard.addListener('keyboardDidShow', revealFocusedInput);
+    return () => listener.remove();
+  }, [revealFocusedInput]);
   const c = useTheme(),
     theme = useThemeControl(),
     { width } = useWindowDimensions();
@@ -196,6 +215,15 @@ export function AuthEntry({ onLogin }: { onLogin: (user: SessionUser) => void })
       error={fields[key]}
       autoCapitalize="none"
       {...extra}
+      onFocus={(event) => {
+        focusedInput.current = event.nativeEvent.target;
+        revealFocusedInput();
+        extra.onFocus?.(event);
+      }}
+      onBlur={(event) => {
+        if (focusedInput.current === event.nativeEvent.target) focusedInput.current = null;
+        extra.onBlur?.(event);
+      }}
     />
   );
   const localValidation = (parsed: {
@@ -385,6 +413,10 @@ export function AuthEntry({ onLogin }: { onLogin: (user: SessionUser) => void })
               : 'Hesabın için yeni bir şifre belirle.';
   return (
     <ScrollView
+      ref={scroll}
+      style={{ flex: 1 }}
+      onLayout={revealFocusedInput}
+      keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ flexGrow: 1, backgroundColor: c.card }}
     >

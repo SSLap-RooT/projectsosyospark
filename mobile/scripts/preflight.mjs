@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statfsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { readFirebaseConfig } from './firebase-config.mjs';
+import { productionChecks } from './release-plan.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const problems = [];
@@ -46,16 +47,9 @@ if (process.argv.includes('--release')) {
   if (!existsSync(resolve(root, 'pnpm-lock.yaml')))
     problems.push('A verified mobile pnpm-lock.yaml is required');
   const readiness = JSON.parse(readFileSync(resolve(root, 'release-readiness.json'), 'utf8'));
-  const requiredBeforeBuild = [
-    'publishedWebMobileAppearanceMatched',
-    'liveMobileLoginAndSessionVerified',
-    'allRequestedUserFeaturesImplemented',
-    'accountDeletionAndExternalResource',
-    'digitalPurchasesPolicy',
-    'privacyDataSafetyAndChildSafety',
-  ];
-  for (const key of requiredBeforeBuild)
-    if (readiness.checks[key] !== true) problems.push(`Unfinished release requirement: ${key}`);
+  if (!process.argv.includes('--candidate'))
+    for (const key of productionChecks)
+      if (readiness.checks[key] !== true) problems.push(`Unfinished release requirement: ${key}`);
 }
 for (const message of problems) process.stderr.write(`BLOCKED: ${message}\n`);
 process.exitCode = problems.length ? 1 : 0;

@@ -1,0 +1,51 @@
+# SosyoSpark mobil yayın aracı
+
+Web/sunucu yayını VDS'deki mevcut `sudo /usr/local/sbin/sosyospark-deploy release` komutuyla yapılır. Aşağıdaki Windows aracı sunucuya bağlanmaz, webi deploy etmez ve veritabanında migration çalıştırmaz. AAB'yi bilgisayarında üretir; Play Console'a yükleme ve yayın onayı sende kalır.
+
+## Her mobil değişiklikten sonra
+
+1. Mobil değişikliği PR ile birleştir; `main` CI sonucunun yeşil olmasını bekle.
+2. GitHub → Actions → **Mobile source package** → en son başarılı çalışma → **sosyospark-mobile-windows** artifact'ını indir. Bu paket başarılı main CI sonrasında otomatik hazırlanır. Gerekirse aynı ekrandaki **Run workflow** ile `main` için tekrar hazırlanabilir.
+3. ZIP içindeki `mobile`, `packages` ve `mobile-source-manifest.json` dosyasını birlikte `C:\ss-review` içine çıkar. Mevcut kaynak dosyalarını değiştir; yerel `google-services.json`, Android önbellekleri ve kullanıcı klasöründeki imzalama anahtarı paketin parçası değildir.
+4. Windows **PowerShell** içinde şu tek komutu çalıştır:
+
+```powershell
+& "C:\ss-review\mobile\Publish-Mobile.ps1"
+```
+
+Sürüm adını, Play'deki son sürüm kodunu ve imzalama parolasını sorar. Son sürüm kodu aynı bilgisayarda saklanır; sonraki çalıştırmalarda Enter yeterlidir. Başka bilgisayara geçersen Play Console'daki en yüksek kodu gir. Yeni kod hem kayıtlı koddan hem girilen koddan büyük seçilir; başarısız bir derlemenin kodu da tekrar kullanılmaz.
+
+Varsayılan Auto modu kabul eksikleri varsa test adayı için devam onayı ister; üretim kabulünü tamamlanmış saymaz. Başarılı sonuçta `mobile\artifacts` klasörü açılır. **`...-candidate.aab`** test adayıdır; üretim kabulü tamamlandıysa **`...-production.aab`** üretilir. İlgili `.aab` dosyasını Play Console'daki uygun test/yayın sürümüne yükle. Yanındaki JSON, kaynak commit'i, SHA256 özeti, upload sertifikası ve yapılan teknik kontrollerin kaydıdır; Play'e bu JSON yüklenmez.
+
+## Mevcut adayın test derlemesi
+
+Bu uygulamada tüm özellikler, cihaz testleri ve Play politikası kabulü henüz tamamlanmadı. Açıkça üretim isteyen `Publish-Mobile.ps1 -Target Production` komutu bunlar tamamlanana kadar durur; varsayılan Auto modu test adayı önerir. Kontrolleri tamamlanmış gibi işaretleme. Yalnız imzalı test adayı oluşturmak için:
+
+```powershell
+& "C:\ss-review\mobile\Publish-Mobile.ps1" -Target Candidate
+```
+
+Bu çıktı **`...-candidate.aab`** adını taşır. İç test için değerlendirilir; üretim yayını veya Google Play onayı anlamına gelmez. Play Console'un istediği hesap/test/politika işlemlerini ayrıca tamamla. AAB doğrudan telefona kurulmaz; Play test kanalı üzerinden test edilir. Mevcut debug APK testi için `Run-NativeReview.ps1` kullanılmaya devam eder.
+
+## İlk kurulum ve korunacak dosyalar
+
+- Windows 10/11, Node.js 22 veya 24, Corepack/pnpm 9.15.9, Android Studio/JDK, SDK platform 37, Build Tools, CMake 3.22.1 ve en az 10 GiB boş alan gerekir. Android araçları VDS'ye kurulmaz.
+- Android `google-services.json` dosyası `mobile` klasöründe olmalıdır. Sonraki kaynak ZIP'leri bunu silmez; araç ayrıca kullanıcı profilindeki `.sosyospark` klasöründe istemci kopyasını saklar. Firebase hizmet hesabı özel anahtarı bilgisayar paketine konmaz.
+- İlk çalıştırmada upload anahtarı yoksa keytool ile oluşturulur. `%USERPROFILE%\.sosyospark\upload.jks` dosyasını ve parolasını güvenli biçimde yedekle. Bu anahtar yeni sürümlerde korunur. Araç önceki başarılı derlemenin sertifikasını hatırlar ve farklı anahtarla devam etmez.
+- Bilgisayar değiştirirken `.sosyospark` klasörünü ve anahtar yedeğini güvenli biçimde taşı. Parola kaynak koduna, komut argümanına, GitHub artifact'ına veya bu sohbete yazılmaz; derleme sırasında process environment üzerinden araçlara iletilir ve sonunda önceki ortam geri yüklenir.
+- Ninja/uzun yol kontrolü durdurursa, bir defa yönetici PowerShell'de `C:\ss-review\mobile\scripts\Repair-WindowsNativeBuild.ps1` çalıştır. Bu araç resmi Ninja arşivinin SHA256 özetini denetler, eski SDK dosyasını yedekler, uzun yol desteğini açar ve gerçek uzun yol denemesi yapar. Kendisi uygulama derlemez. Windows yeniden başlatma isterse tamamlayıp yayın komutunu tekrar çalıştır.
+
+Araç kaynak paketi bütünlüğünü, dondurulmuş bağımlılıkları, TypeScript/testleri, Firebase paketini, upload imzasını, gerçek AAB paket/sürüm bilgisini, ELF 16 KB uyumunu ve bundletool'dan üretilen APK'nin ZIP hizalamasını denetler. Gerçek cihaz davranışı, Google Play'in imzaladığı APK'ler ve Play incelemesi ayrıca doğrulanır. Bu araç bunları yapılmış gibi raporlamaz.
+
+## Hangi değişiklikte hangi yayın?
+
+| Değişiklik                                                   | Yapılacak yayın                                                                            |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| Yalnız web görünümü                                          | Mevcut VDS web/sunucu deploy'u                                                             |
+| Mobil düğme rengi, ekran, metin, native bağımlılık veya izin | Windows'ta yeni AAB → Play Console'da yeni sürüm; VDS deploy'u gerekmez                    |
+| API veya veritabanı değişikliği                              | Önce eski mobil sürümlerle uyumlu sunucu deploy'u; mobil kod da değiştiyse ayrıca yeni AAB |
+| Duyuru/mesaj/etkinlik gibi mevcut API verileri               | İstemcinin desteklediği veri için yeni AAB gerekmez                                        |
+
+Mobil arayüzdeki renk değişikliği web deploy'u ile telefona taşınmaz. Bu projede OTA güncelleme kurulu değildir. Kullanıcı yeni sürümü Google Play'den alır; otomatik güncelleme tercihi ve mağaza dağıtım zamanı etkilidir. Mevcut kullanıcıların uygulaması güncellenene kadar eski sürüm çalışacağından API alanları uyumluluk desteği olmadan kaldırılmaz.
+
+Kaynaklar: [Android sürüm kodları](https://developer.android.com/studio/publish/versioning), [upload/app signing anahtarları](https://developer.android.com/studio/publish/app-signing), [16 KB denetimleri](https://developer.android.com/guide/practices/page-sizes).

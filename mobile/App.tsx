@@ -1733,7 +1733,7 @@ function AppShell() {
       <StatusBar style={appearance.dark ? 'light' : 'dark'} />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         {booting ? (
           <View style={{ flex: 1, justifyContent: 'center' }}>
