@@ -98,6 +98,24 @@ class ChangeDetectionTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(self.classify(name)[0], changes.INFRA_OR_CONTROL_PLANE)
 
+    def test_native_client_paths_retain_full_application_safety(self):
+        for name in ('mobile/.gitignore', 'mobile/.npmrc', 'mobile/App.tsx',
+                     'mobile/README.md', 'mobile/app.config.ts', 'mobile/pnpm-lock.yaml',
+                     'mobile/Run-NativeReview.ps1', 'mobile/assets/logo.webp',
+                     'mobile/src/auth-entry.tsx', 'mobile/scripts/build-aab.sh',
+                     'mobile/tests/api-client.test.ts', 'mobile/change-impact.json'):
+            with self.subTest(name=name):
+                release_path, _ = self.classify(name)
+                self.assertEqual(release_path, changes.APPLICATION_CHANGE)
+                self.assertTrue(changes.policy(release_path)['backup'])
+                self.assertTrue(changes.policy(release_path)['migrate'])
+        release_path, _ = self.classify('mobile/App.tsx', extra='packages/database/drizzle/0102_mobile_push.sql')
+        self.assertTrue(changes.policy(release_path)['backup'])
+        self.assertTrue(changes.policy(release_path)['migrate'])
+        for name in ('mobile-extra/App.tsx', 'mobiles/App.tsx'):
+            with self.subTest(name=name), self.assertRaises(changes.ClassificationFailure):
+                self.classify(name, extra='mobile/App.tsx')
+
     def test_attempt_shaped_mixed_delta_is_not_rejected_by_backend_paths(self):
         # 20260922T181215Z-240267b6: API/contracts + SQL + UI + release tooling.
         old = {'apps/web/src/app/page.tsx': entry('a')}

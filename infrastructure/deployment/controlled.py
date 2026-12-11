@@ -50,7 +50,7 @@ def preflight_check():
 def preflight_only():
     # Do not pass provenance to the --start/--service dispatcher or install
     # production prepare/service callbacks. This path has no release authority.
-    preflight_check()
+    data = preflight_check()
     if not (deploy.BASE / 'current').is_symlink():
         raise ValueError('Established immutable current required')
     detached.APP = APP
@@ -58,12 +58,16 @@ def preflight_only():
     bootstrap.protected(detached.SMOKE_INPUT, private=True)
     detached.approval_check = preflight_check
     detached.host_prerequisites = lambda event: host_preflight.check(APP, event)
+    detached.release_manifest = data['files']
+    detached.release_source_fingerprint = data['source_fingerprint']
     os.umask(0o077)
     event = detached.Events(sys.stdout)
     with deploy.deployment_lock(deploy.BASE, read_only=True):
         event('lock', 'PASS')
         preflight_check()
-        detached.FirstProduction(event).preflight(preflight_only=True)
+        ops = detached.FirstProduction(event)
+        old = ops.preflight(preflight_only=True)
+        ops.release_policy(old)
         preflight_check()
 
 
