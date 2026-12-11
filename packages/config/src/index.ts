@@ -21,6 +21,7 @@ export {
 } from './schemas.js';
 
 export { buildDatabaseUrl, buildRedisUrl, EnvValidationError, loadEnv } from './load.js';
+export { loadMobileEnv, mobileEnvSchema, type MobileEnv } from './mobile.js';
 
 import {
   apiEnvSchema,

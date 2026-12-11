@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -47,6 +49,11 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Review web and native update impact
+        run: |
+          node mobile/tests/change-impact.test.mjs
+          node mobile/scripts/check-change-impact.mjs
 
       - name: Install sandbox prerequisite
         run: sudo apt-get update && sudo apt-get install -y bubblewrap

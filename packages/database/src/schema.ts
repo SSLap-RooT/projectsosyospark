@@ -5079,3 +5079,50 @@ export const schema = {
   paymentIntentStatusEnum,
   paymentWebhookProcessingStatusEnum,
 };
+
+// Native notification delivery is opt-in and separate from browser notifications.
+export const mobilePushDevices = pgTable(
+  'mobile_push_devices',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    installationId: uuid('installation_id').notNull().unique(),
+    token: text('token').notNull().unique(),
+    enabled: boolean('enabled').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('mobile_push_devices_user_idx').on(t.userId)],
+);
+
+export const mobilePushJobs = pgTable(
+  'mobile_push_jobs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    deviceId: uuid('device_id')
+      .notNull()
+      .references(() => mobilePushDevices.id, { onDelete: 'cascade' }),
+    eventKey: text('event_key').notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    data: jsonb('data').$type<Record<string, string>>().notNull(),
+    status: text('status').notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    availableAt: timestamp('available_at', { withTimezone: true }).notNull().defaultNow(),
+    leaseUntil: timestamp('lease_until', { withTimezone: true }),
+    lastErrorCode: text('last_error_code'),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('mobile_push_jobs_device_event').on(t.deviceId, t.eventKey),
+    index('mobile_push_jobs_pending_idx').on(t.status, t.availableAt),
+    check('mobile_push_jobs_status', sql`${t.status} in ('pending','processing','sent','failed')`),
+    check('mobile_push_jobs_attempts', sql`${t.attempts} >= 0`),
+  ],
+);

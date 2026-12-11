@@ -1,0 +1,34 @@
+{
+  "status": "development",
+  "androidPackage": "com.sosyospark.app",
+  "checks": {
+    "nativeTypecheckAndBuild": true,
+    "allRequestedUserFeaturesImplemented": false,
+    "realDeviceSmokeAndAccessibility": false,
+    "fcmForegroundBackgroundAndAccountSwitch": false,
+    "accountDeletionAndExternalResource": false,
+    "digitalPurchasesPolicy": false,
+    "privacyDataSafetyAndChildSafety": false,
+    "signedBundleAnd16KbValidation": false,
+    "publishedWebMobileAppearanceMatched": false,
+    "liveMobileLoginAndSessionVerified": false
+  },
+  "remainingFeatures": [
+    "Complete and visually compare remaining screens against the mobile website; login screen alone is user-accepted and the current debug build opened in the user report",
+    "Live mobile API rollout through the repository release process, existing database/session login and error-path verification",
+    "Complete every remaining native user flow and operator/business/institution panel; current source screens are partial ports, not accepted parity",
+    "Complete event/group creation and management, showcase, tickets/check-in, finance/purchases, auctions, locale parity and remaining feed/social interactions",
+    "FCM server rollout and foreground/background/logout/account-switch device delivery tests; service-account validation passed in the user-reported VDS check",
+    "Transactional message outbox to close the documented event-to-enqueue crash window before reliable delivery is claimed",
+    "Working account deletion and external resource; Google Play billing/privacy/data-safety/child-safety compliance and real signed AAB checks"
+  ],
+  "acceptanceBaseline": "Existing published mobile web interface and non-admin user flows; preserve navigation, layout, typography, branding, labels and behavior using native components.",
+  "evidence": {
+    "androidDebugAppLaunch": "User reported the corrected review build opens on the phone on 2026-12-11. This confirms debug launch only; authenticated flows, accessibility and release build remain unverified.",
+    "webSourceChanges": 0,
+    "parityInventory": "mobile/parity-map.json",
+    "fcmServerCredentialValidation": "User-reported check as sosyospark passed file access, RSA signing, OAuth HTTP 200 and FCM validate_only HTTP 200 on 2026-12-11. No device delivery tested or production configuration changed.",
+    "loginScreenVisualAcceptance": "User explicitly confirmed the native login screen matches the mobile website on 2026-12-11. Other screens are not visually accepted.",
+    "nativeTypecheckAndBuild": "User-reported Windows Run-NativeReview.ps1 execution followed by app opening; the script requires typecheck/tests to pass before the Android build. Not independently executed in this sandbox."
+  }
+}
