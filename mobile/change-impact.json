@@ -2,10 +2,11 @@
   "schemaVersion": 1,
   "mobileImpact": "native-change",
   "distribution": "store-update",
-  "reason": "Keep Android authentication inputs visible when the keyboard opens or the scroll viewport resizes, using the React Native ScrollView instance ref type. Preserve the accepted screen design, pin native dependencies and require native TypeScript and helper tests before the release gate.",
+  "reason": "Keep Android inputs visible above the keyboard and provide an independent Windows mobile source-to-AAB workflow with version increments, persistent upload signing identity, artifact integrity and explicit production acceptance gates. Server deployment and web UI code are unchanged.",
   "reviewedPaths": [
     "mobile/App.tsx",
     "mobile/app.config.ts",
+    "mobile/package.json",
     "mobile/pnpm-lock.yaml",
     "mobile/src/auth-entry.tsx"
   ]

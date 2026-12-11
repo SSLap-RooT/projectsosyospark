@@ -4,11 +4,9 @@ This is a React Native application using Expo's local native build tools. Main s
 
 ## Current state
 
-This candidate is **not ready for Google Play**. The user confirmed that the earlier debug app opened on SM_G985F after the Windows Ninja repair; that earlier app used the rejected independent UI. The current source ports the published web brand assets, font, icon geometry, auth layout and navigation into native components. It adds registration, verification, password recovery, onboarding, account settings, discovery, community lists and media/story operations using the existing contracts. The current source has not passed a full Expo/React Native typecheck or Android build in this environment, and visual equivalence has not been accepted. `release-readiness.json` keeps feature, visual, live-auth, deletion, payment and policy gates false. Do not infer full parity from the presence of a screen component.
+The native login screen was visually accepted by the user and a debug build opened on the Android device. Native TypeScript and helper tests run in CI. Full feature parity, authenticated device flows, reliable FCM delivery and Play policy acceptance remain incomplete; see `release-readiness.json`. This is not a production-ready Play release.
 
-The original web source and active production release are unchanged. Development now lives in the isolated `feat/native-mobile-web-parity` checkout under `/opt/sosyospark/work/native-mobile-parity`. There are no commits, pushes, applied migrations or production deployments for this change.
-
-The `Run-NativeReview.ps1 -CheckOnly` entrypoint installs only the separate mobile dependencies and runs the real native TypeScript and test checks on Windows. Without `-CheckOnly`, it also generates and builds the local Android development app. It never deploys server code. The root repository's checks do not replace this mobile check.
+For independent Windows source-to-AAB builds, use [RELEASE_WINDOWS.md](RELEASE_WINDOWS.md). Source packages are prepared from successful canonical-main CI. `Publish-Mobile.ps1` creates versioned, signed artifacts locally and never deploys the website. Production acceptance remains mandatory; an explicitly selected Candidate build is for testing only.
 
 Native registration retains the existing server Turnstile verification. If it is enabled, only the challenge opens in the system authentication browser, via the additive `/api/v1/mobile/captcha` endpoint. Login, registration forms, discovery, feed and app navigation are native views. The challenge callback carries only a captcha token and a random state, never a login session. Configure the public website site key as `MOBILE_TURNSTILE_SITE_KEY` on the server; keep the existing secret verification in place. The application checks callback destination/state and the API checks hostname/action before registration.
 
@@ -27,7 +25,7 @@ cd .\mobile
 .\scripts\Prepare-Windows.ps1
 ```
 
-This installs native dependencies, verifies Expo compatibility, runs the native TypeScript checker and unit tests. This first real native typecheck is mandatory: the VDS preparation environment had no access to the package registry. Save the output if it fails. Do not modify the website to resolve native package errors.
+This installs native dependencies, verifies Expo compatibility, runs the native TypeScript checker and unit tests. The native check is mandatory before an Android build. Save the output if it fails. Do not modify the website to resolve native package errors.
 
 For Android builds install Android Studio, its Android SDK platform 37/build tools, platform tools and the JDK required by the generated Gradle project. Set `ANDROID_HOME` to the SDK folder shown by Android Studio and add the JDK bin directory to PATH. Keep at least 10 GiB free before provisioning; more is recommended for Gradle/NDK caches. No VDS build tools or production services need to be changed.
 
@@ -58,10 +56,6 @@ The default credential path is `/opt/sosyospark/shared/secrets/sosyospark-fcm.js
 
 After the first Windows dependency/type check passes and `google-services.json` is present, run `scripts/Prepare-Android.ps1`. It validates the Firebase Android package and sender number, reruns typecheck/unit tests, then generates the local Android project with Expo. It checks the generated Firebase file, application ID, notification permission and upload-signing configuration. This step generates source only; it does not compile or publish an APK/AAB. Use Firebase project ID `sosyospark` for this user's supplied configuration. Server-side FCM authentication is a separate step.
 
-Only after the outstanding feature/policy requirements are implemented, use `scripts/Create-Upload-Key.ps1` to create a new upload keystore in the Windows user's `.sosyospark` directory. It refuses to overwrite an existing key and uses keytool's interactive password prompts. Keep a secure backup separately.
-
-Then run `scripts/Build-Aab.ps1`. Passwords are read securely and passed to Gradle in process environment variables, never command-line arguments or source. The script removes its password environment variables when it finishes. It refuses incomplete policy/feature prerequisites, verifies the dependency lock, runs typecheck/tests, generates Android native code locally, runs release lint/build, verifies the upload signature and inspects ELF 16 KB alignment.
-
-The expected output is `mobile/artifacts/sosyospark-release.aab`. No AAB was produced during VDS preparation. ELF checks do not replace bundletool/APK ZIP alignment checks, real-device tests or Google Play review. Test push in foreground/background, with the screen off, after token rotation, logout and account switching. Account deletion needs a working external request URL and actual processing; an inactive or frozen account is not deletion. Digital Premium checkout requires a compliant Play purchase flow or a specifically applicable policy exception.
+Use `Publish-Mobile.ps1` for release planning, upload-key setup and builds. It preserves the user's upload key across source ZIP updates. The production target refuses incomplete feature/policy acceptance. The Candidate target remains explicitly marked as a test artifact. Both verify source identity, signing, bundletool manifest/configuration, native ELF and generated APK ZIP alignment. No Android release build was performed on the VDS.
 
 The server push queue has retry/backoff, per-device deduplication and session checks. Notification payloads use generic text rather than private chat bodies. Message events enter the queue asynchronously; a process failure between the original message commit and enqueue can still lose a push. This limitation needs a transactional outbox before stronger delivery guarantees are claimed. Notification records are also polled so worker-created reminders and admin broadcasts can be delivered without changing the browser SSE contract.

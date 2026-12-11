@@ -3,15 +3,20 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const firebase = resolve(process.env.SOSYO_GOOGLE_SERVICES_FILE ?? './google-services.json');
+const version = process.env.SOSYO_APP_VERSION ?? '0.1.0';
+const versionCode = Number(process.env.SOSYO_ANDROID_VERSION_CODE ?? '1');
+if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid Android release version');
+if (!Number.isInteger(versionCode) || versionCode < 1 || versionCode > 2100000000)
+  throw new Error('Invalid Android version code');
 const config: ExpoConfig = {
   name: 'SosyoSpark',
   slug: 'sosyospark',
-  version: '0.1.0',
+  version,
   scheme: 'sosyospark',
   userInterfaceStyle: 'automatic',
   android: {
     package: 'com.sosyospark.app',
-    versionCode: 1,
+    versionCode,
     allowBackup: false,
     softwareKeyboardLayoutMode: 'resize',
     ...(existsSync(firebase) ? { googleServicesFile: firebase } : {}),
