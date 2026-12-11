@@ -16,6 +16,53 @@ $SosyoTemporary = Join-Path ([IO.Path]::GetTempPath()) ('ss-signature-test-' + [
 New-Item -ItemType Directory -Path $SosyoTemporary | Out-Null
 $SosyoPreviousSecret = $env:SOSYO_UPLOAD_STORE_PASSWORD
 try {
+    . (Join-Path $SosyoMobile 'scripts\android-build-repair.ps1')
+    $SosyoFixtureMobile = Join-Path $SosyoTemporary 'fixture-mobile'
+    New-Item -ItemType Directory -Path (Join-Path $SosyoFixtureMobile 'android') | Out-Null
+    $SosyoPropertiesFile = Join-Path $SosyoFixtureMobile 'android\local.properties'
+    [IO.File]::WriteAllText($SosyoPropertiesFile, "custom.value=keep\ this`r`nsdk.dir=C:/old-sdk`r`nsdk.dir=C:/duplicate-sdk`r`n")
+    $SosyoFixtureSdk = 'C:\Users\Fixture User\AppData\Local\Android\Sdk'
+    Write-SosyoSdkProperties $SosyoFixtureMobile $SosyoFixtureSdk
+    Write-SosyoSdkProperties $SosyoFixtureMobile $SosyoFixtureSdk
+    $SosyoPropertyText = [IO.File]::ReadAllText($SosyoPropertiesFile)
+    if (-not $SosyoPropertyText.Contains('sdk.dir=C\:/Users/Fixture User/AppData/Local/Android/Sdk') -or
+        $SosyoPropertyText.Contains("`r") -or [regex]::Matches($SosyoPropertyText, '(?m)^sdk\.dir=').Count -ne 1) {
+        throw 'SDK properties still contain unescaped drive separators, CR characters or duplicate keys.'
+    }
+    & java (Join-Path $PSScriptRoot 'PropertiesProbe.java') $SosyoPropertiesFile 'C:/Users/Fixture User/AppData/Local/Android/Sdk'
+    if ($LASTEXITCODE -ne 0) { throw 'Real Java Properties SDK roundtrip failed.' }
+    $SosyoManifestFile = Join-Path $SosyoFixtureMobile 'android\AndroidManifest.xml'
+    $SosyoXml = '<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" package="fixture"><uses-permission android:name="android.permission.CAMERA" tools:node="remove"/><uses-feature android:name="android.hardware.camera" android:required="true"/><uses-feature android:name="android.hardware.camera" android:required="true"/><uses-feature android:name="android.hardware.location.gps" android:required="true"/><application android:label="fixture"/></manifest>'
+    [IO.File]::WriteAllText($SosyoManifestFile, $SosyoXml)
+    Set-SosyoOptionalCameraManifest $SosyoManifestFile
+    Set-SosyoOptionalCameraManifest $SosyoManifestFile
+    [xml]$SosyoManifestResult = [IO.File]::ReadAllText($SosyoManifestFile)
+    $SosyoAndroidNamespace = 'http://schemas.android.com/apk/res/android'
+    foreach ($SosyoFeatureName in @('android.hardware.camera', 'android.hardware.camera.autofocus')) {
+        $SosyoFeatureNodes = @($SosyoManifestResult.manifest.SelectNodes('uses-feature') | Where-Object { $_.GetAttribute('name', $SosyoAndroidNamespace) -eq $SosyoFeatureName })
+        if ($SosyoFeatureNodes.Count -ne 1 -or $SosyoFeatureNodes[0].GetAttribute('required', $SosyoAndroidNamespace) -ne 'false') {
+            throw 'Camera hardware is still required or duplicated.'
+        }
+    }
+    $SosyoPermissionNodes = @($SosyoManifestResult.manifest.SelectNodes('uses-permission'))
+    if ($SosyoPermissionNodes.Count -ne 1 -or $SosyoPermissionNodes[0].GetAttribute('node', 'http://schemas.android.com/tools') -ne 'remove') {
+        throw 'The camera permission removal directive changed.'
+    }
+    $SosyoBatchFixture = Join-Path $SosyoFixtureMobile 'android\gradlew.bat'
+    $SosyoBuildFixtureLog = Join-Path $SosyoTemporary 'gradle-fixture.log'
+    $SosyoStartLocation = (Get-Location).Path
+    $SosyoStartPreference = $ErrorActionPreference
+    [IO.File]::WriteAllText($SosyoBatchFixture, "@echo off`r`necho fixture stdout`r`necho fixture stderr 1>&2`r`nexit /b 7`r`n", [Text.Encoding]::ASCII)
+    $SosyoFailureDetected = $false
+    try { Invoke-SosyoAndroidReleaseBuild $SosyoFixtureMobile $SosyoBuildFixtureLog }
+    catch { $SosyoFailureDetected = $_.Exception.Message -like '*Saved log:*' }
+    $SosyoLogged = Get-Content -LiteralPath $SosyoBuildFixtureLog -Raw
+    if (-not $SosyoFailureDetected -or $SosyoLogged -notmatch 'fixture stdout' -or $SosyoLogged -notmatch 'fixture stderr' -or
+        (Get-Location).Path -ne $SosyoStartLocation -or $ErrorActionPreference -ne $SosyoStartPreference) {
+        throw 'Gradle failure/log capture did not preserve status, output, working directory and preferences.'
+    }
+    [IO.File]::WriteAllText($SosyoBatchFixture, "@echo off`r`necho fixture success`r`nexit /b 0`r`n", [Text.Encoding]::ASCII)
+    Invoke-SosyoAndroidReleaseBuild $SosyoFixtureMobile $SosyoBuildFixtureLog
     $env:SOSYO_UPLOAD_STORE_PASSWORD = [guid]::NewGuid().ToString('N')
     $SosyoKey = Join-Path $SosyoTemporary 'fixture.p12'
     & keytool -genkeypair -keystore $SosyoKey -alias upload -keyalg RSA -keysize 2048 -validity 3650 -dname 'CN=Fixture' -storepass:env SOSYO_UPLOAD_STORE_PASSWORD -keypass:env SOSYO_UPLOAD_STORE_PASSWORD

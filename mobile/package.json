@@ -9,7 +9,7 @@
     "start": "expo start",
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types tests/api-client.test.ts && node --experimental-strip-types tests/auth-links.test.ts && node --experimental-strip-types tests/session-actions.test.ts && node tests/bundle.test.mjs && node tests/firebase-signing.test.mjs && node tests/fcm-server.test.mjs && node tests/change-impact.test.mjs && node tests/release-plan.test.mjs && node tests/source-package.test.mjs && node tests/app-config.test.mjs",
+    "test": "node --experimental-strip-types tests/api-client.test.ts && node --experimental-strip-types tests/auth-links.test.ts && node --experimental-strip-types tests/session-actions.test.ts && node tests/bundle.test.mjs && node tests/firebase-signing.test.mjs && node tests/fcm-server.test.mjs && node tests/change-impact.test.mjs && node tests/release-plan.test.mjs && node tests/source-package.test.mjs && node tests/app-config.test.mjs && node tests/optional-camera.test.mjs",
     "preflight": "node scripts/preflight.mjs",
     "aab": "bash scripts/build-aab.sh"
   },

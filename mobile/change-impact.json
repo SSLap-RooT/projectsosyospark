@@ -2,12 +2,16 @@
   "schemaVersion": 1,
   "mobileImpact": "native-change",
   "distribution": "store-update",
-  "reason": "Keep Android inputs visible above the keyboard and provide an independent Windows mobile source-to-AAB workflow with version increments, persistent upload signing identity, artifact integrity and explicit production acceptance gates. Server deployment and web UI code are unchanged.",
+  "reason": "Fix the two observed Android release lint failures: escape Windows SDK properties with LF endings and declare camera/autofocus hardware optional while preserving the camera permission removal directive. Provide a verified test-only resume path for the unchanged 2feea89 client sources; keep lint, upload signing and bundle validation enabled.",
   "reviewedPaths": [
-    "mobile/App.tsx",
     "mobile/app.config.ts",
     "mobile/package.json",
-    "mobile/pnpm-lock.yaml",
-    "mobile/src/auth-entry.tsx"
+    "mobile/plugins/optional-camera.cjs",
+    "mobile/plugins/with-optional-camera.cjs",
+    "mobile/Run-NativeReview.ps1",
+    "mobile/scripts/windows-release-tools.ps1",
+    "mobile/scripts/android-build-repair.ps1",
+    "mobile/scripts/Build-Aab.ps1",
+    "mobile/Resume-PlayTest.ps1"
   ]
 }

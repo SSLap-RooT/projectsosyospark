@@ -2,6 +2,7 @@ param([ValidateSet('Production', 'Candidate')][string]$Target = 'Production', [P
 $ErrorActionPreference = 'Stop'
 $SosyoMobileRoot = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'windows-release-tools.ps1')
+. (Join-Path $PSScriptRoot 'android-build-repair.ps1')
 $SosyoOldLocation = Get-Location
 $SosyoPrevious = @{}
 foreach ($SosyoName in @('JAVA_HOME', 'PATH', 'ANDROID_HOME', 'ANDROID_SDK_ROOT', 'CI', 'SOSYO_APP_VERSION',
@@ -55,11 +56,8 @@ try {
     & node scripts/check-generated-android.mjs
     if ($LASTEXITCODE -ne 0) { throw 'Generated Firebase/signing configuration is invalid.' }
     Write-SosyoLocalProperties $SosyoMobileRoot
-    Push-Location android
-    try {
-        & .\gradlew.bat --no-daemon --max-workers=2 :app:lintRelease :app:bundleRelease
-        if ($LASTEXITCODE -ne 0) { throw 'Android release compilation failed.' }
-    } finally { Pop-Location }
+    $SosyoBuildLog = Join-Path $SosyoArtifacts ('android-release-' + $SosyoPlan.versionCode + '.log')
+    Invoke-SosyoAndroidReleaseBuild $SosyoMobileRoot $SosyoBuildLog
     $SosyoBundle = Join-Path $SosyoMobileRoot 'android\app\build\outputs\bundle\release\app-release.aab'
     Test-SosyoUploadSignature $SosyoBundle $env:SOSYO_UPLOAD_STORE_FILE $SosyoCertificate
     & node scripts/verify-bundle.mjs $SosyoBundle
