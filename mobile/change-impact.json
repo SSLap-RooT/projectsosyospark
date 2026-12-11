@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "mobileImpact": "native-change",
   "distribution": "store-update",
-  "reason": "Keep focused authentication fields visible above the Android keyboard without changing the accepted screen design. Pin native dependency resolution and require native TypeScript and helper tests before the release gate.",
+  "reason": "Keep Android authentication inputs visible when the keyboard opens or the scroll viewport resizes, using the React Native ScrollView instance ref type. Preserve the accepted screen design, pin native dependencies and require native TypeScript and helper tests before the release gate.",
   "reviewedPaths": [
     "mobile/App.tsx",
     "mobile/app.config.ts",
