@@ -27,7 +27,7 @@ INFRA_FILES = frozenset({
 # Explicit workspace boundaries, not an apps/* or packages/* catch-all. Backend
 # and shared runtime changes retain the full policy until a narrower path is proven.
 APPLICATION_PREFIXES = ('apps/api/', 'apps/worker/', 'packages/contracts/',
-                        'packages/config/', 'packages/test-utils/')
+                        'packages/config/', 'packages/test-utils/', 'mobile/')
 WEB_PREFIXES = ('apps/web/', 'packages/ui/')
 DOC_PREFIXES = ('docs/',)
 DOC_FILES = frozenset({'README.md', 'AGENTS.md'})

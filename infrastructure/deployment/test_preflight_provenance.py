@@ -297,16 +297,26 @@ class PreflightProvenanceTests(unittest.TestCase):
                                      (controlled.deploy, 'BASE', base), (controlled.detached, 'APP', app),
                                      (controlled.detached, 'SMOKE_INPUT', self.state / 'input'),
                                      (controlled.detached, 'approval_check', None),
-                                     (controlled.detached, 'host_prerequisites', None)):
+                                     (controlled.detached, 'host_prerequisites', None),
+                                     (controlled.detached, 'release_manifest', None),
+                                     (controlled.detached, 'release_source_fingerprint', None)):
                 stack.enter_context(patch.object(obj, name, value))
             stack.enter_context(patch.object(controlled.os, 'geteuid', return_value=0))
             dispatcher = stack.enter_context(patch.object(controlled.detached, 'main'))
             auth = stack.enter_context(patch.object(controlled, 'check', side_effect=ValueError('release authority required')))
             body = stack.enter_context(patch.object(controlled.detached.FirstProduction, 'preflight'))
+            classify = stack.enter_context(patch.object(controlled.detached.FirstProduction, 'release_policy'))
             stack.enter_context(redirect_stdout(io.StringIO()))
             with patch.object(controlled.sys, 'argv', ['controlled', '--preflight-only']):
                 controlled.main()
             body.assert_called_once_with(preflight_only=True)
+            classify.assert_called_once_with(body.return_value)
+            self.assertEqual(controlled.detached.release_manifest, self.data['files'])
+            self.assertEqual(controlled.detached.release_source_fingerprint, self.data['source_fingerprint'])
+            classify.side_effect = controlled.change_detection.ClassificationFailure('CHANGE_CLASSIFICATION_UNKNOWN')
+            with patch.object(controlled.sys, 'argv', ['controlled', '--preflight-only']), \
+                    self.assertRaisesRegex(ValueError, 'CHANGE_CLASSIFICATION_UNKNOWN'):
+                controlled.main()
             auth.assert_not_called()
             dispatcher.assert_not_called()
             self.assertEqual(b.file_identity(lock.stat()), before)
