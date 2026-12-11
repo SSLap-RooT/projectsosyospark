@@ -13,6 +13,7 @@ const config: ExpoConfig = {
     package: 'com.sosyospark.app',
     versionCode: 1,
     allowBackup: false,
+    softwareKeyboardLayoutMode: 'resize',
     ...(existsSync(firebase) ? { googleServicesFile: firebase } : {}),
     permissions: ['android.permission.INTERNET', 'android.permission.POST_NOTIFICATIONS'],
     blockedPermissions: [
