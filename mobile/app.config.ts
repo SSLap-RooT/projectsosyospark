@@ -65,6 +65,7 @@ const config: ExpoConfig = {
       },
     ],
     './plugins/with-upload-signing.cjs',
+    './plugins/with-optional-camera.cjs',
   ],
   extra: { apiOrigin: process.env.EXPO_PUBLIC_API_ORIGIN ?? 'https://sosyospark.com' },
 };

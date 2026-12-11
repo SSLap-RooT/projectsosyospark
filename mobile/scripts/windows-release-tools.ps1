@@ -61,12 +61,8 @@ function Initialize-SosyoAndroid {
 }
 
 function Write-SosyoLocalProperties([string]$MobileRoot) {
-    $SosyoFile = Join-Path $MobileRoot 'android\local.properties'
-    $SosyoContents = ''
-    if (Test-Path -LiteralPath $SosyoFile) { $SosyoContents = [IO.File]::ReadAllText($SosyoFile) }
-    $SosyoContents = [regex]::Replace($SosyoContents, '(?m)^[ \t]*sdk\.dir[ \t]*[=:][^\r\n]*', '')
-    $SosyoContents = $SosyoContents.TrimEnd() + "`r`nsdk.dir=" + $env:ANDROID_HOME.Replace('\', '/') + "`r`n"
-    [IO.File]::WriteAllText($SosyoFile, $SosyoContents, [Text.UTF8Encoding]::new($false))
+    . (Join-Path $MobileRoot 'scripts\android-build-repair.ps1')
+    Write-SosyoSdkProperties $MobileRoot $env:ANDROID_HOME
 }
 
 function Get-SosyoBundletool([string]$MobileRoot) {

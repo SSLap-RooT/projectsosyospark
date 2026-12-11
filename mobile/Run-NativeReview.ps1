@@ -35,12 +35,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Android generation failed.' }
 node scripts/check-generated-android.mjs
 if ($LASTEXITCODE -ne 0) { throw 'Generated Android configuration failed validation.' }
 
-$SosyoPropertiesPath = Join-Path $PSScriptRoot 'android\local.properties'
-$SosyoProperties = ''
-if (Test-Path -LiteralPath $SosyoPropertiesPath) { $SosyoProperties = [IO.File]::ReadAllText($SosyoPropertiesPath) }
-$SosyoProperties = [regex]::Replace($SosyoProperties, '(?m)^[ \t]*sdk\.dir[ \t]*[=:][^\r\n]*', '')
-$SosyoProperties = $SosyoProperties.TrimEnd() + "`r`nsdk.dir=" + $SosyoSdkRoot.Replace('\', '/') + "`r`n"
-[IO.File]::WriteAllText($SosyoPropertiesPath, $SosyoProperties, [Text.UTF8Encoding]::new($false))
+. (Join-Path $PSScriptRoot 'scripts\windows-release-tools.ps1')
+Write-SosyoLocalProperties $PSScriptRoot
 
 corepack pnpm exec expo run:android --device
 if ($LASTEXITCODE -ne 0) { throw 'Android development build failed. Share the What went wrong section.' }

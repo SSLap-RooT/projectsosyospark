@@ -29,6 +29,8 @@ Bu çıktı **`...-candidate.aab`** adını taşır. İç test için değerlendi
 
 ## İlk kurulum ve korunacak dosyalar
 
+Eski `2feea89` paketindeki ilk derleme `PropertyEscape` ve `PermissionImpliesUnsupportedChromeOsHardware` hatalarında durmuşsa, iki dosyalık onarım paketini aynı köke çıkarıp `mobile\Resume-PlayTest.ps1` çalıştır. Bu araç kaynak manifestini doğrular; yalnız hazır Android projesindeki SDK properties yazımını ve isteğe bağlı kamera donanımı bildirimini düzeltir. Yeni sürüm kodu ayırır, mevcut upload anahtarını kullanır, prebuild veya önbellek silme yapmadan lint ve bundle adımlarını sürdürür. Sonrasında imza, bundletool ve hizalama kontrolleri çalışır. Onarım girdilerinin özetleri AAB'nin JSON kaydına eklenir. Güncel tam kaynak paketinde normal `Publish-Mobile.ps1` kullanılır.
+
 - Windows 10/11, Node.js 22 veya 24, Corepack/pnpm 9.15.9, Android Studio/JDK, SDK platform 37, Build Tools, CMake 3.22.1 ve en az 10 GiB boş alan gerekir. Android araçları VDS'ye kurulmaz.
 - Android `google-services.json` dosyası `mobile` klasöründe olmalıdır. Sonraki kaynak ZIP'leri bunu silmez; araç ayrıca kullanıcı profilindeki `.sosyospark` klasöründe istemci kopyasını saklar. Firebase hizmet hesabı özel anahtarı bilgisayar paketine konmaz.
 - İlk çalıştırmada upload anahtarı yoksa keytool ile oluşturulur. `%USERPROFILE%\.sosyospark\upload.jks` dosyasını ve parolasını güvenli biçimde yedekle. Bu anahtar yeni sürümlerde korunur. Araç önceki başarılı derlemenin sertifikasını hatırlar ve farklı anahtarla devam etmez.
