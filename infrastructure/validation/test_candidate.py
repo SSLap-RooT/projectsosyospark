@@ -137,7 +137,8 @@ class CandidateTests(unittest.TestCase):
             'change_detection', root / 'infrastructure/deployment/change_detection.py')
         changes = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(changes)
-        manifests = sorted(root.glob('apps/*/package.json')) + sorted(root.glob('packages/*/package.json'))
+        manifests = (sorted(root.glob('apps/*/package.json')) + sorted(root.glob('packages/*/package.json'))
+                     + ([root / 'mobile/package.json'] if (root / 'mobile/package.json').is_file() else []))
         self.assertTrue(manifests)
         for manifest in manifests:
             name = str(manifest.parent.relative_to(root) / 'src/fixture.ts')
