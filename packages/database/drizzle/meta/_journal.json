@@ -708,6 +708,13 @@
       "when": 1796428800010,
       "tag": "0101_platform_questions",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1796851200000,
+      "tag": "0102_mobile_push",
+      "breakpoints": true
     }
   ]
 }

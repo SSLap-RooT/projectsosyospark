@@ -1,0 +1,13 @@
+node_modules/
+.expo/
+android/
+ios/
+dist/
+artifacts/
+.env
+.env.*
+google-services.json
+*.jks
+*.keystore
+*service-account*.json
+!*.example

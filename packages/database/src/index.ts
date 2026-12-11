@@ -9,6 +9,8 @@ export {
 
 export {
   authAccounts,
+  mobilePushDevices,
+  mobilePushJobs,
   authProviderEnum,
   consentTypeEnum,
   districts,

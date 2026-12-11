@@ -1,0 +1,42 @@
+{
+  "name": "@sosyospark/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "index.ts",
+  "packageManager": "pnpm@9.15.9",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types tests/api-client.test.ts && node --experimental-strip-types tests/auth-links.test.ts && node --experimental-strip-types tests/session-actions.test.ts && node tests/bundle.test.mjs && node tests/firebase-signing.test.mjs && node tests/fcm-server.test.mjs && node tests/change-impact.test.mjs",
+    "preflight": "node scripts/preflight.mjs",
+    "aab": "bash scripts/build-aab.sh"
+  },
+  "dependencies": {
+    "@sosyospark/contracts": "file:../packages/contracts",
+    "expo": "58.1.2",
+    "expo-build-properties": "58.0.12",
+    "expo-crypto": "58.0.9",
+    "expo-image-picker": "58.0.10",
+    "expo-notifications": "58.1.11",
+    "expo-secure-store": "58.0.4",
+    "expo-status-bar": "58.0.6",
+    "expo-system-ui": "58.0.7",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "5.11.1",
+    "expo-font": "58.0.12",
+    "expo-location": "58.0.24",
+    "expo-web-browser": "58.1.0",
+    "react-native-svg": "15.16.0",
+    "@react-native-community/datetimepicker": "9.2.1",
+    "expo-file-system": "58.0.17",
+    "expo-video": "58.0.14"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.1",
+    "@types/react": "19.3.0",
+    "typescript": "6.0.3"
+  }
+}

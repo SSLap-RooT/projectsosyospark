@@ -1,4 +1,5 @@
 import { NeighborhoodsModule } from './neighborhoods/neighborhoods.module.js';
+import { MobileModule } from './mobile/mobile.module.js';
 import { ReviewsModule } from './reviews/reviews.module.js';
 import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
@@ -42,6 +43,7 @@ import { AdminAuditInterceptor } from './common/admin-audit.interceptor.js';
 
 @Module({
   imports: [
+    MobileModule,
     NeighborhoodsModule,
     ReviewsModule,
     SupportModule,

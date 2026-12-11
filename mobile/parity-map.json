@@ -1,0 +1,1091 @@
+{
+  "reference": "/opt/sosyospark/releases/20261208T151924Z-1e0b3925bc3d/app/apps/web/src",
+  "policy": "Preserve the existing published mobile web appearance and all non-admin user flows in native components; no WebView or website source changes.",
+  "note": "A matching component name does not prove functional parity. Not mapped means no corresponding route in this initial native router; shared operations inside other screens may exist. Locale variants are listed separately and are not counted as unique Turkish routes.",
+  "referenceFiles": {
+    "design/tokens.css": "c0f988ea3440619f37b554c33f13b18cf03a0b1f92683f4669e1c15a1a39d9dd",
+    "design/auth-entry.css": "8081c42f4d041b92aaed2ca943f41c098560906440977b72bf11b2133df2eea0",
+    "design/approved-theme.css": "65ae9cf90c069c15312355e3b8e8d0b92f1d9dce40f89914906deab61818cdd0",
+    "features/auth/auth-layout.tsx": "9382284b6989a7fd6a15de2f9a7771b0e169f0c1569c36aeee91a3e1a487367b",
+    "features/auth/login-form.tsx": "d9f05e27611b036578cfd2cc549ef026c4c7346da4a7bc601b3a3ff6cecf21ff",
+    "features/shell/mobile-bottom-nav.tsx": "350bb1c383440a0afacc0dd71508be452b1c3a60426e293fe519376100d60880",
+    "features/shell/mobile-menu.tsx": "05a9c7622a5115436392419db21bba86ea0d473fe20390943b329c79cc18408c"
+  },
+  "routes": [
+    {
+      "webRoute": "/[province]/[district]",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/arkadaslar",
+      "nativeComponent": "Friends",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/arkadaslik-istekleri",
+      "nativeComponent": "Friends",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/ayarlar/bildirimler",
+      "nativeComponent": "Settings",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/ayarlar/dil",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/ayarlar/gorunum",
+      "nativeComponent": "AppearanceSettings",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/ayarlar/guvenlik",
+      "nativeComponent": "SecuritySettings",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/ayarlar/konum",
+      "nativeComponent": "LocationSettings",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/bildirimler",
+      "nativeComponent": "NotificationList",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/biletler/[publicId]",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/biletlerim",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/cerez-politikasi",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/cuzdan/bakiye-yukle",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/cuzdan/banka-transferi",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/cuzdan/islemler",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/cuzdan",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/eposta-dogrula",
+      "nativeComponent": "AuthEntry/verify",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/etkinlikler/[slug]/check-in",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/etkinlikler/[slug]",
+      "nativeComponent": "EventDetail",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/etkinlikler/[slug]/yonet",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/etkinlikler/olustur",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/etkinlikler",
+      "nativeComponent": "EventCard",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/etkinliklerim",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/giris",
+      "nativeComponent": "AuthEntry",
+      "status": "partial_source_only",
+      "visualParityAccepted": true,
+      "liveEndToEndVerified": false,
+      "visualAcceptanceEvidence": "User explicitly confirmed on 2026-12-11 that the current native login screen matches the mobile website. Functional login remains unverified."
+    },
+    {
+      "webRoute": "/gizlilik",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/gonderi/[publicId]",
+      "nativeComponent": "PostDetail",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/gruplar/[slug]",
+      "nativeComponent": "GroupDetail",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/gruplar/[slug]/sohbet/[channel]",
+      "nativeComponent": "GroupChat",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/gruplar/[slug]/sohbet",
+      "nativeComponent": "GroupChannels",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/gruplar/[slug]/yonet",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/gruplar/olustur",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/gruplar",
+      "nativeComponent": "GroupCard",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/gruplarim",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/haberler/[slug]",
+      "nativeComponent": "NewsArticle",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/haberler",
+      "nativeComponent": "NewsPage",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/hakkimizda",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/hesap/itirazlar",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/hesap/sikayetlerim",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/hesap/vitrinim",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/hikayeler/[publicId]",
+      "nativeComponent": "StoryViewer",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/ihaleler/[publicId]",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/ihaleler",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/ilcenin-sorusu/[id]",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/isletme-paneli/[[...section]]",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/isletmeler/[slug]",
+      "nativeComponent": "OrganizationDetail",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/isletmeler",
+      "nativeComponent": "OrganizationsPage/businesses",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kampanyalar/[publicId]",
+      "nativeComponent": "CampaignDetail",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kampanyalar/kodlarim",
+      "nativeComponent": "CampaignCodesPage",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kampanyalar",
+      "nativeComponent": "CampaignsPage",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kaydedilenler",
+      "nativeComponent": "SavedPage",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kayit/isletme",
+      "nativeComponent": "AuthEntry/business",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kayit/kurum",
+      "nativeComponent": "AuthEntry/institution",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kayit",
+      "nativeComponent": "AuthEntry/accountType",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kayit/uye",
+      "nativeComponent": "AuthEntry/member",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kesfet",
+      "nativeComponent": "Explore",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kullanici/[username]",
+      "nativeComponent": "ProfileCard",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kullanici/[username]/pasaport",
+      "nativeComponent": "PassportPage/username",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kullanici/[username]/vitrin/[publicId]",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kullanici/[username]/vitrin",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kurulus-basvurusu",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kuruluslar/[slug]",
+      "nativeComponent": "OrganizationDetail",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kuruluslar",
+      "nativeComponent": "OrganizationsPage",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kuruluslarim/[publicId]/belgeler",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kuruluslarim/[publicId]/cuzdan",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kuruluslarim/[publicId]/ihaleler",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kuruluslarim/[publicId]/kampanyalar/kod",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kuruluslarim/[publicId]/kampanyalar",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kuruluslarim/[publicId]/personel",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kuruluslarim/[publicId]/reklamlar/[campaignPublicId]",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kuruluslarim/[publicId]/reklamlar/olustur",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kuruluslarim/[publicId]/reklamlar",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kuruluslarim/[publicId]/subeler",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kuruluslarim/[publicId]/yonet",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kuruluslarim",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/kurum-paneli/[[...section]]",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/mahallem",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/mesafeli-satis-sozlesmesi",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/mesajlar/[publicId]",
+      "nativeComponent": "Conversation",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/mesajlar/gruplar",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/mesajlar",
+      "nativeComponent": "Messages",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/mesajlar/sistem",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/mesajlar/sohbet/[publicId]",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/mesajlar/vitrin/[conversationId]",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/mesajlar/vitrin",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/nobetci-eczaneler",
+      "nativeComponent": "PharmaciesPage",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/not-found-locale",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/offline",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/onboarding/ilgi-alanlari",
+      "nativeComponent": "InterestOnboarding",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/onboarding/konum",
+      "nativeComponent": "LocationOnboarding",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/",
+      "nativeComponent": "Feed",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/pasaport",
+      "nativeComponent": "PassportPage",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/passport/share/[shareId]",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/premium/gecmis",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/premium",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/profil/duzenle",
+      "nativeComponent": "ProfileSettings",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/profil/ilgi-alanlari",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/profil",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/pwa-acilis",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/rozetler",
+      "nativeComponent": "BadgesPage",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/satin-al/sonuc",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/sehir/[province]/[district]",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/sehir/[province]",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/sifre-sifirla",
+      "nativeComponent": "AuthEntry/reset",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/sifremi-unuttum",
+      "nativeComponent": "AuthEntry/forgot",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/takip-ettiklerim",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/takvimim",
+      "nativeComponent": "CalendarPage",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/tekliflerim",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/teslimat-ve-iade",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/yardim",
+      "nativeComponent": "Support",
+      "status": "partial_source_only",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    },
+    {
+      "webRoute": "/yonetici-basvurulari",
+      "nativeComponent": null,
+      "status": "not_mapped",
+      "visualParityAccepted": false,
+      "liveEndToEndVerified": false
+    }
+  ],
+  "excludedAdminRoutes": [
+    "/yonetim/audit",
+    "/yonetim/etkinlik-kategorileri",
+    "/yonetim/etkinlikler",
+    "/yonetim/ev-sahipligi",
+    "/yonetim/finans/eft",
+    "/yonetim/finans/odeme-saglayicilari",
+    "/yonetim/finans",
+    "/yonetim/grup-kategorileri",
+    "/yonetim/gruplar",
+    "/yonetim/haberler",
+    "/yonetim/ihaleler/[publicId]",
+    "/yonetim/ihaleler/olustur",
+    "/yonetim/ihaleler",
+    "/yonetim/iletisim",
+    "/yonetim/ilgi-alanlari",
+    "/yonetim/isletmeler",
+    "/yonetim/itirazlar",
+    "/yonetim/kampanyalar",
+    "/yonetim/konum-degisikligi-talepleri",
+    "/yonetim/kullanicilar",
+    "/yonetim/kuruluslar",
+    "/yonetim/kurumlar",
+    "/yonetim/moderasyon/sohbet-kurallari",
+    "/yonetim",
+    "/yonetim/premium",
+    "/yonetim/reklamlar",
+    "/yonetim/rozetler",
+    "/yonetim/sikayetler",
+    "/yonetim/sistem-mesajlari",
+    "/yonetim/supheli-islemler",
+    "/yonetim/yaptirimlar",
+    "/yonetim/yonetici-aktiviteleri",
+    "/yonetim/yonetici-basvurulari/grup",
+    "/yonetim/yonetici-basvurulari/il",
+    "/yonetim/yonetici-basvurulari/ilce",
+    "/yonetim/yonetici-basvurulari"
+  ],
+  "localizedRoutesForLaterParityReview": [
+    "/de/[province]/[district]",
+    "/de/abzeichen",
+    "/de/admin/abzeichen",
+    "/de/admin/anzeigen",
+    "/de/admin/audit",
+    "/de/admin/ausschreibungen/[publicId]",
+    "/de/admin/ausschreibungen/erstellen",
+    "/de/admin/ausschreibungen",
+    "/de/admin/benutzer",
+    "/de/admin/contact",
+    "/de/admin/einsprueche",
+    "/de/admin/finanzen/eft",
+    "/de/admin/finanzen",
+    "/de/admin/finanzen/zahlungsanbieter",
+    "/de/admin/gastgeberverwaltung",
+    "/de/admin/gruppen",
+    "/de/admin/gruppenkategorien",
+    "/de/admin/institutionen",
+    "/de/admin/interessen",
+    "/de/admin/kampagnen",
+    "/de/admin/meldungen",
+    "/de/admin/moderation/chat-regeln",
+    "/de/admin/nachrichten",
+    "/de/admin/organisationen",
+    "/de/admin",
+    "/de/admin/premium",
+    "/de/admin/sanktionen",
+    "/de/admin/standortaenderungsantraege",
+    "/de/admin/systemnachrichten",
+    "/de/admin/unternehmen",
+    "/de/admin/veranstaltungen",
+    "/de/admin/veranstaltungskategorien",
+    "/de/admin/verdaechtige-vorgaenge",
+    "/de/admin/verwalter-aktivitaeten",
+    "/de/admin/verwaltung-bewerbungen/bezirke",
+    "/de/admin/verwaltung-bewerbungen/gruppen",
+    "/de/admin/verwaltung-bewerbungen",
+    "/de/admin/verwaltung-bewerbungen/provinzen",
+    "/de/anmelden",
+    "/de/ausschreibungen/[publicId]",
+    "/de/ausschreibungen",
+    "/de/beitraege/[publicId]",
+    "/de/benachrichtigungen",
+    "/de/benutzer/[username]",
+    "/de/benutzer/[username]/schaufenster/[publicId]",
+    "/de/benutzer/[username]/schaufenster",
+    "/de/bezirksfrage/[id]",
+    "/de/einstellungen/benachrichtigungen",
+    "/de/einstellungen/erscheinungsbild",
+    "/de/einstellungen/sicherheit",
+    "/de/einstellungen/sprache",
+    "/de/einstellungen/standort",
+    "/de/email-bestaetigen",
+    "/de/entdecken",
+    "/de/freunde",
+    "/de/freundschaftsanfragen",
+    "/de/gefolgt",
+    "/de/geschichten/[publicId]",
+    "/de/gespeichert",
+    "/de/gruppen/[slug]/chat/[channel]",
+    "/de/gruppen/[slug]/chat",
+    "/de/gruppen/[slug]",
+    "/de/gruppen/[slug]/verwalten",
+    "/de/gruppen/erstellen",
+    "/de/gruppen",
+    "/de/hilfe",
+    "/de/institutionsbereich/[[...section]]",
+    "/de/kalender",
+    "/de/kampagnen/[publicId]",
+    "/de/kampagnen/meine-codes",
+    "/de/kampagnen",
+    "/de/konto/einspruecke",
+    "/de/konto/meldungen",
+    "/de/konto/schaufenster",
+    "/de/meine-angebote",
+    "/de/meine-gruppen",
+    "/de/meine-organisationen/[publicId]/anzeigen/[campaignPublicId]",
+    "/de/meine-organisationen/[publicId]/anzeigen/erstellen",
+    "/de/meine-organisationen/[publicId]/anzeigen",
+    "/de/meine-organisationen/[publicId]/kampagnen/einloesen",
+    "/de/meine-organisationen/[publicId]/kampagnen",
+    "/de/meine-organisationen/[publicId]/verwalten",
+    "/de/meine-organisationen/[publicId]/wallet",
+    "/de/meine-organisationen",
+    "/de/meine-veranstaltungen",
+    "/de/nachbarschaft",
+    "/de/nachrichten/[publicId]",
+    "/de/nachrichten/chat/[publicId]",
+    "/de/nachrichten/gruppen",
+    "/de/nachrichten",
+    "/de/nachrichten/schaufenster/[conversationId]",
+    "/de/nachrichten/schaufenster",
+    "/de/nachrichten/system",
+    "/de/nachrichten-archiv",
+    "/de/notdienstapotheken",
+    "/de/onboarding/interessen",
+    "/de/onboarding/standort",
+    "/de/organisationen/[slug]",
+    "/de/organisationen",
+    "/de/organisationsantrag",
+    "/de",
+    "/de/passwort-vergessen",
+    "/de/passwort-zuruecksetzen",
+    "/de/premium",
+    "/de/premium/verlauf",
+    "/de/profil/bearbeiten",
+    "/de/profil/interessen",
+    "/de/profil",
+    "/de/registrieren/institution",
+    "/de/registrieren/mitglied",
+    "/de/registrieren",
+    "/de/registrieren/unternehmen",
+    "/de/stadt/[province]/[district]",
+    "/de/stadt/[province]",
+    "/de/tickets/[publicId]",
+    "/de/tickets",
+    "/de/unternehmensbereich/[[...section]]",
+    "/de/veranstaltungen/[slug]/check-in",
+    "/de/veranstaltungen/[slug]",
+    "/de/veranstaltungen/[slug]/verwalten",
+    "/de/veranstaltungen/erstellen",
+    "/de/veranstaltungen",
+    "/de/verwaltung-bewerbungen",
+    "/de/wallet/aufladen",
+    "/de/wallet/bankueberweisung",
+    "/de/wallet",
+    "/de/wallet/transaktionen",
+    "/en/[province]/[district]",
+    "/en/account/appeals",
+    "/en/account/reports",
+    "/en/account/showcase",
+    "/en/admin/ads",
+    "/en/admin/appeals",
+    "/en/admin/auctions/[publicId]",
+    "/en/admin/auctions/create",
+    "/en/admin/auctions",
+    "/en/admin/audit",
+    "/en/admin/badges",
+    "/en/admin/businesses",
+    "/en/admin/campaigns",
+    "/en/admin/contact",
+    "/en/admin/event-categories",
+    "/en/admin/event-hosting",
+    "/en/admin/events",
+    "/en/admin/finance/eft",
+    "/en/admin/finance",
+    "/en/admin/finance/payment-providers",
+    "/en/admin/governance-applications/districts",
+    "/en/admin/governance-applications/groups",
+    "/en/admin/governance-applications",
+    "/en/admin/governance-applications/provinces",
+    "/en/admin/group-categories",
+    "/en/admin/groups",
+    "/en/admin/institutions",
+    "/en/admin/interests",
+    "/en/admin/location-change-requests",
+    "/en/admin/manager-activity",
+    "/en/admin/moderation/chat-rules",
+    "/en/admin/news",
+    "/en/admin/organizations",
+    "/en/admin",
+    "/en/admin/premium",
+    "/en/admin/reports",
+    "/en/admin/sanctions",
+    "/en/admin/suspicious-activity",
+    "/en/admin/system-messages",
+    "/en/admin/users",
+    "/en/auctions/[publicId]",
+    "/en/auctions",
+    "/en/badges",
+    "/en/business-panel/[[...section]]",
+    "/en/calendar",
+    "/en/campaigns/[publicId]",
+    "/en/campaigns/my-codes",
+    "/en/campaigns",
+    "/en/city/[province]/[district]",
+    "/en/city/[province]",
+    "/en/district-question/[id]",
+    "/en/duty-pharmacies",
+    "/en/events/[slug]/check-in",
+    "/en/events/[slug]/manage",
+    "/en/events/[slug]",
+    "/en/events/create",
+    "/en/events",
+    "/en/explore",
+    "/en/following",
+    "/en/forgot-password",
+    "/en/friend-requests",
+    "/en/friends",
+    "/en/governance-applications",
+    "/en/groups/[slug]/chat/[channel]",
+    "/en/groups/[slug]/chat",
+    "/en/groups/[slug]/manage",
+    "/en/groups/[slug]",
+    "/en/groups/create",
+    "/en/groups",
+    "/en/help",
+    "/en/institution-panel/[[...section]]",
+    "/en/login",
+    "/en/messages/[publicId]",
+    "/en/messages/chat/[publicId]",
+    "/en/messages/groups",
+    "/en/messages",
+    "/en/messages/showcase/[conversationId]",
+    "/en/messages/showcase",
+    "/en/messages/system",
+    "/en/my-bids",
+    "/en/my-events",
+    "/en/my-groups",
+    "/en/my-organizations/[publicId]/ads/[campaignPublicId]",
+    "/en/my-organizations/[publicId]/ads/create",
+    "/en/my-organizations/[publicId]/ads",
+    "/en/my-organizations/[publicId]/campaigns",
+    "/en/my-organizations/[publicId]/campaigns/redeem",
+    "/en/my-organizations/[publicId]/manage",
+    "/en/my-organizations/[publicId]/wallet",
+    "/en/my-organizations",
+    "/en/neighborhood",
+    "/en/news",
+    "/en/notifications",
+    "/en/onboarding/interests",
+    "/en/onboarding/location",
+    "/en/organization-application",
+    "/en/organizations/[slug]",
+    "/en/organizations",
+    "/en",
+    "/en/posts/[publicId]",
+    "/en/premium/history",
+    "/en/premium",
+    "/en/profile/edit",
+    "/en/profile/interests",
+    "/en/profile",
+    "/en/register/business",
+    "/en/register/institution",
+    "/en/register/member",
+    "/en/register",
+    "/en/reset-password",
+    "/en/saved",
+    "/en/settings/appearance",
+    "/en/settings/language",
+    "/en/settings/location",
+    "/en/settings/notifications",
+    "/en/settings/security",
+    "/en/stories/[publicId]",
+    "/en/tickets/[publicId]",
+    "/en/tickets",
+    "/en/user/[username]",
+    "/en/user/[username]/showcase/[publicId]",
+    "/en/user/[username]/showcase",
+    "/en/verify-email",
+    "/en/wallet/bank-transfer",
+    "/en/wallet",
+    "/en/wallet/top-up",
+    "/en/wallet/transactions"
+  ],
+  "stats": {
+    "turkishRoutesReviewed": 110,
+    "partialSourceMappings": 47,
+    "routesWithoutDedicatedMapping": 63,
+    "visuallyAcceptedRoutes": 1
+  },
+  "sourceRoot": "/opt/sosyospark/work/native-mobile-parity",
+  "nativeSourceTypecheck": "User reported running the corrected review script and the app opening after the null-to-auto theme fix. Script gates Android generation on typecheck/tests. Native compile was not independently run in the VDS sandbox.",
+  "serverDeployed": false,
+  "productionWebChanges": 0
+}

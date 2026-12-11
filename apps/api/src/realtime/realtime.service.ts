@@ -24,6 +24,11 @@ export class RealtimeService {
     });
   }
 
+  /** Internal opt-in observers. Existing browser streams retain their scope filtering. */
+  observe(): Observable<RealtimeEvent> {
+    return this.events.asObservable();
+  }
+
   streamFor(userId: string, provinceId: string): Observable<MessageEvent> {
     const events = this.events.asObservable().pipe(
       filter((event) => {
