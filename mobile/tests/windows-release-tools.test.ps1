@@ -57,3 +57,6 @@ try {
     $env:SOSYO_UPLOAD_STORE_PASSWORD = $SosyoPreviousSecret
     Remove-Item -LiteralPath $SosyoTemporary -Recurse -Force
 }
+# The final native command deliberately rejects the tampered fixture. Do not
+# return its expected exit code to the Actions PowerShell wrapper after success.
+$global:LASTEXITCODE = 0
