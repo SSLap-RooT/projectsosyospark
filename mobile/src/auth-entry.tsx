@@ -77,9 +77,12 @@ const mappedErrors: Record<string, string> = {
 
 export function AuthEntry({ onLogin }: { onLogin: (user: SessionUser) => void }) {
   const submitting = useRef(false);
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const focusedInput = useRef<
-    Parameters<ScrollView['scrollResponderScrollNativeHandleToKeyboard']>[0] | null
+    | Parameters<
+        React.ComponentRef<typeof ScrollView>['scrollResponderScrollNativeHandleToKeyboard']
+      >[0]
+    | null
   >(null);
   const revealFocusedInput = useCallback(() => {
     requestAnimationFrame(() => {
