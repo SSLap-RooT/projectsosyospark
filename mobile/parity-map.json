@@ -1,5 +1,5 @@
 {
-  "reference": "/opt/sosyospark/releases/20261208T151924Z-1e0b3925bc3d/app/apps/web/src",
+  "reference": "/opt/sosyospark/releases/20261211T201826Z-8ef710345242/app/apps/web/src",
   "policy": "Preserve the existing published mobile web appearance and all non-admin user flows in native components; no WebView or website source changes.",
   "note": "A matching component name does not prove functional parity. Not mapped means no corresponding route in this initial native router; shared operations inside other screens may exist. Locale variants are listed separately and are not counted as unique Turkish routes.",
   "referenceFiles": {
@@ -9,7 +9,14 @@
     "features/auth/auth-layout.tsx": "9382284b6989a7fd6a15de2f9a7771b0e169f0c1569c36aeee91a3e1a487367b",
     "features/auth/login-form.tsx": "d9f05e27611b036578cfd2cc549ef026c4c7346da4a7bc601b3a3ff6cecf21ff",
     "features/shell/mobile-bottom-nav.tsx": "350bb1c383440a0afacc0dd71508be452b1c3a60426e293fe519376100d60880",
-    "features/shell/mobile-menu.tsx": "05a9c7622a5115436392419db21bba86ea0d473fe20390943b329c79cc18408c"
+    "features/shell/mobile-menu.tsx": "05a9c7622a5115436392419db21bba86ea0d473fe20390943b329c79cc18408c",
+    "features/auth/profile-view.tsx": "9900eddb4076f12f615055a7e1068f15ae176c9a0f7cb73bd6bbf588fa0d2285",
+    "features/social/social-pages.tsx": "67f8e229ab2798c4ff1b7f677d37c24f829d6f40707a8105c7c80d4b7e3901ad",
+    "features/social/profile-tabs.tsx": "42cca5c8d78aa4ec79ab61acba8ee5a9aeedea1f7e7af6203bb88bcf55203000",
+    "features/discover/discover-page.tsx": "ca7c2f64993a1caeb6a80fca2ce51733f8b9c950101c96ebd150d964aa3e2dec",
+    "features/discover/discover-cards.tsx": "27b0df1eb172404a5612c0f2f880cd246c60a12a538912308835450886130b45",
+    "design/discover.css": "fcea7ee330e098a8f13c61dc952ce09acb6811ecb0645b90c3cae7f5601bd77b",
+    "design/socialv.css": "4a47723c700a9b0efd90114a81d2cc16746153fdeabd735197b6361b4724f9d1"
   },
   "routes": [
     {
@@ -393,14 +400,14 @@
     },
     {
       "webRoute": "/kesfet",
-      "nativeComponent": "Explore",
+      "nativeComponent": "NativeExplore",
       "status": "partial_source_only",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kullanici/[username]",
-      "nativeComponent": "ProfileCard",
+      "nativeComponent": "NativeProfile",
       "status": "partial_source_only",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
@@ -680,8 +687,8 @@
     },
     {
       "webRoute": "/profil/ilgi-alanlari",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "InterestOnboarding",
+      "status": "partial_source_only",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
@@ -1087,5 +1094,6 @@
   "sourceRoot": "/opt/sosyospark/work/native-mobile-parity",
   "nativeSourceTypecheck": "User reported running the corrected review script and the app opening after the null-to-auto theme fix. Script gates Android generation on typecheck/tests. Native compile was not independently run in the VDS sandbox.",
   "serverDeployed": false,
-  "productionWebChanges": 0
+  "productionWebChanges": 0,
+  "latestReview": "Native media/session rendering, profile tabs and discovery cards reviewed against the current web sources. No device visual acceptance or complete-route parity is inferred."
 }

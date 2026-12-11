@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   Linking,
   Modal,
   Pressable,
@@ -24,7 +23,8 @@ import {
   type District,
   type Event as SparkEvent,
 } from '@sosyospark/contracts';
-import { api, API_ORIGIN } from './runtime';
+import { api } from './runtime';
+import { RemoteImage } from './remote-media';
 import { IconCalendar, IconChevronRight, IconClose, IconCompass, IconMapPin } from './icons';
 import { SelectField, f } from './forms';
 import { useTheme, useThemeControl } from './ui';
@@ -276,10 +276,7 @@ export function AuthDiscovery() {
           >
             <View style={[s.visual, { backgroundColor: dark ? '#17344B' : '#E1F2FF' }]}>
               {event.coverUrl ? (
-                <Image
-                  source={{ uri: new URL(event.coverUrl, API_ORIGIN).toString() }}
-                  style={StyleSheet.absoluteFill}
-                />
+                <RemoteImage uri={event.coverUrl} style={StyleSheet.absoluteFill} />
               ) : (
                 <IconCalendar size={42} color={blue} />
               )}

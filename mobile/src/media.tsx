@@ -1,12 +1,13 @@
 import React from 'react';
-import type { StyleProp, ViewStyle } from 'react-native';
+import { ActivityIndicator, View, type StyleProp, type ViewStyle } from 'react-native';
 import { File } from 'expo-file-system';
 import { fetch as expoFetch } from 'expo/fetch';
 import * as ImagePicker from 'expo-image-picker';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { createApiClient } from './api-client';
 import { API_ORIGIN, expireFailedSession, getSession } from './runtime';
-import { styles } from './ui';
+import { styles, Button, Txt } from './ui';
+import { useRemoteMedia } from './remote-media';
 
 const binaryApi = createApiClient({
   origin: API_ORIGIN,
@@ -60,10 +61,39 @@ export async function uploadMedia<T>(
 export function NativeVideo({
   uri,
   story = false,
+  local = false,
   style,
 }: {
   uri: string;
   story?: boolean;
+  local?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const selectedUri = local && /^(?:file|content):\/\//.test(uri) ? uri : undefined;
+  const media = useRemoteMedia(selectedUri ? undefined : uri, 'video');
+  const source = selectedUri ?? media.uri;
+  if (!source)
+    return (
+      <View style={style ?? styles.image}>
+        {media.failed ? (
+          <>
+            <Txt>Video yüklenemedi.</Txt>
+            <Button secondary title="Yeniden dene" onPress={media.retry} />
+          </>
+        ) : (
+          <ActivityIndicator />
+        )}
+      </View>
+    );
+  return <VideoFile key={source} uri={source} story={story} style={style} />;
+}
+function VideoFile({
+  uri,
+  story,
+  style,
+}: {
+  uri: string;
+  story: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const player = useVideoPlayer(uri, (p) => {
