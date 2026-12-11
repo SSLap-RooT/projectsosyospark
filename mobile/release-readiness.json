@@ -29,6 +29,7 @@
     "parityInventory": "mobile/parity-map.json",
     "fcmServerCredentialValidation": "User-reported check as sosyospark passed file access, RSA signing, OAuth HTTP 200 and FCM validate_only HTTP 200 on 2026-12-11. No device delivery tested or production configuration changed.",
     "loginScreenVisualAcceptance": "User explicitly confirmed the native login screen matches the mobile website on 2026-12-11. Other screens are not visually accepted.",
-    "nativeTypecheckAndBuild": "User-reported Windows Run-NativeReview.ps1 execution followed by app opening; the script requires typecheck/tests to pass before the Android build. Not independently executed in this sandbox."
+    "nativeTypecheckAndBuild": "User-reported Windows Run-NativeReview.ps1 execution followed by app opening; the script requires typecheck/tests to pass before the Android build. Not independently executed in this sandbox.",
+    "mediaAndProfileRepair": "Native media uses explicit API session cookies, rejects credentialed redirects, streams into per-account temporary files and removes them on screen/account changes. Profile posts, friends, events, groups, stories, interests and public showcase now have native panels. Discovery includes avatars, covers and existing join/request actions. Real-device visual and authenticated delivery checks remain pending."
   }
 }

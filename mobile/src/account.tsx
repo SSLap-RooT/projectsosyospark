@@ -19,6 +19,7 @@ import { CheckboxField, FormField, SelectField } from './forms';
 import { Button, Card, Txt, styles, useAction, useThemeControl } from './ui';
 import { webCopy } from './web-copy';
 import { chooseMedia, uploadMedia } from './media';
+import { RemoteImage, Avatar } from './remote-media';
 
 export function ProfileSettings({
   user,
@@ -38,6 +39,10 @@ export function ProfileSettings({
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
       <Card>
         <Txt large>Profili düzenle</Txt>
+        {user.profile.coverUrl ? (
+          <RemoteImage uri={user.profile.coverUrl} style={styles.image} />
+        ) : null}
+        <Avatar uri={user.profile.avatarUrl} name={user.profile.displayName} size={92} />
         <Button
           secondary
           disabled={busy}

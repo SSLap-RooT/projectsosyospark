@@ -18,6 +18,7 @@ import {
 import { useTheme, useThemeControl } from './ui';
 import { webCopy } from './web-copy';
 import { api } from './runtime';
+import { Avatar } from './remote-media';
 
 export type ShellDestination =
   | 'feed'
@@ -126,14 +127,7 @@ export function NativeShell({
         )}
         {iconButton(
           webCopy.tr.a11y.openProfileMenu,
-          user.profile.avatarUrl ? (
-            <Image
-              source={{ uri: user.profile.avatarUrl }}
-              style={{ width: 28, height: 28, borderRadius: 14 }}
-            />
-          ) : (
-            <IconUser size={22} color={c.text} />
-          ),
+          <Avatar uri={user.profile.avatarUrl} name={user.profile.displayName} size={28} />,
           () => onNavigate('profile'),
         )}
       </View>

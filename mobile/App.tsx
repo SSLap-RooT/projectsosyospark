@@ -75,6 +75,10 @@ import { NativeShell } from './src/shell';
 import { IconClose } from './src/icons';
 import { endNativeSession } from './src/session-actions';
 import { StoryStrip } from './src/stories';
+import { Avatar, RemoteImage, MediaSessionProvider } from './src/remote-media';
+import { NativeProfile } from './src/profile';
+import { NativeExplore, NativeGroupCard, NativeBusinessCard } from './src/explore';
+import { ShowcaseItemPage, ShowcaseConversationPage } from './src/showcase';
 import { PharmaciesPage } from './src/pharmacies';
 import { chooseMedia, uploadMedia, NativeVideo } from './src/media';
 import { useFonts } from 'expo-font';
@@ -125,8 +129,10 @@ export type Route =
         | 'calendar'
         | 'badges'
         | 'news'
-        | 'pharmacies';
+        | 'pharmacies'
+        | 'interests';
     }
+  | { name: 'showcaseItem' | 'showcaseConversation'; id: string }
   | { name: 'post'; id: string }
   | { name: 'event'; slug: string }
   | { name: 'group'; slug: string }
@@ -150,8 +156,6 @@ const useApp = () => useContext(AppContext)!;
 const encoded = encodeURIComponent;
 const date = (value: string) =>
   new Date(value).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' });
-const imageUrl = (value: string | null | undefined) =>
-  value ? new URL(value, API_ORIGIN).toString() : undefined;
 
 function Resource<T>(props: {
   path: string;
@@ -168,12 +172,27 @@ function PostCard({ post, refresh }: { post: Post; refresh: () => void }) {
   const { busy, run } = useAction();
   return (
     <Card>
-      <Button
-        secondary
-        title={post.organization?.name ?? post.author.displayName}
-        onPress={() => navigate({ name: 'profile', username: post.author.username })}
-      />
-      <Txt muted>{date(post.publishedAt)}</Txt>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${post.organization?.name ?? post.author.displayName} profilini aç`}
+        style={[styles.row, { minHeight: 48, flexWrap: 'nowrap' }]}
+        onPress={() =>
+          navigate(
+            post.organization
+              ? { name: 'organization', slug: post.organization.slug }
+              : { name: 'profile', username: post.author.username },
+          )
+        }
+      >
+        <Avatar
+          uri={post.organization?.logoUrl ?? post.author.avatarUrl}
+          name={post.organization?.name ?? post.author.displayName}
+        />
+        <View style={{ flex: 1 }}>
+          <Txt>{post.organization?.name ?? post.author.displayName}</Txt>
+          <Txt muted>{date(post.publishedAt)}</Txt>
+        </View>
+      </Pressable>
       {post.body ? <Txt>{post.body}</Txt> : null}
       {post.event ? (
         <Button
@@ -182,22 +201,19 @@ function PostCard({ post, refresh }: { post: Post; refresh: () => void }) {
           onPress={() => navigate({ name: 'event', slug: post.event!.slug })}
         />
       ) : null}
-      {post.media
-        .filter((media) => media.mediaType === 'image')
-        .map((media) => (
-          <Image
+      {post.media.map((media) =>
+        media.mediaType === 'video' ? (
+          <NativeVideo key={media.id} uri={media.url} />
+        ) : (
+          <RemoteImage
             key={media.id}
             accessibilityLabel="Gönderi fotoğrafı"
-            source={{ uri: imageUrl(media.url) }}
+            uri={media.url}
             style={styles.image}
             resizeMode="cover"
           />
-        ))}
-      {post.media
-        .filter((media) => media.mediaType === 'video')
-        .map((media) => (
-          <NativeVideo key={media.id} uri={imageUrl(media.url)!} />
-        ))}
+        ),
+      )}
       {post.poll ? (
         <View style={{ gap: 8 }}>
           <Txt>{post.poll.question}</Txt>
@@ -388,7 +404,7 @@ function ComposeForm({ eligibility }: { eligibility: PostEligibilityResponse }) 
       {media.map((item) => (
         <View key={item.token} style={{ gap: 8 }}>
           {item.video ? (
-            <NativeVideo uri={item.uri} />
+            <NativeVideo uri={item.uri} local />
           ) : (
             <Image source={{ uri: item.uri }} style={styles.image} />
           )}
@@ -518,7 +534,10 @@ function Comments({ id }: { id: string }) {
     <View>
       {comments?.comments.map((comment) => (
         <Card key={comment.publicId}>
-          <Txt>{comment.author.displayName}</Txt>
+          <View style={styles.row}>
+            <Avatar uri={comment.author.avatarUrl} name={comment.author.displayName} size={32} />
+            <Txt>{comment.author.displayName}</Txt>
+          </View>
           <Txt>{comment.body}</Txt>
           <Txt muted>{date(comment.createdAt)}</Txt>
         </Card>
@@ -532,8 +551,8 @@ function EventCard({ event }: { event: SparkEvent }) {
   return (
     <Card>
       {event.coverUrl ? (
-        <Image
-          source={{ uri: imageUrl(event.coverUrl) }}
+        <RemoteImage
+          uri={event.coverUrl}
           style={styles.image}
           accessibilityLabel="Etkinlik görseli"
         />
@@ -634,6 +653,10 @@ function Friends() {
             ) : null}
             {data.requests.map((request) => (
               <Card key={request.publicId}>
+                <Avatar
+                  uri={request.requester.avatar.avatarUrl}
+                  name={request.requester.displayName}
+                />
                 <Button
                   secondary
                   title={request.requester.displayName}
@@ -698,6 +721,7 @@ function Friends() {
           ) : null}
           {data.friends.map((friend) => (
             <Card key={friend.username}>
+              <Avatar uri={friend.avatar.avatarUrl} name={friend.displayName} />
               <Button
                 secondary
                 title={friend.displayName}
@@ -714,93 +738,115 @@ function Friends() {
   );
 }
 
-function ProfileCard({ profile, refresh }: { profile: PublicUserProfile; refresh: () => void }) {
-  const { user, navigate } = useApp();
+function ProfileActions({ profile, refresh }: { profile: PublicUserProfile; refresh: () => void }) {
+  const { navigate } = useApp();
   const { busy, run } = useAction();
+  const act = (path: string, method = 'POST') =>
+    void run(async () => {
+      await api(path, { method });
+      refresh();
+    });
+  if (profile.viewer.blocksViewer) return null;
   return (
-    <Card>
-      {profile.avatar.avatarUrl ? (
-        <Image
-          source={{ uri: imageUrl(profile.avatar.avatarUrl) }}
-          style={{ width: 80, height: 80, borderRadius: 40 }}
-          accessibilityLabel="Profil fotoğrafı"
+    <View style={{ gap: 8 }}>
+      {profile.friendshipStatus === 'none' ? (
+        <Button
+          title="Arkadaşlık isteği gönder"
+          disabled={busy}
+          onPress={() => act(`/api/v1/users/${encoded(profile.username)}/friend-request`)}
         />
       ) : null}
-      <Txt large>{profile.displayName}</Txt>
-      <Txt muted>@{profile.username}</Txt>
-      <Txt>{profile.bio}</Txt>
-      {user.profile.username === profile.username ? (
+      {profile.friendshipStatus === 'outgoing_request' ? (
         <Button
           secondary
-          title="Profili düzenle"
-          onPress={() => navigate({ name: 'editProfile' })}
+          title="İsteği iptal et"
+          disabled={busy || !profile.outgoingRequestPublicId}
+          onPress={() =>
+            act(`/api/v1/friend-requests/${profile.outgoingRequestPublicId}`, 'DELETE')
+          }
         />
       ) : null}
-      {profile.location ? (
-        <Txt muted>
-          {profile.location.districtName}, {profile.location.provinceName}
-        </Txt>
+      {profile.friendshipStatus === 'incoming_request' ? (
+        <View style={styles.row}>
+          <Button
+            title="İsteği kabul et"
+            disabled={busy || !profile.incomingRequestPublicId}
+            onPress={() => act(`/api/v1/friend-requests/${profile.incomingRequestPublicId}/accept`)}
+          />
+          <Button
+            secondary
+            title="Reddet"
+            disabled={busy || !profile.incomingRequestPublicId}
+            onPress={() => act(`/api/v1/friend-requests/${profile.incomingRequestPublicId}/reject`)}
+          />
+        </View>
       ) : null}
-      {user.profile.username !== profile.username ? (
+      {profile.friendshipStatus === 'friends' ? (
         <>
-          {profile.friendshipStatus === 'none' ? (
-            <Button
-              title="Arkadaşlık isteği gönder"
-              disabled={busy || profile.viewer.blocksViewer || profile.viewer.blockedByViewer}
-              onPress={() =>
-                void run(async () => {
-                  await api(`/api/v1/users/${encoded(profile.username)}/friend-request`, {
-                    method: 'POST',
-                  });
-                  refresh();
-                })
-              }
-            />
-          ) : null}
           <Button
             secondary
             title="Mesaj gönder"
-            disabled={busy || profile.viewer.blockedByViewer}
+            disabled={busy}
             onPress={() =>
               void run(async () => {
-                const data = await api(
+                const result = await api(
                   '/api/v1/conversations',
                   { method: 'POST', body: { username: profile.username } },
                   dmConversationResponseSchema.parse,
                 );
-                navigate({ name: 'conversation', id: data.conversation.publicId });
+                navigate({ name: 'conversation', id: result.conversation.publicId });
               })
             }
           />
           <Button
             secondary
-            title={profile.viewer.blockedByViewer ? 'Engeli kaldır' : 'Kullanıcıyı engelle'}
+            title="Arkadaşlıktan çıkar"
             disabled={busy}
             onPress={() =>
-              Alert.alert(
-                'Kullanıcı engeli',
-                profile.viewer.blockedByViewer
-                  ? 'Bu kullanıcının engeli kaldırılsın mı?'
-                  : 'Bu kullanıcıyla etkileşimlerini engellemek istiyor musun?',
-                [
-                  { text: 'Vazgeç', style: 'cancel' },
-                  {
-                    text: 'Onayla',
-                    onPress: () =>
-                      void run(async () => {
-                        await api(`/api/v1/users/${encoded(profile.username)}/block`, {
-                          method: profile.viewer.blockedByViewer ? 'DELETE' : 'POST',
-                        });
-                        refresh();
-                      }),
-                  },
-                ],
-              )
+              Alert.alert('Arkadaşlıktan çıkar', 'Bu kullanıcı arkadaş listenden çıkarılsın mı?', [
+                { text: 'Vazgeç', style: 'cancel' },
+                {
+                  text: 'Çıkar',
+                  style: 'destructive',
+                  onPress: () => act(`/api/v1/friends/${encoded(profile.username)}`, 'DELETE'),
+                },
+              ])
             }
           />
         </>
       ) : null}
-    </Card>
+      {!profile.viewer.blockedByViewer ? (
+        <Button
+          secondary
+          title={profile.viewer.mutedByViewer ? 'Sessizden çıkar' : 'Sessize al'}
+          disabled={busy}
+          onPress={() =>
+            act(
+              `/api/v1/users/${encoded(profile.username)}/mute`,
+              profile.viewer.mutedByViewer ? 'DELETE' : 'POST',
+            )
+          }
+        />
+      ) : null}
+      <Button
+        secondary
+        title={profile.viewer.blockedByViewer ? 'Engeli kaldır' : 'Kullanıcıyı engelle'}
+        disabled={busy}
+        onPress={() =>
+          Alert.alert('Kullanıcı engeli', 'Bu işlemi onaylıyor musun?', [
+            { text: 'Vazgeç', style: 'cancel' },
+            {
+              text: 'Onayla',
+              onPress: () =>
+                act(
+                  `/api/v1/users/${encoded(profile.username)}/block`,
+                  profile.viewer.blockedByViewer ? 'DELETE' : 'POST',
+                ),
+            },
+          ])
+        }
+      />
+    </View>
   );
 }
 
@@ -821,6 +867,10 @@ function Messages() {
           ) : null}
           {data.conversations.map((conversation) => (
             <Card key={conversation.publicId}>
+              <Avatar
+                uri={conversation.peer.avatar.avatarUrl}
+                name={conversation.peer.displayName}
+              />
               <Button
                 secondary
                 title={`${conversation.peer.displayName}${conversation.unreadCount ? ` · ${conversation.unreadCount} yeni` : ''}`}
@@ -970,14 +1020,7 @@ function NotificationList() {
 
 function GroupCard({ group }: { group: Group }) {
   const { navigate } = useApp();
-  return (
-    <Card>
-      <Txt large>{group.name}</Txt>
-      <Txt>{group.description}</Txt>
-      <Txt muted>{group.memberCount} üye</Txt>
-      <Button title="Grubu aç" onPress={() => navigate({ name: 'group', slug: group.slug })} />
-    </Card>
-  );
+  return <NativeGroupCard group={group} navigate={navigate} showJoin={false} />;
 }
 function GroupDetail({ slug }: { slug: string }) {
   const { busy, run } = useAction();
@@ -1247,35 +1290,13 @@ function Menu() {
 
 function OrganizationCard({ organization }: { organization: PublicOrganizationProfile }) {
   const { navigate } = useApp();
-  return (
-    <Card>
-      {organization.logoUrl ? (
-        <Image
-          source={{ uri: imageUrl(organization.logoUrl) }}
-          style={{ width: 48, height: 48, borderRadius: 8 }}
-        />
-      ) : null}
-      <Txt large>{organization.displayName}</Txt>
-      <Txt muted>
-        {organization.district.name} · {organization.province.name}
-      </Txt>
-      <Txt>{organization.description}</Txt>
-      <Button
-        secondary
-        title="İncele"
-        onPress={() => navigate({ name: 'organization', slug: organization.slug })}
-      />
-    </Card>
-  );
+  return <NativeBusinessCard organization={organization} navigate={navigate} />;
 }
-
 function CampaignCard({ campaign }: { campaign: PromoCampaign }) {
   const { navigate } = useApp();
   return (
     <Card>
-      {campaign.imageUrl ? (
-        <Image source={{ uri: imageUrl(campaign.imageUrl) }} style={styles.image} />
-      ) : null}
+      {campaign.imageUrl ? <RemoteImage uri={campaign.imageUrl} style={styles.image} /> : null}
       <Txt large>{campaign.title}</Txt>
       <Txt muted>{campaign.organizationName}</Txt>
       <Txt>{campaign.benefitText}</Txt>
@@ -1285,109 +1306,6 @@ function CampaignCard({ campaign }: { campaign: PromoCampaign }) {
         onPress={() => navigate({ name: 'campaign', id: campaign.publicId })}
       />
     </Card>
-  );
-}
-
-function Explore() {
-  const { navigate } = useApp();
-  const [category, setCategory] = useState('all');
-  const labels = {
-    all: 'Tümü',
-    people: 'İnsanlar',
-    events: 'Etkinlikler',
-    groups: 'Gruplar',
-    businesses: 'İşletmeler',
-    campaigns: 'Kampanyalar',
-  };
-  return (
-    <View style={{ flex: 1 }}>
-      <View style={styles.page}>
-        <Txt large>Keşfet</Txt>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.row}
-        >
-          {Object.entries(labels).map(([key, label]) => (
-            <Button
-              key={key}
-              secondary={category !== key}
-              title={label}
-              onPress={() => setCategory(key)}
-            />
-          ))}
-        </ScrollView>
-      </View>
-      <Resource
-        path={`/api/v1/discover/city?category=${encoded(category)}&limit=12`}
-        parse={cityDiscoverResponseSchema.parse}
-      >
-        {(data) => (
-          <>
-            <Txt muted>
-              {data.provinceName} / {data.districtName}
-            </Txt>
-            {category === 'all' || category === 'people' ? (
-              <>
-                <Txt large>Yakınındaki insanlar</Txt>
-                {(category === 'all' ? data.people.slice(0, 6) : data.people).map((person) => (
-                  <Card key={person.username}>
-                    <Txt large>{person.displayName}</Txt>
-                    <Txt muted>@{person.username}</Txt>
-                    <Button
-                      secondary
-                      title="Profili gör"
-                      onPress={() => navigate({ name: 'profile', username: person.username })}
-                    />
-                  </Card>
-                ))}
-                {!data.people.length ? <Txt muted>Şu an gösterilecek kişi yok.</Txt> : null}
-              </>
-            ) : null}
-            {category === 'all' || category === 'events' ? (
-              <>
-                <Txt large>Yaklaşan etkinlikler</Txt>
-                {(category === 'all' ? data.events.slice(0, 3) : data.events).map((event) => (
-                  <EventCard key={event.publicId} event={event} />
-                ))}
-                {!data.events.length ? <Txt muted>Yaklaşan etkinlik bulunamadı.</Txt> : null}
-              </>
-            ) : null}
-            {category === 'all' || category === 'groups' ? (
-              <>
-                <Txt large>Yakınındaki gruplar</Txt>
-                {(category === 'all' ? data.groups.slice(0, 3) : data.groups).map((group) => (
-                  <GroupCard key={group.publicId} group={group} />
-                ))}
-                {!data.groups.length ? <Txt muted>Gösterilecek grup yok.</Txt> : null}
-              </>
-            ) : null}
-            {category === 'all' || category === 'businesses' ? (
-              <>
-                <Txt large>Yakınındaki işletmeler</Txt>
-                {(category === 'all' ? data.businesses.slice(0, 3) : data.businesses).map(
-                  (organization) => (
-                    <OrganizationCard key={organization.publicId} organization={organization} />
-                  ),
-                )}
-                {!data.businesses.length ? <Txt muted>Gösterilecek işletme yok.</Txt> : null}
-              </>
-            ) : null}
-            {category === 'all' || category === 'campaigns' ? (
-              <>
-                <Txt large>Yerel fırsatlar</Txt>
-                {(category === 'all' ? data.campaigns.slice(0, 3) : data.campaigns).map(
-                  (campaign) => (
-                    <CampaignCard key={campaign.publicId} campaign={campaign} />
-                  ),
-                )}
-                {!data.campaigns.length ? <Txt muted>Aktif kampanya yok.</Txt> : null}
-              </>
-            ) : null}
-          </>
-        )}
-      </Resource>
-    </View>
   );
 }
 
@@ -1419,6 +1337,7 @@ function PeopleSearch() {
             users.length ? (
               users.map((user) => (
                 <Card key={user.userId}>
+                  <Avatar uri={user.avatarUrl} name={user.displayName} />
                   <Txt>{user.displayName}</Txt>
                   <Txt muted>@{user.username}</Txt>
                   <Button
@@ -1527,7 +1446,7 @@ function CampaignDetail({ id }: { id: string }) {
 }
 
 function Screen({ route }: { route: Route }) {
-  const { user: viewer, updateUser, navigate } = useApp();
+  const { user: viewer, updateUser, navigate, revision } = useApp();
   switch (route.name) {
     case 'organizations':
       return <OrganizationsPage onOpen={navigate} />;
@@ -1560,7 +1479,7 @@ function Screen({ route }: { route: Route }) {
     case 'locationSettings':
       return <LocationSettings user={viewer} />;
     case 'explore':
-      return <Explore />;
+      return <NativeExplore navigate={navigate} />;
     case 'search':
       return <PeopleSearch />;
     case 'organization':
@@ -1605,13 +1524,31 @@ function Screen({ route }: { route: Route }) {
       );
     case 'profile':
       return (
-        <Resource
-          path={`/api/v1/users/${encoded(route.username)}`}
-          parse={getPublicUserProfileResponseSchema.parse}
-        >
-          {({ user }, refresh) => <ProfileCard profile={user} refresh={refresh} />}
-        </Resource>
+        <NativeProfile
+          username={route.username}
+          viewer={viewer}
+          revision={revision}
+          onSaved={updateUser}
+          navigate={navigate}
+          renderActions={(profile, refresh) => (
+            <ProfileActions profile={profile} refresh={refresh} />
+          )}
+          renderPost={(post, refresh) => <PostCard post={post} refresh={refresh} />}
+        />
       );
+    case 'interests':
+      return (
+        <InterestOnboarding
+          onComplete={(user) => {
+            updateUser(user);
+            navigate({ name: 'profile', username: user.profile.username });
+          }}
+        />
+      );
+    case 'showcaseItem':
+      return <ShowcaseItemPage id={route.id} navigate={navigate} />;
+    case 'showcaseConversation':
+      return <ShowcaseConversationPage id={route.id} />;
     case 'groups':
       return (
         <Resource path="/api/v1/groups?limit=30" parse={groupsResponseSchema.parse}>
@@ -1730,99 +1667,105 @@ function AppShell() {
   const route = routes[routes.length - 1]!;
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg }}>
-      <StatusBar style={appearance.dark ? 'light' : 'dark'} />
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        {booting ? (
-          <View style={{ flex: 1, justifyContent: 'center' }}>
-            <ActivityIndicator accessibilityLabel="Hesabın yükleniyor" color={theme.accent} />
-          </View>
-        ) : bootError ? (
-          <View style={styles.page}>
-            <Txt>{errorMessage(bootError)}</Txt>
-            <Button
-              title="Yeniden dene"
-              onPress={() => {
-                void boot();
-              }}
-            />
-          </View>
-        ) : !user ? (
-          <AuthEntry onLogin={setUser} />
-        ) : user.accountKind === 'member' && !user.hasLocation ? (
-          <LocationOnboarding onComplete={setUser} />
-        ) : user.accountKind === 'member' &&
-          user.interestSurveyRequired &&
-          !user.interestSurveyCompleted ? (
-          <InterestOnboarding onComplete={setUser} />
-        ) : (
-          <AppContext.Provider
-            value={{ user, navigate, logout, revision, updateUser: setUser, setComposeBusy }}
-          >
-            <NativeShell
-              user={user}
-              active={route.name}
-              canGoBack={routes.length > 1}
-              onBack={() => setRoutes((old) => old.slice(0, -1))}
-              onNavigate={(name) => {
-                if (name === 'profile')
-                  setRoutes([{ name: 'profile', username: user.profile.username }]);
-                else if (name === 'compose') navigate({ name: 'compose' });
-                else setRoutes([{ name }]);
-              }}
+      <MediaSessionProvider key={user?.id ?? 'anonymous'}>
+        <StatusBar style={appearance.dark ? 'light' : 'dark'} />
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          {booting ? (
+            <View style={{ flex: 1, justifyContent: 'center' }}>
+              <ActivityIndicator accessibilityLabel="Hesabın yükleniyor" color={theme.accent} />
+            </View>
+          ) : bootError ? (
+            <View style={styles.page}>
+              <Txt>{errorMessage(bootError)}</Txt>
+              <Button
+                title="Yeniden dene"
+                onPress={() => {
+                  void boot();
+                }}
+              />
+            </View>
+          ) : !user ? (
+            <AuthEntry onLogin={setUser} />
+          ) : user.accountKind === 'member' && !user.hasLocation ? (
+            <LocationOnboarding onComplete={setUser} />
+          ) : user.accountKind === 'member' &&
+            user.interestSurveyRequired &&
+            !user.interestSurveyCompleted ? (
+            <InterestOnboarding onComplete={setUser} />
+          ) : (
+            <AppContext.Provider
+              value={{ user, navigate, logout, revision, updateUser: setUser, setComposeBusy }}
             >
-              <Screen key={JSON.stringify(route)} route={route} />
-            </NativeShell>
-            <Modal
-              visible={composeOpen}
-              transparent
-              animationType="slide"
-              onRequestClose={() => {
-                if (!composeBusy) setComposeOpen(false);
-              }}
-            >
-              <KeyboardAvoidingView
-                style={{ flex: 1 }}
-                behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+              <NativeShell
+                user={user}
+                active={route.name}
+                canGoBack={routes.length > 1}
+                onBack={() => setRoutes((old) => old.slice(0, -1))}
+                onNavigate={(name) => {
+                  if (name === 'profile')
+                    setRoutes([{ name: 'profile', username: user.profile.username }]);
+                  else if (name === 'compose') navigate({ name: 'compose' });
+                  else setRoutes([{ name }]);
+                }}
               >
-                <View
-                  style={{ flex: 1, backgroundColor: 'rgba(0,0,0,.5)', justifyContent: 'flex-end' }}
+                <Screen key={JSON.stringify(route)} route={route} />
+              </NativeShell>
+              <Modal
+                visible={composeOpen}
+                transparent
+                animationType="slide"
+                onRequestClose={() => {
+                  if (!composeBusy) setComposeOpen(false);
+                }}
+              >
+                <KeyboardAvoidingView
+                  style={{ flex: 1 }}
+                  behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
                 >
                   <View
                     style={{
-                      height: '90%',
-                      backgroundColor: theme.bg,
-                      borderTopLeftRadius: 16,
-                      borderTopRightRadius: 16,
+                      flex: 1,
+                      backgroundColor: 'rgba(0,0,0,.5)',
+                      justifyContent: 'flex-end',
                     }}
                   >
-                    <View style={[styles.row, { padding: 16, justifyContent: 'space-between' }]}>
-                      <Txt large>Paylaş</Txt>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Kapat"
-                        disabled={composeBusy}
-                        onPress={() => setComposeOpen(false)}
-                        style={{
-                          minWidth: 44,
-                          minHeight: 44,
-                          justifyContent: 'center',
-                          alignItems: 'center',
-                        }}
-                      >
-                        <IconClose size={24} color={theme.text} />
-                      </Pressable>
+                    <View
+                      style={{
+                        height: '90%',
+                        backgroundColor: theme.bg,
+                        borderTopLeftRadius: 16,
+                        borderTopRightRadius: 16,
+                      }}
+                    >
+                      <View style={[styles.row, { padding: 16, justifyContent: 'space-between' }]}>
+                        <Txt large>Paylaş</Txt>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Kapat"
+                          disabled={composeBusy}
+                          onPress={() => setComposeOpen(false)}
+                          style={{
+                            minWidth: 44,
+                            minHeight: 44,
+                            justifyContent: 'center',
+                            alignItems: 'center',
+                          }}
+                        >
+                          <IconClose size={24} color={theme.text} />
+                        </Pressable>
+                      </View>
+                      {composeOpen ? <Screen route={{ name: 'compose' }} /> : null}
                     </View>
-                    {composeOpen ? <Screen route={{ name: 'compose' }} /> : null}
                   </View>
-                </View>
-              </KeyboardAvoidingView>
-            </Modal>
-          </AppContext.Provider>
-        )}
-      </KeyboardAvoidingView>
+                </KeyboardAvoidingView>
+              </Modal>
+            </AppContext.Provider>
+          )}
+        </KeyboardAvoidingView>
+      </MediaSessionProvider>
     </SafeAreaView>
   );
 }

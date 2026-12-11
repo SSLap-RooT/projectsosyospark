@@ -36,8 +36,8 @@ import {
   IconTrash,
 } from './icons';
 import { FormField, f } from './forms';
+import { RemoteImage } from './remote-media';
 
-const url = (value: string) => new URL(value, API_ORIGIN).toString();
 export function StoryStrip({ viewerUserId }: { viewerUserId: string }) {
   const c = useTheme();
   const [data, setData] = useState<StoriesResponse | null>(null),
@@ -126,8 +126,8 @@ export function StoryStrip({ viewerUserId }: { viewerUserId: string }) {
                 borderColor: ring.viewedByViewer ? c.border : c.accent,
               }}
             >
-              <Image
-                source={{ uri: url(ring.previewUrl) }}
+              <RemoteImage
+                uri={ring.previewUrl}
                 style={{ width: 54, height: 54, borderRadius: 27 }}
               />
             </View>
@@ -175,7 +175,7 @@ export function StoryStrip({ viewerUserId }: { viewerUserId: string }) {
             </Txt>
             {draft ? (
               draft.type === 'video' ? (
-                <NativeVideo uri={draft.uri} />
+                <NativeVideo uri={draft.uri} local />
               ) : (
                 <Image source={{ uri: draft.uri }} style={styles.image} />
               )
@@ -227,7 +227,7 @@ export function StoryStrip({ viewerUserId }: { viewerUserId: string }) {
   );
 }
 
-function StoryViewer({ id, onClose }: { id: string | null; onClose: () => void }) {
+export function StoryViewer({ id, onClose }: { id: string | null; onClose: () => void }) {
   const c = useTheme();
   const touchStart = useRef<number | null>(null);
   const [items, setItems] = useState<Story[]>([]),
@@ -343,13 +343,13 @@ function StoryViewer({ id, onClose }: { id: string | null; onClose: () => void }
             story.media.mimeType.startsWith('video/') ? (
               <NativeVideo
                 key={story.publicId}
-                uri={url(story.media.url)}
+                uri={story.media.url}
                 story
                 style={{ width: '100%', height: '100%' }}
               />
             ) : (
-              <Image
-                source={{ uri: url(story.media.url) }}
+              <RemoteImage
+                uri={story.media.url}
                 resizeMode="contain"
                 style={{ width: '100%', height: '100%' }}
               />

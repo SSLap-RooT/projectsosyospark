@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, RefreshControl, ScrollView } from 'react-native';
+import { ActivityIndicator, AppState, RefreshControl, ScrollView, View } from 'react-native';
 import { api } from './runtime';
 import { errorMessage } from './api-client';
 import { Button, Card, Txt, styles, useTheme } from './ui';
@@ -10,12 +10,14 @@ export function DataResource<T>({
   children,
   interval = 0,
   revision = 0,
+  embedded = false,
 }: {
   path: string;
   parse: (value: unknown) => T;
   children: (data: T, refresh: () => void) => React.ReactNode;
   interval?: number;
   revision?: number;
+  embedded?: boolean;
 }) {
   const [data, setData] = useState<T | null>(null),
     [error, setError] = useState<unknown>(null),
@@ -25,6 +27,9 @@ export function DataResource<T>({
   parser.current = parse;
   const theme = useTheme();
   useEffect(() => {
+    setData(null);
+    setError(null);
+    setLoading(true);
     const controller = new AbortController();
     let current = true;
     const load = async () => {
@@ -61,14 +66,8 @@ export function DataResource<T>({
     setLoading(true);
     setReload((v) => v + 1);
   };
-  return (
-    <ScrollView
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={styles.page}
-      refreshControl={
-        <RefreshControl refreshing={loading} onRefresh={refresh} tintColor={theme.accent} />
-      }
-    >
+  const content = (
+    <>
       {error ? (
         <Card>
           <Txt>{errorMessage(error)}</Txt>
@@ -80,6 +79,19 @@ export function DataResource<T>({
       ) : loading ? (
         <ActivityIndicator accessibilityLabel="Yükleniyor" color={theme.accent} />
       ) : null}
+    </>
+  );
+  return embedded ? (
+    <View style={{ gap: 12 }}>{content}</View>
+  ) : (
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={styles.page}
+      refreshControl={
+        <RefreshControl refreshing={loading} onRefresh={refresh} tintColor={theme.accent} />
+      }
+    >
+      {content}
     </ScrollView>
   );
 }

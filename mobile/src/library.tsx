@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Image, Linking, Share, View } from 'react-native';
+import { Linking, Share, View } from 'react-native';
 import {
   organizationsResponseSchema,
   promoCampaignsResponseSchema,
@@ -17,14 +17,14 @@ import type { Route } from '../App';
 import { api, API_ORIGIN } from './runtime';
 import { DataResource } from './data';
 import { NativeVideo } from './media';
+import { RemoteImage } from './remote-media';
 import { Button, Card, Txt, styles, useAction } from './ui';
 
 type Navigate = (route: Route) => void;
-const uri = (url: string | null) => (url ? new URL(url, API_ORIGIN).toString() : undefined);
 const date = (value: string) =>
   new Date(value).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' });
 function Photo({ url }: { url: string | null }) {
-  return url ? <Image source={{ uri: uri(url) }} style={styles.image} /> : null;
+  return url ? <RemoteImage uri={url} style={styles.image} /> : null;
 }
 
 export function OrganizationsPage({
@@ -421,7 +421,7 @@ export function BadgesPage() {
             .map((b) => (
               <Card key={b.slug}>
                 {b.iconUrl ? (
-                  <Image source={{ uri: uri(b.iconUrl) }} style={{ width: 48, height: 48 }} />
+                  <RemoteImage uri={b.iconUrl} style={{ width: 48, height: 48 }} />
                 ) : null}
                 <Txt large>{b.name.tr}</Txt>
                 <Txt>{b.description.tr}</Txt>
@@ -495,7 +495,7 @@ export function NewsArticle({ slug }: { slug: string }) {
           {article.media
             .filter((m) => m.type === 'video')
             .map((m) => (
-              <NativeVideo key={m.url} uri={uri(m.url)!} />
+              <NativeVideo key={m.url} uri={m.url} />
             ))}
           {article.sourceUrl && /^https?:\/\//i.test(article.sourceUrl) ? (
             <Button
