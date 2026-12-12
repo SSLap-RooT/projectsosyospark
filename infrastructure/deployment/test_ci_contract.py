@@ -52,6 +52,7 @@ class CIContractTests(unittest.TestCase):
 
     def test_pr_feature_fork_wrong_sha_and_workflow_never_authorize(self):
         for change in ({'event': 'pull_request'}, {'head_branch': 'feature'},
+                       {'conclusion': 'failure'}, {'status': 'in_progress'},
                        {'head_sha': 'b' * 40}, {'path': '.github/workflows/other.yml'},
                        {'repository': {'full_name': 'fork/project'}}):
             with self.subTest(change=change), patch.object(b, 'github', return_value={

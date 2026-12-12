@@ -86,7 +86,9 @@ jobs:
         run: ./gradlew :app:assembleDebug :app:createBundleReleaseJsAndAssets :app:lintRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --console=plain
 
   quality:
-    needs: [native, windows_tools, native_android]
+    # Independent Android/server work runs in parallel. Deployment still requires
+    # success of the entire exact-source workflow (bootstrap.verify_ci), including Android.
+    needs: [native, windows_tools]
     # Authorization ABI, not a display label. See bootstrap.CI_CONTRACT.
     name: Quality gates
     env:

@@ -48,10 +48,11 @@ class SosyoSparkBillingModule : Module(), PurchasesUpdatedListener {
       main.post {
         val product = details[id]
         val selectedOffer = product?.let { offer(it) }
+        val offerToken = selectedOffer?.offerToken
         val activity = appContext.currentActivity
         when {
           pending != null -> promise.reject("STORE_BUSY", "Another purchase is in progress", null)
-          product == null || selectedOffer == null || selectedOffer.priceCurrencyCode != "TRY" -> promise.reject("STORE_PRODUCT_UNAVAILABLE", "Refresh the store product", null)
+          product == null || selectedOffer == null || offerToken.isNullOrEmpty() || selectedOffer.priceCurrencyCode != "TRY" -> promise.reject("STORE_PRODUCT_UNAVAILABLE", "Refresh the store product", null)
           activity == null -> promise.reject("STORE_ACTIVITY_UNAVAILABLE", "Activity is unavailable", null)
           !accountId.matches(Regex("[a-f0-9]{64}")) || !checkoutId.matches(Regex("[a-f0-9-]{36}")) -> promise.reject("STORE_ACCOUNT_INVALID", "Invalid account binding", null)
           else -> ready(promise) { billing ->
@@ -60,7 +61,7 @@ class SosyoSparkBillingModule : Module(), PurchasesUpdatedListener {
               return@ready
             }
             pending = promise; pendingProduct = id
-            val params = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(product).setOfferToken(selectedOffer.offerToken).build()
+            val params = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(product).setOfferToken(offerToken).build()
             val result = billing.launchBillingFlow(activity, BillingFlowParams.newBuilder()
               .setProductDetailsParamsList(listOf(params)).setObfuscatedAccountId(accountId).setObfuscatedProfileId(checkoutId).build())
             if (result.responseCode != BillingClient.BillingResponseCode.OK) finishFailure(result.responseCode)
@@ -91,7 +92,7 @@ class SosyoSparkBillingModule : Module(), PurchasesUpdatedListener {
 
   private fun offer(product: ProductDetails): ProductDetails.OneTimePurchaseOfferDetails? =
     product.oneTimePurchaseOfferDetailsList?.firstOrNull {
-      it.purchaseOptionId == "buy" && it.offerId.isNullOrEmpty() && it.rentalDetails == null && it.preorderDetails == null
+      it.purchaseOptionId == "buy" && !it.offerToken.isNullOrEmpty() && it.offerId.isNullOrEmpty() && it.rentalDetails == null && it.preorderDetails == null
     }
 
   private fun ready(promise: Promise, action: (BillingClient) -> Unit) {
