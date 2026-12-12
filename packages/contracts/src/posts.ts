@@ -418,6 +418,17 @@ export const unlikePostResponseSchema = z.object({
   post: postSchema,
 });
 
+export const postLikesQuerySchema = z.object({
+  cursor: z.string().min(1).max(80).optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export const postLikesResponseSchema = z.object({
+  users: z.array(
+    z.object({ username: z.string(), displayName: z.string(), avatarUrl: z.string().nullable() }),
+  ),
+  nextCursor: z.string().nullable(),
+});
+
 export const postCommentsResponseSchema = z.object({
   comments: z.array(postCommentSchema),
   nextCursor: z.string().nullable(),

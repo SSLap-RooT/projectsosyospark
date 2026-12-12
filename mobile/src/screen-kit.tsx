@@ -6,6 +6,7 @@ import { Button, Card, Txt, styles, useTheme } from './ui';
 import { useMessages } from './locale';
 import { appendUnique } from './profile-data';
 import { AppContext } from './app-context';
+import { useLiveUpdate, resourceMatches } from './live-updates';
 
 /** Refresh/error/empty states shared by native pages; never renders API objects as UI. */
 export function Query<T>({
@@ -14,12 +15,14 @@ export function Query<T>({
   children,
   embedded = false,
   fill = false,
+  pollMs = 0,
 }: {
   load: () => Promise<T>;
   identity: string;
   children: (data: T, refresh: () => void) => React.ReactNode;
   embedded?: boolean;
   fill?: boolean;
+  pollMs?: number;
 }) {
   const c = useTheme(),
     m = useMessages();
@@ -30,10 +33,12 @@ export function Query<T>({
     [revision, setRevision] = useState(0);
   const loader = useRef(load);
   loader.current = load;
+  const requestPending = useRef(false);
   const loadedIdentity = useRef(identity);
   const refresh = useCallback(() => setRevision((v) => v + 1), []);
   useEffect(() => {
     let active = true;
+    requestPending.current = true;
     setBusy(true);
     setError(null);
     void loader
@@ -57,16 +62,27 @@ export function Query<T>({
         }
       })
       .finally(() => {
-        if (active) setBusy(false);
+        if (active) {
+          requestPending.current = false;
+          setBusy(false);
+        }
       });
+    const timer =
+      pollMs > 0
+        ? setInterval(() => {
+            if (!requestPending.current && AppState.currentState === 'active') refresh();
+          }, pollMs)
+        : undefined;
     const listener = AppState.addEventListener('change', (state) => {
       if (state === 'active') refresh();
     });
     return () => {
       active = false;
+      if (timer) clearInterval(timer);
       listener.remove();
     };
-  }, [identity, revision, pushedRevision, refresh]);
+  }, [identity, revision, pushedRevision, refresh, pollMs]);
+  useLiveUpdate((event) => resourceMatches(identity, event), refresh);
   const content = (
     <>
       {error ? (
@@ -75,7 +91,9 @@ export function Query<T>({
           <Button title={m.shell.retry} onPress={refresh} />
         </Card>
       ) : null}
-      {busy ? <ActivityIndicator color={c.accent} accessibilityLabel={m.infraLoading} /> : null}
+      {busy && (value === null || loadedIdentity.current !== identity) ? (
+        <ActivityIndicator color={c.accent} accessibilityLabel={m.infraLoading} />
+      ) : null}
       {value !== null && loadedIdentity.current === identity ? children(value, refresh) : null}
     </>
   );
@@ -85,7 +103,9 @@ export function Query<T>({
     <ScrollView
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={styles.page}
-      refreshControl={<RefreshControl refreshing={busy} onRefresh={refresh} tintColor={c.accent} />}
+      refreshControl={
+        <RefreshControl refreshing={false} onRefresh={refresh} tintColor={c.accent} />
+      }
     >
       {content}
     </ScrollView>
@@ -101,6 +121,8 @@ export function Pages<T>({
   header,
   embedded = false,
   autoLoadMore = false,
+  reloadKey = 0,
+  prependItem,
 }: {
   load: (cursor?: string) => Promise<{ items: T[]; nextCursor: string | null }>;
   identity: string;
@@ -110,6 +132,8 @@ export function Pages<T>({
   header?: React.ReactNode;
   embedded?: boolean;
   autoLoadMore?: boolean;
+  reloadKey?: number;
+  prependItem?: T | null;
 }) {
   const c = useTheme(),
     m = useMessages();
@@ -122,18 +146,35 @@ export function Pages<T>({
   const refs = useRef({ load, itemKey });
   refs.current = { load, itemKey };
   const generation = useRef(0),
-    pending = useRef(false);
+    pending = useRef(false),
+    pendingMore = useRef(false),
+    pageDepth = useRef(1);
   const loadedIdentity = useRef(identity);
   const identityChanged = loadedIdentity.current !== identity;
   const refresh = () => setRevision((v) => v + 1);
   const fetchPage = async (next: string | undefined, current: number) => {
     if (pending.current) return;
     pending.current = true;
+    pendingMore.current = !!next;
     setBusy(true);
     setError(null);
     try {
-      const page = await refs.current.load(next);
+      let page = await refs.current.load(next);
+      if (!next && pageDepth.current > 1) {
+        let depth = 1;
+        const seen = new Set<string>();
+        while (depth < pageDepth.current && page.nextCursor && !seen.has(page.nextCursor)) {
+          seen.add(page.nextCursor);
+          const more = await refs.current.load(page.nextCursor);
+          page = {
+            items: appendUnique(page.items, more.items, refs.current.itemKey),
+            nextCursor: more.nextCursor,
+          };
+          depth++;
+        }
+      }
       if (current !== generation.current) return;
+      if (next) pageDepth.current++;
       loadedIdentity.current = identity;
       setItems((old) => (next ? appendUnique(old, page.items, refs.current.itemKey) : page.items));
       setCursor(next && page.nextCursor === next ? null : page.nextCursor);
@@ -163,6 +204,7 @@ export function Pages<T>({
     if (loadedIdentity.current !== identity) {
       setItems([]);
       setCursor(null);
+      pageDepth.current = 1;
     }
     void fetchPage(undefined, current);
     const listener = AppState.addEventListener('change', (state) => {
@@ -172,7 +214,12 @@ export function Pages<T>({
       generation.current++;
       listener.remove();
     };
-  }, [identity, revision, pushedRevision]);
+  }, [identity, revision, pushedRevision, reloadKey]);
+  useEffect(() => {
+    if (prependItem && loadedIdentity.current === identity)
+      setItems((old) => appendUnique([prependItem], old, refs.current.itemKey));
+  }, [prependItem, identity]);
+  useLiveUpdate((event) => resourceMatches(identity, event), refresh);
   const content = (
     <>
       {header}
@@ -198,7 +245,9 @@ export function Pages<T>({
           <Txt muted>{empty}</Txt>
         </Card>
       ) : null}
-      {busy ? <ActivityIndicator color={c.accent} /> : null}
+      {busy && (!items.length || pendingMore.current) ? (
+        <ActivityIndicator color={c.accent} />
+      ) : null}
       {cursor && !identityChanged && !autoLoadMore ? (
         <Button
           secondary
@@ -229,14 +278,11 @@ export function Pages<T>({
             }
           : undefined
       }
+      maintainVisibleContentPosition={autoLoadMore ? { minIndexForVisible: 0 } : undefined}
       accessibilityLabel={autoLoadMore ? m.feed.title : undefined}
       scrollEventThrottle={autoLoadMore ? 100 : undefined}
       refreshControl={
-        <RefreshControl
-          refreshing={busy && !items.length}
-          onRefresh={refresh}
-          tintColor={c.accent}
-        />
+        <RefreshControl refreshing={false} onRefresh={refresh} tintColor={c.accent} />
       }
     >
       {content}

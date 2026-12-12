@@ -801,6 +801,21 @@ export class PostsService {
     return this.hydratePosts(scope, rows, media);
   }
 
+  async getLikes(scope: ViewerScope, publicId: string, limit: number, cursor?: string) {
+    const post = await this.posts.findVisiblePostByPublicId(scope, publicId);
+    if (!post) return null;
+    const rows = await this.posts.listPostLikes(scope, publicId, limit + 1, cursor);
+    const page = rows.slice(0, limit);
+    return {
+      users: page.map((row) => ({
+        username: row.username,
+        displayName: row.hideLastName ? row.firstName : `${row.firstName} ${row.lastName}`,
+        avatarUrl: avatarUrl(row.userId, row.avatarKey),
+      })),
+      nextCursor: rows.length > limit ? (page.at(-1)?.cursor ?? null) : null,
+    };
+  }
+
   async likePost(scope: ViewerScope, publicId: string): Promise<Post | null> {
     const visible = await this.posts.likeVisiblePost(scope, publicId, new Date());
     if (!visible) {
@@ -831,7 +846,15 @@ export class PostsService {
     if (!visible) {
       return null;
     }
-    return this.getPost(scope, publicId);
+    const post = await this.getPost(scope, publicId);
+    if (post)
+      this.realtime.emit({
+        channel: 'feed',
+        provinceId: post.provinceId,
+        type: 'post.counts_invalidated',
+        payload: { postPublicId: publicId },
+      });
+    return post;
   }
 
   async getComments(

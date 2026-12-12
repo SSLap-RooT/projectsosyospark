@@ -1263,6 +1263,9 @@ export class AuthService {
     if (input.hideLastName !== undefined) {
       updates.hideLastName = input.hideLastName;
     }
+    if (input.friendListVisibility !== undefined) {
+      updates.friendListVisibility = input.friendListVisibility;
+    }
     if (input.bio !== undefined) {
       updates.bio = input.bio === null ? null : input.bio.trim() || null;
     }

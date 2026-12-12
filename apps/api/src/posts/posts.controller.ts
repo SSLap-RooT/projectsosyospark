@@ -8,6 +8,7 @@ import {
   HttpStatus,
   Inject,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -35,6 +36,8 @@ import {
   postFriendTagOptionsResponseSchema,
   postTagSearchQuerySchema,
   postCommentsQuerySchema,
+  postLikesQuerySchema,
+  postLikesResponseSchema,
   postCommentsResponseSchema,
   unlikePostResponseSchema,
   updatePostCommentRequestSchema,
@@ -190,6 +193,22 @@ export class PostsController {
     res.setHeader('Content-Type', result.contentType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     return result.file;
+  }
+
+  @Get(':publicId/likes')
+  @UseGuards(SessionGuard)
+  async likes(
+    @Param('publicId', new ParseUUIDPipe()) publicId: string,
+    @Query(new ZodValidationPipe(postLikesQuerySchema)) query: unknown,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const input = postLikesQuerySchema.parse(query);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    const result = await this.posts.getLikes(scope, publicId, input.limit, input.cursor);
+    if (!result) throw postNotFound();
+    return postLikesResponseSchema.parse(result);
   }
 
   @Post(':publicId/like')

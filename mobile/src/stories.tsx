@@ -29,6 +29,7 @@ import {
 } from './icons';
 import { FormField, f } from './forms';
 import { RemoteImage } from './remote-media';
+import { useLiveUpdate, resourceMatches } from './live-updates';
 
 export function StoryStrip({ viewerUserId }: { viewerUserId: string }) {
   const c = useTheme();
@@ -51,6 +52,10 @@ export function StoryStrip({ viewerUserId }: { viewerUserId: string }) {
       });
     return () => controller.abort();
   }, [revision]);
+  useLiveUpdate(
+    (event) => resourceMatches('stories', event),
+    () => setRevision((value) => value + 1),
+  );
   const rings = data?.rings.length
     ? data.rings
     : groupStoriesIntoRings(data?.stories ?? [], viewerUserId);

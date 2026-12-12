@@ -85,6 +85,7 @@ import {
 } from './social-api';
 import { SocialCompatibilitySummary, toPerson, UserCard, UserRow } from './user-row';
 import { ProfileBadgeRow } from './profile-badges';
+import { UserFriendsList } from './user-friends-list';
 import { SocialContextText, socialContextLines } from './social-context';
 
 function friendTabs(locale: Locale, messages: Messages, active: 'friends' | 'requests') {
@@ -223,35 +224,47 @@ export function ProfileFriendsPanel({
   messages,
   friends,
   friendCount,
+  username,
 }: {
   locale: Locale;
   messages: Messages;
   friends: UserSummary[] | null;
   friendCount?: number | null;
+  username?: string;
 }) {
+  const visibleFriends = friendCount === null ? null : friends;
   return (
     <Panel>
       <PanelHead
         title={messages.social.friendsPreviewTitle}
         {...(typeof friendCount === 'number' ? { description: `${friendCount}` } : {})}
         actions={
-          <Link className="ss-link" href={authPath(locale, 'friends')}>
-            {messages.social.viewAllFriends}
-          </Link>
+          visibleFriends !== null ? (
+            <Link
+              className="ss-link"
+              href={
+                username
+                  ? `${publicUserPath(locale, username)}?tab=friends`
+                  : authPath(locale, 'friends')
+              }
+            >
+              {messages.social.viewAllFriends}
+            </Link>
+          ) : undefined
         }
       />
       <PanelBody>
-        {friends === null ? (
+        {visibleFriends === null ? (
           <p className="ss-head__lead" style={{ margin: 0 }}>
-            {messages.social.friendsPrivate}
+            {locale === 'tr' ? 'Arkadaş listesi gizli' : messages.social.friendsPrivate}
           </p>
-        ) : friends.length === 0 ? (
+        ) : visibleFriends.length === 0 ? (
           <p className="ss-head__lead" style={{ margin: 0 }}>
             {messages.social.emptyFriends}
           </p>
         ) : (
           <div className="profile-friends-grid">
-            {friends.slice(0, 9).map((friend) => (
+            {visibleFriends.slice(0, 9).map((friend) => (
               <Link
                 key={friend.username}
                 className="profile-friend"
@@ -300,6 +313,21 @@ export function PublicProfilePage({
   const [tab, setTab] = useState<
     'posts' | 'about' | 'friends' | 'events' | 'groups' | 'showcase' | 'stories' | 'interests'
   >(initialTab);
+  useEffect(() => {
+    if (
+      [
+        'posts',
+        'about',
+        'friends',
+        'events',
+        'groups',
+        'showcase',
+        'stories',
+        'interests',
+      ].includes(requestedTab ?? '')
+    )
+      setTab(requestedTab as typeof tab);
+  }, [requestedTab]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -520,12 +548,15 @@ export function PublicProfilePage({
         </Panel>
       ) : null}
       {tab === 'friends' ? (
-        <ProfileFriendsPanel
-          locale={locale}
-          messages={messages}
-          friends={friends}
-          friendCount={profile.friendCount}
-        />
+        profile.friendCount === null ? (
+          <Panel>
+            <PanelBody>
+              <p>{locale === 'tr' ? 'Arkadaş listesi gizli' : messages.social.friendsPrivate}</p>
+            </PanelBody>
+          </Panel>
+        ) : (
+          <UserFriendsList key={username} username={username} locale={locale} messages={messages} />
+        )
       ) : null}
       {tab === 'events' ? (
         events.length === 0 ? (
@@ -686,6 +717,7 @@ export function PublicProfilePage({
               messages={messages}
               friends={friends}
               friendCount={profile.friendCount}
+              username={username}
             />
             <ProfileShowcasePreview
               items={publicShowcaseItems}

@@ -1,24 +1,22 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { sessionResponseSchema } from '@sosyospark/contracts';
 import { nativeFetch } from './native-fetch';
 import { api } from './runtime';
 import { useApp } from './app-context';
-import { splitRealtimeEvents } from './realtime-events';
+import { splitRealtimeFrames } from './realtime-events';
+import { publishLiveEvent } from './live-updates';
 
-export function NativeRealtime({ invalidate }: { invalidate: () => void }) {
-  const { user, updateUser } = useApp(),
-    callback = useRef(invalidate);
-  callback.current = invalidate;
+export function NativeRealtime() {
+  const { user, updateUser } = useApp();
   useEffect(() => {
     let disposed = false,
       generation = 0,
       reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     let controller: AbortController | undefined,
       reconnect: ReturnType<typeof setTimeout> | undefined;
-    let debounce: ReturnType<typeof setTimeout> | undefined,
-      failures = 0;
+    let failures = 0;
     const tabId = Crypto.randomUUID();
     const refreshAccess = async () => {
       try {
@@ -67,19 +65,15 @@ export function NativeRealtime({ invalidate }: { invalidate: () => void }) {
         while (!disposed && current === generation) {
           const chunk = await stream.read();
           if (chunk.done) break;
-          const frame = splitRealtimeEvents(
+          const frame = splitRealtimeFrames(
             remainder,
             decoder.decode(chunk.value, { stream: true }),
           );
           remainder = frame.remainder;
-          if (frame.events.length && !debounce)
-            debounce = setTimeout(() => {
-              debounce = undefined;
-              if (!disposed && current === generation) callback.current();
-            }, 250);
+          for (const event of frame.events) publishLiveEvent(event);
           if (
             frame.events.some((name) =>
-              ['notification.created', 'notification.unread_count_invalidated'].includes(name),
+              ['notification.created', 'notification.unread_count_invalidated'].includes(name.type),
             )
           )
             void refreshAccess();
@@ -101,7 +95,6 @@ export function NativeRealtime({ invalidate }: { invalidate: () => void }) {
     const listener = AppState.addEventListener('change', (state) => {
       stop();
       if (state === 'active') {
-        callback.current();
         heartbeat();
         void refreshAccess();
         void connect();
@@ -111,7 +104,6 @@ export function NativeRealtime({ invalidate }: { invalidate: () => void }) {
       disposed = true;
       stop();
       clearInterval(timer);
-      if (debounce) clearTimeout(debounce);
       listener.remove();
     };
   }, [user.id, user.hasLocation, updateUser]);

@@ -62,6 +62,8 @@ import {
 import { api, clearSession, getSession, onSessionExpired, API_ORIGIN } from './src/runtime';
 import { ApiError, errorMessage } from './src/api-client';
 import { registerPush, unregisterPush } from './src/notifications';
+import { publishLiveEvent } from './src/live-updates';
+import { requestFirstLoginPermissions } from './src/first-login-permissions';
 import { pushRoute } from './src/push-route';
 import { AuthEntry } from './src/auth-entry';
 import { DataResource } from './src/data';
@@ -151,8 +153,16 @@ function Resource<T>(props: {
   return <DataResource {...props} revision={revision} />;
 }
 
+function ProfileAction(props: React.ComponentProps<typeof Button>) {
+  return (
+    <View style={{ width: '48%', flexGrow: 1 }}>
+      <Button {...props} />
+    </View>
+  );
+}
 function ProfileActions({ profile, refresh }: { profile: PublicUserProfile; refresh: () => void }) {
   const { navigate } = useApp();
+
   const { busy, run } = useAction();
   const act = (path: string, method = 'POST') =>
     void run(async () => {
@@ -161,16 +171,16 @@ function ProfileActions({ profile, refresh }: { profile: PublicUserProfile; refr
     });
   if (profile.viewer.blocksViewer) return null;
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ width: '100%', flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
       {profile.friendshipStatus === 'none' ? (
-        <Button
+        <ProfileAction
           title="Arkadaşlık isteği gönder"
           disabled={busy}
           onPress={() => act(`/api/v1/users/${encoded(profile.username)}/friend-request`)}
         />
       ) : null}
       {profile.friendshipStatus === 'outgoing_request' ? (
-        <Button
+        <ProfileAction
           secondary
           title="İsteği iptal et"
           disabled={busy || !profile.outgoingRequestPublicId}
@@ -181,12 +191,12 @@ function ProfileActions({ profile, refresh }: { profile: PublicUserProfile; refr
       ) : null}
       {profile.friendshipStatus === 'incoming_request' ? (
         <View style={styles.row}>
-          <Button
+          <ProfileAction
             title="İsteği kabul et"
             disabled={busy || !profile.incomingRequestPublicId}
             onPress={() => act(`/api/v1/friend-requests/${profile.incomingRequestPublicId}/accept`)}
           />
-          <Button
+          <ProfileAction
             secondary
             title="Reddet"
             disabled={busy || !profile.incomingRequestPublicId}
@@ -196,7 +206,7 @@ function ProfileActions({ profile, refresh }: { profile: PublicUserProfile; refr
       ) : null}
       {profile.friendshipStatus === 'friends' ? (
         <>
-          <Button
+          <ProfileAction
             secondary
             title="Mesaj gönder"
             disabled={busy}
@@ -211,7 +221,7 @@ function ProfileActions({ profile, refresh }: { profile: PublicUserProfile; refr
               })
             }
           />
-          <Button
+          <ProfileAction
             secondary
             title="Arkadaşlıktan çıkar"
             disabled={busy}
@@ -229,7 +239,7 @@ function ProfileActions({ profile, refresh }: { profile: PublicUserProfile; refr
         </>
       ) : null}
       {!profile.viewer.blockedByViewer ? (
-        <Button
+        <ProfileAction
           secondary
           title={profile.viewer.mutedByViewer ? 'Sessizden çıkar' : 'Sessize al'}
           disabled={busy}
@@ -241,7 +251,7 @@ function ProfileActions({ profile, refresh }: { profile: PublicUserProfile; refr
           }
         />
       ) : null}
-      <Button
+      <ProfileAction
         secondary
         title={profile.viewer.blockedByViewer ? 'Engeli kaldır' : 'Kullanıcıyı engelle'}
         disabled={busy}
@@ -641,11 +651,15 @@ function AppShell() {
   }, [routes.length]);
   useEffect(() => {
     if (!user) return;
-    void registerPush(false).catch(() => {});
+    void requestFirstLoginPermissions()
+      .then(() => registerPush(false))
+      .catch(() => {});
     const token = Notifications.addPushTokenListener(() => {
       void registerPush(false).catch(() => {});
     });
-    const received = Notifications.addNotificationReceivedListener(() => setRevision((v) => v + 1));
+    const received = Notifications.addNotificationReceivedListener(() =>
+      publishLiveEvent({ type: 'notification.created' }),
+    );
     const handle = (response: Notifications.NotificationResponse) => {
       navigate(pushRoute(response.notification.request.content.data));
       void Notifications.clearLastNotificationResponseAsync();
@@ -656,7 +670,6 @@ function AppShell() {
     });
     const active = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
-        setRevision((v) => v + 1);
         void registerPush(false).catch(() => {});
       }
     });
@@ -734,7 +747,7 @@ function AppShell() {
               value={{ user, navigate, logout, revision, updateUser: setUser, setComposeBusy }}
             >
               <StorePurchaseRecovery />
-              <NativeRealtime invalidate={() => setRevision((value) => value + 1)} />
+              <NativeRealtime />
               {user.accountKind !== 'member' ? (
                 <OperatorFrame
                   canGoBack={routes.length > 1}

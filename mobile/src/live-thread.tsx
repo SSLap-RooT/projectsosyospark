@@ -11,6 +11,7 @@ import { useApp } from './app-context';
 import { mergeThread } from './thread-state';
 import { Button, Card, Txt, styles, useTheme } from './ui';
 import { errorMessage } from './api-client';
+import { useLiveUpdate } from './live-updates';
 
 export function LiveThread<T extends { publicId: string; createdAt: string }>({
   path,
@@ -120,6 +121,10 @@ export function LiveThread<T extends { publicId: string; createdAt: string }>({
   useEffect(() => {
     void loader.current();
   }, [revision]);
+  useLiveUpdate(
+    (event) => /^(message|dm|group_chat)\./.test(event.type),
+    () => void loader.current(),
+  );
   const refresh = async () => {
     await loader.current();
   };
@@ -165,7 +170,7 @@ export function LiveThread<T extends { publicId: string; createdAt: string }>({
               <React.Fragment key={message.publicId}>{render(message, refresh)}</React.Fragment>
             ))
           : null}
-        {busy && !messages.length ? <ActivityIndicator color={c.accent} /> : null}
+        {busy && !initialized.current ? <ActivityIndicator color={c.accent} /> : null}
       </KeyboardScrollView>
       <View style={{ padding: 10, backgroundColor: c.card }}>{composer(refresh)}</View>
     </View>

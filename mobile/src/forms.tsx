@@ -141,7 +141,7 @@ export function SelectField({
               placeholderTextColor={c.muted}
             />
             <ScrollView keyboardShouldPersistTaps="handled">
-              {[{ id: '', name: placeholder }, ...options]
+              {options
                 .filter((o) =>
                   o.name.toLocaleLowerCase('tr').includes(query.toLocaleLowerCase('tr')),
                 )

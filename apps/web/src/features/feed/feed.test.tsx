@@ -435,7 +435,7 @@ describe('FeedExperience interactions', () => {
     await waitFor(() => expect(screen.getByText(messages.feed.likeError)).toBeInTheDocument());
     const likeButton = screen.getByRole('button', { name: messages.feed.like });
     expect(likeButton).toHaveAttribute('aria-pressed', 'false');
-    expect(likeButton).toHaveTextContent('0');
+    expect(screen.getByRole('button', { name: 'Likes · 0' })).toBeInTheDocument();
   });
 
   it('creates a comment once while submit is busy', async () => {

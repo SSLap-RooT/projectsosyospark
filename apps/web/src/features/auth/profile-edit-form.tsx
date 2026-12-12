@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { Avatar, Button, Checkbox, Input, LinkButton, Textarea } from '@sosyospark/ui';
+import { Avatar, Button, Checkbox, Input, LinkButton, Select, Textarea } from '@sosyospark/ui';
 import { isReservedUsername, type SessionUser } from '@sosyospark/contracts';
 import type { Locale, Messages } from '../locale';
 import { AuthApiError, updateProfile } from './api';
@@ -27,6 +27,9 @@ export function ProfileEditForm({ locale, messages, user, cancelHref }: ProfileE
   const [username, setUsername] = useState(profile.username);
   const [hideLastName, setHideLastName] = useState(profile.hideLastName);
   const [bio, setBio] = useState(profile.bio ?? '');
+  const [friendListVisibility, setFriendListVisibility] = useState(
+    profile.friendListVisibility ?? 'public',
+  );
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -50,9 +53,10 @@ export function ProfileEditForm({ locale, messages, user, cancelHref }: ProfileE
     try {
       await updateProfile({
         firstName: firstName.trim(),
-        lastName: lastName.trim(),
+        ...(lastName.trim() ? { lastName: lastName.trim() } : {}),
         username: username.trim(),
         hideLastName,
+        friendListVisibility,
         bio: bio.trim() === '' ? null : bio.trim(),
       });
       setSuccess(m.saveSuccess);
@@ -150,6 +154,41 @@ export function ProfileEditForm({ locale, messages, user, cancelHref }: ProfileE
         checked={hideLastName}
         onCheckedChange={setHideLastName}
         disabled={loading}
+      />
+
+      <Select
+        name="friendListVisibility"
+        label={
+          locale === 'tr'
+            ? 'Arkadaş listesi görünürlüğü'
+            : locale === 'en'
+              ? 'Friend list visibility'
+              : 'Sichtbarkeit der Freundesliste'
+        }
+        value={friendListVisibility}
+        onValueChange={(value) =>
+          setFriendListVisibility(value as 'public' | 'friends' | 'private')
+        }
+        disabled={loading}
+        options={
+          locale === 'tr'
+            ? [
+                { value: 'public', label: 'Herkes' },
+                { value: 'friends', label: 'Arkadaşlarım' },
+                { value: 'private', label: 'Yalnız ben' },
+              ]
+            : locale === 'en'
+              ? [
+                  { value: 'public', label: 'Everyone' },
+                  { value: 'friends', label: 'Friends' },
+                  { value: 'private', label: 'Only me' },
+                ]
+              : [
+                  { value: 'public', label: 'Alle' },
+                  { value: 'friends', label: 'Freunde' },
+                  { value: 'private', label: 'Nur ich' },
+                ]
+        }
       />
 
       <div className="auth-form__actions">

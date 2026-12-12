@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { passportShareMetadata } from '../../../../features/passport/share-metadata';
 import { notFound } from 'next/navigation';
 import { loadWebEnv } from '@sosyospark/config';
 import { publicPassportResponseSchema } from '@sosyospark/contracts';
@@ -6,11 +7,8 @@ import { PublicPassportPage } from '../../../../features/passport/public-passpor
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
-export const metadata: Metadata = {
-  title: 'Sosyal Pasaport',
-  robots: { index: false, follow: false, nocache: true },
-  referrer: 'no-referrer',
-};
+export const metadata: Metadata = passportShareMetadata;
+
 export default async function Page({ params }: { params: Promise<{ shareId: string }> }) {
   const { shareId } = await params;
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(shareId))

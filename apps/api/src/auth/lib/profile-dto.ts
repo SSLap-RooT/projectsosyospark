@@ -5,6 +5,7 @@ export interface ProfileRow {
   firstName: string;
   lastName: string;
   hideLastName: boolean;
+  friendListVisibility?: 'public' | 'friends' | 'private';
   bio: string | null;
   avatarKey: string | null;
   coverKey?: string | null;
@@ -19,6 +20,7 @@ export interface PrivateProfileDto {
   lastName: string | null;
   displayName: string;
   hideLastName: boolean;
+  friendListVisibility?: 'public' | 'friends' | 'private';
   bio: string | null;
   avatarKey: string | null;
   avatarUrl: string | null;
@@ -52,6 +54,7 @@ export function toPrivateProfileDto(profile: ProfileRow, email: string): Private
     lastName,
     displayName,
     hideLastName: profile.hideLastName,
+    friendListVisibility: profile.friendListVisibility ?? 'public',
     bio: profile.bio,
     avatarKey: null,
     avatarUrl: profile.avatarKey ? `/api/v1/profile/avatar/${profile.userId}` : null,

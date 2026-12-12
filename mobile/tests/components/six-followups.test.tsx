@@ -128,7 +128,8 @@ test('own-post deletion requires confirmation and calls the existing delete API'
   expect(api).not.toHaveBeenCalled();
   const buttons = jest.mocked(Alert.alert).mock.calls.at(-1)![2]!;
   await act(async () => buttons.find((button) => button.text === 'Sil')!.onPress!());
-  await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.queryByText('Gönderinin içeriği')).toBeNull());
+  expect(refresh).not.toHaveBeenCalled();
   expect(api).toHaveBeenCalledWith('/api/v1/posts/post-id', { method: 'DELETE' });
 });
 test('group posts can disable repost while preserving their options menu', async () => {

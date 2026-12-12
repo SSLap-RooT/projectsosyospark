@@ -111,7 +111,7 @@ test('anonymous sharing needs confirmation and generates the existing public web
   expect(jest.mocked(api).mock.calls[0][1]).toEqual({ method: 'PATCH', body: { enabled: true } });
   await fireEvent.press(screen.getByRole('button', { name: 'Linki Kopyala' }));
   expect(Clipboard.setStringAsync).toHaveBeenCalledWith(
-    `https://sosyospark.com/passport/share/${id}`,
+    `https://sosyospark.com/passport/share/${id}?preview=logo-v1`,
   );
   await fireEvent.press(screen.getByRole('button', { name: 'Paylaşımı Kapat' }));
   expect(jest.mocked(api).mock.calls[1][1]).toEqual({ method: 'PATCH', body: { enabled: false } });

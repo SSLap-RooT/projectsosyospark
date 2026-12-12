@@ -332,6 +332,7 @@ export const updateProfileRequestSchema = z
     lastName: z.string().trim().min(1).max(80).optional(),
     username: usernameSchema.optional(),
     hideLastName: z.boolean().optional(),
+    friendListVisibility: z.enum(['public', 'friends', 'private']).optional(),
     bio: z.string().trim().max(500).nullable().optional(),
     themePreference: themePreferenceSchema.optional(),
   })
@@ -355,6 +356,7 @@ export const publicProfileSchema = z.object({
 
 export const privateProfileSchema = publicProfileSchema.extend({
   email: z.string().email(),
+  friendListVisibility: z.enum(['public', 'friends', 'private']).optional(),
   themePreference: themePreferenceSchema,
 });
 
