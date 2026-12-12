@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Linking, ScrollView } from 'react-native';
+import { Linking, ScrollView, View } from 'react-native';
 import {
   publicPassportResponseSchema,
   publicCityResponseSchema,
@@ -13,6 +13,7 @@ import { api } from './runtime';
 import { Query, Pages, Tabs } from './screen-kit';
 import { Button, Card, Txt, styles } from './ui';
 import { Avatar, RemoteImage } from './remote-media';
+import { PassportBook, PassportHeading } from './passport-book';
 import { dateTime } from './format';
 import { legalReference } from './legal-reference';
 
@@ -55,52 +56,35 @@ export function LegalPage({ page }: { page: string }) {
 }
 export function PublicPassportPage({ id }: { id: string }) {
   return (
-    <Query
-      identity={`public-passport/${id}`}
-      load={() =>
-        api(
-          `/api/v1/passport/share/${encodeURIComponent(id)}`,
-          {},
-          publicPassportResponseSchema.parse,
-        )
-      }
+    <ScrollView
+      contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 16, paddingBottom: 32 }}
     >
-      {(data) => (
-        <>
-          <Txt large translateText>
-            SosyoSpark Sosyal Pasaportu
-          </Txt>
-          <Txt muted translateText>
-            Resmi belge değildir. Sahibinin izniyle paylaşılmıştır.
-          </Txt>
-          <Card>
-            <Avatar uri={data.profile.avatarUrl} name={data.profile.displayName} size={80} />
-            <Txt large>{data.profile.displayName}</Txt>
-            <Txt muted>{dateTime(data.profile.memberSince)}</Txt>
-          </Card>
-          {data.badges.map((badge) => (
-            <Card key={badge.slug}>
-              {badge.iconUrl ? (
-                <RemoteImage uri={badge.iconUrl} style={{ width: 64, height: 64 }} />
-              ) : null}
-              <Txt>{badge.title}</Txt>
-              <Txt muted>{dateTime(badge.earnedAt)}</Txt>
-            </Card>
-          ))}
-          {data.attendance.map((event, index) => (
-            <Card key={`${event.startsAt}/${index}`}>
-              <Txt>{event.title}</Txt>
-              <Txt muted>{dateTime(event.startsAt)}</Txt>
-              <Txt>
-                {event.venueName} · {event.district} · {event.province}
-              </Txt>
-            </Card>
-          ))}
-        </>
-      )}
-    </Query>
+      <Query
+        embedded
+        identity={`public-passport/${id}`}
+        load={() =>
+          api(
+            `/api/v1/passport/share/${encodeURIComponent(id)}`,
+            {},
+            publicPassportResponseSchema.parse,
+          )
+        }
+      >
+        {(data) => (
+          <View style={{ gap: 16 }}>
+            <PassportHeading shared />
+            <PassportBook
+              profile={data.profile}
+              badges={data.badges}
+              attendance={data.attendance}
+            />
+          </View>
+        )}
+      </Query>
+    </ScrollView>
   );
 }
+
 export function CityPage({ province, district }: { province: string; district?: string }) {
   const { navigate } = useApp(),
     [section, setSection] = useState<

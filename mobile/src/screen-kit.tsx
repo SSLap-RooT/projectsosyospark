@@ -100,6 +100,7 @@ export function Pages<T>({
   empty,
   header,
   embedded = false,
+  autoLoadMore = false,
 }: {
   load: (cursor?: string) => Promise<{ items: T[]; nextCursor: string | null }>;
   identity: string;
@@ -108,6 +109,7 @@ export function Pages<T>({
   empty: string;
   header?: React.ReactNode;
   embedded?: boolean;
+  autoLoadMore?: boolean;
 }) {
   const c = useTheme(),
     m = useMessages();
@@ -134,7 +136,7 @@ export function Pages<T>({
       if (current !== generation.current) return;
       loadedIdentity.current = identity;
       setItems((old) => (next ? appendUnique(old, page.items, refs.current.itemKey) : page.items));
-      setCursor(page.nextCursor);
+      setCursor(next && page.nextCursor === next ? null : page.nextCursor);
     } catch (e) {
       if (current === generation.current) {
         setError(e);
@@ -197,7 +199,7 @@ export function Pages<T>({
         </Card>
       ) : null}
       {busy ? <ActivityIndicator color={c.accent} /> : null}
-      {cursor && !identityChanged ? (
+      {cursor && !identityChanged && !autoLoadMore ? (
         <Button
           secondary
           disabled={busy}
@@ -213,6 +215,22 @@ export function Pages<T>({
     <ScrollView
       contentContainerStyle={styles.page}
       keyboardShouldPersistTaps="handled"
+      onScroll={
+        autoLoadMore
+          ? ({ nativeEvent }) => {
+              const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
+              if (
+                !error &&
+                !identityChanged &&
+                cursor &&
+                contentOffset.y + layoutMeasurement.height >= contentSize.height - 240
+              )
+                void fetchPage(cursor, generation.current);
+            }
+          : undefined
+      }
+      accessibilityLabel={autoLoadMore ? m.feed.title : undefined}
+      scrollEventThrottle={autoLoadMore ? 100 : undefined}
       refreshControl={
         <RefreshControl
           refreshing={busy && !items.length}

@@ -21,6 +21,7 @@ import { errorMessage } from './api-client';
 import { DataResource } from './data';
 import { Avatar, RemoteImage } from './remote-media';
 import { NativeVideo, chooseMedia, uploadMedia } from './media';
+import { ProfileBadgeStrip, ProfileGroupList } from './profile-sections';
 import { StoryViewer } from './stories';
 import { Button, Card, Txt, styles, useAction, useTheme } from './ui';
 import { appendUnique, profilePanelPath, profileTabs, type ProfileTab } from './profile-data';
@@ -113,7 +114,7 @@ export function NativeProfile({
   );
   return (
     <ScrollView
-      contentContainerStyle={styles.page}
+      contentContainerStyle={[styles.page, { paddingHorizontal: 12 }]}
       keyboardShouldPersistTaps="handled"
       refreshControl={
         <RefreshControl refreshing={false} onRefresh={refresh} tintColor={c.accent} />
@@ -158,16 +159,7 @@ export function NativeProfile({
                 <Txt muted>
                   Üyelik tarihi: {new Date(profile.memberSince).toLocaleDateString('tr-TR')}
                 </Txt>
-                <View style={[styles.row, { justifyContent: 'center' }]}>
-                  {profile.badges.map((b) => (
-                    <View key={b.slug} style={styles.row}>
-                      {b.iconUrl ? (
-                        <RemoteImage uri={b.iconUrl} style={{ width: 24, height: 24 }} />
-                      ) : null}
-                      <Txt>{b.name.tr}</Txt>
-                    </View>
-                  ))}
-                </View>
+                <ProfileBadgeStrip badges={profile.badges} />
                 {profile.friendCount !== null ? <Txt>{profile.friendCount} arkadaş</Txt> : null}
                 {own ? (
                   <View style={styles.row}>
@@ -451,27 +443,9 @@ function ProfilePanel({
   if (tab === 'groups')
     return (
       <DataResource embedded path={path} parse={profileGroupsResponseSchema.parse}>
-        {({ groups }) =>
-          groups.length ? (
-            groups.map((group) => (
-              <Card key={group.slug}>
-                <Txt large>{group.name}</Txt>
-                <Txt muted>{group.memberCount} üye</Txt>
-                <Button
-                  secondary
-                  title="Grubu aç"
-                  onPress={() => navigate({ name: 'group', slug: group.slug })}
-                />
-              </Card>
-            ))
-          ) : (
-            <Card>
-              <Txt muted translateText>
-                Henüz bir grup yok.
-              </Txt>
-            </Card>
-          )
-        }
+        {({ groups }) => (
+          <ProfileGroupList groups={groups} onOpen={(slug) => navigate({ name: 'group', slug })} />
+        )}
       </DataResource>
     );
   if (tab === 'stories')

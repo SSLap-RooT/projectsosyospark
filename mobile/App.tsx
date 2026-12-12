@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -72,6 +72,8 @@ import {
 } from './src/library';
 import { NativeRealtime } from './src/realtime';
 import { GroupsPage } from './src/group-pages';
+import { NativeShareSheet } from './src/share-sheet';
+import { PublicPassportPage } from './src/public-pages';
 import { NativeShell } from './src/shell';
 import { IconClose } from './src/icons';
 import { endNativeSession } from './src/session-actions';
@@ -590,6 +592,7 @@ function AppShell() {
   const [composeOpen, setComposeOpen] = useState(false),
     [composeBusy, setComposeBusy] = useState(false);
   const theme = useTheme();
+  const initialLink = useRef<string | null>(null);
   const navigate = useCallback((route: Route) => {
     if (route.name === 'compose') {
       setComposeOpen(true);
@@ -661,14 +664,18 @@ function AppShell() {
     };
   }, [user?.id, navigate]);
   useEffect(() => {
-    if (!user) return;
     const open = (url: string) => {
       const next = routeFromWebUrl(url);
-      if (next) navigate(next);
+      if (next && (user || next.name === 'passportShare')) navigate(next);
     };
     const listener = Linking.addEventListener('url', (event) => open(event.url));
     void Linking.getInitialURL().then((url) => {
-      if (url) open(url);
+      if (!url || initialLink.current === url) return;
+      const next = routeFromWebUrl(url);
+      if (next && (user || next.name === 'passportShare')) {
+        initialLink.current = url;
+        navigate(next);
+      }
     });
     return () => listener.remove();
   }, [user?.id, navigate]);
@@ -704,6 +711,11 @@ function AppShell() {
                   void boot();
                 }}
               />
+            </View>
+          ) : !user && route.name === 'passportShare' ? (
+            <View style={{ flex: 1 }}>
+              <Button secondary title="Kapat" onPress={() => setRoutes([{ name: 'feed' }])} />
+              <PublicPassportPage id={route.id} />
             </View>
           ) : !user ? (
             <AuthEntry onLogin={setUser} />
@@ -768,35 +780,23 @@ function AppShell() {
                       justifyContent: 'flex-end',
                     }}
                   >
-                    <View
-                      style={{
-                        height: '90%',
-                        backgroundColor: theme.bg,
-                        borderTopLeftRadius: 16,
-                        borderTopRightRadius: 16,
-                      }}
-                    >
-                      <View style={[styles.row, { padding: 16, justifyContent: 'space-between' }]}>
-                        <Txt large translateText>
-                          Paylaş
-                        </Txt>
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="Kapat"
-                          disabled={composeBusy}
-                          onPress={() => setComposeOpen(false)}
-                          style={{
-                            minWidth: 44,
-                            minHeight: 44,
-                            justifyContent: 'center',
-                            alignItems: 'center',
-                          }}
-                        >
-                          <IconClose size={24} color={theme.text} />
-                        </Pressable>
-                      </View>
-                      {composeOpen ? <Screen route={{ name: 'compose' }} /> : null}
-                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Paylaşım penceresini kapat"
+                      disabled={composeBusy}
+                      onPress={() => setComposeOpen(false)}
+                      style={{ flex: 1 }}
+                    />
+                    {composeOpen ? (
+                      <NativeShareSheet
+                        busy={composeBusy}
+                        onClose={() => setComposeOpen(false)}
+                        onSaved={() => {
+                          setComposeOpen(false);
+                          setRevision((value) => value + 1);
+                        }}
+                      />
+                    ) : null}
                   </View>
                 </KeyboardAvoidingView>
               </Modal>

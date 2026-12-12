@@ -200,3 +200,20 @@ test('the actual web default cover and internal SVG references render without ex
   ])
     assert.throws(() => checkedSvg(svg));
 });
+
+test('shared passport portraits and badge icons are anonymous, with an exact route boundary', () => {
+  const id = '00000000-0000-4000-8000-000000000001';
+  for (const path of [
+    `/api/v1/passport/share/${id}/avatar`,
+    `/api/v1/passport/share/${id}/badges/member/icon?v=abc`,
+  ]) {
+    for (const viewer of [null, session])
+      assert.deepEqual(mediaRequest(origin, path, viewer).headers, {});
+  }
+  for (const path of [
+    '/api/v1/passport/me/avatar',
+    `/api/v1/passport/share/${id}/private`,
+    '/api/v1/passport/share/not-a-uuid/avatar',
+  ])
+    assert.throws(() => mediaRequest(origin, path, null));
+});
