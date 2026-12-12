@@ -1,7 +1,8 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildDatabaseUrl, loadDatabaseEnv } from '@sosyospark/config';
 import type { TransactionSql } from './client.js';
 import { createDatabaseClient } from './client.js';
+import { seedTurkiyeLocations } from './seed-locations.js';
 
 const env = loadDatabaseEnv(process.env);
 const client = createDatabaseClient({
@@ -22,47 +23,48 @@ async function withRollback(work: (sql: TransactionSql) => Promise<void>) {
   }
 }
 
-async function firstBid() {
-  const row = (
-    await client.sql<
-      {
-        id: string;
-        auction_id: string;
-        event_id: string;
-        organization_profile_id: string;
-      }[]
-    >`
-      select id, auction_id, event_id, organization_profile_id
-      from auction_bids
-      order by submitted_at, id
-      limit 1
-    `
-  )[0];
-  if (!row) throw new Error('EVENT_HOSTING_TEST_REQUIRES_BID_FIXTURE');
-  return row;
+type HostingFixture = {
+  category_id: string;
+  province_id: string;
+  district_id: string;
+  actor_id: string;
+  profile_id: string;
+};
+
+async function hostingFixture(sql: TransactionSql): Promise<HostingFixture> {
+  const [location] = await sql<{ category_id: string; province_id: string; district_id: string }[]>`
+    select ec.id as category_id, p.id as province_id, d.id as district_id
+    from event_categories ec
+    cross join lateral (select id from provinces order by id limit 1) p
+    cross join lateral (select id from districts where province_id = p.id order by id limit 1) d
+    order by ec.position, ec.id limit 1
+  `;
+  if (!location) throw new Error('EVENT_HOSTING_TEST_REQUIRES_LOCATION_FIXTURES');
+  const email = `hosting-db-${crypto.randomUUID()}@example.test`;
+  const [actor] = await sql<{ id: string }[]>`
+    insert into users(email, normalized_email, status, account_kind)
+    values (${email}, ${email}, 'active', 'business') returning id
+  `;
+  const [organization] = await sql<{ id: string }[]>`
+    insert into organizations(type, legal_name, status, owner_user_id, approved_at)
+    values ('business', 'Hosting database fixture', 'active', ${actor!.id}, now()) returning id
+  `;
+  const [profile] = await sql<{ id: string }[]>`
+    insert into organization_profiles(organization_id, slug, display_name, description,
+      province_id, district_id, address_text, status, approved_at, verified, max_capacity,
+      has_internet, facilities_updated_at)
+    values (${organization!.id}, ${`hosting-db-${crypto.randomUUID()}`}, 'Hosting fixture',
+      'Isolated hosting database fixture', ${location.province_id}, ${location.district_id},
+      'Fixture address', 'active', now(), true, 100, true, now()) returning id
+  `;
+  await sql`insert into organization_memberships(organization_id, user_id, role, status, approved_at)
+    values (${organization!.id}, ${actor!.id}, 'owner', 'active', now())`;
+  return { ...location, actor_id: actor!.id, profile_id: profile!.id };
 }
 
 async function directAssignmentFixture(sql: TransactionSql) {
-  const row = (
-    await sql<{ event_id: string; profile_id: string; actor_id: string }[]>`
-      select
-        e.id as event_id,
-        op.id as profile_id,
-        u.id as actor_id
-      from events e
-      cross join lateral (select id from organization_profiles order by id limit 1) op
-      cross join lateral (select id from users order by id limit 1) u
-      where e.hosting_mode = 'direct_venue'
-        and not exists (
-          select 1 from event_host_assignments eha
-          where eha.event_id = e.id and eha.status = 'active'
-        )
-      order by e.id
-      limit 1
-    `
-  )[0];
-  if (!row) throw new Error('EVENT_HOSTING_TEST_REQUIRES_DIRECT_EVENT_FIXTURE');
-  return row;
+  const event = await createHostingEvent(sql, { mode: 'direct_venue' });
+  return { event_id: event.id, profile_id: event.profile_id, actor_id: event.actor_id };
 }
 
 async function createHostingEvent(
@@ -71,30 +73,12 @@ async function createHostingEvent(
     mode: 'direct_venue' | 'hosting_offers' | 'sealed_hosting_bid';
     startsAt?: string;
     endsAt?: string;
+    fixture?: HostingFixture;
   },
 ) {
-  const fixture = (
-    await sql<
-      {
-        category_id: string;
-        province_id: string;
-        district_id: string;
-        actor_id: string;
-        profile_id: string;
-      }[]
-    >`
-      select ec.id as category_id, p.id as province_id, d.id as district_id,
-        u.id as actor_id, op.id as profile_id
-      from event_categories ec
-      cross join lateral (select id from provinces order by id limit 1) p
-      cross join lateral (select id from districts where province_id = p.id order by id limit 1) d
-      cross join lateral (select id from users order by id limit 1) u
-      cross join lateral (select id from organization_profiles order by id limit 1) op
-      order by ec.position, ec.id
-      limit 1
-    `
-  )[0];
-  if (!fixture) throw new Error('EVENT_HOSTING_TEST_REQUIRES_BASE_FIXTURES');
+  // API suites intentionally leave assignments behind. Reusing their first
+  // business/event can make an unrelated overlap guard mask the constraint under test.
+  const fixture = params.fixture ?? (await hostingFixture(sql));
   const startsAt = params.startsAt ?? '2036-08-18T12:00:00.000Z';
   const endsAt = params.endsAt ?? '2036-08-18T15:00:00.000Z';
   const [event] = await sql<{ id: string; public_id: string }[]>`
@@ -112,8 +96,32 @@ async function createHostingEvent(
     ) returning id, public_id
   `;
   if (!event) throw new Error('EVENT_HOSTING_TEST_EVENT_CREATE_FAILED');
-  return { ...event, ...fixture };
+  return { ...fixture, ...event };
 }
+
+async function createHostingBid(sql: TransactionSql) {
+  const event = await createHostingEvent(sql, { mode: 'hosting_offers' });
+  const [round] = await sql<{ id: string }[]>`
+    insert into event_auctions(event_id, mode, province_id, district_id, scope,
+      minimum_capacity, minimum_registration_count, opens_at, closes_at, created_by_user_id, status)
+    values (${event.id}, 'hosting_offers', ${event.province_id}, ${event.district_id},
+      'district', 20, 0, now() - interval '1 hour', now() + interval '1 hour', ${event.actor_id}, 'open')
+    returning id
+  `;
+  const [bid] = await sql<{ id: string }[]>`
+    insert into auction_bids(auction_id, organization_profile_id, submitted_by_user_id,
+      amount_kurus, capacity_snapshot, amenity_snapshot_json)
+    values (${round!.id}, ${event.profile_id}, ${event.actor_id}, null, 30, '{}'::jsonb) returning id
+  `;
+  return { id: bid!.id, event_id: event.id };
+}
+
+beforeAll(async () => {
+  const [existing] = await client.sql<
+    { present: boolean }[]
+  >`select exists(select 1 from provinces) as present`;
+  if (!existing?.present) await seedTurkiyeLocations(client);
+}, 60000);
 
 afterAll(async () => {
   await client.close();
@@ -211,33 +219,24 @@ describe('event hosting database foundation', () => {
   });
 
   it('rejects negative offer amounts and non-positive reserved capacity', async () => {
-    const bid = await firstBid();
-    await expect(
-      client.sql.begin(async (sql) => {
-        await sql`update auction_bids set amount_kurus = -1 where id = ${bid.id}`;
-      }),
-    ).rejects.toMatchObject({ code: '23514' });
-    await expect(
-      client.sql.begin(async (sql) => {
-        await sql`update auction_bids set capacity_snapshot = 0 where id = ${bid.id}`;
-      }),
-    ).rejects.toMatchObject({ code: '23514' });
+    for (const invalid of ['amount', 'capacity']) {
+      await expect(
+        client.sql.begin(async (sql) => {
+          const bid = await createHostingBid(sql);
+          if (invalid === 'amount')
+            await sql`update auction_bids set amount_kurus = -1 where id = ${bid.id}`;
+          else await sql`update auction_bids set capacity_snapshot = 0 where id = ${bid.id}`;
+        }),
+      ).rejects.toMatchObject({ code: '23514' });
+    }
   });
 
   it('rejects an offer event that differs from its hosting round event', async () => {
-    const bid = await firstBid();
-    const otherEvent = (
-      await client.sql<{ id: string }[]>`
-        select id from events where id <> ${bid.event_id} order by id limit 1
-      `
-    )[0];
-    if (!otherEvent) throw new Error('EVENT_HOSTING_TEST_REQUIRES_SECOND_EVENT_FIXTURE');
-
     await expect(
       client.sql.begin(async (sql) => {
-        await sql`
-          update auction_bids set event_id = ${otherEvent.id} where id = ${bid.id}
-        `;
+        const bid = await createHostingBid(sql);
+        const other = await createHostingEvent(sql, { mode: 'hosting_offers' });
+        await sql`update auction_bids set event_id = ${other.id} where id = ${bid.id}`;
       }),
     ).rejects.toMatchObject({ code: '23514' });
   });
@@ -314,35 +313,29 @@ describe('event hosting database foundation', () => {
   });
 
   it('rejects an official assignment sourced from a non-winning offer', async () => {
-    const offer = (
-      await client.sql<
-        {
-          event_id: string;
-          auction_id: string;
-          bid_id: string;
-          organization_profile_id: string;
-          submitted_by_user_id: string;
-          amount_kurus: string | null;
-          capacity_snapshot: number;
-          participant_benefit: string | null;
-          required_facilities: Record<string, unknown>;
-          offer_terms_json: Record<string, unknown>;
-        }[]
-      >`
+    await expect(
+      client.sql.begin(async (sql) => {
+        const bid = await createHostingBid(sql);
+        const [offer] = await sql<
+          {
+            event_id: string;
+            auction_id: string;
+            bid_id: string;
+            organization_profile_id: string;
+            submitted_by_user_id: string;
+            amount_kurus: string | null;
+            capacity_snapshot: number;
+            participant_benefit: string | null;
+            required_facilities: Record<string, unknown>;
+            offer_terms_json: Record<string, unknown>;
+          }[]
+        >`
         select b.event_id, b.auction_id, b.id as bid_id, b.organization_profile_id,
           b.submitted_by_user_id, b.amount_kurus, b.capacity_snapshot,
           b.participant_benefit, a.required_facilities, b.offer_terms_json
-        from auction_bids b
-        join event_auctions a on a.id = b.auction_id
-        where b.status = 'submitted'
-        order by b.submitted_at, b.id
-        limit 1
-      `
-    )[0];
-    if (!offer) throw new Error('EVENT_HOSTING_TEST_REQUIRES_SUBMITTED_OFFER_FIXTURE');
-
-    await expect(
-      client.sql.begin(async (sql) => {
+        from auction_bids b join event_auctions a on a.id = b.auction_id where b.id = ${bid.id}
+      `;
+        if (!offer) throw new Error('EVENT_HOSTING_TEST_OFFER_CREATE_FAILED');
         await sql`
           insert into event_host_assignments (
             event_id, organization_profile_id, hosting_round_id, source_offer_id,
@@ -414,11 +407,28 @@ describe('event hosting database foundation', () => {
     });
   });
 
+  it('keeps independent fixtures free from unrelated overlapping assignments', async () => {
+    await withRollback(async (sql) => {
+      const first = await createHostingEvent(sql, { mode: 'direct_venue' });
+      const second = await createHostingEvent(sql, { mode: 'direct_venue' });
+      expect(second.profile_id).not.toBe(first.profile_id);
+      for (const event of [first, second]) {
+        await sql`insert into event_host_assignments(event_id, organization_profile_id,
+          assigned_by_user_id, reserved_capacity_snapshot, official_venue_snapshot)
+          values (${event.id}, ${event.profile_id}, ${event.actor_id}, 30,
+            ${JSON.stringify({ venueName: 'Independent venue' })}::jsonb)`;
+      }
+      const rows =
+        await sql`select id from event_host_assignments where event_id in (${first.id},${second.id}) and status = 'active'`;
+      expect(rows).toHaveLength(2);
+    });
+  });
+
   it('rejects overlapping official hosting for the same business', async () => {
     await expect(
       client.sql.begin(async (sql) => {
         const first = await createHostingEvent(sql, { mode: 'direct_venue' });
-        const second = await createHostingEvent(sql, { mode: 'direct_venue' });
+        const second = await createHostingEvent(sql, { mode: 'direct_venue', fixture: first });
         await sql`
           insert into event_host_assignments (
             event_id, organization_profile_id, assigned_by_user_id,
