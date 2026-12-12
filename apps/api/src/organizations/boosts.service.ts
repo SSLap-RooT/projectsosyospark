@@ -15,8 +15,8 @@ import { canManageOrganization } from './organization-policy.js';
 type BoostRow = {
   package_type: string;
   participation_cost: number;
-  starts_at: Date;
-  ends_at: Date;
+  starts_at: Date | string;
+  ends_at: Date | string;
   active: boolean;
 };
 
@@ -24,8 +24,8 @@ function toBoostStatus(row: BoostRow): BoostedPostStatus {
   return {
     packageType: row.package_type as BoostPackageType,
     participationCost: row.participation_cost,
-    startsAt: row.starts_at.toISOString(),
-    endsAt: row.ends_at.toISOString(),
+    startsAt: new Date(row.starts_at).toISOString(),
+    endsAt: new Date(row.ends_at).toISOString(),
     active: row.active,
   };
 }
@@ -124,6 +124,8 @@ export class BoostsService {
         );
       }
 
+      const startsAt = new Date();
+      const endsAt = new Date(startsAt.getTime() + durationMs);
       const inserted = await sql<(BoostRow & { id: string })[]>`
         insert into boosted_posts (post_id, organization_id, package_type, participation_cost, starts_at, ends_at, active)
         values (
@@ -131,8 +133,8 @@ export class BoostsService {
           ${manage.organizationId},
           ${packageType},
           ${credits},
-          ${new Date()},
-          ${new Date(Date.now() + durationMs)},
+          ${startsAt.toISOString()},
+          ${endsAt.toISOString()},
           true
         )
         returning id, package_type, participation_cost, starts_at, ends_at, active

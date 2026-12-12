@@ -387,7 +387,16 @@ describe('Participation rights: real PostgreSQL transactions', () => {
       boosts.boost(organization!.public_id, profile.owner, post.public_id, '1_day'),
       boosts.boost(organization!.public_id, profile.owner, post.public_id, '1_day'),
     ]);
+    if (attempts.every((result) => result.status === 'rejected')) {
+      throw new AggregateError(
+        attempts.flatMap((result) => (result.status === 'rejected' ? [result.reason] : [])),
+        'Both boost attempts failed',
+      );
+    }
     expect(attempts.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    const status = await boosts.status(organization!.public_id, profile.owner, post.public_id);
+    expect(status).toMatchObject({ active: true, participationCost: 10, packageType: '1_day' });
+    expect(Date.parse(status!.endsAt) - Date.parse(status!.startsAt)).toBe(86400000);
     expect((await balance(profile)).availableCredits).toBe(0);
     const movements =
       await db.sql`select quantity,boost_id from participation_movements where organization_profile_id = ${profile.id} and type = 'CONSUME'`;
@@ -629,8 +638,8 @@ describe('Participation rights: real PostgreSQL transactions', () => {
       db.sql`update participation_reservations set state = 'RESERVED' where id = ${reservation!.id}`,
     ).rejects.toThrow('PARTICIPATION_RESERVATION_IMMUTABLE');
     const rows = await db.sql`select a.organization_profile_id from participation_accounts a
-      where a.available_credits <> coalesce((select sum(case when m.type in ('PURCHASE','RELEASE') then m.quantity when m.type = 'RESERVE' then -m.quantity else 0 end) from participation_movements m where m.organization_profile_id = a.organization_profile_id),0)
-      or a.reserved_credits <> coalesce((select sum(case when m.type = 'RESERVE' then m.quantity when m.type in ('RELEASE','CONSUME') then -m.quantity else 0 end) from participation_movements m where m.organization_profile_id = a.organization_profile_id),0)`;
+      where a.available_credits <> coalesce((select sum(case when m.type in ('PURCHASE','RELEASE') then m.quantity when m.type = 'RESERVE' or (m.type = 'CONSUME' and m.reservation_id is null) then -m.quantity else 0 end) from participation_movements m where m.organization_profile_id = a.organization_profile_id),0)
+      or a.reserved_credits <> coalesce((select sum(case when m.type = 'RESERVE' then m.quantity when m.type in ('RELEASE','CONSUME') and m.reservation_id is not null then -m.quantity else 0 end) from participation_movements m where m.organization_profile_id = a.organization_profile_id),0)`;
     expect(rows).toHaveLength(0);
   });
   it('verified callback and duplicate webhook settle the business purchase only once', async () => {
