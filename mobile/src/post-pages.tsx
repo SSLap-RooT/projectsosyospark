@@ -43,6 +43,7 @@ import { chooseMedia, uploadMedia, NativeVideo } from './media';
 import { CheckboxField, SelectField } from './forms';
 import { ReportForm } from './safety-pages';
 import { StoryStrip } from './stories';
+import { NativeWeeklyStrip } from './weekly-questions';
 import { NativeForm, text } from './native-form';
 import { routeFromWebUrl } from './web-navigation';
 import { fillRailAdSlots, interleaveFeedAds } from './reference-api/adsPlacement';
@@ -952,6 +953,7 @@ export function NativeFeed() {
       header={
         <>
           <StoryStrip viewerUserId={user.id} />
+          <NativeWeeklyStrip />
           <View style={styles.row}>
             <Button secondary title="Mahallem" onPress={() => navigate({ name: 'neighborhood' })} />
             <Button title="Bir şey paylaş" onPress={() => navigate({ name: 'compose' })} />

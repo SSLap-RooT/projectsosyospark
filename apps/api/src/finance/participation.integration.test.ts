@@ -14,6 +14,8 @@ import type { IyzicoBuyer, IyzicoVerifiedPayment } from './iyzico-provider.js';
 import { MobileStoreService } from '../mobile/store.service.js';
 import { PlayProvider, type PlayPurchase } from '../mobile/play-provider.js';
 import { storeTokenHash } from '../mobile/store-security.js';
+import { adminUserManagementResponseSchema } from '@sosyospark/contracts';
+import { AdminUsersService } from '../moderation/admin-users.service.js';
 import { BoostsService } from '../organizations/boosts.service.js';
 
 // Explicit opt-in: never run this transition fixture against the application DB.
@@ -237,6 +239,21 @@ describe('Google Play and existing web purchases share authoritative entitlement
     const rows = await db.sql`select * from user_premium_subscriptions where user_id = ${owner}`;
     expect(rows).toHaveLength(1);
     expect(rows[0]!.grant_source).toBe('google_play');
+    const username = `store_${randomUUID().replaceAll('-', '').slice(0, 16)}`;
+    await db.sql`insert into user_profiles(user_id,username,normalized_username,first_name,last_name,birth_date) values (${owner},${username},${username},'Store','Fixture','1990-01-15')`;
+    const adminUsers = new AdminUsersService(
+      db,
+      { adminUser: async () => ({ user: { activeSanctions: [] } }) } as never,
+      {} as never,
+      {} as never,
+      { listForUser: async () => [] } as never,
+      {} as never,
+    );
+    const management = adminUserManagementResponseSchema.parse(
+      await adminUsers.detail(admin, owner),
+    );
+    expect(management.user.membership?.source).toBe('purchase');
+
     expect(new Date(rows[0]!.expires_at).getTime() - new Date(rows[0]!.starts_at).getTime()).toBe(
       30 * 86400000,
     );

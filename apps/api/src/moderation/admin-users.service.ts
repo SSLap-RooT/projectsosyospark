@@ -36,7 +36,7 @@ type DetailRow = {
   subscription_status: 'active' | 'expired' | 'cancelled' | null;
   starts_at: Date | string | null;
   expires_at: Date | string | null;
-  grant_source: 'purchase' | 'admin' | null;
+  grant_source: 'purchase' | 'admin' | 'google_play' | null;
   grant_reason: string | null;
 };
 
@@ -125,7 +125,10 @@ export class AdminUsersService {
                 status: row.subscription_status,
                 startsAt: iso(row.starts_at),
                 expiresAt: iso(row.expires_at),
-                source: row.grant_source ?? 'purchase',
+                source:
+                  row.grant_source === 'google_play'
+                    ? ('purchase' as const)
+                    : (row.grant_source ?? 'purchase'),
                 reason: row.grant_reason,
               }
             : null,

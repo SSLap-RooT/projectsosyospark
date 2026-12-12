@@ -176,9 +176,13 @@ export function NativeCalendarPage() {
               }}
               itemKey={(event) => event.publicId}
               empty=""
-              render={(event, reload) => (
-                <NativeEventCard event={event} navigate={navigate} refresh={reload} />
-              )}
+              render={(event, reload) =>
+                selected === null ||
+                eventLocalDay(new Date(event.startsAt)) ===
+                  `${monthKey}-${String(selected).padStart(2, '0')}` ? (
+                  <NativeEventCard event={event} navigate={navigate} refresh={reload} />
+                ) : null
+              }
             />
           ) : null}
         </>

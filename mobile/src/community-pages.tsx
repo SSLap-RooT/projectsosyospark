@@ -13,7 +13,6 @@ import {
   type NeighborhoodPlace,
   type NeighborhoodPost,
   type NeighborhoodReply,
-  type WeeklyQuestion,
 } from '@sosyospark/contracts';
 import * as social from './reference-api/social';
 import * as survey from './reference-api/survey';
@@ -26,6 +25,8 @@ import { Button, Card, Field, Txt, useAction, styles } from './ui';
 import { api } from './runtime';
 import { dateTime } from './format';
 import { useFeatureCopy, useLocale } from './locale';
+import { CurrentWeeklyQuestions } from './weekly-questions';
+export { WeeklyQuestionPage } from './weekly-questions';
 
 export function NativeFriendsPage() {
   const [tab, setTab] = useState<'friends' | 'incoming' | 'outgoing' | 'search'>('friends'),
@@ -354,21 +355,7 @@ export function NeighborhoodPage() {
               />
             )}
           </Query>
-          <Query
-            embedded
-            identity="district-weekly"
-            load={() => api<WeeklyQuestion | null>('/api/v1/neighborhood/weekly')}
-          >
-            {(question) =>
-              question ? (
-                <WeeklyCard
-                  question={question}
-                  canVote={user.location?.districtId === question.districtId}
-                  refresh={refresh}
-                />
-              ) : null
-            }
-          </Query>
+          <CurrentWeeklyQuestions />
           {settings.current && settings.eligible ? (
             <>
               <SelectField
@@ -571,65 +558,6 @@ function NeighborhoodPostCard({
             }}
           />
         </>
-      ) : null}
-    </Card>
-  );
-}
-export function WeeklyQuestionPage({ id }: { id: string }) {
-  const { user } = useApp();
-  return (
-    <Query
-      identity={`weekly-question/${id}`}
-      load={() => api<WeeklyQuestion>(`/api/v1/neighborhood/weekly/${encodeURIComponent(id)}`)}
-    >
-      {(question, refresh) => (
-        <WeeklyCard
-          question={question}
-          canVote={
-            user.accountKind === 'member' && user.location?.districtId === question.districtId
-          }
-          refresh={refresh}
-        />
-      )}
-    </Query>
-  );
-}
-function WeeklyCard({
-  question,
-  canVote,
-  refresh,
-}: {
-  question: WeeklyQuestion;
-  canVote: boolean;
-  refresh: () => void;
-}) {
-  const { busy, run } = useAction();
-  return (
-    <Card>
-      <Txt muted>{question.district}</Txt>
-      <Txt large>{question.question}</Txt>
-      <Txt>{question.totalVotes} oy</Txt>
-      {question.options.map((option) => (
-        <Button
-          key={option.id}
-          secondary={question.viewerOptionId !== option.id}
-          title={`${option.body} · ${option.votes}`}
-          disabled={busy || !canVote || !question.active}
-          onPress={() =>
-            void run(async () => {
-              await api(`/api/v1/neighborhood/weekly/${question.id}/vote`, {
-                method: 'POST',
-                body: { optionId: option.id },
-              });
-              refresh();
-            })
-          }
-        />
-      ))}
-      {!question.active ? (
-        <Txt translateText>Bu soru oylamaya kapalı.</Txt>
-      ) : !canVote ? (
-        <Txt translateText>Yalnız bu ilçedeki üyeler oy kullanabilir.</Txt>
       ) : null}
     </Card>
   );
