@@ -18,7 +18,8 @@ import { priceText } from './showcase';
 import { tlToKurus } from './reference-api/finance';
 
 export function ShowcaseInboxPage() {
-  const { navigate } = useApp();
+  const { navigate } = useApp(),
+    m = useMessages();
   return (
     <Query identity="showcase-inbox" load={showcase.fetchShowcaseConversations}>
       {(data) => (
@@ -51,7 +52,7 @@ export function ShowcaseInboxPage() {
           ) : (
             <Card>
               <Txt muted translateText>
-                Henüz bir vitrın mesajın yok.
+                {m.showcase.emptyConversations}
               </Txt>
             </Card>
           )}

@@ -65,7 +65,7 @@ Hak sunucuda kaydedildikten sonra ürün Google tarafında tüketilir; böylece 
 
 ## 5. İadeler, işletim ve üretim yayını
 
-Tam iadeler ve iptaller periyodik Google kontrolüyle ele alınır. Harcanmış/ayrılmış işletme hakları için hesap eksiye düşürülmez; borç kaydı oluşur ve sonraki hak alımından tahsil edilir. Ayrılmış ihalenin hakları zorla kaldırılmaz. Premium iadesi yalnız kalan süreyi geri alır; daha sonraki web satın alımı korunur.
+Tam iadeler ve iptaller periyodik Google kontrolüyle ele alınır. Harcanmış/ayrılmış işletme hakları için hesap eksiye düşürülmez; borç kaydı oluşur ve sonraki hak alımından veya serbest bırakılan rezervasyondan tahsil edilir. Ayrılmış ihalenin hakları zorla kaldırılmaz. Premium iadesi yalnız kalan süreyi geri alır; daha sonraki web satın alımı korunur.
 
 **Kısmi parasal iadeler otomatik muhasebeleştirilmez.** `STORE_PARTIAL_REFUND_REQUIRES_ACCOUNTING_REVIEW` kaydı incelenerek append-only ledger üzerinde yetkili muhasebe düzeltmesi gerekir. Canlı satış öncesinde bu süreç ve Google komisyon/vergi mutabakatı işletme tarafından hazırlanmalıdır. Otomatik iade taraması geriye dönük 29 gün kontrol eder; bundan uzun kesintide Play siparişleri ayrıca uzlaştırılmalıdır. [Google Orders API](https://developers.google.com/android-publisher/api-ref/rest/v3/orders), [iptal edilen alımlar API'si](https://developers.google.com/android-publisher/api-ref/rest/v3/purchases.voidedpurchases/list).
 

@@ -106,7 +106,7 @@ export class MobilePushService implements OnModuleInit, OnModuleDestroy {
           and d.enabled and u.status = 'active' and s.revoked_at is null
           and s.expires_at > now() and s.absolute_expires_at > now()
           and j.created_at > now() - interval '1 day'
-        order by j.created_at limit 100 for update of j skip locked
+        order by j.created_at limit 1000 for update of j skip locked
       ), claimed as (
         update mobile_push_jobs j set status = 'processing', attempts = attempts + 1,
           lease_until = now() + interval '60 seconds'

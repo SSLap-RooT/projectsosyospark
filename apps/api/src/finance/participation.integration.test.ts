@@ -316,6 +316,20 @@ describe('Google Play and existing web purchases share authoritative entitlement
     expect(new Date(active!.expires_at).getTime() - Date.now()).toBeGreaterThan(29.99 * 86400000);
     expect(new Date(active!.expires_at).getTime() - Date.now()).toBeLessThan(30.01 * 86400000);
   });
+  it('recovers refunded rights when an auction releases their reservation', async () => {
+    const profile = await business(),
+      { input, receipt } = await receiptFor(profile.owner, 'participation_3', profile);
+    await store.verify(profile.owner, input);
+    const auction = await round(),
+      bid = await participate(profile, auction.publicId);
+    await refund(input.purchaseToken, receipt.orderId);
+    await hosting.withdrawBid(scope(profile.owner), auction.publicId, bid.publicId);
+    expect((await balance(profile)).availableCredits).toBe(0);
+    expect((await balance(profile)).reservedCredits).toBe(0);
+    const [stored] =
+      await db.sql`select status from mobile_store_purchases where token_hash = ${storeTokenHash(input.purchaseToken)}`;
+    expect(stored!.status).toBe('refunded');
+  });
   it('commits a verified grant even if Google consumption temporarily fails', async () => {
     consume.mockRejectedValueOnce(new Error('temporary Google outage'));
     const owner = await user(),

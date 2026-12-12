@@ -138,7 +138,7 @@ CREATE TRIGGER mobile_store_purchase_guard_trg BEFORE UPDATE OR DELETE ON mobile
 CREATE FUNCTION mobile_store_recover_refund_debt() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE debt record; available integer; recover integer;
 BEGIN
- IF NEW.type <> 'PURCHASE' THEN RETURN NEW; END IF;
+ IF NEW.type NOT IN ('PURCHASE','RELEASE') THEN RETURN NEW; END IF;
  FOR debt IN SELECT p.id, c.quantity - coalesce((SELECT sum(m.quantity) FROM participation_movements m
     WHERE m.store_purchase_id = p.id AND m.type = 'CONSUME'),0) AS owed
    FROM mobile_store_purchases p JOIN mobile_store_checkouts c ON c.id = p.checkout_id
