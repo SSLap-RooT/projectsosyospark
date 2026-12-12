@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "mobileImpact": "native-change",
   "distribution": "store-update",
-  "reason": "Native social interactions now patch in place and use scoped silent realtime updates, with preserved pagination and drafts. Adds like directory, group chat panels, first-login permissions, real select choices, feed/profile layout fixes. Compatible API additions expose existing friend-list privacy preferences and a scoped paginated post-like directory; web fixes profile friend navigation, privacy controls and branded public share previews. No migration is needed. Deploy web/API first with the existing server tool, then distribute a new signed Android AAB.",
+  "reason": "Native social interactions now patch in place and use scoped silent realtime updates, with preserved pagination and drafts. Adds like directory, group chat panels, first-login permissions, real select choices, feed/profile layout fixes. Compatible API additions expose existing friend-list privacy preferences and a scoped paginated post-like directory; web fixes profile friend navigation, privacy controls and branded public share previews. Both story.* and stories.* event namespaces are routed without invalidating the feed. No migration is needed. Deploy web/API first with the existing server tool, then distribute a new signed Android AAB.",
   "reviewedPaths": [
     "apps/api/src/auth/auth.service.ts",
     "apps/api/src/auth/lib/profile-dto.ts",

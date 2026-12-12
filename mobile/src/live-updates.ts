@@ -37,6 +37,6 @@ export function resourceMatches(identity: string, event: NativeLiveEvent) {
     event.type.startsWith('dm.')
   )
     return /message|conversation|group-channel|group-inbox/.test(identity);
-  if (event.type.startsWith('story.')) return /stor/.test(identity);
+  if (/^stor(?:y|ies)\./.test(event.type)) return /stor/.test(identity);
   return event.type === 'feed.invalidated' && /feed/.test(identity);
 }

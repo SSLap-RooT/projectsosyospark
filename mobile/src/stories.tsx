@@ -29,7 +29,7 @@ import {
 } from './icons';
 import { FormField, f } from './forms';
 import { RemoteImage } from './remote-media';
-import { useLiveUpdate } from './live-updates';
+import { useLiveUpdate, resourceMatches } from './live-updates';
 
 export function StoryStrip({ viewerUserId }: { viewerUserId: string }) {
   const c = useTheme();
@@ -53,7 +53,7 @@ export function StoryStrip({ viewerUserId }: { viewerUserId: string }) {
     return () => controller.abort();
   }, [revision]);
   useLiveUpdate(
-    (event) => event.type.startsWith('story.'),
+    (event) => resourceMatches('stories', event),
     () => setRevision((value) => value + 1),
   );
   const rings = data?.rings.length

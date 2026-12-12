@@ -70,6 +70,8 @@ test('background message invalidation keeps the typed chat draft', async () => {
   expect(screen.getByDisplayValue('Gönderilmemiş taslak')).toBeOnTheScreen();
   expect(resourceMatches('feed/false', { type: 'notification.created' })).toBe(false);
   expect(resourceMatches('feed/false', { type: 'presence.updated' })).toBe(false);
+  expect(resourceMatches('stories', { type: 'stories.invalidated' })).toBe(true);
+  expect(resourceMatches('feed/false', { type: 'stories.invalidated' })).toBe(false);
 });
 test('select placeholders are labels rather than duplicate selectable choices', async () => {
   await render(
