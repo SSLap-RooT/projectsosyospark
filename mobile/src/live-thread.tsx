@@ -70,7 +70,7 @@ export function LiveThread<T extends { publicId: string; createdAt: string }>({
       initialized.current = true;
       activePath.current = path;
       setError(null);
-      const latest = data.messages.toSorted(
+      const latest = [...data.messages].sort(
         (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
       )[0];
       if (!older && latest && latest.publicId !== readId.current) {

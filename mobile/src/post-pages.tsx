@@ -72,6 +72,7 @@ export function NativePostCard({
     ? { name: 'organization' as const, slug: post.organization.slug }
     : { name: 'profile' as const, username: post.author.username };
   const member = user.accountKind === 'member';
+  const orderedMedia = [...post.media].sort((a, b) => a.position - b.position);
   const action = (label: string, icon: React.ReactNode, onPress: () => void, count?: number) => (
     <Pressable
       accessibilityRole="button"
@@ -127,23 +128,21 @@ export function NativePostCard({
         />
       ) : null}
       <View style={[styles.row, { gap: 4 }]}>
-        {post.media
-          .toSorted((a, b) => a.position - b.position)
-          .map((item, index) => (
-            <View key={item.id} style={{ width: post.media.length > 1 ? '49%' : '100%' }}>
-              {item.mediaType === 'video' ? (
-                <NativeVideo uri={item.url} />
-              ) : (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Fotoğrafı tam ekran aç"
-                  onPress={() => setMedia(index)}
-                >
-                  <RemoteImage uri={item.url} style={styles.image} />
-                </Pressable>
-              )}
-            </View>
-          ))}
+        {orderedMedia.map((item, index) => (
+          <View key={item.id} style={{ width: post.media.length > 1 ? '49%' : '100%' }}>
+            {item.mediaType === 'video' ? (
+              <NativeVideo uri={item.url} />
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Fotoğrafı tam ekran aç"
+                onPress={() => setMedia(index)}
+              >
+                <RemoteImage uri={item.url} style={styles.image} />
+              </Pressable>
+            )}
+          </View>
+        ))}
       </View>
       {post.friendTags.length ? (
         <View style={styles.row}>
@@ -300,14 +299,11 @@ export function NativePostCard({
             <>
               <Button secondary title="Kapat" onPress={() => setMedia(null)} />
               <View style={{ flex: 1, justifyContent: 'center' }}>
-                {post.media.toSorted((a, b) => a.position - b.position)[media]?.mediaType ===
-                'video' ? (
-                  <NativeVideo
-                    uri={post.media.toSorted((a, b) => a.position - b.position)[media]!.url}
-                  />
+                {orderedMedia[media]?.mediaType === 'video' ? (
+                  <NativeVideo uri={orderedMedia[media]!.url} />
                 ) : (
                   <RemoteImage
-                    uri={post.media.toSorted((a, b) => a.position - b.position)[media]?.url}
+                    uri={orderedMedia[media]?.url}
                     resizeMode="contain"
                     style={{ width: '100%', height: '90%' }}
                   />

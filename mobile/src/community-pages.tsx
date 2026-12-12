@@ -383,7 +383,10 @@ export function NeighborhoodPage() {
                   const data = await api<NeighborhoodPost[]>(
                     `/api/v1/neighborhood/posts?limit=20${category ? `&category=${category}` : ''}${cursor ? `&cursor=${cursor}` : ''}`,
                   );
-                  return { items: data, nextCursor: data.length === 20 ? data.at(-1)!.id : null };
+                  return {
+                    items: data,
+                    nextCursor: data.length === 20 ? data[data.length - 1]!.id : null,
+                  };
                 }}
                 itemKey={(post) => post.id}
                 empty="Mahallende henüz paylaşım yok."
@@ -532,7 +535,10 @@ function NeighborhoodPostCard({
               const items = await api<NeighborhoodReply[]>(
                 `/api/v1/neighborhood/posts/${post.id}/replies${cursor ? `?cursor=${cursor}` : ''}`,
               );
-              return { items, nextCursor: items.length === 20 ? items.at(-1)!.id : null };
+              return {
+                items,
+                nextCursor: items.length === 30 ? items[items.length - 1]!.id : null,
+              };
             }}
             itemKey={(item) => item.id}
             empty="Henüz yanıt yok."
