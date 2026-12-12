@@ -1,8 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Animated,
-  Image,
   Platform,
   Pressable,
   StyleSheet,
@@ -11,7 +10,15 @@ import {
   useWindowDimensions,
   type TextStyle,
 } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import Svg, {
+  Defs,
+  Image as SvgImage,
+  LinearGradient,
+  Path,
+  Pattern,
+  Rect,
+  Stop,
+} from 'react-native-svg';
 import type {
   PassportAttendance,
   PassportBadge,
@@ -107,21 +114,37 @@ function Spark({ size = 90, color = gold }: { size?: number; color?: string }) {
     </Svg>
   );
 }
-function Texture({ security = false }: { security?: boolean }) {
+export function PassportTexture({ security = false }: { security?: boolean }) {
+  const id = useId().replace(/[^a-z0-9]/gi, '');
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
-      <Image
-        source={require('../assets/passport-grain.png')}
-        resizeMode="repeat"
+      <Svg
+        testID="passport-texture"
+        width="100%"
+        height="100%"
         style={StyleSheet.absoluteFill}
-      />
-      {security ? (
-        <Image
-          source={require('../assets/passport-security.png')}
-          resizeMode="repeat"
-          style={StyleSheet.absoluteFill}
-        />
-      ) : null}
+        accessibilityElementsHidden
+      >
+        <Defs>
+          <Pattern id={`${id}grain`} width={145} height={145} patternUnits="userSpaceOnUse">
+            <SvgImage href={require('../assets/passport-grain.png')} width={145} height={145} />
+          </Pattern>
+          <Pattern id={`${id}security`} width={190} height={190} patternUnits="userSpaceOnUse">
+            <SvgImage href={require('../assets/passport-security.png')} width={190} height={190} />
+          </Pattern>
+          <LinearGradient id={`${id}wash`} x1="0%" y1="0%" x2="100%" y2="35%">
+            <Stop offset="0" stopColor="#FFF9EF" stopOpacity={0.6} />
+            <Stop offset="1" stopColor="#F0E6D8" stopOpacity={0.33} />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill={`url(#${id}grain)`} />
+        {security ? (
+          <>
+            <Rect width="100%" height="100%" fill={`url(#${id}security)`} />
+            <Rect width="100%" height="100%" fill={`url(#${id}wash)`} />
+          </>
+        ) : null}
+      </Svg>
     </View>
   );
 }
@@ -177,14 +200,6 @@ export function PassportBook({
     setPosition(0);
     setOpened(true);
     setPhase('opening');
-    Animated.timing(cover, {
-      toValue: 1,
-      duration: reduced.current ? 0 : 850,
-      useNativeDriver: true,
-    }).start(({ finished }) => {
-      if (mounted.current && finished) setPhase('open');
-      finish();
-    });
   };
   const close = () => {
     if (locked.current) return;
@@ -192,18 +207,25 @@ export function PassportBook({
     setBusy(true);
     setPosition(0);
     setPhase('closing');
-    Animated.timing(cover, {
-      toValue: 0,
+  };
+  // Start after the visible cover and its native animation node have committed.
+  // The cover remains mounted across all phases, so closing never animates a detached node.
+  useEffect(() => {
+    if (phase !== 'opening' && phase !== 'closing') return;
+    const opening = phase === 'opening';
+    const animation = Animated.timing(cover, {
+      toValue: opening ? 1 : 0,
       duration: reduced.current ? 0 : 850,
       useNativeDriver: true,
-    }).start(({ finished }) => {
-      if (mounted.current && finished) {
-        setOpened(false);
-        setPhase('closed');
-      }
+    });
+    animation.start(({ finished }) => {
+      if (!mounted.current || !finished) return;
+      if (!opening) setOpened(false);
+      setPhase(opening ? 'open' : 'closed');
       finish();
     });
-  };
+    return () => animation.stop();
+  }, [phase, cover]);
   const turn = (direction: number) => {
     const next = position + direction;
     if (!opened || locked.current || next < 0 || next >= total) return;
@@ -300,7 +322,7 @@ export function PassportBook({
                 },
               ]}
             >
-              <Texture security />
+              <PassportTexture security />
               {position === 0 ? (
                 <>
                   <View style={s.heading}>
@@ -511,70 +533,75 @@ export function PassportBook({
           ) : (
             <View style={{ aspectRatio: 0.7 }} />
           )}
-          {phase !== 'open' ? (
-            <Animated.View
-              style={[
-                StyleSheet.absoluteFill,
-                {
-                  transformOrigin: 'left center',
-                  backfaceVisibility: 'hidden',
-                  transform: [
-                    { perspective: 3000 },
-                    {
-                      rotateY: cover.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: ['0deg', '-180deg'],
-                      }),
-                    },
-                  ],
-                },
-              ]}
+          <Animated.View
+            testID="passport-cover-motion"
+            pointerEvents={phase === 'closed' ? 'auto' : 'none'}
+            accessibilityElementsHidden={phase !== 'closed'}
+            importantForAccessibility={phase === 'closed' ? 'auto' : 'no-hide-descendants'}
+            renderToHardwareTextureAndroid
+            needsOffscreenAlphaCompositing
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                opacity: phase === 'open' ? 0 : 1,
+                transformOrigin: 'left center',
+                backfaceVisibility: 'hidden',
+                transform: [
+                  { perspective: 3000 },
+                  {
+                    rotateY: cover.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: ['0deg', '-180deg'],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="SosyoSpark pasaportunu aç"
+              accessibilityState={{ expanded: opened, disabled: busy }}
+              disabled={busy}
+              onPress={open}
+              style={s.cover}
             >
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="SosyoSpark pasaportunu aç"
-                accessibilityState={{ expanded: opened, disabled: busy }}
-                disabled={busy}
-                onPress={open}
-                style={s.cover}
+              <PassportTexture />
+              <View pointerEvents="none" style={s.coverRule} />
+              <BookText size={9} color={gold} style={{ letterSpacing: 2, textAlign: 'center' }}>
+                KENDİ HİKÂYENİ BİRİKTİR
+              </BookText>
+              <View style={{ marginTop: '8%', marginBottom: '4%' }}>
+                <Spark size={100} />
+              </View>
+              <BookText
+                size={width < 359 ? 24 : Math.max(22, Math.min(28, width * 0.05))}
+                color={gold}
+                style={{ fontWeight: '600', letterSpacing: 2 }}
               >
-                <Texture />
-                <View pointerEvents="none" style={s.coverRule} />
-                <BookText size={9} color={gold} style={{ letterSpacing: 2, textAlign: 'center' }}>
-                  KENDİ HİKÂYENİ BİRİKTİR
-                </BookText>
-                <View style={{ marginTop: '8%', marginBottom: '4%' }}>
-                  <Spark size={100} />
-                </View>
-                <BookText
-                  size={width < 359 ? 24 : Math.max(22, Math.min(28, width * 0.05))}
-                  color={gold}
-                  style={{ fontWeight: '600', letterSpacing: 2 }}
-                >
-                  SOSYOSPARK
-                </BookText>
-                <BookText size={20} color={gold} style={{ marginTop: 10, letterSpacing: 4 }}>
-                  PASAPORTUM
-                </BookText>
-                <BookText
-                  size={17}
-                  color={gold}
-                  style={{
-                    marginTop: '8%',
-                    letterSpacing: 2,
-                    lineHeight: 25.5,
-                    textAlign: 'center',
-                  }}
-                >
-                  {'DAHA FAZLA\nİNSAN DAHA GÜZEL\nBİR DÜNYA'}
-                </BookText>
-                <View style={{ flex: 1 }} />
-                <BookText size={9} color={gold} style={{ letterSpacing: 2 }}>
-                  KEŞFET · BAĞLAN · PAYLAŞ
-                </BookText>
-              </Pressable>
-            </Animated.View>
-          ) : null}
+                SOSYOSPARK
+              </BookText>
+              <BookText size={20} color={gold} style={{ marginTop: 10, letterSpacing: 4 }}>
+                PASAPORTUM
+              </BookText>
+              <BookText
+                size={17}
+                color={gold}
+                style={{
+                  marginTop: '8%',
+                  letterSpacing: 2,
+                  lineHeight: 25.5,
+                  textAlign: 'center',
+                }}
+              >
+                {'DAHA FAZLA\nİNSAN DAHA GÜZEL\nBİR DÜNYA'}
+              </BookText>
+              <View style={{ flex: 1 }} />
+              <BookText size={9} color={gold} style={{ letterSpacing: 2 }}>
+                KEŞFET · BAĞLAN · PAYLAŞ
+              </BookText>
+            </Pressable>
+          </Animated.View>
         </View>
       </View>
       {opened ? (

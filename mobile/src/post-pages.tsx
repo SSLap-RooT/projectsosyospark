@@ -11,7 +11,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeFrame } from './safe-frame';
 import * as Crypto from 'expo-crypto';
 import {
   createPostRequestSchema,
@@ -42,6 +42,7 @@ import { Avatar, RemoteImage } from './remote-media';
 import { chooseMedia, uploadMedia, NativeVideo } from './media';
 import { CheckboxField, SelectField } from './forms';
 import { ReportForm } from './safety-pages';
+import { ActionSheet } from './action-sheet';
 import { StoryStrip } from './stories';
 import { NativeWeeklyStrip } from './weekly-questions';
 import { NativeForm, text } from './native-form';
@@ -54,17 +55,18 @@ export function NativePostCard({
   post,
   refresh,
   depth = 0,
+  allowRepost = true,
 }: {
   post: Post;
   refresh: () => void;
   depth?: number;
+  allowRepost?: boolean;
 }) {
   const { navigate, user } = useApp(),
     c = useTheme(),
     m = useMessages(),
     { busy, run } = useAction();
-  const [more, setMore] = useState(false),
-    [report, setReport] = useState(false),
+  const [more, setMore] = useState<'menu' | 'report' | null>(null),
     [share, setShare] = useState(false),
     [comments, setComments] = useState(false);
   const [media, setMedia] = useState<number | null>(null);
@@ -114,7 +116,7 @@ export function NativePostCard({
           </View>
         </Pressable>
         {action('Gönderi seçenekleri', <IconMore size={22} color={c.muted} />, () =>
-          setMore(!more),
+          setMore('menu'),
         )}
       </View>
       {post.boosted ? <Txt muted>{m.feed.boostedBadge}</Txt> : null}
@@ -232,49 +234,65 @@ export function NativePostCard({
             () => setComments(!comments),
             post.commentCount,
           )}
-          {action('Paylaş', <IconRepost size={22} color={c.muted} />, () => setShare(!share))}
+          {allowRepost
+            ? action('Paylaş', <IconRepost size={22} color={c.muted} />, () => setShare(!share))
+            : null}
           <Bookmark entityType="post" id={post.publicId} />
         </View>
       ) : null}
-      {more ? (
-        <View style={{ gap: 6 }}>
-          <Button
-            secondary
-            title="Gönderiyi aç"
-            onPress={() => navigate({ name: 'post', id: post.publicId })}
-          />
-          <Button
-            secondary
-            title="Dışarıda paylaş"
-            onPress={() => void Share.share({ message: `${API_ORIGIN}/gonderi/${post.publicId}` })}
-          />
-          {member && post.author.userId !== user.id ? (
-            <Button secondary title="Şikâyet et" onPress={() => setReport(!report)} />
-          ) : null}
-          {post.viewerCanDelete ? (
+      <ActionSheet
+        visible={more !== null}
+        title={more === 'report' ? m.feed.report : 'Gönderi seçenekleri'}
+        onClose={() => setMore(null)}
+      >
+        {more === 'report' ? (
+          <ReportForm targetType="post" targetPublicId={post.publicId} />
+        ) : (
+          <>
             <Button
               secondary
-              title="Gönderiyi sil"
-              disabled={busy}
-              onPress={() =>
-                Alert.alert('Gönderiyi sil', 'Bu gönderiyi silmek istediğinden emin misin?', [
-                  { text: 'Vazgeç', style: 'cancel' },
-                  {
-                    text: 'Sil',
-                    style: 'destructive',
-                    onPress: () =>
-                      void run(async () => {
-                        await api(`/api/v1/posts/${post.publicId}`, { method: 'DELETE' });
-                        refresh();
-                      }),
-                  },
-                ])
-              }
+              title="Gönderiyi aç"
+              onPress={() => {
+                setMore(null);
+                navigate({ name: 'post', id: post.publicId });
+              }}
             />
-          ) : null}
-        </View>
-      ) : null}
-      {report ? <ReportForm targetType="post" targetPublicId={post.publicId} /> : null}
+            <Button
+              secondary
+              title="Dışarıda paylaş"
+              onPress={() => {
+                setMore(null);
+                void Share.share({ message: `${API_ORIGIN}/gonderi/${post.publicId}` });
+              }}
+            />
+            {member && !post.viewerCanDelete ? (
+              <Button secondary title={m.feed.report} onPress={() => setMore('report')} />
+            ) : null}
+            {post.viewerCanDelete && !post.news ? (
+              <Button
+                secondary
+                title="Gönderiyi sil"
+                disabled={busy}
+                onPress={() =>
+                  Alert.alert('Gönderiyi sil', 'Bu gönderiyi silmek istediğinden emin misin?', [
+                    { text: 'Vazgeç', style: 'cancel' },
+                    {
+                      text: 'Sil',
+                      style: 'destructive',
+                      onPress: () =>
+                        void run(async () => {
+                          await api(`/api/v1/posts/${post.publicId}`, { method: 'DELETE' });
+                          setMore(null);
+                          refresh();
+                        }),
+                    },
+                  ])
+                }
+              />
+            ) : null}
+          </>
+        )}
+      </ActionSheet>
       {share ? (
         <>
           <Button
@@ -293,8 +311,14 @@ export function NativePostCard({
         </>
       ) : null}
       {comments ? <NativeComments id={post.publicId} onChanged={refresh} /> : null}
-      <Modal visible={media !== null} animationType="fade" onRequestClose={() => setMedia(null)}>
-        <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
+      <Modal
+        visible={media !== null}
+        statusBarTranslucent
+        navigationBarTranslucent
+        animationType="fade"
+        onRequestClose={() => setMedia(null)}
+      >
+        <SafeFrame style={{ backgroundColor: c.bg }}>
           {media !== null ? (
             <>
               <Button secondary title="Kapat" onPress={() => setMedia(null)} />
@@ -328,7 +352,7 @@ export function NativePostCard({
               </View>
             </>
           ) : null}
-        </SafeAreaView>
+        </SafeFrame>
       </Modal>
     </Card>
   );

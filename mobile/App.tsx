@@ -14,7 +14,12 @@ import {
   Switch,
   View,
 } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SafeAreaProvider,
+  SafeAreaView,
+  initialWindowMetrics,
+} from 'react-native-safe-area-context';
+import { SafeFrame } from './src/safe-frame';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
 import {
@@ -550,9 +555,8 @@ function Screen({ route }: { route: Route }) {
       return (
         <NativeGroupPage
           slug={route.slug}
-          renderPost={(post, refresh) => <PostCard post={post} refresh={refresh} />}
-          composer={(group, refresh) => (
-            <NativePostComposer embedded groupSlug={group.slug} onSaved={refresh} />
+          renderPost={(post, refresh) => (
+            <PostCard post={post} refresh={refresh} allowRepost={false} />
           )}
         />
       );
@@ -691,7 +695,7 @@ function AppShell() {
   };
   const route = routes[routes.length - 1]!;
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg }}>
+    <SafeFrame style={{ backgroundColor: theme.bg }}>
       <MediaSessionProvider key={user?.id ?? 'anonymous'}>
         <StatusBar style={appearance.dark ? 'light' : 'dark'} />
         <KeyboardAvoidingView
@@ -763,48 +767,54 @@ function AppShell() {
               )}
               <Modal
                 visible={composeOpen}
+                statusBarTranslucent
+                navigationBarTranslucent
                 transparent
                 animationType="slide"
                 onRequestClose={() => {
                   if (!composeBusy) setComposeOpen(false);
                 }}
               >
-                <KeyboardAvoidingView
-                  style={{ flex: 1 }}
-                  behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-                >
-                  <View
-                    style={{
-                      flex: 1,
-                      backgroundColor: 'rgba(0,0,0,.5)',
-                      justifyContent: 'flex-end',
-                    }}
-                  >
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Paylaşım penceresini kapat"
-                      disabled={composeBusy}
-                      onPress={() => setComposeOpen(false)}
+                <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+                  <SafeFrame style={{ backgroundColor: 'rgba(0,0,0,.5)' }}>
+                    <KeyboardAvoidingView
                       style={{ flex: 1 }}
-                    />
-                    {composeOpen ? (
-                      <NativeShareSheet
-                        busy={composeBusy}
-                        onClose={() => setComposeOpen(false)}
-                        onSaved={() => {
-                          setComposeOpen(false);
-                          setRevision((value) => value + 1);
+                      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                    >
+                      <View
+                        style={{
+                          flex: 1,
+                          backgroundColor: 'transparent',
+                          justifyContent: 'flex-end',
                         }}
-                      />
-                    ) : null}
-                  </View>
-                </KeyboardAvoidingView>
+                      >
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Paylaşım penceresini kapat"
+                          disabled={composeBusy}
+                          onPress={() => setComposeOpen(false)}
+                          style={{ flex: 1 }}
+                        />
+                        {composeOpen ? (
+                          <NativeShareSheet
+                            busy={composeBusy}
+                            onClose={() => setComposeOpen(false)}
+                            onSaved={() => {
+                              setComposeOpen(false);
+                              setRevision((value) => value + 1);
+                            }}
+                          />
+                        ) : null}
+                      </View>
+                    </KeyboardAvoidingView>
+                  </SafeFrame>
+                </SafeAreaProvider>
               </Modal>
             </AppContext.Provider>
           )}
         </KeyboardAvoidingView>
       </MediaSessionProvider>
-    </SafeAreaView>
+    </SafeFrame>
   );
 }
 
@@ -814,14 +824,14 @@ export default function App() {
   });
   if (!fontsLoaded && !fontError)
     return (
-      <SafeAreaProvider>
+      <SafeAreaProvider initialMetrics={initialWindowMetrics}>
         <SafeAreaView style={{ flex: 1, justifyContent: 'center' }}>
           <ActivityIndicator accessibilityLabel="Yükleniyor" color="#50B5FF" />
         </SafeAreaView>
       </SafeAreaProvider>
     );
   return (
-    <SafeAreaProvider>
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <LocaleProvider>
         <ThemeProvider>
           <AppShell />

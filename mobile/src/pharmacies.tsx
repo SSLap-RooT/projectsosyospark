@@ -202,18 +202,7 @@ export function PharmaciesPage({ user }: { user: SessionUser }) {
         </Card>
       ))}
       <Button secondary title="Yenile" onPress={() => setRetry((v) => v + 1)} />
-      <Button
-        secondary
-        title="Veri · Eczane Adresi"
-        onPress={() => void Linking.openURL('https://eczaneadresi.com')}
-      />
-      <Button
-        secondary
-        title="Resmî nöbet listesi"
-        onPress={() =>
-          void Linking.openURL('https://www.turkiye.gov.tr/saglik-titck-nobetci-eczane-sorgulama')
-        }
-      />
+      <Txt muted>Veri · Eczane Adresi</Txt>
       {listing?.fetchedAt ? (
         <Txt muted>
           Kaynaktan alınma zamanı:{' '}

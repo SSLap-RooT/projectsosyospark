@@ -1,7 +1,12 @@
 import React from 'react';
 import { Animated } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { PassportBook, attendancePages, latestBadges } from '../../src/passport-book';
+import {
+  PassportBook,
+  PassportTexture,
+  attendancePages,
+  latestBadges,
+} from '../../src/passport-book';
 import { PassportSharePanel } from '../../src/passport-page';
 import { ThemeProvider } from '../../src/ui';
 import { api } from '../../src/runtime';
@@ -111,4 +116,42 @@ test('anonymous sharing needs confirmation and generates the existing public web
   await fireEvent.press(screen.getByRole('button', { name: 'Paylaşımı Kapat' }));
   expect(jest.mocked(api).mock.calls[1][1]).toEqual({ method: 'PATCH', body: { enabled: false } });
   expect(screen.queryByRole('button', { name: 'Linki Kopyala' })).toBeNull();
+});
+
+test('the same cover stays mounted through opening and closing animations', async () => {
+  const completions: ((event: { finished: boolean }) => void)[] = [];
+  jest.mocked(Animated.timing).mockImplementation(() => ({
+    start: (done) => {
+      if (done) completions.push(done);
+    },
+    stop: jest.fn(),
+    reset: jest.fn(),
+  }));
+  await render(<PassportBook profile={profile} badges={[]} attendance={[]} />);
+  const cover = screen.getByTestId('passport-cover-motion');
+  await fireEvent.press(screen.getByRole('button', { name: 'SosyoSpark pasaportunu aç' }));
+  expect(screen.getByTestId('passport-cover-motion', { includeHiddenElements: true })).toBe(cover);
+  expect(Animated.timing).toHaveBeenLastCalledWith(
+    expect.anything(),
+    expect.objectContaining({ toValue: 1, duration: 850, useNativeDriver: true }),
+  );
+  await act(async () => completions.shift()!({ finished: true }));
+  expect(screen.getByTestId('passport-cover-motion', { includeHiddenElements: true })).toBe(cover);
+  expect(cover).toHaveStyle({ opacity: 0 });
+  await fireEvent.press(screen.getByRole('button', { name: 'Pasaportu kapat' }));
+  expect(cover).toHaveStyle({ opacity: 1 });
+  expect(Animated.timing).toHaveBeenLastCalledWith(
+    expect.anything(),
+    expect.objectContaining({ toValue: 0, duration: 850, useNativeDriver: true }),
+  );
+  await act(async () => completions.shift()!({ finished: true }));
+  expect(screen.getByRole('button', { name: 'SosyoSpark pasaportunu aç' })).toBeOnTheScreen();
+});
+
+test('paper texture explicitly fills the entire page instead of using bitmap intrinsic bounds', async () => {
+  await render(<PassportTexture security />);
+  const texture = screen.getByTestId('passport-texture', { includeHiddenElements: true });
+  expect(texture).toHaveStyle({ width: '100%', height: '100%', position: 'absolute' });
+  expect(texture.props.bbWidth).toBe('100%');
+  expect(texture.props.bbHeight).toBe('100%');
 });

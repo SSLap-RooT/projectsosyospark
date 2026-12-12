@@ -132,7 +132,7 @@ export function NativeShell({
     </Pressable>
   );
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, minHeight: 0 }}>
       <View style={[s.topbar, { backgroundColor: c.card, borderColor: c.border }]}>
         {canGoBack
           ? iconButton('Geri', <IconArrowLeft size={22} color={c.text} />, onBack)
@@ -191,7 +191,7 @@ export function NativeShell({
           () => onNavigate('profile'),
         )}
       </View>
-      <View style={{ flex: 1 }}>{children}</View>
+      <View style={{ flex: 1, minHeight: 0 }}>{children}</View>
       <View
         accessibilityRole="tablist"
         style={[s.tabbar, { backgroundColor: c.card, borderColor: c.border }]}
@@ -240,7 +240,7 @@ const s = StyleSheet.create({
   },
   iconButton: { width: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   brand: { minWidth: 36, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  tabbar: { flexDirection: 'row', minHeight: 56, borderTopWidth: 1 },
+  tabbar: { flexDirection: 'row', flexShrink: 0, minHeight: 56, borderTopWidth: 1 },
   tab: {
     flex: 1,
     minHeight: 56,
