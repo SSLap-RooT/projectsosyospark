@@ -31,7 +31,7 @@ describe('Açık paylaşım izni ve fallback', () => {
     render(<PassportShare initial={{ enabled: true, shareId }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Linki Kopyala' }));
     expect(await screen.findByLabelText('Paylaşım bağlantısı')).toHaveValue(
-      `${window.location.origin}/passport/share/${shareId}`,
+      `${window.location.origin}/passport/share/${shareId}?preview=logo-v1`,
     );
   });
   it('native share başarısızsa clipboard fallback çalışır', async () => {
@@ -44,7 +44,9 @@ describe('Açık paylaşım izni ve fallback', () => {
     render(<PassportShare initial={{ enabled: true, shareId }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Diğer uygulamalarla paylaş' }));
     await waitFor(() =>
-      expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/passport/share/${shareId}`),
+      expect(writeText).toHaveBeenCalledWith(
+        `${window.location.origin}/passport/share/${shareId}?preview=logo-v1`,
+      ),
     );
   });
   it('WhatsApp ve X bağlantıları URL encode edilir', () => {

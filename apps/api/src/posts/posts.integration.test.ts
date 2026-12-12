@@ -1474,4 +1474,47 @@ describe('API posts integration technical acceptance', () => {
     `;
     return rows[0]?.count as number;
   }
+  it('lists visible post likes for other viewers, paginates and hides blocked identities', async () => {
+    const owner = await signedInAt(antalyaProvinceId, muratpasaDistrictId);
+    const first = await signedInAt(antalyaProvinceId, muratpasaDistrictId, 'First', false);
+    const second = await signedInAt(antalyaProvinceId, muratpasaDistrictId, 'Second', false);
+    const outside = await signedInAt(izmirProvinceId, konakDistrictId, 'Outside', false);
+    const post = await createTextPost(owner, 'Likes directory');
+    for (const user of [first, second])
+      await user.agent
+        .post(`/api/v1/posts/${post.publicId}/like`)
+        .set('Origin', ORIGIN)
+        .expect(200);
+    const page = await owner.agent.get(`/api/v1/posts/${post.publicId}/likes?limit=1`).expect(200);
+    expect(page.headers['cache-control']).toContain('no-store');
+    expect(page.body.users).toHaveLength(1);
+    expect(Object.keys(page.body.users[0]).sort()).toEqual([
+      'avatarUrl',
+      'displayName',
+      'username',
+    ]);
+    const next = await owner.agent
+      .get(
+        `/api/v1/posts/${post.publicId}/likes?limit=1&cursor=${encodeURIComponent(page.body.nextCursor)}`,
+      )
+      .expect(200);
+    expect(next.body.users).toHaveLength(1);
+    expect(next.body.users[0].username).not.toBe(page.body.users[0].username);
+    expect(next.body.nextCursor).toBeNull();
+    await first.agent.get(`/api/v1/posts/${post.publicId}/likes`).expect(200);
+    await outside.agent.get(`/api/v1/posts/${post.publicId}/likes`).expect(404);
+    await request(created.app.getHttpServer())
+      .get(`/api/v1/posts/${post.publicId}/likes`)
+      .expect(401);
+    const target = (await second.agent.get('/api/v1/auth/session')).body.user.profile
+      .username as string;
+    await owner.agent.post(`/api/v1/users/${target}/block`).set('Origin', ORIGIN).expect(200);
+    const filtered = await owner.agent.get(`/api/v1/posts/${post.publicId}/likes`).expect(200);
+    expect(filtered.body.users.some((user: { username: string }) => user.username === target)).toBe(
+      false,
+    );
+    await owner.agent.get(`/api/v1/posts/${post.publicId}/likes?limit=51`).expect(400);
+    await owner.agent.delete(`/api/v1/posts/${post.publicId}`).set('Origin', ORIGIN).expect(200);
+    await owner.agent.get(`/api/v1/posts/${post.publicId}/likes`).expect(404);
+  });
 });

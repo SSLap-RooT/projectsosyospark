@@ -20,7 +20,7 @@ export function PassportShare({ initial }: { initial: PassportShareState }) {
   const [manual, setManual] = useState(false);
   const url =
     state.enabled && state.shareId && typeof window !== 'undefined'
-      ? `${window.location.origin}/passport/share/${state.shareId}`
+      ? `${window.location.origin}/passport/share/${state.shareId}?preview=logo-v1`
       : '';
   const links = shareLinks(url);
   async function save(enabled: boolean) {

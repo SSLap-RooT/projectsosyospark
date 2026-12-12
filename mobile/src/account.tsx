@@ -34,7 +34,10 @@ export function ProfileSettings({
     [username, setUsername] = useState(user.profile.username),
     [bio, setBio] = useState(user.profile.bio ?? ''),
     [hideLastName, setHideLast] = useState(user.profile.hideLastName),
-    [saved, setSaved] = useState(false);
+    [saved, setSaved] = useState(false),
+    [friendListVisibility, setFriendListVisibility] = useState(
+      user.profile.friendListVisibility ?? 'public',
+    );
   const { busy, run } = useAction();
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
@@ -112,6 +115,17 @@ export function ProfileSettings({
         <CheckboxField value={hideLastName} onChange={setHideLast}>
           {webCopy.tr.auth.hideLastNameLabel}
         </CheckboxField>
+        <SelectField
+          label="Arkadaş listesi görünürlüğü"
+          value={friendListVisibility}
+          onChange={(value) => setFriendListVisibility(value as 'public' | 'friends' | 'private')}
+          disabled={busy}
+          options={[
+            { id: 'public', name: 'Herkes' },
+            { id: 'friends', name: 'Arkadaşlarım' },
+            { id: 'private', name: 'Yalnız ben' },
+          ]}
+        />
         <Button
           disabled={busy}
           title={busy ? 'Kaydediliyor…' : 'Değişiklikleri kaydet'}
@@ -120,10 +134,11 @@ export function ProfileSettings({
               setSaved(false);
               const parsed = updateProfileRequestSchema.safeParse({
                 firstName,
-                lastName,
+                ...(lastName.trim() ? { lastName: lastName.trim() } : {}),
                 username,
                 bio: bio.trim() || null,
                 hideLastName,
+                friendListVisibility,
               });
               if (!parsed.success) throw new ApiError('VALIDATION_FAILED', 400);
               const result = await api<{ user: unknown }>('/api/v1/profile/me', {

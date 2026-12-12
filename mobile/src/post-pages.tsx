@@ -25,6 +25,8 @@ import {
   postBusinessTagOptionsResponseSchema,
   postCommentsResponseSchema,
   createPostCommentRequestSchema,
+  createPostCommentResponseSchema,
+  postLikesResponseSchema,
   updatePostCommentRequestSchema,
   adPlacementResponseSchema,
   type Post,
@@ -43,6 +45,7 @@ import { chooseMedia, uploadMedia, NativeVideo } from './media';
 import { CheckboxField, SelectField } from './forms';
 import { ReportForm } from './safety-pages';
 import { ActionSheet } from './action-sheet';
+import { useLiveUpdate } from './live-updates';
 import { StoryStrip } from './stories';
 import { NativeWeeklyStrip } from './weekly-questions';
 import { NativeForm, text } from './native-form';
@@ -52,23 +55,66 @@ import * as saved from './reference-api/saved';
 import { IconHeart, IconComment, IconRepost, IconBookmark, IconMore, IconClose } from './icons';
 
 export function NativePostCard({
-  post,
+  post: incomingPost,
   refresh,
   depth = 0,
   allowRepost = true,
+  initialComments = false,
 }: {
   post: Post;
   refresh: () => void;
   depth?: number;
   allowRepost?: boolean;
+  initialComments?: boolean;
 }) {
   const { navigate, user } = useApp(),
     c = useTheme(),
     m = useMessages(),
     { busy, run } = useAction();
+  const [post, setPost] = useState(incomingPost),
+    [unavailable, setUnavailable] = useState(false);
+  const postVersion = useRef(0);
+  const acceptPost = (next: Post) => {
+    postVersion.current++;
+    setPost(next);
+  };
+  useEffect(() => {
+    if (!busy) {
+      acceptPost(incomingPost);
+      setUnavailable(false);
+    }
+  }, [incomingPost]);
+  const reloadPost = async () => {
+    if (busy) return;
+    const version = postVersion.current;
+    try {
+      const data = await api(
+        `/api/v1/posts/${incomingPost.publicId}`,
+        {},
+        getPostResponseSchema.parse,
+      );
+      if (version === postVersion.current) acceptPost(data.post);
+    } catch (error) {
+      if (
+        version === postVersion.current &&
+        error &&
+        typeof error === 'object' &&
+        'status' in error &&
+        [403, 404, 410].includes(Number(error.status))
+      )
+        setUnavailable(true);
+    }
+  };
+  useLiveUpdate(
+    (event) =>
+      event.postPublicId === incomingPost.publicId &&
+      ['post.updated', 'post.counts_invalidated'].includes(event.type),
+    () => void reloadPost(),
+  );
+  const [likers, setLikers] = useState(false);
   const [more, setMore] = useState<'menu' | 'report' | null>(null),
     [share, setShare] = useState(false),
-    [comments, setComments] = useState(false);
+    [comments, setComments] = useState(initialComments);
   const [media, setMedia] = useState<number | null>(null);
   const profile = post.organization
     ? { name: 'organization' as const, slug: post.organization.slug }
@@ -94,6 +140,7 @@ export function NativePostCard({
       {count !== undefined ? <Txt muted>{count}</Txt> : null}
     </Pressable>
   );
+  if (unavailable) return null;
   return (
     <Card>
       <View style={[styles.row, { flexWrap: 'nowrap' }]}>
@@ -195,11 +242,15 @@ export function NativePostCard({
               }
               onPress={() =>
                 void run(async () => {
-                  await api(`/api/v1/posts/${post.publicId}/poll-vote`, {
-                    method: 'POST',
-                    body: { optionPublicId: option.publicId },
-                  });
-                  refresh();
+                  const data = await api(
+                    `/api/v1/posts/${post.publicId}/poll-vote`,
+                    {
+                      method: 'POST',
+                      body: { optionPublicId: option.publicId },
+                    },
+                    getPostResponseSchema.parse,
+                  );
+                  acceptPost(data.post);
                 })
               }
             />
@@ -221,13 +272,34 @@ export function NativePostCard({
             <IconHeart size={22} color={post.likedByViewer ? '#D73558' : c.muted} />,
             () =>
               void run(async () => {
-                await api(`/api/v1/posts/${post.publicId}/like`, {
-                  method: post.likedByViewer ? 'DELETE' : 'POST',
+                const previous = post;
+                acceptPost({
+                  ...post,
+                  likedByViewer: !post.likedByViewer,
+                  likeCount: Math.max(0, post.likeCount + (post.likedByViewer ? -1 : 1)),
                 });
-                refresh();
+                try {
+                  const data = await api(
+                    `/api/v1/posts/${post.publicId}/like`,
+                    { method: previous.likedByViewer ? 'DELETE' : 'POST' },
+                    getPostResponseSchema.parse,
+                  );
+                  acceptPost(data.post);
+                } catch (error) {
+                  acceptPost(previous);
+                  throw error;
+                }
               }),
-            post.likeCount,
           )}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Beğenenler · ${post.likeCount}`}
+            disabled={busy}
+            onPress={() => setLikers(true)}
+            style={{ minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' }}
+          >
+            <Txt muted>{post.likeCount}</Txt>
+          </Pressable>
           {action(
             'Yorumlar',
             <IconComment size={22} color={c.muted} />,
@@ -283,7 +355,7 @@ export function NativePostCard({
                         void run(async () => {
                           await api(`/api/v1/posts/${post.publicId}`, { method: 'DELETE' });
                           setMore(null);
-                          refresh();
+                          setUnavailable(true);
                         }),
                     },
                   ])
@@ -310,7 +382,47 @@ export function NativePostCard({
           />
         </>
       ) : null}
-      {comments ? <NativeComments id={post.publicId} onChanged={refresh} /> : null}
+      <ActionSheet visible={likers} title="Beğenenler" onClose={() => setLikers(false)}>
+        {likers ? (
+          <Pages
+            embedded
+            identity={`post-likes/${post.publicId}`}
+            load={async (cursor) => {
+              const data = await api(
+                `/api/v1/posts/${post.publicId}/likes?limit=30${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+                {},
+                postLikesResponseSchema.parse,
+              );
+              return { items: data.users, nextCursor: data.nextCursor };
+            }}
+            itemKey={(person) => person.username}
+            empty="Henüz beğenen yok."
+            render={(person) => (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={person.displayName}
+                onPress={() => {
+                  setLikers(false);
+                  navigate({ name: 'profile', username: person.username });
+                }}
+                style={[styles.row, { minHeight: 56 }]}
+              >
+                <Avatar uri={person.avatarUrl} name={person.displayName} />
+                <Txt>{person.displayName}</Txt>
+              </Pressable>
+            )}
+          />
+        ) : null}
+      </ActionSheet>
+      {comments ? (
+        <NativeComments
+          id={post.publicId}
+          onChanged={(next) => {
+            if (next) acceptPost(next);
+            else void reloadPost();
+          }}
+        />
+      ) : null}
       <Modal
         visible={media !== null}
         statusBarTranslucent
@@ -412,31 +524,49 @@ function PostText({ post }: { post: Post }) {
 export function Bookmark({ entityType, id }: { entityType: saved.SavedEntityType; id: string }) {
   const c = useTheme(),
     { busy, run } = useAction();
+  const [selected, setSelected] = useState(false),
+    [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setLoaded(false);
+    void saved
+      .fetchSavedStatus(entityType, id)
+      .then((data) => {
+        if (active) {
+          setSelected(data.saved);
+          setLoaded(true);
+        }
+      })
+      .catch(() => {
+        if (active) setLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [entityType, id]);
   return (
-    <Query
-      embedded
-      identity={`bookmark/${entityType}/${id}`}
-      load={() => saved.fetchSavedStatus(entityType, id)}
-    >
-      {(data, refresh) => (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={data.saved ? 'Kaydedilenlerden kaldır' : 'Kaydet'}
-          accessibilityState={{ selected: data.saved, disabled: busy }}
-          disabled={busy}
-          style={{ width: 44, height: 44, justifyContent: 'center', alignItems: 'center' }}
-          onPress={() =>
-            void run(async () => {
-              if (data.saved) await saved.unsaveItem(entityType, id);
-              else await saved.saveItem(entityType, id);
-              refresh();
-            })
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={selected ? 'Kaydedilenlerden kaldır' : 'Kaydet'}
+      accessibilityState={{ selected, disabled: busy || !loaded }}
+      disabled={busy || !loaded}
+      style={{ width: 44, height: 44, justifyContent: 'center', alignItems: 'center' }}
+      onPress={() =>
+        void run(async () => {
+          const previous = selected;
+          setSelected(!previous);
+          try {
+            if (previous) await saved.unsaveItem(entityType, id);
+            else await saved.saveItem(entityType, id);
+          } catch (error) {
+            setSelected(previous);
+            throw error;
           }
-        >
-          <IconBookmark size={22} color={data.saved ? c.accent : c.muted} />
-        </Pressable>
-      )}
-    </Query>
+        })
+      }
+    >
+      <IconBookmark size={22} color={selected ? c.accent : c.muted} />
+    </Pressable>
   );
 }
 
@@ -448,26 +578,38 @@ export function NativePostPage({ id }: { id: string }) {
     >
       {({ post }, refresh) => (
         <>
-          <NativePostCard post={post} refresh={refresh} />
-          <NativeComments id={id} onChanged={refresh} />
+          <NativePostCard post={post} refresh={refresh} initialComments />
         </>
       )}
     </Query>
   );
 }
-export function NativeComments({ id, onChanged }: { id: string; onChanged: () => void }) {
+export function NativeComments({
+  id,
+  onChanged,
+}: {
+  id: string;
+  onChanged: (post?: Post) => void;
+}) {
   const [revision, setRevision] = useState(0),
+    [added, setAdded] = useState<PostComment | null>(null),
     key = useRef(Crypto.randomUUID());
   const { user } = useApp();
-  const refresh = () => {
+  useLiveUpdate(
+    (event) => event.postPublicId === id && event.type === 'post.counts_invalidated',
+    () => setRevision((value) => value + 1),
+  );
+  const refresh = (next?: Post) => {
     setRevision((n) => n + 1);
-    onChanged();
+    onChanged(next);
   };
   return (
     <>
       <Pages
         embedded
-        identity={`post-comments/${id}/${revision}`}
+        identity={`post-comments/${id}`}
+        reloadKey={revision}
+        prependItem={added}
         load={async (cursor) => {
           const data = await api(
             `/api/v1/posts/${id}/comments?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
@@ -488,15 +630,20 @@ export function NativeComments({ id, onChanged }: { id: string; onChanged: () =>
           submitLabel="Gönder"
           fields={[{ name: 'body', label: 'Yorumun', kind: 'textarea', maxLength: 1000 }]}
           onSubmit={async (v) => {
-            await api(`/api/v1/posts/${id}/comments`, {
-              method: 'POST',
-              body: createPostCommentRequestSchema.parse({
-                body: text(v, 'body'),
-                clientMutationId: key.current,
-              }),
-            });
+            const data = await api(
+              `/api/v1/posts/${id}/comments`,
+              {
+                method: 'POST',
+                body: createPostCommentRequestSchema.parse({
+                  body: text(v, 'body'),
+                  clientMutationId: key.current,
+                }),
+              },
+              createPostCommentResponseSchema.parse,
+            );
             key.current = Crypto.randomUUID();
-            refresh();
+            setAdded(data.comment);
+            onChanged(data.post);
           }}
         />
       ) : null}
@@ -997,10 +1144,7 @@ export function NativeFeed() {
         <>
           <StoryStrip viewerUserId={user.id} />
           <NativeWeeklyStrip />
-          <View style={styles.row}>
-            <Button secondary title="Mahallem" onPress={() => navigate({ name: 'neighborhood' })} />
-            <Button title="Bir şey paylaş" onPress={() => navigate({ name: 'compose' })} />
-          </View>
+          <Button secondary title="Mahallem" onPress={() => navigate({ name: 'neighborhood' })} />
         </>
       }
       render={(item, refresh) =>

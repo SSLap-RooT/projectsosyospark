@@ -6,6 +6,7 @@ import {
   dmMessagesResponseSchema,
   groupChatRoomsResponseSchema,
   groupChannelsResponseSchema,
+  createGroupChannelSchema,
   groupChatMessagesResponseSchema,
   sendDmMessageSchema,
   sendGroupChatMessageSchema,
@@ -23,6 +24,8 @@ import * as system from './reference-api/systemMessages';
 import { routeFromWebUrl } from './web-navigation';
 import { dateLocale } from './locale';
 import { LiveThread } from './live-thread';
+import { ActionSheet } from './action-sheet';
+import { NativeForm, text, optionalText } from './native-form';
 
 function MessageTabs({ current }: { current: string }) {
   const { navigate, user } = useApp();
@@ -306,22 +309,91 @@ export function NativeGroupChatPage({ group, channel }: { group: string; channel
     path = `${root}/${encodeURIComponent(channel)}`;
   const [body, setBody] = useState(''),
     [reply, setReply] = useState<GroupChatMessage | null>(null),
-    [report, setReport] = useState<string | null>(null);
+    [report, setReport] = useState<string | null>(null),
+    [panel, setPanel] = useState<'channels' | 'members' | 'create' | null>(null);
+  const { navigate } = useApp();
   const { busy, run } = useAction();
   return (
     <Query
       embedded
       fill
       identity={`group-channel/${group}/${channel}`}
+      pollMs={15000}
       load={() => api(root, {}, groupChannelsResponseSchema.parse)}
     >
-      {(info) => (
+      {(info, refreshInfo) => (
         <>
           <View style={{ padding: 12 }}>
             <Txt large>
               {info.groupName} · {info.channels.find((c) => c.slug === channel)?.name ?? channel}
             </Txt>
           </View>
+          <View style={[styles.row, { paddingHorizontal: 12 }]}>
+            <Button secondary title="Kanallar" onPress={() => setPanel('channels')} />
+            <Button
+              secondary
+              title={`Üyeler · ${info.members.length}`}
+              onPress={() => setPanel('members')}
+            />
+          </View>
+          <ActionSheet
+            visible={panel !== null}
+            title={
+              panel === 'members' ? 'Üyeler' : panel === 'create' ? 'Kanal oluştur' : 'Kanallar'
+            }
+            onClose={() => setPanel(null)}
+          >
+            {panel === 'members' ? (
+              info.members.map((person) => (
+                <Button
+                  key={person.username}
+                  secondary
+                  title={`${person.present ? '● ' : ''}${person.displayName} · @${person.username} · ${{ owner: 'Kurucu', admin: 'Yönetici', moderator: 'Moderatör', member: 'Üye' }[person.role]}`}
+                  onPress={() => {
+                    setPanel(null);
+                    navigate({ name: 'profile', username: person.username });
+                  }}
+                />
+              ))
+            ) : panel === 'create' ? (
+              <NativeForm
+                embedded
+                title="Kanal oluştur"
+                fields={[
+                  { name: 'slug', label: 'Kanal adı', maxLength: 32 },
+                  { name: 'topic', label: 'Konu', maxLength: 240 },
+                ]}
+                onSubmit={async (values) => {
+                  await api(root, {
+                    method: 'POST',
+                    body: createGroupChannelSchema.parse({
+                      slug: text(values, 'slug'),
+                      topic: optionalText(values, 'topic'),
+                    }),
+                  });
+                  refreshInfo();
+                  setPanel('channels');
+                }}
+              />
+            ) : (
+              <>
+                {info.channels.map((item) => (
+                  <Button
+                    key={item.slug}
+                    secondary={item.slug !== channel}
+                    title={`#${item.slug}${item.unreadCount ? ` · ${item.unreadCount}` : ''}${item.status === 'archived' ? ' · Arşiv' : ''}`}
+                    onPress={() => {
+                      setPanel(null);
+                      navigate({ name: 'groupChat', group, channel: item.slug });
+                    }}
+                  />
+                ))}
+                {info.viewerCanCreateChannel ? (
+                  <Button title="Kanal oluştur" onPress={() => setPanel('create')} />
+                ) : null}
+              </>
+            )}
+          </ActionSheet>
           <LiveThread
             path={path}
             parse={groupChatMessagesResponseSchema.parse}

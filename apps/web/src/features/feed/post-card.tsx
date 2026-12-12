@@ -27,6 +27,7 @@ import { BookmarkButton } from '../saved/bookmark-button';
 import { useCompose } from './compose-sheet';
 import { ExternalShareDialog } from './external-share-dialog';
 import { SOCIAL_EMOJIS } from '../../components/emoji-options';
+import { PostLikesDialog } from './post-likes-dialog';
 import { newsCopy } from '../news/news-copy';
 import {
   createPostComment,
@@ -80,6 +81,7 @@ export function PostCard({
   const commentInput = useRef<HTMLTextAreaElement>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [likesOpen, setLikesOpen] = useState(false);
   const [reportTarget, setReportTarget] = useState<{
     type: 'post' | 'comment';
     publicId: string;
@@ -421,7 +423,16 @@ export function PostCard({
             onClick={() => void toggleLike()}
           >
             <IconHeart />
-            <span>{current.likeCount}</span>
+          </button>
+          <button
+            type="button"
+            className="post__act"
+            aria-label={
+              locale === 'tr' ? `Beğenenler · ${current.likeCount}` : `Likes · ${current.likeCount}`
+            }
+            onClick={() => setLikesOpen(true)}
+          >
+            {current.likeCount}
           </button>
           <button
             type="button"
@@ -646,6 +657,14 @@ export function PostCard({
           onOpenChange={setShareOpen}
           locale={locale}
           path={publicNewsHref ?? postPath(locale, current.publicId)}
+        />
+      ) : null}
+      {likesOpen ? (
+        <PostLikesDialog
+          key={current.publicId}
+          id={current.publicId}
+          locale={locale}
+          onClose={() => setLikesOpen(false)}
         />
       ) : null}
       <ConfirmDialog

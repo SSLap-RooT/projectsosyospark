@@ -31,7 +31,22 @@ import {
   type Database,
   type DatabaseClient,
 } from '@sosyospark/database';
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  gt,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  ne,
+  or,
+  sql,
+} from 'drizzle-orm';
 import {
   EVENT_FEED_QUOTA_LIMIT,
   EVENT_POST_QUOTA_LIMIT,
@@ -1035,6 +1050,36 @@ export class PostsRepository {
       .orderBy(desc(posts.publishedAt), desc(posts.publicId))
       .limit(params.limit);
     return rows as PostRow[];
+  }
+
+  async listPostLikes(scope: ViewerScope, publicId: string, limit: number, cursor?: string) {
+    return this.database.db
+      .select({
+        userId: users.id,
+        username: userProfiles.username,
+        cursor: userProfiles.normalizedUsername,
+        firstName: userProfiles.firstName,
+        lastName: userProfiles.lastName,
+        hideLastName: userProfiles.hideLastName,
+        avatarKey: userProfiles.avatarKey,
+      })
+      .from(postLikes)
+      .innerJoin(posts, eq(posts.id, postLikes.postId))
+      .innerJoin(users, eq(users.id, postLikes.userId))
+      .innerJoin(userProfiles, eq(userProfiles.userId, users.id))
+      .where(
+        and(
+          eq(posts.publicId, publicId),
+          this.visibleWhere(scope, 'read'),
+          eq(users.status, 'active'),
+          cursor ? gt(userProfiles.normalizedUsername, cursor) : undefined,
+          sql`NOT EXISTS (SELECT 1 FROM ${userBlocks}
+          WHERE (${userBlocks.blockerUserId} = ${scope.userId} AND ${userBlocks.blockedUserId} = ${users.id})
+             OR (${userBlocks.blockerUserId} = ${users.id} AND ${userBlocks.blockedUserId} = ${scope.userId}))`,
+        ),
+      )
+      .orderBy(asc(userProfiles.normalizedUsername))
+      .limit(limit);
   }
 
   async likeVisiblePost(scope: ViewerScope, publicId: string, now: Date): Promise<boolean> {

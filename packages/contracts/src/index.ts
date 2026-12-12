@@ -177,6 +177,8 @@ export {
   postFriendTagSchema,
   postTagSearchQuerySchema,
   postCommentsQuerySchema,
+  postLikesQuerySchema,
+  postLikesResponseSchema,
   postCommentsResponseSchema,
   postBodySchema,
   postEventSchema,

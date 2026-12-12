@@ -109,7 +109,8 @@ test('paginated list refresh keeps inline drafts and appends older pages without
   await waitFor(() => expect(screen.getByLabelText('Yorum two')).toBeOnTheScreen());
   expect(screen.getAllByText('one')).toHaveLength(1);
   await view.rerender(provider(child, 1));
-  await waitFor(() => expect(load).toHaveBeenCalledTimes(3));
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(4));
+  expect(screen.getByLabelText('Yorum two')).toBeOnTheScreen();
   expect(screen.getByDisplayValue('Draft')).toBeOnTheScreen();
 });
 test('a successful reply clears only the submitted form when requested', async () => {

@@ -513,4 +513,36 @@ describe('API social integration', () => {
     expect(friends.headers['cache-control']).toContain('no-store');
     expect(block.headers['cache-control']).toContain('no-store');
   });
+  it('changes friend-list privacy through account settings and enforces it on direct API reads', async () => {
+    const owner = await registerAt('prefs_owner');
+    const viewer = await registerAt('prefs_viewer');
+    await befriend(owner, viewer);
+    const path = `/api/v1/users/${owner.body.username}/friends`;
+    await viewer.agent.get(path).expect(200);
+    const updated = await owner.agent
+      .patch('/api/v1/profile/me')
+      .set('Origin', ORIGIN)
+      .send({ friendListVisibility: 'private' })
+      .expect(200);
+    expect(updated.body.user.profile.friendListVisibility).toBe('private');
+    await viewer.agent.get(path).expect(404);
+    expect(
+      (await viewer.agent.get(`/api/v1/users/${owner.body.username}`)).body.user.friendCount,
+    ).toBeNull();
+    await owner.agent.get(path).expect(200);
+    expect(
+      (await owner.agent.get('/api/v1/auth/session')).body.user.profile.friendListVisibility,
+    ).toBe('private');
+    await owner.agent
+      .patch('/api/v1/profile/me')
+      .set('Origin', ORIGIN)
+      .send({ friendListVisibility: 'friends' })
+      .expect(200);
+    await viewer.agent.get(path).expect(200);
+    await owner.agent
+      .patch('/api/v1/profile/me')
+      .set('Origin', ORIGIN)
+      .send({ friendListVisibility: 'invalid' })
+      .expect(400);
+  });
 });

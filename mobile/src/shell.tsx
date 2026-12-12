@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AppState, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import {
@@ -25,6 +25,7 @@ import { useLocale, useMessages } from './locale';
 import { useApp } from './app-context';
 import { api } from './runtime';
 import { Avatar } from './remote-media';
+import { useLiveUpdate } from './live-updates';
 
 export type ShellDestination =
   | 'feed'
@@ -53,6 +54,11 @@ export function NativeShell({
   const { locale } = useLocale(),
     messages = useMessages(),
     { revision } = useApp();
+  const refreshCounts = useRef<() => Promise<void>>(async () => {});
+  useLiveUpdate(
+    (event) => /^(notification|message|dm|group_chat|unread_count)\./.test(event.type),
+    () => void refreshCounts.current(),
+  );
   const [counts, setCounts] = useState({ notifications: 0, messages: 0 });
   useEffect(() => {
     let active = true,
@@ -71,6 +77,7 @@ export function NativeShell({
         pending = false;
       }
     };
+    refreshCounts.current = refresh;
     void refresh();
     const timer = setInterval(() => void refresh(), 30000);
     return () => {

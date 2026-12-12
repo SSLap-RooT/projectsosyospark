@@ -15,7 +15,7 @@ import { SelectField } from './forms';
 
 export function passportShareUrl(state: PassportShareState): string | null {
   return state.enabled && state.shareId
-    ? `${API_ORIGIN}/passport/share/${encodeURIComponent(state.shareId)}`
+    ? `${API_ORIGIN}/passport/share/${encodeURIComponent(state.shareId)}?preview=logo-v1`
     : null;
 }
 export function PassportPage({ username }: { username?: string }) {

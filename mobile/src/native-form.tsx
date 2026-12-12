@@ -137,7 +137,6 @@ export function NativeForm({
                   label={field.label}
                   value={String(value ?? '')}
                   options={[
-                    { id: '', name: 'Seç' },
                     ...(typeof field.options === 'function'
                       ? field.options(values)
                       : (field.options ?? [])),

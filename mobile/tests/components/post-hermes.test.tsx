@@ -1,11 +1,13 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { Post } from '@sosyospark/contracts';
 import { AppState, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NativePostCard } from '../../src/post-pages';
 import { LiveThread } from '../../src/live-thread';
 import { api } from '../../src/runtime';
+import * as saved from '../../src/reference-api/saved';
+import { publishLiveEvent } from '../../src/live-updates';
 import { AppContext, type AppContextValue } from '../../src/app-context';
 import { ThemeProvider } from '../../src/ui';
 
@@ -23,6 +25,8 @@ jest.mock('../../src/stories', () => ({ StoryStrip: () => null }));
 jest.mock('../../src/safety-pages', () => ({ ReportForm: () => null }));
 jest.mock('../../src/reference-api/saved', () => ({
   fetchSavedStatus: jest.fn(async () => ({ saved: false })),
+  saveItem: jest.fn(async () => {}),
+  unsaveItem: jest.fn(async () => {}),
 }));
 jest.mock('../../src/remote-media', () => ({
   Avatar: () => null,
@@ -72,7 +76,8 @@ const post: Post = {
   showInFeed: true,
   boosted: false,
 };
-const provider = (value: Post) => (
+const navigate = jest.fn();
+const provider = (value: Post, refresh = jest.fn()) => (
   <SafeAreaProvider
     initialMetrics={{
       frame: { x: 0, y: 0, width: 412, height: 915 },
@@ -85,11 +90,11 @@ const provider = (value: Post) => (
           {
             user: { id: 'viewer', accountKind: 'member' },
             revision: 0,
-            navigate: jest.fn(),
+            navigate,
           } as unknown as AppContextValue
         }
       >
-        <NativePostCard post={value} refresh={jest.fn()} />
+        <NativePostCard post={value} refresh={refresh} />
       </AppContext.Provider>
     </ThemeProvider>
   </SafeAreaProvider>
@@ -175,4 +180,114 @@ test('messages mark the newest receipt read without Array.toSorted or mutating t
   } finally {
     if (state) Object.defineProperty(AppState, 'currentState', state);
   }
+});
+
+test('liking updates only the card immediately, keeps comments mounted and never reloads the feed', async () => {
+  const refresh = jest.fn();
+  let done: (value: unknown) => void = () => {};
+  jest.mocked(api).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        done = resolve;
+      }),
+  );
+  await render(provider(post, refresh));
+  await fireEvent.press(screen.getByRole('button', { name: 'Beğen' }));
+  expect(screen.getByRole('button', { name: 'Beğenenler · 1' })).toBeOnTheScreen();
+  expect(refresh).not.toHaveBeenCalled();
+  await act(async () => done({ post: { ...post, likedByViewer: true, likeCount: 1 } }));
+  expect(screen.getByRole('button', { name: 'Beğenmekten vazgeç' })).toBeOnTheScreen();
+  expect(refresh).not.toHaveBeenCalled();
+});
+test('a failed like rolls back its local count', async () => {
+  jest.spyOn(require('react-native').Alert, 'alert').mockImplementation(() => {});
+  jest.mocked(api).mockRejectedValueOnce(new Error('offline'));
+  await render(provider(post));
+  await fireEvent.press(screen.getByRole('button', { name: 'Beğen' }));
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Beğenenler · 0' })).toBeOnTheScreen(),
+  );
+  jest.restoreAllMocks();
+});
+test('saving changes the icon in place without a page reload', async () => {
+  const refresh = jest.fn();
+  await render(provider(post, refresh));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Kaydet' })).toBeEnabled());
+  await fireEvent.press(screen.getByRole('button', { name: 'Kaydet' }));
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Kaydedilenlerden kaldır' })).toBeOnTheScreen(),
+  );
+  expect(saved.saveItem).toHaveBeenCalledWith('post', post.publicId);
+  expect(refresh).not.toHaveBeenCalled();
+});
+
+test('another viewer can open the like directory and select a person', async () => {
+  jest
+    .mocked(api)
+    .mockReset()
+    .mockResolvedValueOnce({
+      users: [{ username: 'deniz', displayName: 'Deniz', avatarUrl: null }],
+      nextCursor: null,
+    });
+  await render(provider({ ...post, likeCount: 1 }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Beğenenler · 1' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Deniz' })).toBeOnTheScreen());
+  await fireEvent.press(screen.getByRole('button', { name: 'Deniz' }));
+  expect(navigate).toHaveBeenLastCalledWith({ name: 'profile', username: 'deniz' });
+});
+
+test('a stale background count response cannot overwrite an optimistic like', async () => {
+  let oldRead: (value: unknown) => void = () => {},
+    likeDone: (value: unknown) => void = () => {};
+  jest
+    .mocked(api)
+    .mockReset()
+    .mockImplementation(
+      (_path, request) =>
+        new Promise((resolve) => {
+          if (request?.method === 'POST') likeDone = resolve;
+          else oldRead = resolve;
+        }),
+    );
+  await render(provider(post));
+  await act(async () => {
+    publishLiveEvent({ type: 'post.counts_invalidated', postPublicId: post.publicId });
+    await new Promise((resolve) => setTimeout(resolve, 180));
+  });
+  expect(api).toHaveBeenCalledTimes(1);
+  await fireEvent.press(screen.getByRole('button', { name: 'Beğen' }));
+  await act(async () => oldRead({ post }));
+  expect(screen.getByRole('button', { name: 'Beğenenler · 1' })).toBeOnTheScreen();
+  await act(async () => likeDone({ post: { ...post, likedByViewer: true, likeCount: 1 } }));
+  expect(screen.getByRole('button', { name: 'Beğenmekten vazgeç' })).toBeOnTheScreen();
+});
+test('a submitted comment and its count appear from the mutation response without reloading the feed', async () => {
+  const refresh = jest.fn();
+  const comment = {
+    publicId: 'comment',
+    author: post.author,
+    body: 'Yeni yorum',
+    createdAt: '2026-12-12T10:00:00Z',
+    updatedAt: '2026-12-12T10:00:00Z',
+    status: 'published',
+    editedAt: null,
+    viewerCanDelete: true,
+    viewerCanEdit: true,
+  };
+  jest
+    .mocked(api)
+    .mockReset()
+    .mockImplementation(async (_path, request) =>
+      request?.method === 'POST'
+        ? { comment, post: { ...post, commentCount: 1 } }
+        : { comments: [], nextCursor: null },
+    );
+  await render(provider(post, refresh));
+  await fireEvent.press(screen.getByRole('button', { name: 'Yorumlar' }));
+  await waitFor(() => expect(screen.getByText('Henüz yorum yok.')).toBeOnTheScreen());
+  await fireEvent.changeText(screen.getByLabelText('Yorumun'), 'Yeni yorum');
+  await fireEvent.press(screen.getByRole('button', { name: 'Gönder' }));
+  await waitFor(() => expect(screen.getByText('Yeni yorum')).toBeOnTheScreen());
+  expect(refresh).not.toHaveBeenCalled();
+  expect(jest.mocked(api).mock.calls.filter(([, request]) => !request?.method)).toHaveLength(1);
 });
