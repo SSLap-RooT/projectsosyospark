@@ -335,7 +335,12 @@ export function NewsArticle({ slug }: { slug: string }) {
           <Txt>{article.summary}</Txt>
           <Txt>{article.body}</Txt>
           {article.media
-            .filter((m) => m.type === 'image')
+            .filter(
+              (m, index, all) =>
+                m.type === 'image' &&
+                m.url !== article.imageUrl &&
+                all.findIndex((other) => other.type === 'image' && other.url === m.url) === index,
+            )
             .map((m) => (
               <Photo key={m.url} url={m.url} />
             ))}

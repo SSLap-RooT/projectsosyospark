@@ -16,9 +16,9 @@ const binaryApi = createApiClient({
   transport: expoFetch as unknown as typeof fetch,
 });
 
-export async function chooseMedia(video = true) {
+export async function chooseMedia(video: boolean | 'video' = true) {
   const result = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: video ? ['images', 'videos'] : ['images'],
+    mediaTypes: video === 'video' ? ['videos'] : video ? ['images', 'videos'] : ['images'],
     allowsMultipleSelection: false,
     quality: 1,
     exif: false,

@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import type { Post } from '@sosyospark/contracts';
 import { AppState, Text } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NativePostCard } from '../../src/post-pages';
 import { LiveThread } from '../../src/live-thread';
 import { api } from '../../src/runtime';
@@ -72,19 +73,26 @@ const post: Post = {
   boosted: false,
 };
 const provider = (value: Post) => (
-  <ThemeProvider>
-    <AppContext.Provider
-      value={
-        {
-          user: { id: 'viewer', accountKind: 'member' },
-          revision: 0,
-          navigate: jest.fn(),
-        } as unknown as AppContextValue
-      }
-    >
-      <NativePostCard post={value} refresh={jest.fn()} />
-    </AppContext.Provider>
-  </ThemeProvider>
+  <SafeAreaProvider
+    initialMetrics={{
+      frame: { x: 0, y: 0, width: 412, height: 915 },
+      insets: { top: 24, bottom: 48, left: 0, right: 0 },
+    }}
+  >
+    <ThemeProvider>
+      <AppContext.Provider
+        value={
+          {
+            user: { id: 'viewer', accountKind: 'member' },
+            revision: 0,
+            navigate: jest.fn(),
+          } as unknown as AppContextValue
+        }
+      >
+        <NativePostCard post={value} refresh={jest.fn()} />
+      </AppContext.Provider>
+    </ThemeProvider>
+  </SafeAreaProvider>
 );
 
 const original = Object.getOwnPropertyDescriptor(Array.prototype, 'toSorted');
