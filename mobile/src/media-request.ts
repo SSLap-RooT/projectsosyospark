@@ -24,7 +24,10 @@ export function mediaRequest(origin: string, value: string, session: StoredSessi
   const url = new URL(value, base);
   if (url.protocol !== 'https:' || url.username || url.password || url.hash)
     throw new Error('Invalid media URL');
-  const privateMedia = url.origin === base.origin && url.pathname.startsWith('/api/v1/');
+  const privateMedia =
+    url.origin === base.origin &&
+    url.pathname.startsWith('/api/v1/') &&
+    !url.pathname.startsWith('/api/v1/public/');
   const headers: Record<string, string> = {};
   if (privateMedia) {
     if (

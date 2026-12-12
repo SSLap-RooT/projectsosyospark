@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "mobileImpact": "native-change",
   "distribution": "store-update",
-  "reason": "Fix the device-reproduced Hermes startup crash when the first feed post calls unavailable Array.toSorted. Use copied-array sorting for post media/full-screen selection and message read markers, and portable indexing for category labels and neighborhood pagination. Match the existing 30-item replies page size. Add a component regression with toSorted removed and a native-source compatibility gate; shared contracts tests resolve the same installed file dependency as Metro. Web UI and server behavior do not change. A new Candidate AAB is required.",
+  "reason": "Allow the existing public API preview image routes to render before login without sending an account cookie. Keep protected API media fail-closed without a valid session, retain exact HTTPS origin and redirect/content/size guards, and test both anonymous and signed-in public preview requests. This is a native-only media repair; web UI and API behavior are unchanged. A new AAB carries this change.",
   "reviewedPaths": [
     "apps/api/src/logging/logger.ts",
     "apps/api/src/mobile/mobile-push.service.ts",
@@ -51,6 +51,7 @@
     "mobile/src/library.tsx",
     "mobile/src/live-thread.tsx",
     "mobile/src/locale.tsx",
+    "mobile/src/media-request.ts",
     "mobile/src/media.tsx",
     "mobile/src/message-pages.tsx",
     "mobile/src/native-fetch.ts",

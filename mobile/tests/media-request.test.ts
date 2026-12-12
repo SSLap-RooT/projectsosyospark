@@ -31,6 +31,22 @@ test('external HTTPS and public static assets never receive the session cookie',
   ])
     assert.deepEqual(mediaRequest(origin, path, session).headers, {});
 });
+test('public API preview images load before login and never receive an account cookie', () => {
+  for (const path of [
+    '/api/v1/public/events/preview/cover',
+    '/api/v1/public/groups/preview/avatar',
+    '/api/v1/public/organizations/preview/media/logo',
+    '/api/v1/public/profiles/preview/avatar',
+    '/api/v1/public/posts/preview/media/photo',
+  ]) {
+    for (const viewer of [null, session]) {
+      const request = mediaRequest(origin, path, viewer);
+      assert.equal(request.url, origin + path);
+      assert.deepEqual(request.headers, {});
+    }
+  }
+  assert.throws(() => mediaRequest(origin, '/api/v1/publicity/photo', null));
+});
 test('invalid sessions and non-HTTPS/file/data/userinfo media URLs are refused', () => {
   for (const path of [
     'file:///private',
