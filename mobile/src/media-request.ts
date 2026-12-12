@@ -27,7 +27,10 @@ export function mediaRequest(origin: string, value: string, session: StoredSessi
   const privateMedia =
     url.origin === base.origin &&
     url.pathname.startsWith('/api/v1/') &&
-    !url.pathname.startsWith('/api/v1/public/');
+    !url.pathname.startsWith('/api/v1/public/') &&
+    !/^\/api\/v1\/passport\/share\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/(?:avatar|badges\/[^/]+\/icon)$/i.test(
+      url.pathname,
+    );
   const headers: Record<string, string> = {};
   if (privateMedia) {
     if (

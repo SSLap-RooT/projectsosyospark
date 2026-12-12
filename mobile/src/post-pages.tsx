@@ -559,6 +559,8 @@ function CommentCard({
 type ComposerProps = {
   embedded?: boolean;
   eventId?: string;
+  interestId?: string;
+  fixedTarget?: boolean;
   groupSlug?: string;
   organizationId?: string;
   repost?: string;
@@ -566,20 +568,22 @@ type ComposerProps = {
 };
 export function NativePostComposer(props: ComposerProps) {
   if (props.groupSlug || props.organizationId)
-    return <PostComposer {...props} eligibility={null} />;
+    return <SelectedPostComposer {...props} eligibility={null} />;
   return (
     <Query
       embedded={props.embedded}
       identity={`composer-eligibility/${props.eventId}/${props.repost}`}
       load={() => api('/api/v1/posts/eligibility', {}, postEligibilityResponseSchema.parse)}
     >
-      {(data) => <PostComposer {...props} eligibility={data} />}
+      {(data) => <SelectedPostComposer {...props} eligibility={data} />}
     </Query>
   );
 }
-function PostComposer({
+export function SelectedPostComposer({
   eligibility,
   eventId,
+  interestId,
+  fixedTarget = false,
   groupSlug,
   organizationId,
   repost,
@@ -589,7 +593,9 @@ function PostComposer({
     { busy, run } = useAction(),
     m = useMessages();
   const [body, setBody] = useState(''),
-    [target, setTarget] = useState(eventId ? `event:${eventId}` : ''),
+    [target, setTarget] = useState(
+      eventId ? `event:${eventId}` : interestId ? `interest:${interestId}` : '',
+    ),
     [scope, setScope] = useState<'district' | 'province'>('district'),
     [friendsOnly, setFriendsOnly] = useState(false),
     [showInFeed, setShowInFeed] = useState(false);
@@ -631,8 +637,14 @@ function PostComposer({
   };
   return (
     <Card>
-      <Txt large>{repost ? m.feed.repostLabel : 'Bir şey paylaş'}</Txt>
-      {!scoped ? (
+      <Txt large>
+        {fixedTarget
+          ? (selectedEvent?.title ?? selectedInterest?.name)
+          : repost
+            ? m.feed.repostLabel
+            : 'Bir şey paylaş'}
+      </Txt>
+      {!scoped && !fixedTarget ? (
         <>
           <SelectField
             label="Paylaşım alanı"
@@ -673,27 +685,33 @@ function PostComposer({
         maxLength={2000}
         editable={!busy}
       />
-      <SelectField
-        label="Kapsam"
-        value={scope}
-        disabled={busy}
-        onChange={(v) => setScope(v as 'district' | 'province')}
-        options={[
-          { id: 'district', name: m.feed.scopeDistrict },
-          { id: 'province', name: m.feed.scopeProvince },
-        ]}
-      />
+      {!fixedTarget ? (
+        <>
+          <SelectField
+            label="Kapsam"
+            value={scope}
+            disabled={busy}
+            onChange={(v) => setScope(v as 'district' | 'province')}
+            options={[
+              { id: 'district', name: m.feed.scopeDistrict },
+              { id: 'province', name: m.feed.scopeProvince },
+            ]}
+          />
+        </>
+      ) : null}
       {!scoped ? (
         <>
-          <CheckboxField value={friendsOnly} onChange={setFriendsOnly} disabled={busy}>
-            Yalnız arkadaşlarım
-          </CheckboxField>
+          {!fixedTarget ? (
+            <CheckboxField value={friendsOnly} onChange={setFriendsOnly} disabled={busy}>
+              Yalnız arkadaşlarım
+            </CheckboxField>
+          ) : null}
           {selectedEvent && selectedEvent.remainingFeedPosts > 0 ? (
             <CheckboxField value={showInFeed} onChange={setShowInFeed} disabled={busy}>
               Şehir akışında da göster
             </CheckboxField>
           ) : null}
-          {!repost ? (
+          {!repost && !fixedTarget ? (
             <CheckboxField value={poll} onChange={setPoll} disabled={busy}>
               Anket ekle
             </CheckboxField>
@@ -746,22 +764,26 @@ function PostComposer({
               <Query
                 embedded
                 identity={`tag-options/${tagQuery}`}
-                load={async () => ({
-                  friends: (
-                    await api(
-                      `/api/v1/posts/tag-options/friends?q=${encodeURIComponent(tagQuery)}`,
-                      {},
-                      postFriendTagOptionsResponseSchema.parse,
-                    )
-                  ).friends,
-                  businesses: (
-                    await api(
-                      `/api/v1/posts/tag-options/businesses?q=${encodeURIComponent(tagQuery)}`,
-                      {},
-                      postBusinessTagOptionsResponseSchema.parse,
-                    )
-                  ).businesses,
-                })}
+                load={async () =>
+                  tagQuery.trim().length < 2
+                    ? { friends: [], businesses: [] }
+                    : {
+                        friends: (
+                          await api(
+                            `/api/v1/posts/tag-options/friends?q=${encodeURIComponent(tagQuery)}`,
+                            {},
+                            postFriendTagOptionsResponseSchema.parse,
+                          )
+                        ).friends,
+                        businesses: (
+                          await api(
+                            `/api/v1/posts/tag-options/businesses?q=${encodeURIComponent(tagQuery)}`,
+                            {},
+                            postBusinessTagOptionsResponseSchema.parse,
+                          )
+                        ).businesses,
+                      }
+                }
               >
                 {(data) => (
                   <>
@@ -908,6 +930,7 @@ export function NativeFeed() {
   const { user, navigate } = useApp();
   return (
     <Pages<NativeFeedItem>
+      autoLoadMore
       identity={`feed/${user.premium.adFree}`}
       load={async (cursor) => {
         const [data, ads] = await Promise.all([

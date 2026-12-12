@@ -1,12 +1,15 @@
 import { catalogs } from './catalog';
 import { currentLocale, dateLocale } from './locale';
+import { parseDateValue } from './date-value';
 
 export function statusLabel(status: string) {
   const states: Readonly<Record<string, string>> = catalogs[currentLocale()].states;
   return states[status] ?? status.replace(/_/g, ' ');
 }
 export function dateTime(value: string) {
-  return new Date(value).toLocaleString(dateLocale(), { timeZone: 'Europe/Istanbul' });
+  return (
+    parseDateValue(value)?.toLocaleString(dateLocale(), { timeZone: 'Europe/Istanbul' }) ?? '—'
+  );
 }
 /** All arithmetic stays in integer kuruş, including amounts above Number.MAX_SAFE_INTEGER. */
 export function money(value: string | number | bigint) {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import {
   type UserSummary,
@@ -468,7 +468,7 @@ function NeighborhoodComposer({ onSaved }: { onSaved: () => void }) {
     </>
   );
 }
-function NeighborhoodPostCard({
+export function NeighborhoodPostCard({
   post,
   label,
   refresh,
@@ -480,13 +480,39 @@ function NeighborhoodPostCard({
   const [replies, setReplies] = useState(false),
     { busy, run } = useAction(),
     { navigate } = useApp();
-  const respond = (choice: number | null) =>
+  const [choice, setChoice] = useState(post.choice),
+    [counts, setCounts] = useState(post.counts);
+  const responding = useRef(false);
+  useEffect(() => {
+    if (!responding.current) {
+      setChoice(post.choice);
+      setCounts(post.counts);
+    }
+  }, [post.choice, post.counts]);
+  const respond = (next: number | null) =>
     void run(async () => {
-      await api(`/api/v1/neighborhood/posts/${post.id}/response`, {
-        method: 'POST',
-        body: { choice },
-      });
-      refresh();
+      const previousChoice = choice,
+        previousCounts = counts;
+      responding.current = true;
+      setChoice(next);
+      setCounts(
+        previousCounts.map((count, index) =>
+          Math.max(0, count + (index === next ? 1 : 0) - (index === previousChoice ? 1 : 0)),
+        ),
+      );
+      try {
+        await api(`/api/v1/neighborhood/posts/${post.id}/response`, {
+          method: 'POST',
+          body: { choice: next },
+        });
+        refresh();
+      } catch (error) {
+        setChoice(previousChoice);
+        setCounts(previousCounts);
+        throw error;
+      } finally {
+        responding.current = false;
+      }
     });
   return (
     <Card>
@@ -511,18 +537,18 @@ function NeighborhoodPostCard({
           .map((key, index) => (
             <Button
               key={key}
-              secondary={post.choice !== index}
+              secondary={choice !== index}
               disabled={busy}
-              title={`${post.details[key]} · ${post.counts[index] ?? 0}`}
-              onPress={() => respond(post.choice === index ? null : index)}
+              title={`${post.details[key]} · ${counts[index] ?? 0}`}
+              onPress={() => respond(choice === index ? null : index)}
             />
           ))
       ) : ['help', 'lend', 'petition', 'meet'].includes(post.category) ? (
         <Button
-          secondary
+          secondary={choice !== 0}
           disabled={busy}
-          title={`${post.category === 'meet' ? 'Katılıyorum' : post.category === 'petition' ? 'Destekliyorum' : 'Yardım teklif ediyorum'} · ${post.counts[0] ?? 0}`}
-          onPress={() => respond(post.choice === 0 ? null : 0)}
+          title={`${post.category === 'meet' ? (choice === 0 ? 'Katılıyorsun' : 'Katılıyorum') : post.category === 'petition' ? (choice === 0 ? 'Destekledin' : 'Destekliyorum') : choice === 0 ? 'Yardım teklif ettin' : 'Yardım teklif ediyorum'} · ${counts[0] ?? 0}`}
+          onPress={() => respond(choice === 0 ? null : 0)}
         />
       ) : null}
       <Button secondary title={`Yanıtlar · ${post.replies}`} onPress={() => setReplies(!replies)} />

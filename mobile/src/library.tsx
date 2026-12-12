@@ -1,13 +1,11 @@
 import React, { useState } from 'react';
-import { Linking, Share, View } from 'react-native';
+import { View } from 'react-native';
 import {
   organizationsResponseSchema,
   promoCampaignsResponseSchema,
   promoParticipationsResponseSchema,
   savedItemsResponseSchema,
   calendarResponseSchema,
-  passportResponseSchema,
-  passportShareStateSchema,
   memberBadgesResponseSchema,
   publicNewsListSchema,
   publicNewsArticleSchema,
@@ -241,109 +239,7 @@ export function SavedPage({ onOpen }: { onOpen: Navigate }) {
   );
 }
 
-export function PassportPage({ username }: { username?: string }) {
-  const { busy, run } = useAction();
-  return (
-    <DataResource
-      path={
-        username ? `/api/v1/passport/users/${encodeURIComponent(username)}` : '/api/v1/passport/me'
-      }
-      parse={passportResponseSchema.parse}
-    >
-      {(data, refresh) => (
-        <>
-          <Txt large translateText>
-            Sosyal pasaport
-          </Txt>
-          <Card>
-            <Avatar uri={data.profile.avatarUrl} name={data.profile.displayName} size={80} />
-            <Txt large>{data.profile.displayName}</Txt>
-            <Txt muted>@{data.profile.username}</Txt>
-            <Txt>{data.stats.earnedStampCount} damga</Txt>
-          </Card>
-          {data.badges.map((b) => (
-            <Card key={b.slug}>
-              {b.iconUrl ? <RemoteImage uri={b.iconUrl} style={{ width: 64, height: 64 }} /> : null}
-              <Txt large>{b.title}</Txt>
-              <Txt muted>{date(b.earnedAt)}</Txt>
-            </Card>
-          ))}
-          {data.stamps.map((stamp) => (
-            <Card key={stamp.code}>
-              <Txt large>{stamp.title}</Txt>
-              <Txt>{stamp.description}</Txt>
-              <Txt muted>{stamp.earnedAt ? date(stamp.earnedAt) : 'Henüz kazanılmadı'}</Txt>
-            </Card>
-          ))}
-          {data.attendance.map((event, index) => (
-            <Card key={`${event.title}:${event.verifiedAt}:${index}`}>
-              <Txt large>{event.title}</Txt>
-              <Txt muted>{date(event.startsAt)}</Txt>
-              <Txt>{event.venueName}</Txt>
-            </Card>
-          ))}
-          {data.isOwner ? (
-            <Card>
-              <Txt large translateText>
-                Gizlilik ve paylaşım
-              </Txt>
-              {[
-                ['public', 'Herkese açık'],
-                ['friends', 'Arkadaşlar'],
-                ['private', 'Yalnızca ben'],
-              ].map(([value, label]) => (
-                <Button
-                  key={value}
-                  secondary={data.visibility !== value}
-                  disabled={busy}
-                  title={label!}
-                  onPress={() =>
-                    void run(async () => {
-                      await api('/api/v1/passport/me/visibility', {
-                        method: 'PATCH',
-                        body: { visibility: value },
-                      });
-                      refresh();
-                    })
-                  }
-                />
-              ))}
-              <Button
-                secondary
-                disabled={busy}
-                title={
-                  data.share?.enabled
-                    ? 'Paylaşım bağlantısını kapat'
-                    : 'Paylaşım bağlantısı oluştur'
-                }
-                onPress={() =>
-                  void run(async () => {
-                    await api(
-                      '/api/v1/passport/me/share',
-                      { method: 'PATCH', body: { enabled: !data.share?.enabled } },
-                      passportShareStateSchema.parse,
-                    );
-                    refresh();
-                  })
-                }
-              />
-              {data.share?.enabled && data.share.shareId ? (
-                <Button
-                  title="Pasaportumu paylaş"
-                  onPress={() =>
-                    void Share.share({
-                      message: `${API_ORIGIN}/passport/share/${data.share!.shareId}`,
-                    })
-                  }
-                />
-              ) : null}
-            </Card>
-          ) : null}
-        </>
-      )}
-    </DataResource>
-  );
-}
+export { PassportPage } from './passport-page';
 
 export function BadgesPage() {
   const { locale } = useLocale();
@@ -448,13 +344,6 @@ export function NewsArticle({ slug }: { slug: string }) {
             .map((m) => (
               <NativeVideo key={m.url} uri={m.url} />
             ))}
-          {article.sourceUrl && /^https?:\/\//i.test(article.sourceUrl) ? (
-            <Button
-              secondary
-              title="Kaynağa git"
-              onPress={() => void Linking.openURL(article.sourceUrl!)}
-            />
-          ) : null}
         </>
       )}
     </DataResource>
