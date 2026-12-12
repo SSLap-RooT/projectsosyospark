@@ -4,6 +4,13 @@ Bu sürüm hem web/API yayını hem de yeni bir Android AAB gerektirir. API
 eklemeleri eski istemcilerle uyumludur. Arkadaş gizliliği mevcut veritabanı
 sütununu kullanır; yeni migration yoktur.
 
+Auth runtime incelemesi: özel oturum profilinin sorgusu ve DTO'su mevcut
+`friend_list_visibility` tercihini döndürür. Oturum doğrulaması, token üretimi,
+token hash'i, süre sonu ve rol/yetki kararları değişmez. İncelenen derlenmiş
+`session.service.js` özeti runtime manifestine bağlanmıştır; token ve süre sonu
+dosyalarının özetleri aynıdır. Runtime bağlama ve salt okunur preflight eşdeğerlik
+kontrolleri yayın kapısı olarak korunur.
+
 ## Yayın sırası
 
 Ana dalın tam CI'ı yeşil olduktan sonra VDS'de mevcut manuel yayın aracıyla:
