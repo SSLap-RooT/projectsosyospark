@@ -1,0 +1,1067 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AppState,
+  useWindowDimensions,
+  Alert,
+  Image,
+  Linking,
+  Modal,
+  Pressable,
+  Share,
+  Text,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import * as Crypto from 'expo-crypto';
+import {
+  createPostRequestSchema,
+  createGroupPostRequestSchema,
+  createPostResponseSchema,
+  getPostResponseSchema,
+  feedResponseSchema,
+  postEligibilityResponseSchema,
+  uploadPostMediaResponseSchema,
+  postFriendTagOptionsResponseSchema,
+  postBusinessTagOptionsResponseSchema,
+  postCommentsResponseSchema,
+  createPostCommentRequestSchema,
+  updatePostCommentRequestSchema,
+  adPlacementResponseSchema,
+  type Post,
+  type PostComment,
+  type PostEligibilityResponse,
+  type SponsoredFeedItem,
+} from '@sosyospark/contracts';
+import { api, API_ORIGIN } from './runtime';
+import { useApp } from './app-context';
+import { Query, Pages, Tabs } from './screen-kit';
+import { useMessages } from './locale';
+import { dateTime } from './format';
+import { Button, Card, Field, Txt, styles, useAction, useTheme } from './ui';
+import { Avatar, RemoteImage } from './remote-media';
+import { chooseMedia, uploadMedia, NativeVideo } from './media';
+import { CheckboxField, SelectField } from './forms';
+import { ReportForm } from './safety-pages';
+import { StoryStrip } from './stories';
+import { NativeForm, text } from './native-form';
+import { routeFromWebUrl } from './web-navigation';
+import { fillRailAdSlots, interleaveFeedAds } from './reference-api/adsPlacement';
+import * as saved from './reference-api/saved';
+import { IconHeart, IconComment, IconRepost, IconBookmark, IconMore, IconClose } from './icons';
+
+export function NativePostCard({
+  post,
+  refresh,
+  depth = 0,
+}: {
+  post: Post;
+  refresh: () => void;
+  depth?: number;
+}) {
+  const { navigate, user } = useApp(),
+    c = useTheme(),
+    m = useMessages(),
+    { busy, run } = useAction();
+  const [more, setMore] = useState(false),
+    [report, setReport] = useState(false),
+    [share, setShare] = useState(false),
+    [comments, setComments] = useState(false);
+  const [media, setMedia] = useState<number | null>(null);
+  const profile = post.organization
+    ? { name: 'organization' as const, slug: post.organization.slug }
+    : { name: 'profile' as const, username: post.author.username };
+  const member = user.accountKind === 'member';
+  const action = (label: string, icon: React.ReactNode, onPress: () => void, count?: number) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={busy}
+      onPress={onPress}
+      style={{
+        minWidth: 44,
+        minHeight: 44,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+      }}
+    >
+      {icon}
+      {count !== undefined ? <Txt muted>{count}</Txt> : null}
+    </Pressable>
+  );
+  return (
+    <Card>
+      <View style={[styles.row, { flexWrap: 'nowrap' }]}>
+        <Pressable
+          style={[styles.row, { flex: 1, minHeight: 44 }]}
+          accessibilityRole="button"
+          accessibilityLabel={post.organization?.name ?? post.author.displayName}
+          onPress={() => navigate(profile)}
+        >
+          <Avatar
+            uri={post.organization?.logoUrl ?? post.author.avatarUrl}
+            name={post.organization?.name ?? post.author.displayName}
+          />
+          <View style={{ flex: 1 }}>
+            <Txt>{post.organization?.name ?? post.author.displayName}</Txt>
+            <Txt muted>
+              {dateTime(post.publishedAt)}
+              {post.editedAt ? ' · Düzenlendi' : ''}
+            </Txt>
+          </View>
+        </Pressable>
+        {action('Gönderi seçenekleri', <IconMore size={22} color={c.muted} />, () =>
+          setMore(!more),
+        )}
+      </View>
+      {post.boosted ? <Txt muted>{m.feed.boostedBadge}</Txt> : null}
+      {post.interest ? <Txt muted>{post.interest.name}</Txt> : null}
+      {post.body ? <PostText post={post} /> : null}
+      {post.event ? (
+        <Button
+          secondary
+          title={post.event.title}
+          onPress={() => navigate({ name: 'event', slug: post.event!.slug })}
+        />
+      ) : null}
+      <View style={[styles.row, { gap: 4 }]}>
+        {post.media
+          .toSorted((a, b) => a.position - b.position)
+          .map((item, index) => (
+            <View key={item.id} style={{ width: post.media.length > 1 ? '49%' : '100%' }}>
+              {item.mediaType === 'video' ? (
+                <NativeVideo uri={item.url} />
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Fotoğrafı tam ekran aç"
+                  onPress={() => setMedia(index)}
+                >
+                  <RemoteImage uri={item.url} style={styles.image} />
+                </Pressable>
+              )}
+            </View>
+          ))}
+      </View>
+      {post.friendTags.length ? (
+        <View style={styles.row}>
+          <Txt muted>{m.feed.taggedWith}</Txt>
+          {post.friendTags.map((friend) => (
+            <Pressable
+              key={friend.userId}
+              accessibilityRole="button"
+              style={{ minHeight: 44, justifyContent: 'center' }}
+              onPress={() => navigate({ name: 'profile', username: friend.username })}
+            >
+              <Txt>{friend.displayName}</Txt>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+      {post.businessTags.length ? (
+        <View style={styles.row}>
+          <Txt muted>{m.feed.taggedBusinessAt}</Txt>
+          {post.businessTags.map((business) => (
+            <Button
+              key={business.publicId}
+              secondary
+              title={business.name}
+              onPress={() => navigate({ name: 'organization', slug: business.slug })}
+            />
+          ))}
+        </View>
+      ) : null}
+      {post.originalPost && depth < 2 ? (
+        <NativePostCard post={post.originalPost} refresh={refresh} depth={depth + 1} />
+      ) : post.kind === 'repost' ? (
+        <Txt muted>{m.feed.repostUnavailable}</Txt>
+      ) : null}
+      {post.poll ? (
+        <View style={{ gap: 6 }}>
+          <Txt>{post.poll.question}</Txt>
+          {post.poll.options.map((option) => (
+            <Button
+              key={option.publicId}
+              secondary={!option.votedByViewer}
+              title={`${option.body}${post.poll!.viewerOptionPublicId || (post.poll!.closesAt && Date.parse(post.poll!.closesAt) <= Date.now()) ? ` · ${option.voteCount}` : ''}`}
+              disabled={
+                busy ||
+                !member ||
+                !!post.poll!.viewerOptionPublicId ||
+                (!!post.poll!.closesAt && Date.parse(post.poll!.closesAt) <= Date.now())
+              }
+              onPress={() =>
+                void run(async () => {
+                  await api(`/api/v1/posts/${post.publicId}/poll-vote`, {
+                    method: 'POST',
+                    body: { optionPublicId: option.publicId },
+                  });
+                  refresh();
+                })
+              }
+            />
+          ))}
+          <Txt muted>
+            {post.poll.totalVotes} {m.feed.pollVotes}
+          </Txt>
+        </View>
+      ) : null}
+      {member ? (
+        <View
+          style={[
+            styles.row,
+            { justifyContent: 'space-between', borderTopWidth: 1, borderColor: c.border },
+          ]}
+        >
+          {action(
+            post.likedByViewer ? 'Beğenmekten vazgeç' : 'Beğen',
+            <IconHeart size={22} color={post.likedByViewer ? '#D73558' : c.muted} />,
+            () =>
+              void run(async () => {
+                await api(`/api/v1/posts/${post.publicId}/like`, {
+                  method: post.likedByViewer ? 'DELETE' : 'POST',
+                });
+                refresh();
+              }),
+            post.likeCount,
+          )}
+          {action(
+            'Yorumlar',
+            <IconComment size={22} color={c.muted} />,
+            () => setComments(!comments),
+            post.commentCount,
+          )}
+          {action('Paylaş', <IconRepost size={22} color={c.muted} />, () => setShare(!share))}
+          <Bookmark entityType="post" id={post.publicId} />
+        </View>
+      ) : null}
+      {more ? (
+        <View style={{ gap: 6 }}>
+          <Button
+            secondary
+            title="Gönderiyi aç"
+            onPress={() => navigate({ name: 'post', id: post.publicId })}
+          />
+          <Button
+            secondary
+            title="Dışarıda paylaş"
+            onPress={() => void Share.share({ message: `${API_ORIGIN}/gonderi/${post.publicId}` })}
+          />
+          {member && post.author.userId !== user.id ? (
+            <Button secondary title="Şikâyet et" onPress={() => setReport(!report)} />
+          ) : null}
+          {post.viewerCanDelete ? (
+            <Button
+              secondary
+              title="Gönderiyi sil"
+              disabled={busy}
+              onPress={() =>
+                Alert.alert('Gönderiyi sil', 'Bu gönderiyi silmek istediğinden emin misin?', [
+                  { text: 'Vazgeç', style: 'cancel' },
+                  {
+                    text: 'Sil',
+                    style: 'destructive',
+                    onPress: () =>
+                      void run(async () => {
+                        await api(`/api/v1/posts/${post.publicId}`, { method: 'DELETE' });
+                        refresh();
+                      }),
+                  },
+                ])
+              }
+            />
+          ) : null}
+        </View>
+      ) : null}
+      {report ? <ReportForm targetType="post" targetPublicId={post.publicId} /> : null}
+      {share ? (
+        <>
+          <Button
+            secondary
+            title="Bağlantıyı paylaş"
+            onPress={() => void Share.share({ message: `${API_ORIGIN}/gonderi/${post.publicId}` })}
+          />
+          <NativePostComposer
+            embedded
+            repost={post.publicId}
+            onSaved={() => {
+              setShare(false);
+              refresh();
+            }}
+          />
+        </>
+      ) : null}
+      {comments ? <NativeComments id={post.publicId} onChanged={refresh} /> : null}
+      <Modal visible={media !== null} animationType="fade" onRequestClose={() => setMedia(null)}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
+          {media !== null ? (
+            <>
+              <Button secondary title="Kapat" onPress={() => setMedia(null)} />
+              <View style={{ flex: 1, justifyContent: 'center' }}>
+                {post.media.toSorted((a, b) => a.position - b.position)[media]?.mediaType ===
+                'video' ? (
+                  <NativeVideo
+                    uri={post.media.toSorted((a, b) => a.position - b.position)[media]!.url}
+                  />
+                ) : (
+                  <RemoteImage
+                    uri={post.media.toSorted((a, b) => a.position - b.position)[media]?.url}
+                    resizeMode="contain"
+                    style={{ width: '100%', height: '90%' }}
+                  />
+                )}
+              </View>
+              <View style={styles.row}>
+                <Button
+                  secondary
+                  title="Önceki"
+                  disabled={media <= 0}
+                  onPress={() => setMedia(media - 1)}
+                />
+                <Txt>
+                  {media + 1}/{post.media.length}
+                </Txt>
+                <Button
+                  secondary
+                  title="Sonraki"
+                  disabled={media >= post.media.length - 1}
+                  onPress={() => setMedia(media + 1)}
+                />
+              </View>
+            </>
+          ) : null}
+        </SafeAreaView>
+      </Modal>
+    </Card>
+  );
+}
+function PostText({ post }: { post: Post }) {
+  const c = useTheme(),
+    { navigate } = useApp();
+  const parts = (post.body ?? '').split(/(https?:\/\/[^\s<>]+|@[a-zA-Z0-9_.]+)/g);
+  return (
+    <Text
+      selectable
+      style={{ fontFamily: 'PlusJakartaSans', color: c.text, fontSize: 14, lineHeight: 23 }}
+    >
+      {parts.map((part, index) => {
+        const mention = post.mentions.find((item) => `@${item.username}` === part);
+        if (mention)
+          return (
+            <Text
+              key={index}
+              accessibilityRole="link"
+              style={{ color: c.link }}
+              onPress={() => navigate({ name: 'profile', username: mention.username })}
+            >
+              {part}
+            </Text>
+          );
+        if (/^https?:\/\//.test(part))
+          return (
+            <Text
+              key={index}
+              accessibilityRole="link"
+              style={{ color: c.link }}
+              onPress={() => {
+                const target = routeFromWebUrl(part);
+                if (target) navigate(target);
+                else {
+                  try {
+                    const url = new URL(part);
+                    if (
+                      ['http:', 'https:'].includes(url.protocol) &&
+                      !url.username &&
+                      !url.password
+                    )
+                      void Linking.openURL(url.toString());
+                  } catch {}
+                }
+              }}
+            >
+              {part}
+            </Text>
+          );
+        return part;
+      })}
+    </Text>
+  );
+}
+export function Bookmark({ entityType, id }: { entityType: saved.SavedEntityType; id: string }) {
+  const c = useTheme(),
+    { busy, run } = useAction();
+  return (
+    <Query
+      embedded
+      identity={`bookmark/${entityType}/${id}`}
+      load={() => saved.fetchSavedStatus(entityType, id)}
+    >
+      {(data, refresh) => (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={data.saved ? 'Kaydedilenlerden kaldır' : 'Kaydet'}
+          accessibilityState={{ selected: data.saved, disabled: busy }}
+          disabled={busy}
+          style={{ width: 44, height: 44, justifyContent: 'center', alignItems: 'center' }}
+          onPress={() =>
+            void run(async () => {
+              if (data.saved) await saved.unsaveItem(entityType, id);
+              else await saved.saveItem(entityType, id);
+              refresh();
+            })
+          }
+        >
+          <IconBookmark size={22} color={data.saved ? c.accent : c.muted} />
+        </Pressable>
+      )}
+    </Query>
+  );
+}
+
+export function NativePostPage({ id }: { id: string }) {
+  return (
+    <Query
+      identity={`post/${id}`}
+      load={() => api(`/api/v1/posts/${id}`, {}, getPostResponseSchema.parse)}
+    >
+      {({ post }, refresh) => (
+        <>
+          <NativePostCard post={post} refresh={refresh} />
+          <NativeComments id={id} onChanged={refresh} />
+        </>
+      )}
+    </Query>
+  );
+}
+export function NativeComments({ id, onChanged }: { id: string; onChanged: () => void }) {
+  const [revision, setRevision] = useState(0),
+    key = useRef(Crypto.randomUUID());
+  const { user } = useApp();
+  const refresh = () => {
+    setRevision((n) => n + 1);
+    onChanged();
+  };
+  return (
+    <>
+      <Pages
+        embedded
+        identity={`post-comments/${id}/${revision}`}
+        load={async (cursor) => {
+          const data = await api(
+            `/api/v1/posts/${id}/comments?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+            {},
+            postCommentsResponseSchema.parse,
+          );
+          return { items: data.comments, nextCursor: data.nextCursor };
+        }}
+        itemKey={(comment) => comment.publicId}
+        empty="Henüz yorum yok."
+        render={(comment) => <CommentCard comment={comment} postId={id} refresh={refresh} />}
+      />
+      {user.accountKind === 'member' ? (
+        <NativeForm
+          embedded
+          resetAfterSave
+          title="Yorum yaz"
+          submitLabel="Gönder"
+          fields={[{ name: 'body', label: 'Yorumun', kind: 'textarea', maxLength: 1000 }]}
+          onSubmit={async (v) => {
+            await api(`/api/v1/posts/${id}/comments`, {
+              method: 'POST',
+              body: createPostCommentRequestSchema.parse({
+                body: text(v, 'body'),
+                clientMutationId: key.current,
+              }),
+            });
+            key.current = Crypto.randomUUID();
+            refresh();
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+function CommentCard({
+  comment,
+  postId,
+  refresh,
+}: {
+  comment: PostComment;
+  postId: string;
+  refresh: () => void;
+}) {
+  const { navigate, user } = useApp(),
+    { busy, run } = useAction(),
+    [editing, setEditing] = useState(false),
+    [report, setReport] = useState(false);
+  return (
+    <Card>
+      <View style={styles.row}>
+        <Avatar uri={comment.author.avatarUrl} name={comment.author.displayName} size={32} />
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => navigate({ name: 'profile', username: comment.author.username })}
+          style={{ minHeight: 44, justifyContent: 'center' }}
+        >
+          <Txt>{comment.author.displayName}</Txt>
+        </Pressable>
+      </View>
+      <Txt>{comment.body}</Txt>
+      <Txt muted>{dateTime(comment.createdAt)}</Txt>
+      {comment.viewerCanEdit ? (
+        <Button secondary title="Düzenle" onPress={() => setEditing(!editing)} />
+      ) : null}
+      {editing ? (
+        <NativeForm
+          embedded
+          title="Yorumu düzenle"
+          fields={[{ name: 'body', label: 'Yorum', kind: 'textarea', maxLength: 1000 }]}
+          initial={{ body: comment.body }}
+          onSubmit={async (v) => {
+            await api(`/api/v1/posts/${postId}/comments/${comment.publicId}`, {
+              method: 'PATCH',
+              body: updatePostCommentRequestSchema.parse({ body: text(v, 'body') }),
+            });
+            setEditing(false);
+            refresh();
+          }}
+        />
+      ) : null}
+      {comment.viewerCanDelete ? (
+        <Button
+          secondary
+          title="Sil"
+          disabled={busy}
+          onPress={() =>
+            Alert.alert('Yorumu sil', 'Bu yorumu silmek istediğinden emin misin?', [
+              { text: 'Vazgeç', style: 'cancel' },
+              {
+                text: 'Sil',
+                style: 'destructive',
+                onPress: () =>
+                  void run(async () => {
+                    await api(`/api/v1/posts/${postId}/comments/${comment.publicId}`, {
+                      method: 'DELETE',
+                    });
+                    refresh();
+                  }),
+              },
+            ])
+          }
+        />
+      ) : null}
+      {user.id !== comment.author.userId ? (
+        <Button secondary title="Bildir" onPress={() => setReport(!report)} />
+      ) : null}
+      {report ? <ReportForm targetType="comment" targetPublicId={comment.publicId} /> : null}
+    </Card>
+  );
+}
+
+type ComposerProps = {
+  embedded?: boolean;
+  eventId?: string;
+  groupSlug?: string;
+  organizationId?: string;
+  repost?: string;
+  onSaved?: () => void;
+};
+export function NativePostComposer(props: ComposerProps) {
+  if (props.groupSlug || props.organizationId)
+    return <PostComposer {...props} eligibility={null} />;
+  return (
+    <Query
+      embedded={props.embedded}
+      identity={`composer-eligibility/${props.eventId}/${props.repost}`}
+      load={() => api('/api/v1/posts/eligibility', {}, postEligibilityResponseSchema.parse)}
+    >
+      {(data) => <PostComposer {...props} eligibility={data} />}
+    </Query>
+  );
+}
+function PostComposer({
+  eligibility,
+  eventId,
+  groupSlug,
+  organizationId,
+  repost,
+  onSaved,
+}: ComposerProps & { eligibility: PostEligibilityResponse | null }) {
+  const { user, navigate, setComposeBusy } = useApp(),
+    { busy, run } = useAction(),
+    m = useMessages();
+  const [body, setBody] = useState(''),
+    [target, setTarget] = useState(eventId ? `event:${eventId}` : ''),
+    [scope, setScope] = useState<'district' | 'province'>('district'),
+    [friendsOnly, setFriendsOnly] = useState(false),
+    [showInFeed, setShowInFeed] = useState(false);
+  const [media, setMedia] = useState<{ token: string; uri: string; video: boolean }[]>([]),
+    [poll, setPoll] = useState(false),
+    [question, setQuestion] = useState(''),
+    [options, setOptions] = useState(['', '']);
+  const [friendTags, setFriends] = useState<string[]>([]),
+    [businessTags, setBusinesses] = useState<string[]>([]),
+    [tags, setTags] = useState(false),
+    [tagQuery, setTagQuery] = useState('');
+  const scoped = !!groupSlug || !!organizationId,
+    selectedEvent = eligibility?.events.find((event) => `event:${event.publicId}` === target);
+  const selectedInterest = eligibility?.interests.find(
+    (interest) => `interest:${interest.publicId}` === target,
+  );
+  const allowed =
+    scoped ||
+    (!!selectedEvent && selectedEvent.remainingPosts > 0) ||
+    (!!selectedInterest && eligibility!.interestPostsToday < eligibility!.interestPostsDailyLimit);
+  const limit = Math.min(4, user.premium.postMediaLimit);
+  useEffect(() => {
+    setComposeBusy(busy);
+    return () => setComposeBusy(false);
+  }, [busy, setComposeBusy]);
+  const upload = async () => {
+    const asset = await chooseMedia(!!selectedEvent && !scoped);
+    if (!asset) return;
+    const path = groupSlug
+      ? `/api/v1/groups/${encodeURIComponent(groupSlug)}/posts/media`
+      : organizationId
+        ? `/api/v1/organizations/${organizationId}/posts/media`
+        : `/api/v1/posts/media${selectedEvent ? `?eventPublicId=${selectedEvent.publicId}` : ''}`;
+    const result = await uploadMedia(path, asset, uploadPostMediaResponseSchema.parse);
+    setMedia((old) => [
+      ...old,
+      { token: result.mediaToken, uri: asset.uri, video: result.media.mediaType === 'video' },
+    ]);
+  };
+  return (
+    <Card>
+      <Txt large>{repost ? m.feed.repostLabel : 'Bir şey paylaş'}</Txt>
+      {!scoped ? (
+        <>
+          <SelectField
+            label="Paylaşım alanı"
+            value={target}
+            disabled={busy || media.length > 0}
+            onChange={setTarget}
+            options={[
+              { id: '', name: 'Seç' },
+              ...(eligibility?.events ?? []).map((event) => ({
+                id: `event:${event.publicId}`,
+                name: `${event.title} · ${event.remainingPosts}/${event.maxPosts}`,
+              })),
+              ...(eligibility?.interests ?? []).map((interest) => ({
+                id: `interest:${interest.publicId}`,
+                name: interest.name,
+              })),
+            ]}
+          />
+          {selectedEvent ? (
+            <Txt muted>
+              Paylaşım süresi: {dateTime(selectedEvent.postingClosesAt)} · Akış kotası:{' '}
+              {selectedEvent.remainingFeedPosts}/{selectedEvent.maxFeedPosts}
+            </Txt>
+          ) : null}
+          {selectedInterest ? (
+            <Txt muted>
+              Günlük paylaşım: {eligibility!.interestPostsToday}/
+              {eligibility!.interestPostsDailyLimit}
+            </Txt>
+          ) : null}
+        </>
+      ) : null}
+      <Field
+        label="Paylaşımın"
+        value={body}
+        onChangeText={setBody}
+        multiline
+        maxLength={2000}
+        editable={!busy}
+      />
+      <SelectField
+        label="Kapsam"
+        value={scope}
+        disabled={busy}
+        onChange={(v) => setScope(v as 'district' | 'province')}
+        options={[
+          { id: 'district', name: m.feed.scopeDistrict },
+          { id: 'province', name: m.feed.scopeProvince },
+        ]}
+      />
+      {!scoped ? (
+        <>
+          <CheckboxField value={friendsOnly} onChange={setFriendsOnly} disabled={busy}>
+            Yalnız arkadaşlarım
+          </CheckboxField>
+          {selectedEvent && selectedEvent.remainingFeedPosts > 0 ? (
+            <CheckboxField value={showInFeed} onChange={setShowInFeed} disabled={busy}>
+              Şehir akışında da göster
+            </CheckboxField>
+          ) : null}
+          {!repost ? (
+            <CheckboxField value={poll} onChange={setPoll} disabled={busy}>
+              Anket ekle
+            </CheckboxField>
+          ) : null}
+          {poll ? (
+            <>
+              <Field
+                label="Anket sorusu"
+                value={question}
+                onChangeText={setQuestion}
+                maxLength={240}
+              />
+              {options.map((option, index) => (
+                <View key={index} style={{ gap: 6 }}>
+                  <Field
+                    label={`Seçenek ${index + 1}`}
+                    value={option}
+                    maxLength={160}
+                    onChangeText={(value) =>
+                      setOptions((old) => old.map((v, i) => (i === index ? value : v)))
+                    }
+                  />
+                  {options.length > 2 ? (
+                    <Button
+                      secondary
+                      title="Seçeneği kaldır"
+                      onPress={() => setOptions((old) => old.filter((_, i) => i !== index))}
+                    />
+                  ) : null}
+                </View>
+              ))}
+              {options.length < 6 ? (
+                <Button
+                  secondary
+                  title="Seçenek ekle"
+                  onPress={() => setOptions([...options, ''])}
+                />
+              ) : null}
+            </>
+          ) : null}
+          <Button secondary title="Kişi / işletme etiketle" onPress={() => setTags(!tags)} />
+          {tags ? (
+            <>
+              <Field
+                label="Etiket ara"
+                value={tagQuery}
+                onChangeText={setTagQuery}
+                maxLength={80}
+              />
+              <Query
+                embedded
+                identity={`tag-options/${tagQuery}`}
+                load={async () => ({
+                  friends: (
+                    await api(
+                      `/api/v1/posts/tag-options/friends?q=${encodeURIComponent(tagQuery)}`,
+                      {},
+                      postFriendTagOptionsResponseSchema.parse,
+                    )
+                  ).friends,
+                  businesses: (
+                    await api(
+                      `/api/v1/posts/tag-options/businesses?q=${encodeURIComponent(tagQuery)}`,
+                      {},
+                      postBusinessTagOptionsResponseSchema.parse,
+                    )
+                  ).businesses,
+                })}
+              >
+                {(data) => (
+                  <>
+                    {data.friends.map((friend) => (
+                      <CheckboxField
+                        key={friend.userId}
+                        value={friendTags.includes(friend.userId)}
+                        disabled={
+                          busy || (friendTags.length >= 10 && !friendTags.includes(friend.userId))
+                        }
+                        onChange={(on) =>
+                          setFriends((old) =>
+                            on ? [...old, friend.userId] : old.filter((id) => id !== friend.userId),
+                          )
+                        }
+                      >
+                        {friend.displayName}
+                      </CheckboxField>
+                    ))}
+                    {data.businesses.map((business) => (
+                      <CheckboxField
+                        key={business.publicId}
+                        value={businessTags.includes(business.publicId)}
+                        disabled={
+                          busy ||
+                          (businessTags.length >= 5 && !businessTags.includes(business.publicId))
+                        }
+                        onChange={(on) =>
+                          setBusinesses((old) =>
+                            on
+                              ? [...old, business.publicId]
+                              : old.filter((id) => id !== business.publicId),
+                          )
+                        }
+                      >
+                        {business.name}
+                      </CheckboxField>
+                    ))}
+                  </>
+                )}
+              </Query>
+            </>
+          ) : null}
+        </>
+      ) : null}
+      {media.map((item, index) => (
+        <View key={item.token} style={{ gap: 8 }}>
+          {item.video ? (
+            <NativeVideo local uri={item.uri} />
+          ) : (
+            <Image source={{ uri: item.uri }} style={styles.image} />
+          )}
+          <View style={styles.row}>
+            <Button
+              secondary
+              title="Kaldır"
+              disabled={busy}
+              onPress={() => setMedia((old) => old.filter((v) => v.token !== item.token))}
+            />
+            <Button
+              secondary
+              title="Öne al"
+              disabled={busy || index === 0}
+              onPress={() =>
+                setMedia((old) => {
+                  const next = [...old];
+                  [next[index - 1], next[index]] = [next[index]!, next[index - 1]!];
+                  return next;
+                })
+              }
+            />
+          </View>
+        </View>
+      ))}
+      <Button
+        secondary
+        title={`Fotoğraf${selectedEvent && !scoped ? ' / video' : ''} ekle · ${media.length}/${limit}`}
+        disabled={busy || media.length >= limit || !allowed}
+        onPress={() => void run(upload)}
+      />
+      {!allowed ? (
+        <Txt muted translateText>
+          Paylaşmak için uygun bir etkinlik veya ilgi alanı seç. Günlük paylaşım hakkın dolmuş
+          olabilir.
+        </Txt>
+      ) : null}
+      <Button
+        title="Paylaş"
+        disabled={busy || !allowed || (!body.trim() && !media.length && !repost && !poll)}
+        onPress={() =>
+          void run(async () => {
+            const common = {
+              scope,
+              body: body.trim() || null,
+              mediaTokens: media.map((item) => item.token),
+            };
+            if (scoped)
+              await api(
+                groupSlug
+                  ? `/api/v1/groups/${encodeURIComponent(groupSlug)}/posts`
+                  : `/api/v1/organizations/${organizationId}/posts`,
+                { method: 'POST', body: createGroupPostRequestSchema.parse(common) },
+                createPostResponseSchema.parse,
+              );
+            else
+              await api(
+                '/api/v1/posts',
+                {
+                  method: 'POST',
+                  body: createPostRequestSchema.parse({
+                    ...common,
+                    visibility: friendsOnly ? 'friends' : 'same_city',
+                    ...(selectedEvent
+                      ? { eventPublicId: selectedEvent.publicId }
+                      : { interestPublicId: selectedInterest!.publicId }),
+                    showInFeed:
+                      !!selectedInterest || (showInFeed && !!selectedEvent?.remainingFeedPosts),
+                    friendTagUserIds: friendTags,
+                    businessTagPublicIds: businessTags,
+                    ...(repost ? { repostOfPublicId: repost } : {}),
+                    ...(poll ? { poll: { question: question.trim() || null, options } } : {}),
+                  }),
+                },
+                createPostResponseSchema.parse,
+              );
+            setBody('');
+            setMedia([]);
+            setOptions(['', '']);
+            setPoll(false);
+            setFriends([]);
+            setBusinesses([]);
+            if (onSaved) onSaved();
+            else navigate({ name: 'feed' });
+          })
+        }
+      />
+    </Card>
+  );
+}
+
+type NativeFeedItem =
+  { type: 'post'; post: Post } | SponsoredFeedItem | { type: 'preview'; slot: 1 | 2 };
+export function NativeFeed() {
+  const { user, navigate } = useApp();
+  return (
+    <Pages<NativeFeedItem>
+      identity={`feed/${user.premium.adFree}`}
+      load={async (cursor) => {
+        const [data, ads] = await Promise.all([
+          api(
+            `/api/v1/feed?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+            {},
+            feedResponseSchema.parse,
+          ),
+          !cursor && !user.premium.adFree
+            ? api('/api/v1/ads/placement/rail', {}, adPlacementResponseSchema.parse)
+                .then((data) => data.ads)
+                .catch(() => [])
+            : Promise.resolve([]),
+        ]);
+        const posts = data.posts.map((post) => ({ type: 'post' as const, post }));
+        const organic = data.items?.some((item) => item.type === 'post')
+          ? data.items.filter((item): item is { type: 'post'; post: Post } => item.type === 'post')
+          : posts;
+        const items: NativeFeedItem[] =
+          !cursor && !user.premium.adFree
+            ? interleaveFeedAds(organic, fillRailAdSlots(ads)).map((item) =>
+                item.kind === 'feed'
+                  ? item.item
+                  : item.kind === 'ad'
+                    ? item.ad
+                    : { type: 'preview', slot: item.slot },
+              )
+            : organic;
+        return { items, nextCursor: data.nextCursor };
+      }}
+      itemKey={(item) =>
+        item.type === 'post'
+          ? item.post.publicId
+          : item.type === 'preview'
+            ? `preview:${item.slot}`
+            : `ad:${item.publicId}`
+      }
+      empty="Henüz bir paylaşım yok. Etkinlikleri keşfetmeye başlayabilirsin."
+      header={
+        <>
+          <StoryStrip viewerUserId={user.id} />
+          <View style={styles.row}>
+            <Button secondary title="Mahallem" onPress={() => navigate({ name: 'neighborhood' })} />
+            <Button title="Bir şey paylaş" onPress={() => navigate({ name: 'compose' })} />
+          </View>
+        </>
+      }
+      render={(item, refresh) =>
+        item.type === 'post' ? (
+          <NativePostCard post={item.post} refresh={refresh} />
+        ) : item.type === 'preview' ? (
+          <Card>
+            <Txt muted translateText>
+              Reklam alanı
+            </Txt>
+            <Button
+              secondary
+              title="Reklam vermek istiyorum"
+              onPress={() => navigate({ name: 'supportTickets' })}
+            />
+          </Card>
+        ) : (
+          <SponsoredCard item={item} />
+        )
+      }
+    />
+  );
+}
+function SponsoredCard({ item }: { item: SponsoredFeedItem }) {
+  const { navigate } = useApp(),
+    dimensions = useWindowDimensions();
+  const view = useRef<React.ComponentRef<typeof View>>(null),
+    recorded = useRef(false),
+    clicked = useRef(false),
+    measuring = useRef(false);
+  const record = async (kind: 'impression' | 'click') => {
+    try {
+      await api(
+        item.managed
+          ? `/api/v1/manual-ads/${item.publicId}/delivery`
+          : `/api/v1/ads/${item.publicId}/${kind}`,
+        { method: 'POST', ...(item.managed ? { body: { kind } } : {}) },
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  useEffect(() => {
+    let active = true;
+    const measure = () => {
+      if (recorded.current || measuring.current || AppState.currentState !== 'active') return;
+      view.current?.measureInWindow((_x, y, _width, height) => {
+        if (
+          !active ||
+          height <= 0 ||
+          Math.max(0, Math.min(y + height, dimensions.height) - Math.max(0, y)) / height < 0.5
+        )
+          return;
+        measuring.current = true;
+        void record('impression')
+          .then((ok) => {
+            if (active) recorded.current = ok;
+          })
+          .finally(() => {
+            measuring.current = false;
+          });
+      });
+    };
+    const timer = setInterval(measure, 1000);
+    measure();
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [item.publicId, item.managed, dimensions.height]);
+  const open = () => {
+    if (!clicked.current) {
+      clicked.current = true;
+      void record('click').then((ok) => {
+        if (!ok) clicked.current = false;
+      });
+    }
+    const href = item.targetUrl || item.ctaPath,
+      target = routeFromWebUrl(href);
+    if (target) navigate(target);
+    else {
+      try {
+        const url = new URL(href);
+        if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) {
+          void Linking.openURL(url.toString());
+          return;
+        }
+      } catch {}
+      navigate({ name: 'organization', slug: item.organizationSlug });
+    }
+  };
+  return (
+    <View ref={view} collapsable={false}>
+      <Card>
+        <Txt muted translateText>
+          Sponsorlu
+        </Txt>
+        {item.imageMobileUrl || item.imageUrl ? (
+          <RemoteImage uri={item.imageMobileUrl ?? item.imageUrl} style={styles.image} />
+        ) : null}
+        <Txt muted>{item.organizationName}</Txt>
+        <Txt large>{item.title}</Txt>
+        <Txt>{item.body}</Txt>
+        <Button secondary title={item.ctaLabel || 'İncele'} onPress={open} />
+      </Card>
+    </View>
+  );
+}

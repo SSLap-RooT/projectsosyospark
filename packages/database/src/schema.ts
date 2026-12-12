@@ -1,5 +1,6 @@
 import {
   boolean,
+  char,
   bigint,
   check,
   date,
@@ -4768,6 +4769,12 @@ export const participationMovements = pgTable(
     reason: text('reason').notNull(),
     auctionId: uuid('auction_id').references(() => eventAuctions.id, { onDelete: 'restrict' }),
     paymentId: uuid('payment_id').references(() => paymentIntents.id, { onDelete: 'restrict' }),
+    storePurchaseId: uuid('store_purchase_id').references(() => mobileStorePurchases.id, {
+      onDelete: 'restrict',
+    }),
+    boostId: uuid('boost_id')
+      .unique()
+      .references(() => boostedPosts.id, { onDelete: 'restrict' }),
     reservationId: uuid('reservation_id').references(() => participationReservations.id, {
       onDelete: 'restrict',
     }),
@@ -5125,4 +5132,80 @@ export const mobilePushJobs = pgTable(
     check('mobile_push_jobs_status', sql`${t.status} in ('pending','processing','sent','failed')`),
     check('mobile_push_jobs_attempts', sql`${t.attempts} >= 0`),
   ],
+);
+
+export const mobileStoreCheckouts = pgTable(
+  'mobile_store_checkouts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    productKey: text('product_key').notNull(),
+    productId: text('product_id').notNull(),
+    accountBinding: char('account_binding', { length: 64 }).notNull(),
+    organizationProfileId: uuid('organization_profile_id').references(
+      () => organizationProfiles.id,
+      { onDelete: 'restrict' },
+    ),
+    // Premium and its plan table are maintained by forward-only SQL, as before.
+    planId: uuid('plan_id'),
+    durationDays: integer('duration_days'),
+    quantity: integer('quantity'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true })
+      .notNull()
+      .default(sql`now() + interval '1 hour'`),
+  },
+  (t) => [index('mobile_store_checkouts_user_idx').on(t.userId, t.createdAt)],
+);
+
+export const mobileStorePurchases = pgTable(
+  'mobile_store_purchases',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    checkoutId: uuid('checkout_id')
+      .notNull()
+      .unique()
+      .references(() => mobileStoreCheckouts.id, { onDelete: 'restrict' }),
+    tokenHash: char('token_hash', { length: 64 }).notNull().unique(),
+    tokenCiphertext: text('token_ciphertext').notNull(),
+    orderId: text('order_id').notNull().unique(),
+    amountKurus: bigint('amount_kurus', { mode: 'bigint' }).notNull(),
+    currency: char('currency', { length: 3 }).notNull().default('TRY'),
+    isTest: boolean('is_test').notNull().default(false),
+    status: text('status').notNull().default('completed'),
+    ledgerTransactionId: uuid('ledger_transaction_id').references(() => ledgerTransactions.id, {
+      onDelete: 'restrict',
+    }),
+    reversalTransactionId: uuid('reversal_transaction_id').references(() => ledgerTransactions.id, {
+      onDelete: 'restrict',
+    }),
+    subscriptionId: uuid('subscription_id'),
+    entitlementStartsAt: timestamp('entitlement_starts_at', { withTimezone: true }),
+    entitlementEndsAt: timestamp('entitlement_ends_at', { withTimezone: true }),
+    consumedAt: timestamp('consumed_at', { withTimezone: true }),
+    lastCheckedAt: timestamp('last_checked_at', { withTimezone: true }),
+    refundedAt: timestamp('refunded_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('mobile_store_purchases_reconcile_idx')
+      .on(t.lastCheckedAt, t.createdAt)
+      .where(sql`${t.status} = 'completed'`),
+  ],
+);
+
+export const mobileStoreEvents = pgTable(
+  'mobile_store_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    purchaseId: uuid('purchase_id')
+      .notNull()
+      .references(() => mobileStorePurchases.id, { onDelete: 'restrict' }),
+    eventType: text('event_type').notNull(),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique('mobile_store_events_purchase_event').on(t.purchaseId, t.eventType)],
 );

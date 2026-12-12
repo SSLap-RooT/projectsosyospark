@@ -12,6 +12,8 @@ import {
   type TextInputProps,
 } from 'react-native';
 import { errorMessage } from './api-client';
+import { useLocale, translate } from './locale';
+import { useKeyboardFocus } from './keyboard-focus';
 
 const light = {
   bg: '#EAF0F7',
@@ -70,8 +72,10 @@ export function Txt({
   children,
   muted = false,
   large = false,
-}: React.PropsWithChildren<{ muted?: boolean; large?: boolean }>) {
+  translateText = false,
+}: React.PropsWithChildren<{ muted?: boolean; large?: boolean; translateText?: boolean }>) {
   const c = useTheme();
+  useLocale();
   return (
     <Text
       style={{
@@ -82,7 +86,7 @@ export function Txt({
         fontWeight: large ? '600' : '400',
       }}
     >
-      {children}
+      {translateText && typeof children === 'string' ? translate(children) : children}
     </Text>
   );
 }
@@ -106,6 +110,7 @@ export function Button({
   secondary?: boolean;
 }) {
   const c = useTheme();
+  useLocale();
   return (
     <Pressable
       accessibilityRole="button"
@@ -130,13 +135,14 @@ export function Button({
           fontSize: 14,
         }}
       >
-        {title}
+        {translate(title)}
       </Text>
     </Pressable>
   );
 }
 export function Field({ label, ...props }: TextInputProps & { label: string }) {
   const c = useTheme();
+  const focus = useKeyboardFocus();
   return (
     <View style={{ gap: 6 }}>
       <Txt>{label}</Txt>
@@ -144,6 +150,10 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
         accessibilityLabel={label}
         placeholderTextColor={c.muted}
         {...props}
+        onFocus={(event) => {
+          focus(event.nativeEvent.target);
+          props.onFocus?.(event);
+        }}
         style={[
           styles.input,
           {

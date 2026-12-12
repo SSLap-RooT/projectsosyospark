@@ -12,6 +12,7 @@ import { DATABASE_CLIENT } from '../tokens.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 import { FcmSender, PushFailure } from './fcm.js';
 import { messagePushEvent } from './push-event.js';
+import { enqueuePersistedMessages } from './persisted-messages.js';
 
 @Injectable()
 export class MobilePushService implements OnModuleInit, OnModuleDestroy {
@@ -69,6 +70,7 @@ export class MobilePushService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async drain(): Promise<void> {
+    await enqueuePersistedMessages(this.database);
     // Poll persisted notifications too: worker reminders and admin broadcasts need no SSE event.
     await this.database.sql`insert into mobile_push_jobs (device_id, event_key, title, body, data)
       select d.id, 'notification:' || n.public_id, 'SosyoSpark',
@@ -83,7 +85,7 @@ export class MobilePushService implements OnModuleInit, OnModuleDestroy {
         and d.enabled and u.status = 'active' and s.revoked_at is null
         and s.expires_at > now() and s.absolute_expires_at > now()
         and not exists(select 1 from mobile_push_jobs j where j.device_id = d.id and j.event_key = 'notification:' || n.public_id)
-      order by n.created_at limit 500 on conflict (device_id,event_key) do nothing`;
+      order by n.created_at limit 2000 on conflict (device_id,event_key) do nothing`;
 
     const jobs = await this.database.sql<
       {
@@ -104,7 +106,7 @@ export class MobilePushService implements OnModuleInit, OnModuleDestroy {
           and d.enabled and u.status = 'active' and s.revoked_at is null
           and s.expires_at > now() and s.absolute_expires_at > now()
           and j.created_at > now() - interval '1 day'
-        order by j.created_at limit 10 for update of j skip locked
+        order by j.created_at limit 100 for update of j skip locked
       ), claimed as (
         update mobile_push_jobs j set status = 'processing', attempts = attempts + 1,
           lease_until = now() + interval '60 seconds'

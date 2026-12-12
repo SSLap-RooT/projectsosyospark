@@ -33,3 +33,22 @@ test('existing required and duplicate camera features cannot keep filtering came
   );
   assert.throws(() => camera.optionalCamera({}), /manifest root missing/);
 });
+
+test('native QR scanner enables the runtime camera permission and keeps hardware optional', () => {
+  const manifest = {
+    manifest: {
+      'uses-permission': [
+        { $: { 'android:name': 'android.permission.CAMERA', 'tools:node': 'remove' } },
+        { $: { 'android:name': 'android.permission.CAMERA' } },
+      ],
+    },
+  };
+  camera.optionalCamera(manifest, { cameraEnabled: true });
+  camera.optionalCamera(manifest, { cameraEnabled: true });
+  assert.deepEqual(manifest.manifest['uses-permission'], [
+    { $: { 'android:name': 'android.permission.CAMERA' } },
+  ]);
+  assert.ok(
+    manifest.manifest['uses-feature'].every((feature) => feature.$['android:required'] === 'false'),
+  );
+});

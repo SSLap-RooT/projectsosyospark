@@ -1,0 +1,273 @@
+import { KeyboardScrollView as ScrollView } from './keyboard-focus';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, Pressable, RefreshControl, Text, View } from 'react-native';
+import { errorMessage } from './api-client';
+import { Button, Card, Txt, styles, useTheme } from './ui';
+import { useMessages } from './locale';
+import { appendUnique } from './profile-data';
+import { AppContext } from './app-context';
+
+/** Refresh/error/empty states shared by native pages; never renders API objects as UI. */
+export function Query<T>({
+  load,
+  identity,
+  children,
+  embedded = false,
+  fill = false,
+}: {
+  load: () => Promise<T>;
+  identity: string;
+  children: (data: T, refresh: () => void) => React.ReactNode;
+  embedded?: boolean;
+  fill?: boolean;
+}) {
+  const c = useTheme(),
+    m = useMessages();
+  const pushedRevision = useContext(AppContext)?.revision ?? 0;
+  const [value, setValue] = useState<T | null>(null),
+    [error, setError] = useState<unknown>(null),
+    [busy, setBusy] = useState(true),
+    [revision, setRevision] = useState(0);
+  const loader = useRef(load);
+  loader.current = load;
+  const loadedIdentity = useRef(identity);
+  const refresh = useCallback(() => setRevision((v) => v + 1), []);
+  useEffect(() => {
+    let active = true;
+    setBusy(true);
+    setError(null);
+    void loader
+      .current()
+      .then((next) => {
+        if (active) {
+          loadedIdentity.current = identity;
+          setValue(next);
+        }
+      })
+      .catch((e) => {
+        if (active) {
+          setError(e);
+          if (
+            e &&
+            typeof e === 'object' &&
+            'status' in e &&
+            [401, 403, 404, 410].includes(Number(e.status))
+          )
+            setValue(null);
+        }
+      })
+      .finally(() => {
+        if (active) setBusy(false);
+      });
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresh();
+    });
+    return () => {
+      active = false;
+      listener.remove();
+    };
+  }, [identity, revision, pushedRevision, refresh]);
+  const content = (
+    <>
+      {error ? (
+        <Card>
+          <Txt>{errorMessage(error)}</Txt>
+          <Button title={m.shell.retry} onPress={refresh} />
+        </Card>
+      ) : null}
+      {busy ? <ActivityIndicator color={c.accent} accessibilityLabel={m.infraLoading} /> : null}
+      {value !== null && loadedIdentity.current === identity ? children(value, refresh) : null}
+    </>
+  );
+  return embedded ? (
+    <View style={{ gap: 12, flex: fill ? 1 : undefined }}>{content}</View>
+  ) : (
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={styles.page}
+      refreshControl={<RefreshControl refreshing={busy} onRefresh={refresh} tintColor={c.accent} />}
+    >
+      {content}
+    </ScrollView>
+  );
+}
+
+export function Pages<T>({
+  load,
+  identity,
+  itemKey,
+  render,
+  empty,
+  header,
+  embedded = false,
+}: {
+  load: (cursor?: string) => Promise<{ items: T[]; nextCursor: string | null }>;
+  identity: string;
+  itemKey: (item: T) => string;
+  render: (item: T, refresh: () => void) => React.ReactNode;
+  empty: string;
+  header?: React.ReactNode;
+  embedded?: boolean;
+}) {
+  const c = useTheme(),
+    m = useMessages();
+  const pushedRevision = useContext(AppContext)?.revision ?? 0;
+  const [items, setItems] = useState<T[]>([]),
+    [cursor, setCursor] = useState<string | null>(null),
+    [error, setError] = useState<unknown>(null),
+    [busy, setBusy] = useState(false),
+    [revision, setRevision] = useState(0);
+  const refs = useRef({ load, itemKey });
+  refs.current = { load, itemKey };
+  const generation = useRef(0),
+    pending = useRef(false);
+  const loadedIdentity = useRef(identity);
+  const identityChanged = loadedIdentity.current !== identity;
+  const refresh = () => setRevision((v) => v + 1);
+  const fetchPage = async (next: string | undefined, current: number) => {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const page = await refs.current.load(next);
+      if (current !== generation.current) return;
+      loadedIdentity.current = identity;
+      setItems((old) => (next ? appendUnique(old, page.items, refs.current.itemKey) : page.items));
+      setCursor(page.nextCursor);
+    } catch (e) {
+      if (current === generation.current) {
+        setError(e);
+        if (
+          e &&
+          typeof e === 'object' &&
+          'status' in e &&
+          [401, 403, 404, 410].includes(Number(e.status))
+        ) {
+          setItems([]);
+          setCursor(null);
+        }
+      }
+    } finally {
+      if (current === generation.current) {
+        pending.current = false;
+        setBusy(false);
+      }
+    }
+  };
+  useEffect(() => {
+    const current = ++generation.current;
+    pending.current = false;
+    if (loadedIdentity.current !== identity) {
+      setItems([]);
+      setCursor(null);
+    }
+    void fetchPage(undefined, current);
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresh();
+    });
+    return () => {
+      generation.current++;
+      listener.remove();
+    };
+  }, [identity, revision, pushedRevision]);
+  const content = (
+    <>
+      {header}
+      {error ? (
+        <Card>
+          <Txt>{errorMessage(error)}</Txt>
+          <Button
+            title={m.shell.retry}
+            onPress={() => {
+              if (items.length && cursor) void fetchPage(cursor, generation.current);
+              else refresh();
+            }}
+          />
+        </Card>
+      ) : null}
+      {!identityChanged
+        ? items.map((item) => (
+            <React.Fragment key={itemKey(item)}>{render(item, refresh)}</React.Fragment>
+          ))
+        : null}
+      {!busy && !error && !items.length ? (
+        <Card>
+          <Txt muted>{empty}</Txt>
+        </Card>
+      ) : null}
+      {busy ? <ActivityIndicator color={c.accent} /> : null}
+      {cursor && !identityChanged ? (
+        <Button
+          secondary
+          disabled={busy}
+          title={m.feed.loadMore}
+          onPress={() => void fetchPage(cursor, generation.current)}
+        />
+      ) : null}
+    </>
+  );
+  return embedded ? (
+    <View style={{ gap: 12 }}>{content}</View>
+  ) : (
+    <ScrollView
+      contentContainerStyle={styles.page}
+      keyboardShouldPersistTaps="handled"
+      refreshControl={
+        <RefreshControl
+          refreshing={busy && !items.length}
+          onRefresh={refresh}
+          tintColor={c.accent}
+        />
+      }
+    >
+      {content}
+    </ScrollView>
+  );
+}
+
+export function Tabs<T extends string>({
+  value,
+  items,
+  onChange,
+}: {
+  value: T;
+  items: readonly { id: T; label: string }[];
+  onChange: (id: T) => void;
+}) {
+  const c = useTheme();
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{ gap: 6 }}
+      accessibilityRole="tablist"
+    >
+      {items.map((item) => (
+        <Pressable
+          key={item.id}
+          onPress={() => onChange(item.id)}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: value === item.id }}
+          style={{
+            minHeight: 44,
+            paddingHorizontal: 14,
+            justifyContent: 'center',
+            borderRadius: 22,
+            backgroundColor: value === item.id ? c.border : c.card,
+          }}
+        >
+          <Text
+            style={{
+              fontFamily: 'PlusJakartaSans',
+              color: value === item.id ? c.link : c.muted,
+              fontSize: 13,
+            }}
+          >
+            {item.label}
+          </Text>
+        </Pressable>
+      ))}
+    </ScrollView>
+  );
+}

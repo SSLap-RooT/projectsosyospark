@@ -121,8 +121,12 @@ export function PharmaciesPage({ user }: { user: SessionUser }) {
   }, [city?.slug, district?.slug, districtId, districtsFor, retry]);
   return (
     <ScrollView contentContainerStyle={styles.page}>
-      <Txt large>Nöbetçi eczaneler</Txt>
-      <Txt muted>İl ve ilçene göre nöbetçi eczanelerin adres ve telefon bilgilerini gör.</Txt>
+      <Txt large translateText>
+        Nöbetçi eczaneler
+      </Txt>
+      <Txt muted translateText>
+        İl ve ilçene göre nöbetçi eczanelerin adres ve telefon bilgilerini gör.
+      </Txt>
       <View style={styles.row}>
         <SelectField
           label="İl"
@@ -143,18 +147,22 @@ export function PharmaciesPage({ user }: { user: SessionUser }) {
           onChange={setDistrict}
         />
       </View>
-      <Txt>Gitmeden önce eczaneyi arayıp nöbeti doğrula.</Txt>
+      <Txt translateText>Gitmeden önce eczaneyi arayıp nöbeti doğrula.</Txt>
       {loading ? (
         <ActivityIndicator accessibilityLabel="Nöbet listesi yükleniyor…" color={c.accent} />
       ) : null}
       {error ? (
-        <Txt>Nöbet listesi şu anda alınamadı.</Txt>
+        <Txt translateText>Nöbet listesi şu anda alınamadı.</Txt>
       ) : listing?.status === 'pending' ? (
-        <Txt>Bu bölge için güncel nöbet listesi henüz doğrulanamadı.</Txt>
+        <Txt translateText>Bu bölge için güncel nöbet listesi henüz doğrulanamadı.</Txt>
       ) : listing?.status === 'official_empty' ? (
-        <Txt>Kaynak bu bölge için nöbetçi eczane bildirmedi.</Txt>
+        <Txt translateText>Kaynak bu bölge için nöbetçi eczane bildirmedi.</Txt>
       ) : null}
-      {listing?.truncated ? <Txt muted>Listenin tamamı için ilçe seç.</Txt> : null}
+      {listing?.truncated ? (
+        <Txt muted translateText>
+          Listenin tamamı için ilçe seç.
+        </Txt>
+      ) : null}
       {listing?.pharmacies.map((p) => (
         <Card key={p.id}>
           <Txt large>{p.name}</Txt>
@@ -166,7 +174,9 @@ export function PharmaciesPage({ user }: { user: SessionUser }) {
               {new Date(p.dutyEnd).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' })}
             </Txt>
           ) : (
-            <Txt muted>Nöbet saati bildirilmedi</Txt>
+            <Txt muted translateText>
+              Nöbet saati bildirilmedi
+            </Txt>
           )}
           {p.phoneE164 ? (
             <Button
@@ -174,7 +184,9 @@ export function PharmaciesPage({ user }: { user: SessionUser }) {
               onPress={() => void Linking.openURL(`tel:${p.phoneE164}`)}
             />
           ) : (
-            <Txt muted>Telefon bildirilmedi</Txt>
+            <Txt muted translateText>
+              Telefon bildirilmedi
+            </Txt>
           )}
           {p.address ? (
             <Button

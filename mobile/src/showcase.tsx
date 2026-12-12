@@ -1,3 +1,7 @@
+import { Query } from './screen-kit';
+import { LiveThread } from './live-thread';
+import { useApp } from './app-context';
+import { dateTime } from './format';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import {
@@ -114,50 +118,79 @@ export function ShowcaseItemPage({
 }
 
 export function ShowcaseConversationPage({ id }: { id: string }) {
-  const [body, setBody] = useState('');
+  const [body, setBody] = useState(''),
+    [canSend, setCanSend] = useState<boolean | null>(null);
   const { busy, run } = useAction();
+  const { navigate } = useApp();
   const path = `/api/v1/showcase/conversations/${encodeURIComponent(id)}`;
   return (
-    <DataResource path={path} parse={showcaseMessagesResponseSchema.parse} interval={10_000}>
-      {(data, refresh) => (
+    <Query
+      embedded
+      fill
+      identity={path}
+      load={() => api(path, {}, showcaseMessagesResponseSchema.parse)}
+    >
+      {(data) => (
         <>
-          <Card>
+          <View style={{ padding: 12 }}>
             <Txt large>{data.conversation.item.title}</Txt>
-            <Txt>{data.conversation.otherUser.displayName}</Txt>
-          </Card>
-          {data.messages.map((message) => (
-            <Card key={message.publicId}>
-              <Txt muted>{message.senderDisplayName}</Txt>
-              <Txt>{message.body}</Txt>
-            </Card>
-          ))}
-          {data.canSendMessages ? (
-            <Card>
-              <Field
-                label="Mesajın"
-                multiline
-                value={body}
-                onChangeText={setBody}
-                maxLength={2000}
-              />
-              <Button
-                title="Gönder"
-                disabled={busy || !body.trim()}
-                onPress={() =>
-                  void run(async () => {
-                    const input = sendShowcaseMessageRequestSchema.parse({ body });
-                    await api(`${path}/messages`, { method: 'POST', body: input });
-                    setBody('');
-                    refresh();
-                  })
-                }
-              />
-            </Card>
-          ) : (
-            <Txt muted>Bu konuşmaya şu anda mesaj gönderilemiyor.</Txt>
-          )}
+            <Button
+              secondary
+              title={data.conversation.otherUser.displayName}
+              onPress={() =>
+                navigate({ name: 'profile', username: data.conversation.otherUser.username })
+              }
+            />
+          </View>
+          <LiveThread
+            path={path}
+            messagePath={path}
+            parse={(value) => {
+              const result = showcaseMessagesResponseSchema.parse(value);
+              setCanSend(result.canSendMessages);
+              return { messages: result.messages, nextCursor: null };
+            }}
+            read={() => api(`${path}/read`, { method: 'POST' })}
+            render={(message) => (
+              <Card>
+                <Txt muted>
+                  {message.senderDisplayName} · {dateTime(message.createdAt)}
+                </Txt>
+                <Txt>{message.body}</Txt>
+              </Card>
+            )}
+            composer={(refresh) =>
+              (canSend ?? data.canSendMessages) ? (
+                <View style={{ gap: 8 }}>
+                  <Field
+                    label="Mesajın"
+                    multiline
+                    value={body}
+                    onChangeText={setBody}
+                    maxLength={2000}
+                  />
+                  <Button
+                    title="Gönder"
+                    disabled={busy || !body.trim()}
+                    onPress={() =>
+                      void run(async () => {
+                        const input = sendShowcaseMessageRequestSchema.parse({ body });
+                        await api(`${path}/messages`, { method: 'POST', body: input });
+                        setBody('');
+                        await refresh();
+                      })
+                    }
+                  />
+                </View>
+              ) : (
+                <Txt muted translateText>
+                  Bu konuşmaya şu anda mesaj gönderilemiyor.
+                </Txt>
+              )
+            }
+          />
         </>
       )}
-    </DataResource>
+    </Query>
   );
 }

@@ -26,7 +26,9 @@ const isTest = (path) => /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path);
 const isNative = (path) =>
   !isTest(path) &&
   (nativeFiles.has(path) ||
-    ['mobile/src/', 'mobile/assets/', 'mobile/plugins/'].some((prefix) => path.startsWith(prefix)));
+    ['mobile/src/', 'mobile/assets/', 'mobile/plugins/', 'mobile/modules/'].some((prefix) =>
+      path.startsWith(prefix),
+    ));
 export const affectedPaths = (paths) =>
   [...new Set(paths)].filter(
     (path) =>

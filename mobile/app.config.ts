@@ -60,12 +60,20 @@ const config: ExpoConfig = {
       'expo-image-picker',
       {
         photosPermission: 'Paylaşmak istediğin fotoğrafı seç.',
-        cameraPermission: false,
+        cameraPermission: 'Bilet ve etkinlik QR kodlarını taramak için kameranı kullan.',
         microphonePermission: false,
       },
     ],
+    [
+      'expo-camera',
+      {
+        cameraPermission: 'Bilet ve etkinlik QR kodlarını taramak için kameranı kullan.',
+        microphonePermission: false,
+        recordAudioAndroid: false,
+      },
+    ],
     './plugins/with-upload-signing.cjs',
-    './plugins/with-optional-camera.cjs',
+    ['./plugins/with-optional-camera.cjs', { cameraEnabled: true }],
   ],
   extra: { apiOrigin: process.env.EXPO_PUBLIC_API_ORIGIN ?? 'https://sosyospark.com' },
 };

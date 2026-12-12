@@ -18,6 +18,8 @@ function fixture() {
     'mobile/App.tsx',
     'mobile/Publish-Mobile.ps1',
     'mobile/pnpm-lock.yaml',
+    'mobile/modules/sosyospark-billing/android/build.gradle',
+    'mobile/modules/sosyospark-billing/android/src/main/java/expo/modules/sosyosparkbilling/SosyoSparkBillingModule.kt',
     'packages/contracts/package.json',
     'apps/web/src/page.tsx',
     'mobile/google-services.json',
@@ -68,6 +70,15 @@ test('portable package contains contracts and exact source while excluding web a
     );
     assert.ok(!existsSync(join(f.output, 'apps')));
     assert.ok(!existsSync(join(f.output, 'mobile/google-services.json')));
+    assert.ok(existsSync(join(f.output, 'mobile/modules/sosyospark-billing/android/build.gradle')));
+    assert.ok(
+      existsSync(
+        join(
+          f.output,
+          'mobile/modules/sosyospark-billing/android/src/main/java/expo/modules/sosyosparkbilling/SosyoSparkBillingModule.kt',
+        ),
+      ),
+    );
     assert.equal(manifest.androidBuildPerformed, false);
     assert.equal(manifest.serverDeploymentPerformed, false);
     writeFileSync(join(f.output, 'mobile/App.tsx'), 'mixed old source');
@@ -90,6 +101,8 @@ test('path traversal, private files and generated build directories are refused'
     'mobile/google-services.json',
     'mobile/upload.jks',
     'mobile/android/build/file',
+    'mobile/modules/sosyospark-billing/android/build/compiled.class',
+    'mobile/modules/sosyospark-billing/android/.cxx/compiled.o',
     'packages/contracts/node_modules/file',
   ])
     assert.equal(allowedPackagePath(name), false, name);

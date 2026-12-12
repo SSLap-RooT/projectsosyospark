@@ -4,6 +4,11 @@ import { dirname, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export function allowedPackagePath(name) {
+  const localNativeSource =
+    typeof name === 'string' &&
+    /^mobile\/modules\/sosyospark-billing\/android\/(?:build\.gradle|src\/main\/(?:AndroidManifest\.xml|java\/expo\/modules\/sosyosparkbilling\/[A-Za-z]+\.kt))$/.test(
+      name,
+    );
   return (
     typeof name === 'string' &&
     !/[\\:\x00-\x1f\x7f]/.test(name) &&
@@ -14,7 +19,8 @@ export function allowedPackagePath(name) {
           !part ||
           part === '.' ||
           part === '..' ||
-          ['node_modules', 'android', 'ios', '.git', '.expo', 'artifacts'].includes(part),
+          ['node_modules', 'ios', '.git', '.expo', 'artifacts'].includes(part) ||
+          (part === 'android' && !localNativeSource),
       ) &&
     (name.startsWith('mobile/') ||
       name.startsWith('packages/contracts/') ||

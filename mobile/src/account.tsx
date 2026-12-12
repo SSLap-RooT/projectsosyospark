@@ -1,5 +1,6 @@
+import { KeyboardScrollView as ScrollView } from './keyboard-focus';
 import React, { useEffect, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import {
   changePasswordRequestSchema,
   passwordChangeCodeResponseSchema,
@@ -38,7 +39,9 @@ export function ProfileSettings({
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
       <Card>
-        <Txt large>Profili düzenle</Txt>
+        <Txt large translateText>
+          Profili düzenle
+        </Txt>
         {user.profile.coverUrl ? (
           <RemoteImage uri={user.profile.coverUrl} style={styles.image} />
         ) : null}
@@ -75,7 +78,7 @@ export function ProfileSettings({
             })
           }
         />
-        {saved ? <Txt>Profilin güncellendi.</Txt> : null}
+        {saved ? <Txt translateText>Profilin güncellendi.</Txt> : null}
         <FormField
           label={webCopy.tr.auth.firstNameLabel}
           value={firstName}
@@ -148,12 +151,16 @@ export function SecuritySettings() {
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
       <Card>
-        <Txt large>Güvenlik</Txt>
-        <Txt large>Şifreni değiştir</Txt>
-        <Txt muted>
+        <Txt large translateText>
+          Güvenlik
+        </Txt>
+        <Txt large translateText>
+          Şifreni değiştir
+        </Txt>
+        <Txt muted translateText>
           Şifreni değiştirmek için e-posta adresine gönderilen doğrulama kodunu kullan.
         </Txt>
-        {saved ? <Txt>Şifren güncellendi.</Txt> : null}
+        {saved ? <Txt translateText>Şifren güncellendi.</Txt> : null}
         {maskedEmail ? <Txt>{maskedEmail} adresine doğrulama kodu gönderildi.</Txt> : null}
         <Button
           secondary
@@ -243,8 +250,12 @@ export function AppearanceSettings({
   return (
     <ScrollView contentContainerStyle={styles.page}>
       <Card>
-        <Txt large>Görünüm</Txt>
-        <Txt muted>Uygulamanın temasını seç.</Txt>
+        <Txt large translateText>
+          Görünüm
+        </Txt>
+        <Txt muted translateText>
+          Uygulamanın temasını seç.
+        </Txt>
         {(['light', 'dark'] as const).map((mode) => (
           <Button
             key={mode}
@@ -323,13 +334,15 @@ export function LocationSettings({ user }: { user: SessionUser }) {
   return (
     <ScrollView contentContainerStyle={styles.page}>
       <Card>
-        <Txt large>Konum ayarları</Txt>
+        <Txt large translateText>
+          Konum ayarları
+        </Txt>
         <Txt muted>
           {user.location
             ? `${user.location.provinceName} / ${user.location.districtName}`
             : 'Konum seçilmedi'}
         </Txt>
-        <Txt>
+        <Txt translateText>
           Konum değişiklikleri onay için gönderilir. Mevcut konumun, talep onaylanana kadar
           değişmez.
         </Txt>
@@ -341,7 +354,7 @@ export function LocationSettings({ user }: { user: SessionUser }) {
         ) : null}
         {pending?.status === 'pending' ? (
           <>
-            <Txt>Bekleyen konum değişikliği talebin var.</Txt>
+            <Txt translateText>Bekleyen konum değişikliği talebin var.</Txt>
             <Button
               secondary
               disabled={busy}

@@ -1,13 +1,6 @@
+import { KeyboardScrollView as ScrollView } from './keyboard-focus';
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import {
   feedResponseSchema,
   friendsResponseSchema,
@@ -354,18 +347,26 @@ function ProfilePanel({
   if (tab === 'about')
     return (
       <Card>
-        <Txt large>Hakkında</Txt>
+        <Txt large translateText>
+          Hakkında
+        </Txt>
         <Txt>{profile.bio || 'Henüz bir açıklama eklenmemiş.'}</Txt>
       </Card>
     );
   if (tab === 'interests')
     return (
       <Card>
-        <Txt large>İlgi alanları</Txt>
+        <Txt large translateText>
+          İlgi alanları
+        </Txt>
         {profile.interests.map((interest) => (
           <Txt key={interest.publicId}>#{interest.name}</Txt>
         ))}
-        {!profile.interests.length ? <Txt muted>Henüz ilgi alanı eklenmemiş.</Txt> : null}
+        {!profile.interests.length ? (
+          <Txt muted translateText>
+            Henüz ilgi alanı eklenmemiş.
+          </Txt>
+        ) : null}
         {own ? (
           <Button
             secondary
@@ -390,7 +391,9 @@ function ProfilePanel({
   if (tab === 'friends' && profile.friendCount === null)
     return (
       <Card>
-        <Txt muted>Arkadaş listesi gizli.</Txt>
+        <Txt muted translateText>
+          Arkadaş listesi gizli.
+        </Txt>
       </Card>
     );
   if (tab === 'friends')
@@ -437,7 +440,9 @@ function ProfilePanel({
             ))
           ) : (
             <Card>
-              <Txt muted>Henüz bir etkinlik yok.</Txt>
+              <Txt muted translateText>
+                Henüz bir etkinlik yok.
+              </Txt>
             </Card>
           )
         }
@@ -461,7 +466,9 @@ function ProfilePanel({
             ))
           ) : (
             <Card>
-              <Txt muted>Henüz bir grup yok.</Txt>
+              <Txt muted translateText>
+                Henüz bir grup yok.
+              </Txt>
             </Card>
           )
         }
@@ -491,7 +498,9 @@ function ProfilePanel({
               ))
             ) : (
               <Card>
-                <Txt muted>Hikâye arşivinde henüz bir paylaşım yok.</Txt>
+                <Txt muted translateText>
+                  Hikâye arşivinde henüz bir paylaşım yok.
+                </Txt>
               </Card>
             )
           }
@@ -522,7 +531,9 @@ function ProfilePanel({
             ))
         ) : (
           <Card>
-            <Txt muted>Vitrinde henüz bir ürün yok.</Txt>
+            <Txt muted translateText>
+              Vitrinde henüz bir ürün yok.
+            </Txt>
           </Card>
         )
       }

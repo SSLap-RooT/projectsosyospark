@@ -1,7 +1,7 @@
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { createDatabaseClient, seedTurkiyeLocations } from '@sosyospark/database';
 import { FinancialLedgerService, FinanceService } from './finance.service.js';
 import { DirectPurchasesService } from './direct-purchases.service.js';
@@ -11,6 +11,10 @@ import { PremiumService } from '../premium/premium.service.js';
 import { AdsService } from '../ads/ads.service.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import type { IyzicoBuyer, IyzicoVerifiedPayment } from './iyzico-provider.js';
+import { MobileStoreService } from '../mobile/store.service.js';
+import { PlayProvider, type PlayPurchase } from '../mobile/play-provider.js';
+import { storeTokenHash } from '../mobile/store-security.js';
+import { BoostsService } from '../organizations/boosts.service.js';
 
 // Explicit opt-in: never run this transition fixture against the application DB.
 const url = process.env.PARTICIPATION_TEST_DATABASE_URL;
@@ -162,7 +166,210 @@ beforeAll(async () => {
 });
 afterAll(async () => db.close());
 
+describe('Google Play and existing web purchases share authoritative entitlements', () => {
+  const receipts = new Map<string, PlayPurchase>();
+  const store = new MobileStoreService(
+    db,
+    { FINANCE_ENCRYPTION_KEY: 'a'.repeat(64) } as never,
+    ledger,
+  );
+  let consume: MockInstance<PlayProvider['consume']>;
+  beforeAll(() => {
+    vi.stubEnv('MOBILE_API_ENABLED', 'true');
+    vi.stubEnv('MOBILE_PLAY_ENABLED', 'true');
+    vi.stubEnv('MOBILE_PLAY_TEST_ONLY', 'false');
+    vi.stubEnv('GOOGLE_PLAY_SERVICE_ACCOUNT_FILE', '/not-read-by-mocked-provider.json');
+    vi.spyOn(PlayProvider.prototype, 'purchase').mockImplementation(async (token) => {
+      const receipt = receipts.get(token);
+      if (!receipt) throw new Error('UNKNOWN_TEST_RECEIPT');
+      return receipt;
+    });
+    vi.spyOn(PlayProvider.prototype, 'amount').mockResolvedValue('10000');
+    consume = vi.spyOn(PlayProvider.prototype, 'consume').mockResolvedValue(undefined);
+  });
+  afterAll(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+  async function receiptFor(
+    owner: string,
+    product: 'premium_monthly' | 'participation_3',
+    profile?: Profile,
+  ) {
+    const checkout = await store.prepare(owner, {
+      product,
+      ...(profile ? { organizationProfilePublicId: profile.publicId } : {}),
+    });
+    const token = `test-receipt-${randomUUID()}`;
+    const receipt: PlayPurchase = {
+      orderId: `GPA.${randomUUID()}`,
+      regionCode: 'TR',
+      purchaseCompletionTime: new Date().toISOString(),
+      obfuscatedExternalAccountId: checkout.accountId,
+      obfuscatedExternalProfileId: checkout.checkoutId,
+      purchaseStateContext: { purchaseState: 'PURCHASED' },
+      productLineItem: [
+        {
+          productId: checkout.productId,
+          productOfferDetails: {
+            purchaseOptionId: 'buy',
+            quantity: 1,
+            refundableQuantity: 1,
+            consumptionState: 'CONSUMPTION_STATE_YET_TO_BE_CONSUMED',
+          },
+        },
+      ],
+    };
+    receipts.set(token, receipt);
+    return { input: { productId: checkout.productId, purchaseToken: token }, receipt };
+  }
+  async function refund(token: string, order: string) {
+    await (store as unknown as { refund: (hash: string, order: string) => Promise<void> }).refund(
+      storeTokenHash(token),
+      order,
+    );
+  }
+  it('grants Premium exactly once under parallel verification and rejects another account', async () => {
+    const owner = await user(),
+      { input } = await receiptFor(owner, 'premium_monthly');
+    const result = await Promise.all(Array.from({ length: 4 }, () => store.verify(owner, input)));
+    expect(new Set(result.map((item) => item.publicId)).size).toBe(1);
+    const rows = await db.sql`select * from user_premium_subscriptions where user_id = ${owner}`;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.grant_source).toBe('google_play');
+    expect(new Date(rows[0]!.expires_at).getTime() - new Date(rows[0]!.starts_at).getTime()).toBe(
+      30 * 86400000,
+    );
+    const [evidence] =
+      await db.sql`select token_ciphertext, ledger_transaction_id from mobile_store_purchases where id = ${result[0]!.publicId}`;
+    expect(evidence!.token_ciphertext).not.toContain(input.purchaseToken);
+    expect(evidence!.ledger_transaction_id).not.toBeNull();
+    await expect(store.verify(await user(), input)).rejects.toThrow(
+      'STORE_RECEIPT_ACCOUNT_MISMATCH',
+    );
+  });
+  it('refunds unused rights once without changing existing web purchases', async () => {
+    const profile = await business(),
+      { input, receipt } = await receiptFor(profile.owner, 'participation_3', profile);
+    await buy(profile, 1);
+    await store.verify(profile.owner, input);
+    expect((await balance(profile)).availableCredits).toBe(4);
+    await refund(input.purchaseToken, receipt.orderId);
+    await refund(input.purchaseToken, receipt.orderId);
+    expect((await balance(profile)).availableCredits).toBe(1);
+    const [evidence] =
+      await db.sql`select status, reversal_transaction_id from mobile_store_purchases where token_hash = ${storeTokenHash(input.purchaseToken)}`;
+    expect(evidence!.status).toBe('refunded');
+    expect(evidence!.reversal_transaction_id).not.toBeNull();
+    expect(
+      await db.sql`select id from participation_movements where store_purchase_id in (select id from mobile_store_purchases where token_hash = ${storeTokenHash(input.purchaseToken)}) and type = 'CONSUME'`,
+    ).toHaveLength(1);
+  });
+  it('preserves reserved rights on chargeback and recovers debt from the next web purchase', async () => {
+    const profile = await business(),
+      { input, receipt } = await receiptFor(profile.owner, 'participation_3', profile);
+    await store.verify(profile.owner, input);
+    await participate(profile, (await round()).publicId);
+    expect((await balance(profile)).reservedCredits).toBe(3);
+    await refund(input.purchaseToken, receipt.orderId);
+    const [debt] =
+      await db.sql`select status from mobile_store_purchases where token_hash = ${storeTokenHash(input.purchaseToken)}`;
+    expect(debt!.status).toBe('manual_review');
+    await buy(profile, 3);
+    expect((await balance(profile)).availableCredits).toBe(0);
+    expect((await balance(profile)).reservedCredits).toBe(3);
+    const [recovered] =
+      await db.sql`select status from mobile_store_purchases where token_hash = ${storeTokenHash(input.purchaseToken)}`;
+    expect(recovered!.status).toBe('refunded');
+  });
+  it('keeps a later web Premium purchase when the earlier Play purchase is refunded', async () => {
+    const owner = await user(),
+      { input, receipt } = await receiptFor(owner, 'premium_monthly');
+    await store.verify(owner, input);
+    const [plan] =
+      await db.sql`select public_id, price_kurus::text from premium_plans where code = 'monthly'`;
+    const intent = await purchases.create(
+      owner,
+      {
+        purpose: 'premium_purchase',
+        planPublicId: plan!.public_id,
+        idempotencyKey: randomUUID(),
+        iyzicoBuyer: supplement,
+      },
+      buyer,
+    );
+    await db.sql.begin((sql) =>
+      purchases.settle(sql, {
+        providerReference: `test:${intent.publicId}`,
+        conversationId: intent.publicId,
+        basketId: `purchase:${intent.publicId}`,
+        paymentId: randomUUID(),
+        status: 'succeeded',
+        amountKurus: plan!.price_kurus,
+        currency: 'TRY',
+      } as IyzicoVerifiedPayment),
+    );
+    await refund(input.purchaseToken, receipt.orderId);
+    const [active] =
+      await db.sql`select grant_source, expires_at from user_premium_subscriptions where user_id = ${owner} and status = 'active'`;
+    expect(active!.grant_source).toBe('purchase');
+    expect(new Date(active!.expires_at).getTime() - Date.now()).toBeGreaterThan(29.99 * 86400000);
+    expect(new Date(active!.expires_at).getTime() - Date.now()).toBeLessThan(30.01 * 86400000);
+  });
+  it('commits a verified grant even if Google consumption temporarily fails', async () => {
+    consume.mockRejectedValueOnce(new Error('temporary Google outage'));
+    const owner = await user(),
+      { input } = await receiptFor(owner, 'premium_monthly');
+    const result = await store.verify(owner, input);
+    const [first] =
+      await db.sql`select consumed_at from mobile_store_purchases where id = ${result.publicId}`;
+    expect(first!.consumed_at).toBeNull();
+    await store.verify(owner, input);
+    const [retried] =
+      await db.sql`select consumed_at from mobile_store_purchases where id = ${result.publicId}`;
+    expect(retried!.consumed_at).not.toBeNull();
+    expect(
+      await db.sql`select id from user_premium_subscriptions where user_id = ${owner}`,
+    ).toHaveLength(1);
+  });
+});
+
 describe('Participation rights: real PostgreSQL transactions', () => {
+  it('records one atomic boost debit and preserves the balance on a retry or insufficient funds', async () => {
+    const profile = await business();
+    await buy(profile, 10);
+    const [organization] =
+      await db.sql`select public_id from organizations where id = ${profile.organizationId}`;
+    const createPost = async () => {
+      const [post] =
+        await db.sql`insert into posts(author_user_id,organization_id,province_id,district_id,scope,body)
+        values (${profile.owner},${profile.organizationId},${base.provinceId},${base.districtId},'district','Boost fixture') returning id,public_id`;
+      return post!;
+    };
+    const boosts = new BoostsService(
+      db,
+      { manage: async () => ({ type: 'business', profiles: [{ viewerRole: 'owner' }] }) } as never,
+      { assertMutationAllowed: async () => {} } as never,
+    );
+    const post = await createPost();
+    const attempts = await Promise.allSettled([
+      boosts.boost(organization!.public_id, profile.owner, post.public_id, '1_day'),
+      boosts.boost(organization!.public_id, profile.owner, post.public_id, '1_day'),
+    ]);
+    expect(attempts.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect((await balance(profile)).availableCredits).toBe(0);
+    const movements =
+      await db.sql`select quantity,boost_id from participation_movements where organization_profile_id = ${profile.id} and type = 'CONSUME'`;
+    expect(movements).toHaveLength(1);
+    expect(movements[0]!.quantity).toBe(10);
+    expect(movements[0]!.boost_id).not.toBeNull();
+    const second = await createPost();
+    await expect(
+      boosts.boost(organization!.public_id, profile.owner, second.public_id, '1_day'),
+    ).rejects.toThrow('Not enough participation credits');
+    expect(await db.sql`select id from boosted_posts where post_id = ${second.id}`).toHaveLength(0);
+    expect((await balance(profile)).availableCredits).toBe(0);
+  });
   it('has no personal credit account and rejects unauthorized business access', async () => {
     const profile = await business();
     const outsider = await user();
