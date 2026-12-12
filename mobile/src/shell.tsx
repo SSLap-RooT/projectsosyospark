@@ -1,7 +1,11 @@
-import React from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { AppState, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { type SessionUser } from '@sosyospark/contracts';
+import {
+  messageUnreadCountsSchema,
+  unreadCountResponseSchema,
+  type SessionUser,
+} from '@sosyospark/contracts';
 import {
   IconArrowLeft,
   IconBell,
@@ -17,6 +21,8 @@ import {
 } from './icons';
 import { useTheme, useThemeControl } from './ui';
 import { webCopy } from './web-copy';
+import { useLocale, useMessages } from './locale';
+import { useApp } from './app-context';
 import { api } from './runtime';
 import { Avatar } from './remote-media';
 
@@ -44,6 +50,56 @@ export function NativeShell({
   onBack: () => void;
   onNavigate: (name: ShellDestination) => void;
 }>) {
+  const { locale } = useLocale(),
+    messages = useMessages(),
+    { revision } = useApp();
+  const [counts, setCounts] = useState({ notifications: 0, messages: 0 });
+  useEffect(() => {
+    let active = true,
+      pending = false;
+    const refresh = async () => {
+      if (pending || AppState.currentState !== 'active') return;
+      pending = true;
+      try {
+        const [notices, inbox] = await Promise.all([
+          api('/api/v1/notifications/unread-count', {}, unreadCountResponseSchema.parse),
+          api('/api/v1/messages/unread-counts', {}, messageUnreadCountsSchema.parse),
+        ]);
+        if (active) setCounts({ notifications: notices.unreadCount, messages: inbox.total });
+      } catch {
+      } finally {
+        pending = false;
+      }
+    };
+    void refresh();
+    const timer = setInterval(() => void refresh(), 30000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [user.id, revision]);
+  const badge = (count: number, icon: React.ReactNode) => (
+    <View>
+      {icon}
+      {count ? (
+        <View
+          style={{
+            position: 'absolute',
+            top: -6,
+            right: -8,
+            minWidth: 16,
+            borderRadius: 10,
+            backgroundColor: '#e8415b',
+            paddingHorizontal: 3,
+          }}
+        >
+          <Text style={{ color: '#fff', fontSize: 10, textAlign: 'center' }}>
+            {count > 99 ? '99+' : count}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  );
   const c = useTheme(),
     theme = useThemeControl();
   const current =
@@ -59,11 +115,11 @@ export function NativeShell({
               ? 'compose'
               : '';
   const tabs = [
-    { name: 'feed', Icon: IconHome, title: webCopy.tr.mobileNav.home },
-    { name: 'explore', Icon: IconCompass, title: webCopy.tr.mobileNav.explore },
-    { name: 'compose', Icon: IconPlusCircle, title: `+ ${webCopy.tr.mobileNav.create}` },
-    { name: 'events', Icon: IconCalendar, title: webCopy.tr.mobileNav.events },
-    { name: 'profile', Icon: IconUser, title: webCopy.tr.mobileNav.profile },
+    { name: 'feed', Icon: IconHome, title: webCopy[locale].mobileNav.home },
+    { name: 'explore', Icon: IconCompass, title: webCopy[locale].mobileNav.explore },
+    { name: 'compose', Icon: IconPlusCircle, title: `+ ${webCopy[locale].mobileNav.create}` },
+    { name: 'events', Icon: IconCalendar, title: webCopy[locale].mobileNav.events },
+    { name: 'profile', Icon: IconUser, title: webCopy[locale].mobileNav.profile },
   ] as const;
   const iconButton = (label: string, content: React.ReactNode, action: () => void) => (
     <Pressable
@@ -116,17 +172,21 @@ export function NativeShell({
             }).catch(() => {});
           },
         )}
-        {iconButton(webCopy.tr.a11y.openSearch, <IconSearch size={22} color={c.text} />, () =>
+        {iconButton(webCopy[locale].a11y.openSearch, <IconSearch size={22} color={c.text} />, () =>
           onNavigate('search'),
         )}
-        {iconButton('Mesajlar', <IconInbox size={22} color={c.text} />, () =>
-          onNavigate('messages'),
-        )}
-        {iconButton(webCopy.tr.a11y.openNotifications, <IconBell size={22} color={c.text} />, () =>
-          onNavigate('notifications'),
+        {iconButton(
+          `${messages.desktopNav.messages} · ${counts.messages}`,
+          badge(counts.messages, <IconInbox size={22} color={c.text} />),
+          () => onNavigate('messages'),
         )}
         {iconButton(
-          webCopy.tr.a11y.openProfileMenu,
+          `${webCopy[locale].a11y.openNotifications} · ${counts.notifications}`,
+          badge(counts.notifications, <IconBell size={22} color={c.text} />),
+          () => onNavigate('notifications'),
+        )}
+        {iconButton(
+          webCopy[locale].a11y.openProfileMenu,
           <Avatar uri={user.profile.avatarUrl} name={user.profile.displayName} size={28} />,
           () => onNavigate('profile'),
         )}

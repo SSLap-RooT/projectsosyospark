@@ -66,3 +66,4 @@ export function loadObjectStorageEnv(source?: NodeJS.ProcessEnv) {
 export function loadMailEnv(source?: NodeJS.ProcessEnv) {
   return loadEnv(mailEnvSchema, 'mail', source);
 }
+export { loadPlayStoreEnv, playStoreEnvSchema, type PlayStoreEnv } from './play-store.js';

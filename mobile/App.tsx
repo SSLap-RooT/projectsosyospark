@@ -65,12 +65,13 @@ import {
   CampaignsPage,
   CampaignCodesPage,
   SavedPage,
-  CalendarPage,
   PassportPage,
   BadgesPage,
   NewsPage,
   NewsArticle,
 } from './src/library';
+import { NativeRealtime } from './src/realtime';
+import { GroupsPage } from './src/group-pages';
 import { NativeShell } from './src/shell';
 import { IconClose } from './src/icons';
 import { endNativeSession } from './src/session-actions';
@@ -82,6 +83,7 @@ import { ShowcaseItemPage, ShowcaseConversationPage } from './src/showcase';
 import { PharmaciesPage } from './src/pharmacies';
 import { chooseMedia, uploadMedia, NativeVideo } from './src/media';
 import { useFonts } from 'expo-font';
+import { LocaleProvider, useLocale, useFeatureCopy } from './src/locale';
 import { LocationOnboarding, InterestOnboarding } from './src/onboarding';
 import { SelectField } from './src/forms';
 import {
@@ -102,60 +104,35 @@ import {
   useThemeControl,
 } from './src/ui';
 
-export type Route =
-  | {
-      name:
-        | 'feed'
-        | 'events'
-        | 'friends'
-        | 'messages'
-        | 'notifications'
-        | 'menu'
-        | 'groups'
-        | 'compose'
-        | 'settings'
-        | 'support'
-        | 'explore'
-        | 'search'
-        | 'editProfile'
-        | 'security'
-        | 'appearance'
-        | 'locationSettings'
-        | 'organizations'
-        | 'businesses'
-        | 'campaigns'
-        | 'campaignCodes'
-        | 'saved'
-        | 'calendar'
-        | 'badges'
-        | 'news'
-        | 'pharmacies'
-        | 'interests';
-    }
-  | { name: 'showcaseItem' | 'showcaseConversation'; id: string }
-  | { name: 'post'; id: string }
-  | { name: 'event'; slug: string }
-  | { name: 'group'; slug: string }
-  | { name: 'profile'; username: string }
-  | { name: 'conversation'; id: string }
-  | { name: 'groupChat'; group: string; channel: string }
-  | { name: 'organization'; slug: string }
-  | { name: 'campaign'; id: string }
-  | { name: 'passport'; username?: string }
-  | { name: 'newsArticle'; slug: string };
-type Context = {
-  user: SessionUser;
-  navigate: (route: Route) => void;
-  logout: () => Promise<void>;
-  updateUser: (user: SessionUser) => void;
-  setComposeBusy: (busy: boolean) => void;
-  revision: number;
-};
-const AppContext = createContext<Context | null>(null);
-const useApp = () => useContext(AppContext)!;
+import type { Route } from './src/routes';
+export type { Route } from './src/routes';
+import { AppContext, useApp, type AppContextValue as Context } from './src/app-context';
+
+import {
+  NativePostCard as PostCard,
+  NativeFeed as Feed,
+  NativePostPage as PostDetail,
+  NativePostComposer,
+} from './src/post-pages';
+import { NativeFriendsPage as Friends } from './src/community-pages';
+import {
+  NativeMessagesPage as Messages,
+  NativeConversationPage as Conversation,
+  NativeGroupChatPage as GroupChat,
+} from './src/message-pages';
+import { NativeNotificationsPage as NotificationList } from './src/notification-pages';
+import { NativeOrganizationPage } from './src/organization-pages';
+import { NativeGroupPage } from './src/group-pages';
+import { NativeEventPage as EventDetail, EventsPage } from './src/event-pages';
+import { NativeCalendarPage } from './src/calendar-page';
+import { ExtraScreen, MemberMenu as Menu } from './src/extra-screens';
+import { OperatorFrame } from './src/operator-pages';
+import { routeFromWebUrl } from './src/web-navigation';
+import { dateTime } from './src/format';
+import { StorePurchaseRecovery } from './src/store-purchase';
+
 const encoded = encodeURIComponent;
-const date = (value: string) =>
-  new Date(value).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' });
+const date = dateTime;
 
 function Resource<T>(props: {
   path: string;
@@ -165,577 +142,6 @@ function Resource<T>(props: {
 }) {
   const { revision } = useApp();
   return <DataResource {...props} revision={revision} />;
-}
-
-function PostCard({ post, refresh }: { post: Post; refresh: () => void }) {
-  const { navigate } = useApp();
-  const { busy, run } = useAction();
-  return (
-    <Card>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${post.organization?.name ?? post.author.displayName} profilini aç`}
-        style={[styles.row, { minHeight: 48, flexWrap: 'nowrap' }]}
-        onPress={() =>
-          navigate(
-            post.organization
-              ? { name: 'organization', slug: post.organization.slug }
-              : { name: 'profile', username: post.author.username },
-          )
-        }
-      >
-        <Avatar
-          uri={post.organization?.logoUrl ?? post.author.avatarUrl}
-          name={post.organization?.name ?? post.author.displayName}
-        />
-        <View style={{ flex: 1 }}>
-          <Txt>{post.organization?.name ?? post.author.displayName}</Txt>
-          <Txt muted>{date(post.publishedAt)}</Txt>
-        </View>
-      </Pressable>
-      {post.body ? <Txt>{post.body}</Txt> : null}
-      {post.event ? (
-        <Button
-          secondary
-          title={post.event.title}
-          onPress={() => navigate({ name: 'event', slug: post.event!.slug })}
-        />
-      ) : null}
-      {post.media.map((media) =>
-        media.mediaType === 'video' ? (
-          <NativeVideo key={media.id} uri={media.url} />
-        ) : (
-          <RemoteImage
-            key={media.id}
-            accessibilityLabel="Gönderi fotoğrafı"
-            uri={media.url}
-            style={styles.image}
-            resizeMode="cover"
-          />
-        ),
-      )}
-      {post.poll ? (
-        <View style={{ gap: 8 }}>
-          <Txt>{post.poll.question}</Txt>
-          {post.poll.options.map((option) => (
-            <Button
-              secondary
-              key={option.publicId}
-              title={`${option.body} · ${option.voteCount}`}
-              disabled={busy || Boolean(post.poll?.viewerOptionPublicId)}
-              onPress={() =>
-                void run(async () => {
-                  await api(`/api/v1/posts/${post.publicId}/poll-vote`, {
-                    method: 'POST',
-                    body: { optionPublicId: option.publicId },
-                  });
-                  refresh();
-                })
-              }
-            />
-          ))}
-        </View>
-      ) : null}
-      <View style={styles.row}>
-        <Button
-          secondary
-          title={`${post.likedByViewer ? 'Beğenildi' : 'Beğen'} · ${post.likeCount}`}
-          disabled={busy}
-          onPress={() =>
-            void run(async () => {
-              await api(`/api/v1/posts/${post.publicId}/like`, {
-                method: post.likedByViewer ? 'DELETE' : 'POST',
-              });
-              refresh();
-            })
-          }
-        />
-        <Button
-          secondary
-          title={`Yorumlar · ${post.commentCount}`}
-          onPress={() => navigate({ name: 'post', id: post.publicId })}
-        />
-        {post.viewerCanDelete ? (
-          <Button
-            secondary
-            title="Sil"
-            disabled={busy}
-            onPress={() =>
-              Alert.alert('Gönderiyi sil', 'Bu gönderiyi silmek istediğinden emin misin?', [
-                { text: 'Vazgeç', style: 'cancel' },
-                {
-                  text: 'Sil',
-                  style: 'destructive',
-                  onPress: () =>
-                    void run(async () => {
-                      await api(`/api/v1/posts/${post.publicId}`, { method: 'DELETE' });
-                      refresh();
-                    }),
-                },
-              ])
-            }
-          />
-        ) : null}
-      </View>
-    </Card>
-  );
-}
-
-function Feed() {
-  const { navigate, user } = useApp();
-  const [cursor, setCursor] = useState<string | null>(null);
-  return (
-    <Resource
-      path={`/api/v1/feed?limit=20${cursor ? `&cursor=${encoded(cursor)}` : ''}`}
-      parse={feedResponseSchema.parse}
-    >
-      {(data, refresh) => (
-        <>
-          <StoryStrip viewerUserId={user.id} />
-          <Button title="Bir şey paylaş" onPress={() => navigate({ name: 'compose' })} />
-          {data.posts.length ? (
-            data.posts.map((post) => <PostCard key={post.publicId} post={post} refresh={refresh} />)
-          ) : (
-            <Card>
-              <Txt>Henüz bir paylaşım yok. Etkinlikleri keşfetmeye başlayabilirsin.</Txt>
-            </Card>
-          )}
-          {data.nextCursor ? (
-            <Button
-              secondary
-              title="Sonraki paylaşımlar"
-              onPress={() => setCursor(data.nextCursor)}
-            />
-          ) : null}
-          {cursor ? (
-            <Button secondary title="En yeni paylaşımlara dön" onPress={() => setCursor(null)} />
-          ) : null}
-        </>
-      )}
-    </Resource>
-  );
-}
-
-function ComposeForm({ eligibility }: { eligibility: PostEligibilityResponse }) {
-  const { navigate, user, setComposeBusy } = useApp();
-  const [body, setBody] = useState(''),
-    [selection, setSelection] = useState<{ eventPublicId?: string; interestPublicId?: string }>({});
-  const [friendsOnly, setFriendsOnly] = useState(false);
-  const [scope, setScope] = useState<'district' | 'province'>('district'),
-    [showInFeed, setShowInFeed] = useState(false);
-  const feedAvailable = Boolean(
-    eligibility.events.find((event) => event.publicId === selection.eventPublicId)
-      ?.remainingFeedPosts,
-  );
-  const [media, setMedia] = useState<{ token: string; uri: string; video: boolean }[]>([]);
-  const { busy, run } = useAction();
-  useEffect(() => {
-    setComposeBusy(busy);
-    return () => setComposeBusy(false);
-  }, [busy, setComposeBusy]);
-  return (
-    <Card>
-      <Txt large>Yeni paylaşım</Txt>
-      <Txt muted>Paylaşımını bir etkinliğe veya ilgi alanına bağla.</Txt>
-      {eligibility.events
-        .filter((event) => event.remainingPosts > 0)
-        .map((event) => (
-          <Button
-            secondary
-            key={event.publicId}
-            title={`${selection.eventPublicId === event.publicId ? '✓ ' : ''}${event.title}`}
-            disabled={busy}
-            onPress={() => {
-              if (selection.eventPublicId !== event.publicId) setMedia([]);
-              setSelection({ eventPublicId: event.publicId });
-            }}
-          />
-        ))}
-      {eligibility.interests.map((interest) => (
-        <Button
-          secondary
-          key={interest.publicId}
-          title={`${selection.interestPublicId === interest.publicId ? '✓ ' : ''}${interest.name}`}
-          disabled={busy}
-          onPress={() => {
-            if (selection.interestPublicId !== interest.publicId) setMedia([]);
-            setSelection({ interestPublicId: interest.publicId });
-          }}
-        />
-      ))}
-      <Field
-        label="Ne paylaşmak istersin?"
-        value={body}
-        onChangeText={setBody}
-        multiline
-        maxLength={2000}
-      />
-      <View style={styles.row}>
-        <Switch
-          accessibilityLabel="Yalnızca arkadaşlarım görsün"
-          value={friendsOnly}
-          onValueChange={setFriendsOnly}
-        />
-        <Txt>Yalnızca arkadaşlarım</Txt>
-      </View>
-      <SelectField
-        label="Kapsam"
-        value={scope}
-        options={[
-          { id: 'district', name: 'İlçe' },
-          { id: 'province', name: 'İl' },
-        ]}
-        disabled={busy}
-        onChange={(value) => {
-          if (value === 'district' || value === 'province') setScope(value);
-        }}
-      />
-      {selection.eventPublicId ? (
-        <View style={styles.row}>
-          <Switch
-            value={feedAvailable && showInFeed}
-            disabled={busy || !feedAvailable}
-            onValueChange={setShowInFeed}
-            accessibilityLabel="Ana akışta da göster"
-          />
-          <Txt>Ana akışta da göster</Txt>
-        </View>
-      ) : null}
-      {media.map((item) => (
-        <View key={item.token} style={{ gap: 8 }}>
-          {item.video ? (
-            <NativeVideo uri={item.uri} local />
-          ) : (
-            <Image source={{ uri: item.uri }} style={styles.image} />
-          )}
-          <Button
-            secondary
-            disabled={busy}
-            title="Medyayı kaldır"
-            onPress={() => setMedia((old) => old.filter((m) => m.token !== item.token))}
-          />
-        </View>
-      ))}
-      <Button
-        secondary
-        title="Fotoğraf veya video ekle"
-        disabled={
-          busy ||
-          media.length >= Math.min(POST_MEDIA_MAX_ITEMS, user.premium.postMediaLimit) ||
-          (!selection.eventPublicId && !selection.interestPublicId)
-        }
-        onPress={() =>
-          void run(async () => {
-            const asset = await chooseMedia(Boolean(selection.eventPublicId));
-            if (!asset) return;
-            const query = selection.eventPublicId
-              ? `?eventPublicId=${encoded(selection.eventPublicId)}`
-              : '';
-            const result = await uploadMedia(
-              `/api/v1/posts/media${query}`,
-              asset,
-              uploadPostMediaResponseSchema.parse,
-            );
-            setMedia((old) => [
-              ...old,
-              {
-                token: result.mediaToken,
-                uri: asset.uri,
-                video: result.media.mediaType === 'video',
-              },
-            ]);
-          })
-        }
-      />
-      <Button
-        title="Paylaş"
-        disabled={
-          busy ||
-          (!body.trim() && !media.length) ||
-          (!selection.eventPublicId && !selection.interestPublicId)
-        }
-        onPress={() =>
-          void run(async () => {
-            await api('/api/v1/posts', {
-              method: 'POST',
-              body: {
-                ...selection,
-                body: body.trim() || null,
-                scope,
-                visibility: friendsOnly ? 'friends' : 'same_city',
-                showInFeed: Boolean(selection.interestPublicId) || (feedAvailable && showInFeed),
-                mediaTokens: media.map((item) => item.token),
-              },
-            });
-            navigate({ name: 'feed' });
-          })
-        }
-      />
-    </Card>
-  );
-}
-
-function PostDetail({ id }: { id: string }) {
-  const [comment, setComment] = useState(''),
-    [version, setVersion] = useState(0);
-  const { busy, run } = useAction();
-  return (
-    <Resource
-      key={`${id}:${version}`}
-      path={`/api/v1/posts/${id}`}
-      parse={getPostResponseSchema.parse}
-    >
-      {(data, refresh) => (
-        <>
-          <PostCard post={data.post} refresh={refresh} />
-          <Field
-            label="Yorumun"
-            value={comment}
-            onChangeText={setComment}
-            multiline
-            maxLength={1000}
-          />
-          <Button
-            title="Yorum gönder"
-            disabled={busy || !comment.trim()}
-            onPress={() =>
-              void run(async () => {
-                await api(`/api/v1/posts/${id}/comments`, {
-                  method: 'POST',
-                  body: { body: comment },
-                });
-                setComment('');
-                setVersion((v) => v + 1);
-              })
-            }
-          />
-          <Comments id={id} />
-        </>
-      )}
-    </Resource>
-  );
-}
-function Comments({ id }: { id: string }) {
-  const [comments, setComments] = useState<ReturnType<
-    typeof postCommentsResponseSchema.parse
-  > | null>(null);
-  useEffect(() => {
-    let active = true;
-    void api(`/api/v1/posts/${id}/comments?limit=50`, {}, postCommentsResponseSchema.parse)
-      .then((value) => {
-        if (active) setComments(value);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [id]);
-  return (
-    <View>
-      {comments?.comments.map((comment) => (
-        <Card key={comment.publicId}>
-          <View style={styles.row}>
-            <Avatar uri={comment.author.avatarUrl} name={comment.author.displayName} size={32} />
-            <Txt>{comment.author.displayName}</Txt>
-          </View>
-          <Txt>{comment.body}</Txt>
-          <Txt muted>{date(comment.createdAt)}</Txt>
-        </Card>
-      ))}
-    </View>
-  );
-}
-
-function EventCard({ event }: { event: SparkEvent }) {
-  const { navigate } = useApp();
-  return (
-    <Card>
-      {event.coverUrl ? (
-        <RemoteImage
-          uri={event.coverUrl}
-          style={styles.image}
-          accessibilityLabel="Etkinlik görseli"
-        />
-      ) : null}
-      <Txt large>{event.title}</Txt>
-      <Txt muted>
-        {date(event.startsAt)} · {event.districtName ?? event.provinceName}
-      </Txt>
-      <Txt>{event.summary ?? event.description.slice(0, 180)}</Txt>
-      <Txt muted>
-        {event.confirmedCount}/{event.capacity} katılımcı
-      </Txt>
-      <Button
-        title="Etkinliği incele"
-        onPress={() => navigate({ name: 'event', slug: event.slug })}
-      />
-    </Card>
-  );
-}
-
-function EventDetail({ slug }: { slug: string }) {
-  const { busy, run } = useAction();
-  return (
-    <Resource path={`/api/v1/events/${encoded(slug)}`} parse={eventResponseSchema.parse}>
-      {({ event }, refresh) => (
-        <>
-          <EventCard event={event} />
-          <Card>
-            <Txt>{event.description}</Txt>
-            {event.venueName ? <Txt>{event.venueName}</Txt> : null}
-            {event.addressText ? <Txt>{event.addressText}</Txt> : null}
-            {event.viewerCanJoin ? (
-              <Button
-                title="Katılıyorum"
-                disabled={busy}
-                onPress={() =>
-                  void run(async () => {
-                    await api(`/api/v1/events/${encoded(slug)}/join`, { method: 'POST' });
-                    refresh();
-                  })
-                }
-              />
-            ) : null}
-            {event.viewerCanMarkPresent ? (
-              <Button
-                title="Buradayım"
-                disabled={busy}
-                onPress={() =>
-                  void run(async () => {
-                    await api(`/api/v1/events/${encoded(slug)}/present`, { method: 'POST' });
-                    refresh();
-                  })
-                }
-              />
-            ) : null}
-            {event.viewerParticipation ? (
-              <Txt>
-                Katılım durumun:{' '}
-                {event.viewerParticipation.status === 'confirmed'
-                  ? 'Katılıyorsun'
-                  : event.viewerParticipation.status === 'waitlisted'
-                    ? 'Bekleme listesindesin'
-                    : 'Kayıtlı'}
-              </Txt>
-            ) : null}
-          </Card>
-        </>
-      )}
-    </Resource>
-  );
-}
-
-function Friends() {
-  const { navigate } = useApp();
-  const [requests, setRequests] = useState(false),
-    [cursor, setCursor] = useState<string | null>(null);
-  const { busy, run } = useAction();
-  if (requests)
-    return (
-      <Resource
-        path={`/api/v1/friend-requests/incoming?limit=30${cursor ? `&cursor=${encoded(cursor)}` : ''}`}
-        parse={friendRequestsResponseSchema.parse}
-      >
-        {(data, refresh) => (
-          <>
-            <Button
-              secondary
-              title="Arkadaşlarıma dön"
-              onPress={() => {
-                setRequests(false);
-                setCursor(null);
-              }}
-            />
-            {!data.requests.length ? (
-              <Card>
-                <Txt>Bekleyen arkadaşlık isteğin yok.</Txt>
-              </Card>
-            ) : null}
-            {data.requests.map((request) => (
-              <Card key={request.publicId}>
-                <Avatar
-                  uri={request.requester.avatar.avatarUrl}
-                  name={request.requester.displayName}
-                />
-                <Button
-                  secondary
-                  title={request.requester.displayName}
-                  onPress={() =>
-                    navigate({ name: 'profile', username: request.requester.username })
-                  }
-                />
-                <View style={styles.row}>
-                  <Button
-                    title="Kabul et"
-                    disabled={busy}
-                    onPress={() =>
-                      void run(async () => {
-                        await api(`/api/v1/friend-requests/${request.publicId}/accept`, {
-                          method: 'POST',
-                        });
-                        refresh();
-                      })
-                    }
-                  />
-                  <Button
-                    secondary
-                    title="Reddet"
-                    disabled={busy}
-                    onPress={() =>
-                      void run(async () => {
-                        await api(`/api/v1/friend-requests/${request.publicId}/reject`, {
-                          method: 'POST',
-                        });
-                        refresh();
-                      })
-                    }
-                  />
-                </View>
-              </Card>
-            ))}
-            {data.nextCursor ? (
-              <Button secondary title="Diğer istekler" onPress={() => setCursor(data.nextCursor)} />
-            ) : null}
-          </>
-        )}
-      </Resource>
-    );
-  return (
-    <Resource
-      path={`/api/v1/friends?limit=30${cursor ? `&cursor=${encoded(cursor)}` : ''}`}
-      parse={friendsResponseSchema.parse}
-    >
-      {(data) => (
-        <>
-          <Button
-            title="Arkadaşlık istekleri"
-            onPress={() => {
-              setRequests(true);
-              setCursor(null);
-            }}
-          />
-          {!data.friends.length ? (
-            <Card>
-              <Txt>Arkadaşlarını etkinliklerde bulabilirsin.</Txt>
-            </Card>
-          ) : null}
-          {data.friends.map((friend) => (
-            <Card key={friend.username}>
-              <Avatar uri={friend.avatar.avatarUrl} name={friend.displayName} />
-              <Button
-                secondary
-                title={friend.displayName}
-                onPress={() => navigate({ name: 'profile', username: friend.username })}
-              />
-            </Card>
-          ))}
-          {data.nextCursor ? (
-            <Button secondary title="Diğer arkadaşlar" onPress={() => setCursor(data.nextCursor)} />
-          ) : null}
-        </>
-      )}
-    </Resource>
-  );
 }
 
 function ProfileActions({ profile, refresh }: { profile: PublicUserProfile; refresh: () => void }) {
@@ -850,289 +256,11 @@ function ProfileActions({ profile, refresh }: { profile: PublicUserProfile; refr
   );
 }
 
-function Messages() {
-  const { navigate } = useApp();
-  return (
-    <Resource
-      path="/api/v1/conversations?limit=30"
-      parse={dmConversationsResponseSchema.parse}
-      interval={10_000}
-    >
-      {(data) => (
-        <>
-          {!data.conversations.length ? (
-            <Card>
-              <Txt>Henüz bir sohbetin yok.</Txt>
-            </Card>
-          ) : null}
-          {data.conversations.map((conversation) => (
-            <Card key={conversation.publicId}>
-              <Avatar
-                uri={conversation.peer.avatar.avatarUrl}
-                name={conversation.peer.displayName}
-              />
-              <Button
-                secondary
-                title={`${conversation.peer.displayName}${conversation.unreadCount ? ` · ${conversation.unreadCount} yeni` : ''}`}
-                onPress={() => navigate({ name: 'conversation', id: conversation.publicId })}
-              />
-              <Txt muted>{conversation.lastMessagePreview ?? 'Sohbeti aç'}</Txt>
-            </Card>
-          ))}
-        </>
-      )}
-    </Resource>
-  );
-}
-
-function Conversation({ id }: { id: string }) {
-  const [text, setText] = useState(''),
-    [version, setVersion] = useState(0);
-  const { busy, run } = useAction();
-  return (
-    <Resource
-      key={version}
-      path={`/api/v1/conversations/${id}/messages?limit=50`}
-      parse={dmMessagesResponseSchema.parse}
-      interval={3000}
-    >
-      {(data, refresh) => (
-        <>
-          {data.messages.toReversed().map((message) => (
-            <Card key={message.publicId}>
-              <Txt muted>
-                {message.mine ? 'Sen' : message.senderUsername} · {date(message.createdAt)}
-              </Txt>
-              <Txt>{message.body}</Txt>
-            </Card>
-          ))}
-          <Field label="Mesajın" value={text} onChangeText={setText} multiline maxLength={2000} />
-          <Button
-            title="Gönder"
-            disabled={busy || !text.trim()}
-            onPress={() =>
-              void run(async () => {
-                await api(`/api/v1/conversations/${id}/messages`, {
-                  method: 'POST',
-                  body: { body: text },
-                });
-                setText('');
-                setVersion((v) => v + 1);
-              })
-            }
-          />
-          <Button
-            secondary
-            title="Okundu olarak işaretle"
-            disabled={busy}
-            onPress={() =>
-              void run(async () => {
-                await api(`/api/v1/conversations/${id}/read`, { method: 'POST', body: {} });
-                refresh();
-              })
-            }
-          />
-        </>
-      )}
-    </Resource>
-  );
-}
-
-const noticeNames: Record<string, string> = {
-  system_message: 'Yönetici duyurusu',
-  friend_request_received: 'Arkadaşlık isteği',
-  friend_request_accepted: 'Arkadaşlık isteğin kabul edildi',
-  post_liked: 'Paylaşımın beğenildi',
-  post_commented: 'Paylaşımına yorum yapıldı',
-  post_mentioned: 'Bir paylaşımda senden bahsedildi',
-  event_update: 'Etkinlik güncellemesi',
-  event_reminder: 'Etkinlik hatırlatması',
-  organization_announcement: 'Kuruluş duyurusu',
-};
-function NotificationList() {
-  const { busy, run } = useAction();
-  const { navigate } = useApp();
-  const [cursor, setCursor] = useState<string | null>(null);
-  return (
-    <Resource
-      path={`/api/v1/notifications?limit=30${cursor ? `&cursor=${encoded(cursor)}` : ''}`}
-      parse={notificationsResponseSchema.parse}
-    >
-      {(data, refresh) => (
-        <>
-          <Button
-            secondary
-            title="Tümünü okundu işaretle"
-            disabled={busy}
-            onPress={() =>
-              void run(async () => {
-                await api('/api/v1/notifications/read-all', { method: 'POST' });
-                refresh();
-              })
-            }
-          />
-          {!data.notifications.length ? (
-            <Card>
-              <Txt>Yeni bir bildirimin yok.</Txt>
-            </Card>
-          ) : null}
-          {data.notifications.map((notice) => (
-            <Card key={notice.publicId}>
-              <Txt large>
-                {typeof notice.metadata.subject === 'string'
-                  ? notice.metadata.subject
-                  : (noticeNames[notice.type] ?? 'Yeni bildirim')}
-              </Txt>
-              {notice.actor ? <Txt>{notice.actor.displayName}</Txt> : null}
-              {typeof notice.metadata.body === 'string' ? <Txt>{notice.metadata.body}</Txt> : null}
-              <Txt muted>
-                {date(notice.createdAt)}
-                {notice.readAt ? '' : ' · Yeni'}
-              </Txt>
-              <Button
-                secondary
-                title="Görüntüle"
-                disabled={busy}
-                onPress={() =>
-                  void run(async () => {
-                    await api(`/api/v1/notifications/${notice.publicId}/read`, { method: 'POST' });
-                    if (notice.type === 'friend_request_received') navigate({ name: 'friends' });
-                    else if (notice.entityType === 'post' && notice.entityPublicId)
-                      navigate({ name: 'post', id: notice.entityPublicId });
-                    else refresh();
-                  })
-                }
-              />
-            </Card>
-          ))}
-          {data.nextCursor ? (
-            <Button
-              secondary
-              title="Önceki bildirimler"
-              onPress={() => setCursor(data.nextCursor)}
-            />
-          ) : null}
-        </>
-      )}
-    </Resource>
-  );
-}
-
 function GroupCard({ group }: { group: Group }) {
   const { navigate } = useApp();
   return <NativeGroupCard group={group} navigate={navigate} showJoin={false} />;
 }
-function GroupDetail({ slug }: { slug: string }) {
-  const { busy, run } = useAction();
-  const { navigate } = useApp();
-  return (
-    <Resource path={`/api/v1/groups/${encoded(slug)}`} parse={groupResponseSchema.parse}>
-      {({ group }, refresh) => (
-        <>
-          <GroupCard group={group} />
-          {group.viewerMembership?.status === 'active' ? (
-            <Card>
-              <Button
-                secondary
-                title="Gruptan ayrıl"
-                disabled={busy || group.viewerMembership.role === 'owner'}
-                onPress={() =>
-                  void run(async () => {
-                    await api(`/api/v1/groups/${encoded(slug)}/membership`, { method: 'DELETE' });
-                    refresh();
-                  })
-                }
-              />
-              <GroupChannels slug={slug} navigate={navigate} />
-            </Card>
-          ) : (
-            <Button
-              title="Gruba katıl"
-              disabled={busy}
-              onPress={() =>
-                void run(async () => {
-                  await api(`/api/v1/groups/${encoded(slug)}/join`, { method: 'POST' });
-                  refresh();
-                })
-              }
-            />
-          )}
-        </>
-      )}
-    </Resource>
-  );
-}
-function GroupChannels({ slug, navigate }: { slug: string; navigate: Context['navigate'] }) {
-  const [channels, setChannels] = useState<ReturnType<
-    typeof groupChannelsResponseSchema.parse
-  > | null>(null);
-  useEffect(() => {
-    let active = true;
-    void api(`/api/v1/groups/${encoded(slug)}/channels`, {}, groupChannelsResponseSchema.parse)
-      .then((v) => {
-        if (active) setChannels(v);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [slug]);
-  return (
-    <View style={{ gap: 8 }}>
-      {channels?.channels.map((channel) => (
-        <Button
-          secondary
-          key={channel.slug}
-          title={channel.name}
-          onPress={() => navigate({ name: 'groupChat', group: slug, channel: channel.slug })}
-        />
-      ))}
-    </View>
-  );
-}
-function GroupChat({ group, channel }: { group: string; channel: string }) {
-  const [body, setBody] = useState('');
-  const { busy, run } = useAction();
-  const path = `/api/v1/groups/${encoded(group)}/channels/${encoded(channel)}`;
-  return (
-    <Resource
-      path={`${path}/messages?limit=50`}
-      parse={groupChatMessagesResponseSchema.parse}
-      interval={3000}
-    >
-      {(data, refresh) => (
-        <>
-          {data.messages.toReversed().map((message) => (
-            <Card key={message.publicId}>
-              <Txt muted>{message.senderUsername}</Txt>
-              <Txt>{message.deleted ? 'Mesaj kaldırıldı' : message.body}</Txt>
-            </Card>
-          ))}
-          <Field
-            label="Gruba mesajın"
-            value={body}
-            onChangeText={setBody}
-            multiline
-            maxLength={2000}
-          />
-          <Button
-            title="Gönder"
-            disabled={busy || !body.trim()}
-            onPress={() =>
-              void run(async () => {
-                await api(`${path}/messages`, { method: 'POST', body: { body } });
-                setBody('');
-                refresh();
-              })
-            }
-          />
-        </>
-      )}
-    </Resource>
-  );
-}
-
-const preferenceNames: Partial<Record<keyof NotificationPreferences, string>> = {
+const preferenceNames: Record<keyof NotificationPreferences, string> = {
   friendRequestReceived: 'Arkadaşlık istekleri',
   friendRequestAccepted: 'Kabul edilen istekler',
   postLiked: 'Beğeniler',
@@ -1141,10 +269,17 @@ const preferenceNames: Partial<Record<keyof NotificationPreferences, string>> = 
   commentMentioned: 'Yorumlarda bahsedilme',
   groupMembership: 'Grup üyeliği',
   eventUpdate: 'Etkinlikler',
+  organizationApproval: 'Kuruluş başvuruları',
   organizationUpdates: 'Kuruluş duyuruları',
+  adApproval: 'Reklam başvuruları',
+  auctionResult: 'İhale sonuçları',
+  eftUpdate: 'Ödeme bildirimleri',
+  premiumUpdate: 'Premium güncellemeleri',
+  moderationUpdate: 'Moderasyon bildirimleri',
 };
 function Settings() {
   const { busy, run } = useAction();
+  const labels = useFeatureCopy('settings').labels;
   return (
     <Resource
       path="/api/v1/notifications/preferences"
@@ -1152,8 +287,10 @@ function Settings() {
     >
       {({ preferences }, refresh) => (
         <Card>
-          <Txt large>Bildirim tercihleri</Txt>
-          {Object.entries(preferenceNames).map(([key, label]) => (
+          <Txt large translateText>
+            Bildirim tercihleri
+          </Txt>
+          {Object.entries(labels).map(([key, label]) => (
             <View style={styles.row} key={key}>
               <Switch
                 accessibilityLabel={label}
@@ -1200,98 +337,6 @@ function Settings() {
   );
 }
 
-function Support() {
-  const [subject, setSubject] = useState(''),
-    [body, setBody] = useState('');
-  const { busy, run } = useAction();
-  return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
-      <Card>
-        <Txt large>Destek</Txt>
-        <Field label="Konu" value={subject} onChangeText={setSubject} maxLength={180} />
-        <Field label="Mesajın" value={body} onChangeText={setBody} multiline maxLength={8000} />
-        <Button
-          title="Destek talebi gönder"
-          disabled={busy || subject.trim().length < 3 || body.trim().length < 10}
-          onPress={() =>
-            void run(async () => {
-              await api('/api/v1/contact', {
-                method: 'POST',
-                body: { topic: 'support', subject, body },
-              });
-              setSubject('');
-              setBody('');
-              Alert.alert('Talebin alındı', 'Destek ekibi talebini inceleyecek.');
-            })
-          }
-        />
-      </Card>
-    </ScrollView>
-  );
-}
-
-function Menu() {
-  const { user, navigate, logout } = useApp();
-  const { busy, run } = useAction();
-  return (
-    <ScrollView contentContainerStyle={styles.page}>
-      <Card>
-        <Txt large>
-          {user.profile.firstName} {user.profile.lastName}
-        </Txt>
-        <Txt muted>@{user.profile.username}</Txt>
-        <Button
-          secondary
-          title="Profilim"
-          onPress={() => navigate({ name: 'profile', username: user.profile.username })}
-        />
-        <Button secondary title="Gruplar" onPress={() => navigate({ name: 'groups' })} />
-        <Button secondary title="Arkadaşlar" onPress={() => navigate({ name: 'friends' })} />
-        <Button secondary title="Kuruluşlar" onPress={() => navigate({ name: 'organizations' })} />
-        <Button secondary title="İşletmeler" onPress={() => navigate({ name: 'businesses' })} />
-        <Button secondary title="Kampanyalar" onPress={() => navigate({ name: 'campaigns' })} />
-        <Button secondary title="Haberler" onPress={() => navigate({ name: 'news' })} />
-        <Button
-          secondary
-          title="Nöbetçi eczaneler"
-          onPress={() => navigate({ name: 'pharmacies' })}
-        />
-        <Button secondary title="Kaydedilenler" onPress={() => navigate({ name: 'saved' })} />
-        <Button secondary title="Takvimim" onPress={() => navigate({ name: 'calendar' })} />
-        <Button secondary title="Sosyal pasaport" onPress={() => navigate({ name: 'passport' })} />
-        <Button secondary title="Rozetler" onPress={() => navigate({ name: 'badges' })} />
-        <Button
-          secondary
-          title="Profili düzenle"
-          onPress={() => navigate({ name: 'editProfile' })}
-        />
-        <Button secondary title="Güvenlik" onPress={() => navigate({ name: 'security' })} />
-        <Button secondary title="Konum" onPress={() => navigate({ name: 'locationSettings' })} />
-        <Button secondary title="Görünüm" onPress={() => navigate({ name: 'appearance' })} />
-        <Button secondary title="Bildirimler" onPress={() => navigate({ name: 'notifications' })} />
-        <Button
-          secondary
-          title="Bildirim ayarları"
-          onPress={() => navigate({ name: 'settings' })}
-        />
-        <Button secondary title="Yardım ve destek" onPress={() => navigate({ name: 'support' })} />
-        <Button
-          secondary
-          title="Gizlilik politikası"
-          onPress={() => {
-            void Linking.openURL('https://sosyospark.com/gizlilik');
-          }}
-        />
-        <Button secondary title="Çıkış yap" disabled={busy} onPress={() => void run(logout)} />
-      </Card>
-    </ScrollView>
-  );
-}
-
-function OrganizationCard({ organization }: { organization: PublicOrganizationProfile }) {
-  const { navigate } = useApp();
-  return <NativeBusinessCard organization={organization} navigate={navigate} />;
-}
 function CampaignCard({ campaign }: { campaign: PromoCampaign }) {
   const { navigate } = useApp();
   return (
@@ -1348,58 +393,14 @@ function PeopleSearch() {
                 </Card>
               ))
             ) : (
-              <Txt muted>Kişi bulunamadı.</Txt>
+              <Txt muted translateText>
+                Kişi bulunamadı.
+              </Txt>
             )
           }
         </Resource>
       ) : null}
     </View>
-  );
-}
-
-function OrganizationDetail({ slug }: { slug: string }) {
-  const { busy, run } = useAction();
-  return (
-    <Resource
-      path={`/api/v1/organizations/${encoded(slug)}`}
-      parse={organizationProfileResponseSchema.parse}
-    >
-      {({ organization }, refresh) => (
-        <>
-          <OrganizationCard organization={organization} />
-          <Card>
-            <Txt>{organization.addressText}</Txt>
-            <Txt muted>{organization.followerCount} takipçi</Txt>
-            {organization.publicPhone ? (
-              <Button
-                secondary
-                title={organization.publicPhone}
-                onPress={() => void Linking.openURL(`tel:${organization.publicPhone}`)}
-              />
-            ) : null}
-            {organization.publicEmail ? (
-              <Button
-                secondary
-                title={organization.publicEmail}
-                onPress={() => void Linking.openURL(`mailto:${organization.publicEmail}`)}
-              />
-            ) : null}
-            <Button
-              disabled={busy}
-              title={organization.followedByViewer ? 'Takibi bırak' : 'Takip et'}
-              onPress={() =>
-                void run(async () => {
-                  await api(`/api/v1/organizations/${encoded(slug)}/follow`, {
-                    method: organization.followedByViewer ? 'DELETE' : 'POST',
-                  });
-                  refresh();
-                })
-              }
-            />
-          </Card>
-        </>
-      )}
-    </Resource>
   );
 }
 
@@ -1413,12 +414,16 @@ function CampaignDetail({ id }: { id: string }) {
           <CampaignCard campaign={campaign} />
           <Card>
             <Txt>{campaign.description}</Txt>
-            <Txt large>Kullanım koşulları</Txt>
+            <Txt large translateText>
+              Kullanım koşulları
+            </Txt>
             <Txt>{campaign.termsText}</Txt>
             <Txt muted>{date(campaign.endsAt)} tarihine kadar</Txt>
             {code ? (
               <>
-                <Txt large>Kampanya kodun</Txt>
+                <Txt large translateText>
+                  Kampanya kodun
+                </Txt>
                 <Txt>{code}</Txt>
               </>
             ) : (
@@ -1459,7 +464,7 @@ function Screen({ route }: { route: Route }) {
     case 'saved':
       return <SavedPage onOpen={navigate} />;
     case 'calendar':
-      return <CalendarPage onOpen={navigate} />;
+      return <NativeCalendarPage />;
     case 'passport':
       return <PassportPage username={route.username} />;
     case 'badges':
@@ -1483,27 +488,18 @@ function Screen({ route }: { route: Route }) {
     case 'search':
       return <PeopleSearch />;
     case 'organization':
-      return <OrganizationDetail slug={route.slug} />;
+      return (
+        <NativeOrganizationPage
+          slug={route.slug}
+          renderPost={(post, refresh) => <PostCard post={post} refresh={refresh} />}
+        />
+      );
     case 'campaign':
       return <CampaignDetail id={route.id} />;
     case 'feed':
       return <Feed />;
     case 'events':
-      return (
-        <Resource path="/api/v1/events?limit=30" parse={eventsResponseSchema.parse}>
-          {(data) => (
-            <>
-              {data.events.length ? (
-                data.events.map((event) => <EventCard key={event.publicId} event={event} />)
-              ) : (
-                <Card>
-                  <Txt>Bu bölgede henüz bir etkinlik yok.</Txt>
-                </Card>
-              )}
-            </>
-          )}
-        </Resource>
-      );
+      return <EventsPage />;
     case 'event':
       return <EventDetail slug={route.slug} />;
     case 'friends':
@@ -1517,15 +513,12 @@ function Screen({ route }: { route: Route }) {
     case 'post':
       return <PostDetail id={route.id} />;
     case 'compose':
-      return (
-        <Resource path="/api/v1/posts/eligibility" parse={postEligibilityResponseSchema.parse}>
-          {(eligibility) => <ComposeForm eligibility={eligibility} />}
-        </Resource>
-      );
+      return <NativePostComposer />;
+    case 'ownProfile':
     case 'profile':
       return (
         <NativeProfile
-          username={route.username}
+          username={'username' in route ? route.username : viewer.profile.username}
           viewer={viewer}
           revision={revision}
           onSaved={updateUser}
@@ -1550,31 +543,44 @@ function Screen({ route }: { route: Route }) {
     case 'showcaseConversation':
       return <ShowcaseConversationPage id={route.id} />;
     case 'groups':
-      return (
-        <Resource path="/api/v1/groups?limit=30" parse={groupsResponseSchema.parse}>
-          {(data) => (
-            <>
-              {data.groups.map((group) => (
-                <GroupCard key={group.publicId} group={group} />
-              ))}
-            </>
-          )}
-        </Resource>
-      );
+      return <GroupsPage />;
     case 'group':
-      return <GroupDetail slug={route.slug} />;
+      return (
+        <NativeGroupPage
+          slug={route.slug}
+          renderPost={(post, refresh) => <PostCard post={post} refresh={refresh} />}
+          composer={(group, refresh) => (
+            <NativePostComposer embedded groupSlug={group.slug} onSaved={refresh} />
+          )}
+        />
+      );
     case 'groupChat':
       return <GroupChat group={route.group} channel={route.channel} />;
     case 'settings':
       return <Settings />;
     case 'support':
-      return <Support />;
+      return (
+        <ExtraScreen
+          route={{ name: 'supportTickets' }}
+          notifications={<NotificationList />}
+          notificationSettings={<Settings />}
+        />
+      );
     case 'menu':
       return <Menu />;
+    default:
+      return (
+        <ExtraScreen
+          route={route}
+          notifications={<NotificationList />}
+          notificationSettings={<Settings />}
+        />
+      );
   }
 }
 
 function AppShell() {
+  useLocale();
   const appearance = useThemeControl();
   const [user, setUser] = useState<SessionUser | null>(null),
     [booting, setBooting] = useState(true),
@@ -1654,6 +660,18 @@ function AppShell() {
       active.remove();
     };
   }, [user?.id, navigate]);
+  useEffect(() => {
+    if (!user) return;
+    const open = (url: string) => {
+      const next = routeFromWebUrl(url);
+      if (next) navigate(next);
+    };
+    const listener = Linking.addEventListener('url', (event) => open(event.url));
+    void Linking.getInitialURL().then((url) => {
+      if (url) open(url);
+    });
+    return () => listener.remove();
+  }, [user?.id, navigate]);
   const logout = async () => {
     await endNativeSession({
       unregisterDevice: unregisterPush,
@@ -1699,20 +717,38 @@ function AppShell() {
             <AppContext.Provider
               value={{ user, navigate, logout, revision, updateUser: setUser, setComposeBusy }}
             >
-              <NativeShell
-                user={user}
-                active={route.name}
-                canGoBack={routes.length > 1}
-                onBack={() => setRoutes((old) => old.slice(0, -1))}
-                onNavigate={(name) => {
-                  if (name === 'profile')
-                    setRoutes([{ name: 'profile', username: user.profile.username }]);
-                  else if (name === 'compose') navigate({ name: 'compose' });
-                  else setRoutes([{ name }]);
-                }}
-              >
-                <Screen key={JSON.stringify(route)} route={route} />
-              </NativeShell>
+              <StorePurchaseRecovery />
+              <NativeRealtime invalidate={() => setRevision((value) => value + 1)} />
+              {user.accountKind !== 'member' ? (
+                <OperatorFrame
+                  canGoBack={routes.length > 1}
+                  onBack={() => setRoutes((old) => old.slice(0, -1))}
+                >
+                  <Screen
+                    key={JSON.stringify(route)}
+                    route={
+                      route.name === 'feed' || route.name === 'menu'
+                        ? { name: 'operator', section: 'home' }
+                        : route
+                    }
+                  />
+                </OperatorFrame>
+              ) : (
+                <NativeShell
+                  user={user}
+                  active={route.name}
+                  canGoBack={routes.length > 1}
+                  onBack={() => setRoutes((old) => old.slice(0, -1))}
+                  onNavigate={(name) => {
+                    if (name === 'profile')
+                      setRoutes([{ name: 'profile', username: user.profile.username }]);
+                    else if (name === 'compose') navigate({ name: 'compose' });
+                    else setRoutes([{ name }]);
+                  }}
+                >
+                  <Screen key={JSON.stringify(route)} route={route} />
+                </NativeShell>
+              )}
               <Modal
                 visible={composeOpen}
                 transparent
@@ -1741,7 +777,9 @@ function AppShell() {
                       }}
                     >
                       <View style={[styles.row, { padding: 16, justifyContent: 'space-between' }]}>
-                        <Txt large>Paylaş</Txt>
+                        <Txt large translateText>
+                          Paylaş
+                        </Txt>
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel="Kapat"
@@ -1784,9 +822,11 @@ export default function App() {
     );
   return (
     <SafeAreaProvider>
-      <ThemeProvider>
-        <AppShell />
-      </ThemeProvider>
+      <LocaleProvider>
+        <ThemeProvider>
+          <AppShell />
+        </ThemeProvider>
+      </LocaleProvider>
     </SafeAreaProvider>
   );
 }

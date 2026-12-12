@@ -3,10 +3,13 @@ import { AuthModule } from '../auth/auth.module.js';
 import { RealtimeModule } from '../realtime/realtime.module.js';
 import { MobileController, MobileEnabledGuard } from './mobile.controller.js';
 import { MobilePushService } from './mobile-push.service.js';
+import { FinanceModule } from '../finance/finance.module.js';
+import { MobileStoreController } from './store.controller.js';
+import { MobileStoreService } from './store.service.js';
 
 @Module({
-  imports: [AuthModule, RealtimeModule],
-  controllers: [MobileController],
-  providers: [MobileEnabledGuard, MobilePushService],
+  imports: [AuthModule, RealtimeModule, FinanceModule],
+  controllers: [MobileController, MobileStoreController],
+  providers: [MobileEnabledGuard, MobilePushService, MobileStoreService],
 })
 export class MobileModule {}

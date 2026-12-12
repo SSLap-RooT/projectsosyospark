@@ -51,3 +51,7 @@ Araç kaynak paketi bütünlüğünü, dondurulmuş bağımlılıkları, TypeScr
 Mobil arayüzdeki renk değişikliği web deploy'u ile telefona taşınmaz. Bu projede OTA güncelleme kurulu değildir. Kullanıcı yeni sürümü Google Play'den alır; otomatik güncelleme tercihi ve mağaza dağıtım zamanı etkilidir. Mevcut kullanıcıların uygulaması güncellenene kadar eski sürüm çalışacağından API alanları uyumluluk desteği olmadan kaldırılmaz.
 
 Kaynaklar: [Android sürüm kodları](https://developer.android.com/studio/publish/versioning), [upload/app signing anahtarları](https://developer.android.com/studio/publish/app-signing), [16 KB denetimleri](https://developer.android.com/guide/practices/page-sizes).
+
+## Yeni native ekranlar ve Play satın almaları
+
+Premium ve işletme katılım hakkı satın alma kurulumu için [GOOGLE_PLAY_SETUP_TR.md](GOOGLE_PLAY_SETUP_TR.md) dosyasını izle. Ürünler henüz Console’da tanımlanmadığından satın almalar varsayılan kapalıdır. Yeni kaynakta yerel Android modülü bulunduğu için yalnız JavaScript dosyalarını eski APK üzerine kopyalamak yeterli değildir; yeni AAB derlemesi ve Play test sürümü gerekir.

@@ -46,36 +46,39 @@ import {
 } from './icons';
 import { useTheme, useThemeControl } from './ui';
 import { webCopy } from './web-copy';
+import { useLocale } from './locale';
 
 type Mode = 'login' | 'register' | 'accountType' | 'forgot' | 'verify' | 'reset';
 type Kind = 'member' | 'business' | 'institution';
-const t = webCopy.tr.entry,
-  m = webCopy.tr.auth;
-const mappedErrors: Record<string, string> = {
-  EMAIL_TAKEN: m.errorEmailTaken,
-  EMAIL_INVALID: m.errorEmailInvalid,
-  USERNAME_TAKEN: m.errorUsernameTaken,
-  USERNAME_RESERVED: m.errorUsernameReserved,
-  UNDERAGE: m.errorUnderage,
-  CONSENT_REQUIRED: m.errorConsentRequired,
-  BIRTH_DATE_INVALID: m.errorBirthDateInvalid,
-  PASSWORD_TOO_SHORT: m.errorPasswordTooShort,
-  PASSWORD_TOO_LONG: m.errorPasswordTooLong,
-  PASSWORD_LETTER_REQUIRED: m.errorPasswordLetterRequired,
-  PASSWORD_NUMBER_REQUIRED: m.errorPasswordNumberRequired,
-  PASSWORD_NEEDS_LETTER: m.passwordHint,
-  PASSWORD_NEEDS_DIGIT: m.passwordHint,
-  INVALID_CREDENTIALS: m.errorInvalidCredentials,
-  ACCOUNT_UNAVAILABLE: m.errorAccountUnavailable,
-  CAPTCHA_REQUIRED: m.errorCaptchaRequired,
-  CAPTCHA_FAILED: m.errorCaptchaFailed,
-  CAPTCHA_UNAVAILABLE: m.errorCaptchaUnavailable,
-  VALIDATION_FAILED: m.errorValidation,
-  CAPTCHA_CANCELLED: 'Doğrulama iptal edildi. Yeniden deneyebilirsin.',
-  PASSWORD_CONFIRMATION_MISMATCH: 'Şifreler eşleşmiyor.',
-};
 
 export function AuthEntry({ onLogin }: { onLogin: (user: SessionUser) => void }) {
+  const { locale } = useLocale();
+  const t = webCopy[locale].entry,
+    m = webCopy[locale].auth;
+  const mappedErrors: Record<string, string> = {
+    EMAIL_TAKEN: m.errorEmailTaken,
+    EMAIL_INVALID: m.errorEmailInvalid,
+    USERNAME_TAKEN: m.errorUsernameTaken,
+    USERNAME_RESERVED: m.errorUsernameReserved,
+    UNDERAGE: m.errorUnderage,
+    CONSENT_REQUIRED: m.errorConsentRequired,
+    BIRTH_DATE_INVALID: m.errorBirthDateInvalid,
+    PASSWORD_TOO_SHORT: m.errorPasswordTooShort,
+    PASSWORD_TOO_LONG: m.errorPasswordTooLong,
+    PASSWORD_LETTER_REQUIRED: m.errorPasswordLetterRequired,
+    PASSWORD_NUMBER_REQUIRED: m.errorPasswordNumberRequired,
+    PASSWORD_NEEDS_LETTER: m.passwordHint,
+    PASSWORD_NEEDS_DIGIT: m.passwordHint,
+    INVALID_CREDENTIALS: m.errorInvalidCredentials,
+    ACCOUNT_UNAVAILABLE: m.errorAccountUnavailable,
+    CAPTCHA_REQUIRED: m.errorCaptchaRequired,
+    CAPTCHA_FAILED: m.errorCaptchaFailed,
+    CAPTCHA_UNAVAILABLE: m.errorCaptchaUnavailable,
+    VALIDATION_FAILED: m.errorValidation,
+    CAPTCHA_CANCELLED: 'Doğrulama iptal edildi. Yeniden deneyebilirsin.',
+    PASSWORD_CONFIRMATION_MISMATCH: 'Şifreler eşleşmiyor.',
+  };
+
   const submitting = useRef(false);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const focusedInput = useRef<
@@ -311,7 +314,7 @@ export function AuthEntry({ onLogin }: { onLogin: (user: SessionUser) => void })
           password: values.password,
           termsAccepted: terms,
           privacyAccepted: privacy,
-          locale: 'tr',
+          locale,
         };
         const schema =
           kind === 'member'
@@ -350,13 +353,13 @@ export function AuthEntry({ onLogin }: { onLogin: (user: SessionUser) => void })
       } else if (mode === 'forgot') {
         await api('/api/v1/auth/password/forgot', {
           method: 'POST',
-          body: { email: values.email.trim(), locale: 'tr' },
+          body: { email: values.email.trim(), locale },
         });
         setNotice('Eşleşen bir hesap varsa şifre yenileme bağlantısı gönderildi.');
       } else if (mode === 'verify') {
         await api('/api/v1/auth/email/verification/resend', {
           method: 'POST',
-          body: { email: values.email.trim(), locale: 'tr' },
+          body: { email: values.email.trim(), locale },
         });
         setNotice('Eşleşen bir hesap varsa doğrulama bağlantısı gönderildi.');
       } else if (mode === 'reset') {
@@ -434,7 +437,7 @@ export function AuthEntry({ onLogin }: { onLogin: (user: SessionUser) => void })
             <Image
               source={require('../assets/sosyospark-logo.webp')}
               style={{ width: 38, height: 38 }}
-              accessibilityLabel={webCopy.tr.a11y.brandMark}
+              accessibilityLabel={webCopy[locale].a11y.brandMark}
             />
             <Text style={[a.brand, { color: blue }]}>SosyoSpark</Text>
           </View>
@@ -672,10 +675,10 @@ export function AuthEntry({ onLogin }: { onLogin: (user: SessionUser) => void })
                   })
                 : null}
               {mode === 'register' && kind === 'member' && step === 1
-                ? input('phone', webCopy.tr.phone.label, {
+                ? input('phone', webCopy[locale].phone.label, {
                     keyboardType: 'phone-pad',
                     autoComplete: 'tel',
-                    hint: webCopy.tr.phone.hint,
+                    hint: webCopy[locale].phone.hint,
                   })
                 : null}
               {mode === 'login' ||

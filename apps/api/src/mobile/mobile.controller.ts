@@ -16,7 +16,7 @@ import {
   ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
-import { loadMobileEnv, type ApiEnv } from '@sosyospark/config';
+import { loadMobileEnv, loadPlayStoreEnv, type ApiEnv } from '@sosyospark/config';
 import { loginRequestSchema } from '@sosyospark/contracts';
 import type { DatabaseClient } from '@sosyospark/database';
 import type { Request, Response } from 'express';
@@ -65,7 +65,7 @@ export class MobileController {
     return {
       androidPackage: 'com.sosyospark.app',
       push: loadMobileEnv().MOBILE_PUSH_ENABLED,
-      digitalPurchases: false,
+      digitalPurchases: loadPlayStoreEnv().MOBILE_PLAY_ENABLED,
       accountDeletion: false,
       captchaRequired: Boolean(this.env.TURNSTILE_SECRET_KEY),
       registrationAvailable:

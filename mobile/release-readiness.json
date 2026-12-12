@@ -2,7 +2,7 @@
   "status": "development",
   "androidPackage": "com.sosyospark.app",
   "checks": {
-    "nativeTypecheckAndBuild": true,
+    "nativeTypecheckAndBuild": false,
     "allRequestedUserFeaturesImplemented": false,
     "realDeviceSmokeAndAccessibility": false,
     "fcmForegroundBackgroundAndAccountSwitch": false,
@@ -14,13 +14,12 @@
     "liveMobileLoginAndSessionVerified": false
   },
   "remainingFeatures": [
-    "Complete and visually compare remaining screens against the mobile website; login screen alone is user-accepted and the current debug build opened in the user report",
-    "Live mobile API rollout through the repository release process, existing database/session login and error-path verification",
-    "Complete every remaining native user flow and operator/business/institution panel; current source screens are partial ports, not accepted parity",
-    "Complete event/group creation and management, showcase, tickets/check-in, finance/purchases, auctions, locale parity and remaining feed/social interactions",
-    "FCM server rollout and foreground/background/logout/account-switch device delivery tests; service-account validation passed in the user-reported VDS check",
-    "Transactional message outbox to close the documented event-to-enqueue crash window before reliable delivery is claimed",
-    "Working account deletion and external resource; Google Play billing/privacy/data-safety/child-safety compliance and real signed AAB checks"
+    "Authenticate and visually accept every new native screen on a real device against the existing mobile web UI; source coverage alone is not acceptance.",
+    "Complete exact-source Android compilation/release lint CI and PostgreSQL integration gates, then manually deploy the compatible API and forward-only migration with the existing deployment tool.",
+    "Create the documented Play one-time products and restricted server credentials; complete pending/cancel/recovery/refund and cross-account purchase tests through Play Internal testing before enabling real sales.",
+    "Complete FCM foreground/background/logout/account-switch device tests and measure delivery latency; persisted message recovery closes the SSE enqueue gap but network/OS delivery has no absolute five-second guarantee.",
+    "Confirm account deletion support processing and the external request resource, privacy/data safety and child-safety requirements before production.",
+    "Build a newly signed Windows AAB, verify bundletool/16 KB checks and test the Play-signed installation."
   ],
   "acceptanceBaseline": "Existing published mobile web interface and non-admin user flows; preserve navigation, layout, typography, branding, labels and behavior using native components.",
   "evidence": {
@@ -29,7 +28,9 @@
     "parityInventory": "mobile/parity-map.json",
     "fcmServerCredentialValidation": "User-reported check as sosyospark passed file access, RSA signing, OAuth HTTP 200 and FCM validate_only HTTP 200 on 2026-12-11. No device delivery tested or production configuration changed.",
     "loginScreenVisualAcceptance": "User explicitly confirmed the native login screen matches the mobile website on 2026-12-11. Other screens are not visually accepted.",
-    "nativeTypecheckAndBuild": "User-reported Windows Run-NativeReview.ps1 execution followed by app opening; the script requires typecheck/tests to pass before the Android build. Not independently executed in this sandbox.",
-    "mediaAndProfileRepair": "Native media uses explicit API session cookies, rejects credentialed redirects, streams into per-account temporary files and removes them on screen/account changes. Profile posts, friends, events, groups, stories, interests and public showcase now have native panels. Discovery includes avatars, covers and existing join/request actions. Real-device visual and authenticated delivery checks remain pending."
+    "nativeTypecheckAndBuild": "Expanded native source passes local TypeScript and all native tests, including 20 component/transport/routing/export tests. PR CI at 7a5ec87 passed Android debug Kotlin/C++ compilation, release JavaScript bundling and release lint. The final source still requires whole-workflow CI and a newly signed Windows bundle.",
+    "mediaAndProfileRepair": "Native media uses explicit API session cookies, rejects credentialed redirects, streams into per-account temporary files and removes them on screen/account changes. Profile posts, friends, events, groups, stories, interests and public showcase now have native panels. Discovery includes avatars, covers and existing join/request actions. Real-device visual and authenticated delivery checks remain pending.",
+    "nativeSourceExpansion": "Added native route and domain modules for feed/social, event/group management, messages, showcase, reviews, operator panels, hosting/auctions, support, locale and opt-in Google Play. Existing web UI/source files are unchanged. Route mapping does not certify all actions or visuals.",
+    "sharedFinanceCompatibility": "24 targeted finance integration tests passed against a task-owned, disposable memory-backed PostgreSQL instance on 2026-12-12 after all forward migrations. They include Play/web Premium, cross-account and parallel grants, refunds/debt recovery, purchased-membership administrator DTO compatibility and atomic boost spending. The temporary database was removed; production data/configuration were not accessed."
   }
 }

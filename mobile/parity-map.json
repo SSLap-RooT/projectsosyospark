@@ -1,7 +1,7 @@
 {
   "reference": "/opt/sosyospark/releases/20261211T201826Z-8ef710345242/app/apps/web/src",
   "policy": "Preserve the existing published mobile web appearance and all non-admin user flows in native components; no WebView or website source changes.",
-  "note": "A matching component name does not prove functional parity. Not mapped means no corresponding route in this initial native router; shared operations inside other screens may exist. Locale variants are listed separately and are not counted as unique Turkish routes.",
+  "note": "Source route coverage is not proof of functional or visual parity. Each new screen still needs authenticated real-device acceptance; only login was accepted by the user.",
   "referenceFiles": {
     "design/tokens.css": "c0f988ea3440619f37b554c33f13b18cf03a0b1f92683f4669e1c15a1a39d9dd",
     "design/auth-entry.css": "8081c42f4d041b92aaed2ca943f41c098560906440977b72bf11b2133df2eea0",
@@ -21,772 +21,772 @@
   "routes": [
     {
       "webRoute": "/[province]/[district]",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "NativeFeed",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/arkadaslar",
-      "nativeComponent": "Friends",
-      "status": "partial_source_only",
+      "nativeComponent": "NativeFriendsPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/arkadaslik-istekleri",
-      "nativeComponent": "Friends",
-      "status": "partial_source_only",
+      "nativeComponent": "NativeFriendsPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/ayarlar/bildirimler",
       "nativeComponent": "Settings",
-      "status": "partial_source_only",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/ayarlar/dil",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "LanguagePage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/ayarlar/gorunum",
       "nativeComponent": "AppearanceSettings",
-      "status": "partial_source_only",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/ayarlar/guvenlik",
       "nativeComponent": "SecuritySettings",
-      "status": "partial_source_only",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/ayarlar/konum",
       "nativeComponent": "LocationSettings",
-      "status": "partial_source_only",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/bildirimler",
-      "nativeComponent": "NotificationList",
-      "status": "partial_source_only",
+      "nativeComponent": "NativeNotificationsPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/biletler/[publicId]",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "TicketPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/biletlerim",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "TicketsPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/cerez-politikasi",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "LegalPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/cuzdan/bakiye-yukle",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "RetiredWalletPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/cuzdan/banka-transferi",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "RetiredWalletPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/cuzdan/islemler",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "RetiredWalletPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/cuzdan",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "RetiredWalletPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/eposta-dogrula",
-      "nativeComponent": "AuthEntry/verify",
-      "status": "partial_source_only",
+      "nativeComponent": "AuthEntry",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/etkinlikler/[slug]/check-in",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "EventCheckInPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/etkinlikler/[slug]",
-      "nativeComponent": "EventDetail",
-      "status": "partial_source_only",
+      "nativeComponent": "NativeEventPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/etkinlikler/[slug]/yonet",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "EventManagePage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/etkinlikler/olustur",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "EventEditorPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/etkinlikler",
-      "nativeComponent": "EventCard",
-      "status": "partial_source_only",
+      "nativeComponent": "EventsPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/etkinliklerim",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "MyEventsPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/giris",
       "nativeComponent": "AuthEntry",
-      "status": "partial_source_only",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": true,
       "liveEndToEndVerified": false,
       "visualAcceptanceEvidence": "User explicitly confirmed on 2026-12-11 that the current native login screen matches the mobile website. Functional login remains unverified."
     },
     {
       "webRoute": "/gizlilik",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "LegalPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/gonderi/[publicId]",
-      "nativeComponent": "PostDetail",
-      "status": "partial_source_only",
+      "nativeComponent": "NativePostPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/gruplar/[slug]",
-      "nativeComponent": "GroupDetail",
-      "status": "partial_source_only",
+      "nativeComponent": "NativeGroupPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/gruplar/[slug]/sohbet/[channel]",
-      "nativeComponent": "GroupChat",
-      "status": "partial_source_only",
+      "nativeComponent": "NativeGroupChatPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/gruplar/[slug]/sohbet",
-      "nativeComponent": "GroupChannels",
-      "status": "partial_source_only",
+      "nativeComponent": "NativeGroupChatPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/gruplar/[slug]/yonet",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "GroupManagePage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/gruplar/olustur",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "GroupEditor",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/gruplar",
-      "nativeComponent": "GroupCard",
-      "status": "partial_source_only",
+      "nativeComponent": "GroupsPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/gruplarim",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "MyGroupsPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/haberler/[slug]",
       "nativeComponent": "NewsArticle",
-      "status": "partial_source_only",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/haberler",
       "nativeComponent": "NewsPage",
-      "status": "partial_source_only",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/hakkimizda",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "LegalPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/hesap/itirazlar",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "MyAppealsPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/hesap/sikayetlerim",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "MyReportsPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/hesap/vitrinim",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "MyShowcasePage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/hikayeler/[publicId]",
       "nativeComponent": "StoryViewer",
-      "status": "partial_source_only",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/ihaleler/[publicId]",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "AuctionPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/ihaleler",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "AuctionsPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/ilcenin-sorusu/[id]",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "WeeklyQuestionPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/isletme-paneli/[[...section]]",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "OperatorPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/isletmeler/[slug]",
-      "nativeComponent": "OrganizationDetail",
-      "status": "partial_source_only",
+      "nativeComponent": "NativeOrganizationPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/isletmeler",
-      "nativeComponent": "OrganizationsPage/businesses",
-      "status": "partial_source_only",
+      "nativeComponent": "OrganizationsPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kampanyalar/[publicId]",
       "nativeComponent": "CampaignDetail",
-      "status": "partial_source_only",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kampanyalar/kodlarim",
       "nativeComponent": "CampaignCodesPage",
-      "status": "partial_source_only",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kampanyalar",
       "nativeComponent": "CampaignsPage",
-      "status": "partial_source_only",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kaydedilenler",
       "nativeComponent": "SavedPage",
-      "status": "partial_source_only",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kayit/isletme",
-      "nativeComponent": "AuthEntry/business",
-      "status": "partial_source_only",
+      "nativeComponent": "AuthEntry",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kayit/kurum",
-      "nativeComponent": "AuthEntry/institution",
-      "status": "partial_source_only",
+      "nativeComponent": "AuthEntry",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kayit",
-      "nativeComponent": "AuthEntry/accountType",
-      "status": "partial_source_only",
+      "nativeComponent": "AuthEntry",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kayit/uye",
-      "nativeComponent": "AuthEntry/member",
-      "status": "partial_source_only",
+      "nativeComponent": "AuthEntry",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kesfet",
       "nativeComponent": "NativeExplore",
-      "status": "partial_source_only",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kullanici/[username]",
       "nativeComponent": "NativeProfile",
-      "status": "partial_source_only",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kullanici/[username]/pasaport",
-      "nativeComponent": "PassportPage/username",
-      "status": "partial_source_only",
+      "nativeComponent": "PassportPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kullanici/[username]/vitrin/[publicId]",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "ShowcaseItemPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kullanici/[username]/vitrin",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "ShowcaseStorePage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kurulus-basvurusu",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "OrganizationApplyPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kuruluslar/[slug]",
-      "nativeComponent": "OrganizationDetail",
-      "status": "partial_source_only",
+      "nativeComponent": "NativeOrganizationPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kuruluslar",
       "nativeComponent": "OrganizationsPage",
-      "status": "partial_source_only",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kuruluslarim/[publicId]/belgeler",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "OrganizationSection",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kuruluslarim/[publicId]/cuzdan",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "OrganizationSection",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kuruluslarim/[publicId]/ihaleler",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "OrganizationSection",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kuruluslarim/[publicId]/kampanyalar/kod",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "OrganizationSection",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kuruluslarim/[publicId]/kampanyalar",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "OrganizationSection",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kuruluslarim/[publicId]/personel",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "OrganizationSection",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kuruluslarim/[publicId]/reklamlar/[campaignPublicId]",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "OrganizationSection",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kuruluslarim/[publicId]/reklamlar/olustur",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "OrganizationSection",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kuruluslarim/[publicId]/reklamlar",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "OrganizationSection",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kuruluslarim/[publicId]/subeler",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "OrganizationSection",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kuruluslarim/[publicId]/yonet",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "OrganizationSection",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kuruluslarim",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "MyOrganizationsPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/kurum-paneli/[[...section]]",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "OperatorPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/mahallem",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "NeighborhoodPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/mesafeli-satis-sozlesmesi",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "LegalPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/mesajlar/[publicId]",
-      "nativeComponent": "Conversation",
-      "status": "partial_source_only",
+      "nativeComponent": "SystemMessagePage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/mesajlar/gruplar",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "GroupInboxPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/mesajlar",
-      "nativeComponent": "Messages",
-      "status": "partial_source_only",
+      "nativeComponent": "NativeMessagesPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/mesajlar/sistem",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "SystemInboxPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/mesajlar/sohbet/[publicId]",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "NativeConversationPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/mesajlar/vitrin/[conversationId]",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "ShowcaseConversationPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/mesajlar/vitrin",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "ShowcaseInboxPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/nobetci-eczaneler",
       "nativeComponent": "PharmaciesPage",
-      "status": "partial_source_only",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/not-found-locale",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "NativeStartupAndErrorStates",
+      "status": "native_runtime_equivalent",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/offline",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "NativeStartupAndErrorStates",
+      "status": "native_runtime_equivalent",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/onboarding/ilgi-alanlari",
       "nativeComponent": "InterestOnboarding",
-      "status": "partial_source_only",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/onboarding/konum",
-      "nativeComponent": "LocationOnboarding",
-      "status": "partial_source_only",
+      "nativeComponent": "LocationSettings",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/",
-      "nativeComponent": "Feed",
-      "status": "partial_source_only",
+      "nativeComponent": "NativeFeed",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/pasaport",
       "nativeComponent": "PassportPage",
-      "status": "partial_source_only",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/passport/share/[shareId]",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "PublicPassportPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/premium/gecmis",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "PremiumPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/premium",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "PremiumPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/profil/duzenle",
       "nativeComponent": "ProfileSettings",
-      "status": "partial_source_only",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/profil/ilgi-alanlari",
       "nativeComponent": "InterestOnboarding",
-      "status": "partial_source_only",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/profil",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "NativeProfile",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/pwa-acilis",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "NativeStartupAndErrorStates",
+      "status": "native_runtime_equivalent",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/rozetler",
       "nativeComponent": "BadgesPage",
-      "status": "partial_source_only",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/satin-al/sonuc",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "ExtraScreen",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/sehir/[province]/[district]",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "CityPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/sehir/[province]",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "CityPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/sifre-sifirla",
-      "nativeComponent": "AuthEntry/reset",
-      "status": "partial_source_only",
+      "nativeComponent": "AuthEntry",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/sifremi-unuttum",
-      "nativeComponent": "AuthEntry/forgot",
-      "status": "partial_source_only",
+      "nativeComponent": "AuthEntry",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/takip-ettiklerim",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "FollowingOrganizationsPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/takvimim",
-      "nativeComponent": "CalendarPage",
-      "status": "partial_source_only",
+      "nativeComponent": "NativeCalendarPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/tekliflerim",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "AuctionsPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/teslimat-ve-iade",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "LegalPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/yardim",
-      "nativeComponent": "Support",
-      "status": "partial_source_only",
+      "nativeComponent": "SupportTicketsPage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     },
     {
       "webRoute": "/yonetici-basvurulari",
-      "nativeComponent": null,
-      "status": "not_mapped",
+      "nativeComponent": "GovernancePage",
+      "status": "source_implemented_device_acceptance_pending",
       "visualParityAccepted": false,
       "liveEndToEndVerified": false
     }
@@ -1087,13 +1087,13 @@
   ],
   "stats": {
     "turkishRoutesReviewed": 110,
-    "partialSourceMappings": 47,
-    "routesWithoutDedicatedMapping": 63,
+    "sourceMappedRoutes": 110,
+    "routesWithoutDedicatedMapping": 0,
     "visuallyAcceptedRoutes": 1
   },
   "sourceRoot": "/opt/sosyospark/work/native-mobile-parity",
-  "nativeSourceTypecheck": "User reported running the corrected review script and the app opening after the null-to-auto theme fix. Script gates Android generation on typecheck/tests. Native compile was not independently run in the VDS sandbox.",
+  "nativeSourceTypecheck": "Independent TypeScript and native unit/component tests run in this worktree; actual Android compilation is a separate CI gate. No device acceptance inferred.",
   "serverDeployed": false,
   "productionWebChanges": 0,
-  "latestReview": "Native media/session rendering, profile tabs and discovery cards reviewed against the current web sources. No device visual acceptance or complete-route parity is inferred."
+  "latestReview": "Native routes, forms, media, messages, event/group and operator management, locale catalogs and Google Play integration implemented against existing web API contracts. All production flags/deployment remain operator controlled."
 }

@@ -49,10 +49,45 @@ jobs:
       - name: Check native client
         run: |
           pnpm --dir mobile install --frozen-lockfile
+          node --experimental-strip-types mobile/scripts/sync-web-reference.mjs --check
           pnpm --dir mobile typecheck
           pnpm --dir mobile test
 
+  native_android:
+    name: Native Android compilation and release lint
+    needs: [native]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install native build tools
+        run: sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
+      - name: Prepare native source
+        run: |
+          corepack enable
+          corepack prepare pnpm@9.15.9 --activate
+          pnpm install --frozen-lockfile
+          pnpm --filter @sosyospark/contracts build
+          pnpm --dir mobile install --frozen-lockfile
+          pnpm --dir mobile typecheck
+          pnpm --dir mobile exec expo prebuild --platform android --no-install
+      - name: Compile Kotlin, C++ and JavaScript and run release lint
+        working-directory: mobile/android
+        run: ./gradlew :app:assembleDebug :app:createBundleReleaseJsAndAssets :app:lintRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --console=plain
+
   quality:
+    # Independent Android/server work runs in parallel. Deployment still requires
+    # success of the entire exact-source workflow (bootstrap.verify_ci), including Android.
     needs: [native, windows_tools]
     # Authorization ABI, not a display label. See bootstrap.CI_CONTRACT.
     name: Quality gates

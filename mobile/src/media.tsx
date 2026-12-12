@@ -28,7 +28,7 @@ export async function chooseMedia(video = true) {
 
 export async function uploadMedia<T>(
   path: string,
-  asset: ImagePicker.ImagePickerAsset,
+  asset: { uri: string; mimeType?: string; fileName?: string | null },
   parse: (value: unknown) => T,
 ): Promise<T> {
   if (!/^(?:file|content):\/\//.test(asset.uri))
@@ -77,7 +77,7 @@ export function NativeVideo({
       <View style={style ?? styles.image}>
         {media.failed ? (
           <>
-            <Txt>Video yüklenemedi.</Txt>
+            <Txt translateText>Video yüklenemedi.</Txt>
             <Button secondary title="Yeniden dene" onPress={media.retry} />
           </>
         ) : (

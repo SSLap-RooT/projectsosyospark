@@ -1,14 +1,6 @@
+import { KeyboardScrollView as ScrollView } from './keyboard-focus';
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  Modal,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Image, Modal, Pressable, Text, View } from 'react-native';
 import {
   storiesResponseSchema,
   getStoryResponseSchema,
@@ -168,8 +160,10 @@ export function StoryStrip({ viewerUserId }: { viewerUserId: string }) {
           }}
         >
           <View style={{ padding: 20, borderRadius: 8, gap: 14, backgroundColor: c.card }}>
-            <Txt large>Hikâye ekle</Txt>
-            <Txt muted>
+            <Txt large translateText>
+              Hikâye ekle
+            </Txt>
+            <Txt muted translateText>
               Fotoğraf veya en fazla 15 saniyelik video paylaş. İstersen 50 karakterlik bir yazı
               ekle.
             </Txt>

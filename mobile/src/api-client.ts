@@ -116,7 +116,19 @@ export function createApiClient(options: {
 }
 
 export const errorMessage = (error: unknown): string => {
-  if (!(error instanceof ApiError)) return 'İşlem tamamlanamadı. Lütfen tekrar dene.';
+  if (!(error instanceof ApiError)) {
+    if (
+      error &&
+      typeof error === 'object' &&
+      'status' in error &&
+      typeof error.status === 'number'
+    ) {
+      const code =
+        'code' in error && typeof error.code === 'string' ? error.code : 'REQUEST_FAILED';
+      return errorMessage(new ApiError(code, error.status));
+    }
+    return 'İşlem tamamlanamadı. Lütfen tekrar dene.';
+  }
   if (error.code === 'MOBILE_API_UNAVAILABLE')
     return 'Mobil giriş hizmeti şu anda kullanılamıyor. Lütfen daha sonra tekrar dene.';
   if (error.code === 'INVALID_CREDENTIALS') return 'E-posta veya şifre hatalı.';

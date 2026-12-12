@@ -1,11 +1,18 @@
 export type PushRoute =
   | { name: 'notifications' }
   | { name: 'conversation'; id: string }
+  | { name: 'showcaseConversation'; id: string }
   | { name: 'groupChat'; group: string; channel: string };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const slug = /^[a-z0-9][a-z0-9-]{0,159}$/;
 export function pushRoute(data?: Record<string, unknown> | null): PushRoute {
   if (data == null) return { name: 'notifications' };
+  if (
+    data.kind === 'message' &&
+    typeof data.showcaseConversationId === 'string' &&
+    uuid.test(data.showcaseConversationId)
+  )
+    return { name: 'showcaseConversation', id: data.showcaseConversationId };
   if (
     data.kind === 'message' &&
     typeof data.conversationId === 'string' &&

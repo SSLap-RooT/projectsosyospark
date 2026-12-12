@@ -15,8 +15,8 @@ import { canManageOrganization } from './organization-policy.js';
 type BoostRow = {
   package_type: string;
   participation_cost: number;
-  starts_at: Date;
-  ends_at: Date;
+  starts_at: Date | string;
+  ends_at: Date | string;
   active: boolean;
 };
 
@@ -24,8 +24,8 @@ function toBoostStatus(row: BoostRow): BoostedPostStatus {
   return {
     packageType: row.package_type as BoostPackageType,
     participationCost: row.participation_cost,
-    startsAt: row.starts_at.toISOString(),
-    endsAt: row.ends_at.toISOString(),
+    startsAt: new Date(row.starts_at).toISOString(),
+    endsAt: new Date(row.ends_at).toISOString(),
     active: row.active,
   };
 }
@@ -124,29 +124,20 @@ export class BoostsService {
         );
       }
 
-      await sql`
-        update participation_accounts
-        set available_credits = available_credits - ${credits}, updated_at = now()
-        where organization_profile_id = ${manage.profileId}
-      `;
-      await sql`
-        insert into participation_movements
-          (organization_profile_id, quantity, type, reason, reference)
-        values (${manage.profileId}, ${credits}, 'CONSUME', ${`Gönderi öne çıkarma (${packageType})`}, ${`boost:${post.id}:${packageType}:${Date.now()}`})
-      `;
-
-      const inserted = await sql<BoostRow[]>`
+      const startsAt = new Date();
+      const endsAt = new Date(startsAt.getTime() + durationMs);
+      const inserted = await sql<(BoostRow & { id: string })[]>`
         insert into boosted_posts (post_id, organization_id, package_type, participation_cost, starts_at, ends_at, active)
         values (
           ${post.id},
           ${manage.organizationId},
           ${packageType},
           ${credits},
-          ${new Date()},
-          ${new Date(Date.now() + durationMs)},
+          ${startsAt.toISOString()},
+          ${endsAt.toISOString()},
           true
         )
-        returning package_type, participation_cost, starts_at, ends_at, active
+        returning id, package_type, participation_cost, starts_at, ends_at, active
       `;
       const row = inserted[0];
       if (!row) {
@@ -155,6 +146,10 @@ export class BoostsService {
           HttpStatus.INTERNAL_SERVER_ERROR,
         );
       }
+      // The database ties the append-only debit to this exact boost and updates
+      // the available balance atomically. A retry cannot debit the same boost twice.
+      await sql`insert into participation_movements(organization_profile_id, quantity, type, reason, boost_id, reference)
+        values (${manage.profileId}, ${credits}, 'CONSUME', ${`Gönderi öne çıkarma (${packageType})`}, ${row.id}, ${`boost:${row.id}`})`;
       return toBoostStatus(row);
     });
   }

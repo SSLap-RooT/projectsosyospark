@@ -12,6 +12,8 @@ import {
 } from 'react-native';
 import { IconCheck, IconChevronRight, IconEye, IconEyeOff, IconClose } from './icons';
 import { useTheme } from './ui';
+import { useKeyboardFocus } from './keyboard-focus';
+import { translate, useLocale, dateLocale } from './locale';
 
 export function FormField({
   label,
@@ -21,16 +23,22 @@ export function FormField({
   ...props
 }: TextInputProps & { label: string; error?: string; hint?: string; password?: boolean }) {
   const c = useTheme();
+  useLocale();
+  const focus = useKeyboardFocus();
   const [visible, setVisible] = useState(false);
   return (
     <View style={{ gap: 7 }}>
-      <Text style={[f.label, { color: c.text }]}>{label}</Text>
+      <Text style={[f.label, { color: c.text }]}>{translate(label)}</Text>
       <View>
         <TextInput
           {...props}
+          onFocus={(event) => {
+            focus(event.nativeEvent.target);
+            props.onFocus?.(event);
+          }}
           secureTextEntry={password && !visible}
           accessibilityLabel={label}
-          accessibilityHint={error ?? hint}
+          accessibilityHint={translate(error ?? hint ?? '')}
           style={[
             f.input,
             {
@@ -63,7 +71,7 @@ export function FormField({
           {error}
         </Text>
       ) : hint ? (
-        <Text style={[f.hint, { color: c.muted }]}>{hint}</Text>
+        <Text style={[f.hint, { color: c.muted }]}>{translate(hint)}</Text>
       ) : null}
     </View>
   );
@@ -85,11 +93,12 @@ export function SelectField({
   disabled?: boolean;
 }) {
   const c = useTheme();
+  useLocale();
   const [open, setOpen] = useState(false),
     [query, setQuery] = useState('');
   return (
     <View style={{ gap: 5, flex: 1 }}>
-      <Text style={[f.label, { color: c.text }]}>{label}</Text>
+      <Text style={[f.label, { color: c.text }]}>{translate(label)}</Text>
       <Pressable
         disabled={disabled}
         accessibilityRole="button"
@@ -113,7 +122,7 @@ export function SelectField({
         <View style={f.scrim}>
           <View accessibilityViewIsModal style={[f.sheet, { backgroundColor: c.card }]}>
             <View style={f.row}>
-              <Text style={[f.label, { color: c.text, flex: 1 }]}>{label}</Text>
+              <Text style={[f.label, { color: c.text, flex: 1 }]}>{translate(label)}</Text>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Kapat"
@@ -170,6 +179,7 @@ export function CheckboxField({
   disabled?: boolean;
 }>) {
   const c = useTheme();
+  useLocale();
   return (
     <Pressable
       disabled={disabled}
@@ -224,7 +234,7 @@ export function BirthDateField({
         ]}
       >
         <Text style={[f.text, { color: value ? c.text : c.muted }]}>
-          {value ? date.toLocaleDateString('tr-TR') : 'gg.aa.yyyy'}
+          {value ? date.toLocaleDateString(dateLocale()) : 'gg.aa.yyyy'}
         </Text>
       </Pressable>
       {error ? (

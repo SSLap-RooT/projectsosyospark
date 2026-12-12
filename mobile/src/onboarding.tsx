@@ -76,8 +76,12 @@ export function LocationOnboarding({ onComplete }: { onComplete: (user: SessionU
   return (
     <ScrollView contentContainerStyle={styles.page}>
       <Card>
-        <Txt large>Konumunu seç</Txt>
-        <Txt muted>Şehrindeki ve ilçendeki paylaşımları, etkinlikleri ve grupları keşfet.</Txt>
+        <Txt large translateText>
+          Konumunu seç
+        </Txt>
+        <Txt muted translateText>
+          Şehrindeki ve ilçendeki paylaşımları, etkinlikleri ve grupları keşfet.
+        </Txt>
         {error ? (
           <>
             <Txt>{error}</Txt>
@@ -182,12 +186,14 @@ export function InterestOnboarding({ onComplete }: { onComplete: (user: SessionU
   return (
     <ScrollView contentContainerStyle={styles.page}>
       <Card>
-        <Txt large>İlgi alanlarını seç</Txt>
-        <Txt muted>
+        <Txt large translateText>
+          İlgi alanlarını seç
+        </Txt>
+        <Txt muted translateText>
           Paylaşımlar, takip ettiğin ilgi alanlarına göre gösterilir. Her kategoriden istediğini
           seçebilir veya geçebilirsin.
         </Txt>
-        <Txt muted>
+        <Txt muted translateText>
           Zorunlu ilgi alanları herkese otomatik eklenir, kaldırılamaz ve 12 seçim hakkından düşmez.
         </Txt>
         {error ? (
@@ -247,7 +253,11 @@ export function InterestOnboarding({ onComplete }: { onComplete: (user: SessionU
                     {checked ? <IconCheck size={16} color={c.onAccent} /> : null}
                   </View>
                   <Text style={[f.text, { color: c.text, flex: 1 }]}>{i.name}</Text>
-                  {i.mandatory ? <Txt muted>Zorunlu</Txt> : null}
+                  {i.mandatory ? (
+                    <Txt muted translateText>
+                      Zorunlu
+                    </Txt>
+                  ) : null}
                 </Pressable>
               );
             })}

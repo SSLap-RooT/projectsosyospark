@@ -15,14 +15,24 @@ import {
 } from '@sosyospark/contracts';
 import type { Route } from '../App';
 import { api, API_ORIGIN } from './runtime';
+import { Pages, Tabs } from './screen-kit';
+import {
+  NativeEventCard,
+  NativeGroupCard,
+  NativeBusinessCard,
+  NativeCampaignCard,
+} from './explore';
+import { NativePostCard } from './post-pages';
+import { QrCode } from './qr';
+import { useLocale, dateLocale } from './locale';
 import { DataResource } from './data';
 import { NativeVideo } from './media';
-import { RemoteImage } from './remote-media';
+import { Avatar, RemoteImage } from './remote-media';
 import { Button, Card, Txt, styles, useAction } from './ui';
 
 type Navigate = (route: Route) => void;
 const date = (value: string) =>
-  new Date(value).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' });
+  new Date(value).toLocaleString(dateLocale(), { timeZone: 'Europe/Istanbul' });
 function Photo({ url }: { url: string | null }) {
   return url ? <RemoteImage uri={url} style={styles.image} /> : null;
 }
@@ -34,100 +44,67 @@ export function OrganizationsPage({
   onOpen: Navigate;
   businesses?: boolean;
 }) {
-  const [cursor, setCursor] = useState<string | null>(null);
   return (
-    <DataResource
-      path={`/api/v1/organizations?limit=20${businesses ? '&type=business' : ''}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`}
-      parse={organizationsResponseSchema.parse}
-    >
-      {(data) => (
-        <>
-          <Txt large>{businesses ? 'İşletmeler' : 'Kuruluşlar'}</Txt>
-          {data.organizations.map((o) => (
-            <Card key={o.publicId}>
-              <Photo url={o.coverUrl} />
-              <Txt large>{o.displayName}</Txt>
-              <Txt muted>
-                {o.province.name} / {o.district.name}
-              </Txt>
-              <Txt>{o.description}</Txt>
-              <Button
-                secondary
-                title="İncele"
-                onPress={() => onOpen({ name: 'organization', slug: o.slug })}
-              />
-            </Card>
-          ))}
-          {!data.organizations.length ? <Txt muted>Gösterilecek kuruluş bulunamadı.</Txt> : null}
-          {data.nextCursor ? (
-            <Button
-              secondary
-              title="Daha fazla göster"
-              onPress={() => setCursor(data.nextCursor)}
-            />
-          ) : null}
-        </>
+    <Pages
+      identity={`organizations/${businesses}`}
+      load={async (cursor) => {
+        const data = await api(
+          `/api/v1/organizations?limit=20${businesses ? '&type=business' : ''}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+          {},
+          organizationsResponseSchema.parse,
+        );
+        return { items: data.organizations, nextCursor: data.nextCursor };
+      }}
+      itemKey={(item) => item.publicId}
+      empty="Gösterilecek kuruluş bulunamadı."
+      header={
+        <Txt large translateText>
+          {businesses ? 'İşletmeler' : 'Kuruluşlar'}
+        </Txt>
+      }
+      render={(organization) => (
+        <NativeBusinessCard organization={organization} navigate={onOpen} />
       )}
-    </DataResource>
+    />
   );
 }
-
 export function CampaignsPage({ onOpen }: { onOpen: Navigate }) {
-  const [cursor, setCursor] = useState<string | null>(null),
-    [period, setPeriod] = useState('active');
+  const [period, setPeriod] = useState('active');
   return (
-    <DataResource
-      path={`/api/v1/campaigns?limit=20&period=${period}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`}
-      parse={promoCampaignsResponseSchema.parse}
-    >
-      {(data) => (
+    <Pages
+      identity={`campaigns/${period}`}
+      load={async (cursor) => {
+        const data = await api(
+          `/api/v1/campaigns?limit=20&period=${period}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+          {},
+          promoCampaignsResponseSchema.parse,
+        );
+        return { items: data.campaigns, nextCursor: data.nextCursor };
+      }}
+      itemKey={(item) => item.publicId}
+      empty="Kampanya bulunamadı."
+      header={
         <>
-          <Txt large>Kampanyalar</Txt>
-          <View style={styles.row}>
-            {[
-              ['active', 'Aktif kampanyalar'],
-              ['past', 'Geçmiş kampanyalar'],
-            ].map(([key, label]) => (
-              <Button
-                key={key}
-                title={label!}
-                secondary={period !== key}
-                onPress={() => {
-                  setPeriod(key!);
-                  setCursor(null);
-                }}
-              />
-            ))}
-          </View>
+          <Txt large translateText>
+            Kampanyalar
+          </Txt>
+          <Tabs
+            value={period}
+            onChange={setPeriod}
+            items={[
+              { id: 'active', label: 'Aktif kampanyalar' },
+              { id: 'past', label: 'Geçmiş kampanyalar' },
+            ]}
+          />
           <Button
             secondary
             title="Kampanya kodlarım"
             onPress={() => onOpen({ name: 'campaignCodes' })}
           />
-          {data.campaigns.map((c) => (
-            <Card key={c.publicId}>
-              <Photo url={c.imageUrl} />
-              <Txt large>{c.title}</Txt>
-              <Txt muted>{c.organizationName}</Txt>
-              <Txt>{c.benefitText}</Txt>
-              <Button
-                secondary
-                title="Kampanyayı incele"
-                onPress={() => onOpen({ name: 'campaign', id: c.publicId })}
-              />
-            </Card>
-          ))}
-          {!data.campaigns.length ? <Txt muted>Kampanya bulunamadı.</Txt> : null}
-          {data.nextCursor ? (
-            <Button
-              secondary
-              title="Daha fazla göster"
-              onPress={() => setCursor(data.nextCursor)}
-            />
-          ) : null}
         </>
-      )}
-    </DataResource>
+      }
+      render={(campaign) => <NativeCampaignCard campaign={campaign} navigate={onOpen} />}
+    />
   );
 }
 
@@ -136,13 +113,16 @@ export function CampaignCodesPage({ onOpen }: { onOpen: Navigate }) {
     <DataResource path="/api/v1/campaigns/mine" parse={promoParticipationsResponseSchema.parse}>
       {({ participations }) => (
         <>
-          <Txt large>Kampanya kodlarım</Txt>
+          <Txt large translateText>
+            Kampanya kodlarım
+          </Txt>
           {participations.map((p) => (
             <Card key={p.publicId}>
               <Txt large>{p.campaignTitle}</Txt>
               <Txt muted>{p.organizationName}</Txt>
               <Txt>{p.benefitText}</Txt>
               <Txt large>{p.code}</Txt>
+              <QrCode value={p.code} />
               <Txt muted>
                 {p.status === 'redeemed'
                   ? 'Kullanıldı'
@@ -161,7 +141,11 @@ export function CampaignCodesPage({ onOpen }: { onOpen: Navigate }) {
               />
             </Card>
           ))}
-          {!participations.length ? <Txt muted>Henüz bir kampanyaya katılmadın.</Txt> : null}
+          {!participations.length ? (
+            <Txt muted translateText>
+              Henüz bir kampanyaya katılmadın.
+            </Txt>
+          ) : null}
         </>
       )}
     </DataResource>
@@ -177,133 +161,83 @@ function destination(item: SavedItem): Route | null {
   return null;
 }
 export function SavedPage({ onOpen }: { onOpen: Navigate }) {
-  const [cursor, setCursor] = useState<string | null>(null),
-    [type, setType] = useState('');
+  const [type, setType] = useState('');
   const { busy, run } = useAction();
   return (
-    <DataResource
-      path={`/api/v1/saved?limit=20${type ? `&type=${type}` : ''}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`}
-      parse={savedItemsResponseSchema.parse}
-    >
-      {(data, refresh) => (
+    <Pages
+      identity={`saved/${type}`}
+      load={async (cursor) => {
+        const data = await api(
+          `/api/v1/saved?limit=20${type ? `&type=${type}` : ''}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+          {},
+          savedItemsResponseSchema.parse,
+        );
+        return { items: data.items, nextCursor: data.nextCursor };
+      }}
+      itemKey={(item) => `${item.entityType}/${item.publicId}`}
+      empty="Henüz kaydedilen içerik yok."
+      header={
         <>
-          <Txt large>Kaydedilenler</Txt>
-          <View style={styles.row}>
-            {[
-              ['', 'Tümü'],
-              ['post', 'Gönderiler'],
-              ['event', 'Etkinlikler'],
-              ['group', 'Gruplar'],
-              ['organization', 'Kuruluşlar'],
-              ['campaign', 'Kampanyalar'],
-            ].map(([key, label]) => (
-              <Button
-                key={key}
-                title={label!}
-                secondary={type !== key}
-                onPress={() => {
-                  setType(key!);
-                  setCursor(null);
-                }}
-              />
-            ))}
-          </View>
-          {data.items.map((item) => {
-            const target = destination(item);
-            return (
-              <Card key={`${item.entityType}:${item.publicId}`}>
-                <Txt large>
-                  {item.post?.body ||
-                    item.event?.title ||
-                    item.group?.name ||
-                    item.organization?.displayName ||
-                    item.campaign?.title ||
-                    'Kaydedilen içerik'}
-                </Txt>
-                <Txt muted>{date(item.savedAt)}</Txt>
-                {target ? <Button secondary title="İncele" onPress={() => onOpen(target)} /> : null}
-                <Button
-                  secondary
-                  disabled={busy}
-                  title="Kaydedilenlerden kaldır"
-                  onPress={() =>
-                    void run(async () => {
-                      await api(`/api/v1/saved/${item.entityType}/${item.publicId}`, {
-                        method: 'DELETE',
-                      });
-                      refresh();
-                    })
-                  }
-                />
-              </Card>
-            );
-          })}
-          {!data.items.length ? <Txt muted>Henüz kaydedilen içerik yok.</Txt> : null}
-          {data.nextCursor ? (
-            <Button
-              secondary
-              title="Daha fazla göster"
-              onPress={() => setCursor(data.nextCursor)}
-            />
-          ) : null}
+          <Txt large translateText>
+            Kaydedilenler
+          </Txt>
+          <Tabs
+            value={type}
+            onChange={setType}
+            items={[
+              { id: '', label: 'Tümü' },
+              { id: 'post', label: 'Gönderiler' },
+              { id: 'event', label: 'Etkinlikler' },
+              { id: 'group', label: 'Gruplar' },
+              { id: 'organization', label: 'İşletmeler' },
+              { id: 'campaign', label: 'Kampanyalar' },
+              { id: 'showcase_item', label: 'Vitrin' },
+            ]}
+          />
         </>
-      )}
-    </DataResource>
-  );
-}
-
-export function CalendarPage({ onOpen }: { onOpen: Navigate }) {
-  const [cursor, setCursor] = useState<string | null>(null),
-    [filter, setFilter] = useState('upcoming');
-  return (
-    <DataResource
-      path={`/api/v1/events/calendar?limit=20&filter=${filter}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`}
-      parse={calendarResponseSchema.parse}
-    >
-      {(data) => (
+      }
+      render={(item, refresh) => (
         <>
-          <Txt large>Takvimim</Txt>
-          <View style={styles.row}>
-            {[
-              ['all', 'Tümü'],
-              ['today', 'Bugün'],
-              ['week', 'Bu hafta'],
-              ['upcoming', 'Yaklaşan'],
-              ['past', 'Geçmiş'],
-            ].map(([key, label]) => (
+          {item.post ? (
+            <NativePostCard post={item.post} refresh={refresh} />
+          ) : item.event ? (
+            <NativeEventCard event={item.event} navigate={onOpen} refresh={refresh} />
+          ) : item.group ? (
+            <NativeGroupCard group={item.group} navigate={onOpen} refresh={refresh} />
+          ) : item.organization ? (
+            <NativeBusinessCard organization={item.organization} navigate={onOpen} />
+          ) : item.campaign ? (
+            <NativeCampaignCard campaign={item.campaign} navigate={onOpen} />
+          ) : item.showcaseItem ? (
+            <Card>
+              <Photo url={item.showcaseItem.coverImageUrl} />
+              <Txt large>{item.showcaseItem.title}</Txt>
               <Button
-                key={key}
-                title={label!}
-                secondary={filter !== key}
-                onPress={() => {
-                  setFilter(key!);
-                  setCursor(null);
-                }}
-              />
-            ))}
-          </View>
-          {data.events.map((e) => (
-            <Card key={e.publicId}>
-              <Txt large>{e.title}</Txt>
-              <Txt muted>{date(e.startsAt)}</Txt>
-              <Button
-                secondary
-                title="Etkinliği incele"
-                onPress={() => onOpen({ name: 'event', slug: e.slug })}
+                title="Ürünü incele"
+                onPress={() => onOpen({ name: 'showcaseItem', id: item.showcaseItem!.publicId })}
               />
             </Card>
-          ))}
-          {!data.events.length ? <Txt muted>Bu tarih aralığında etkinliğin yok.</Txt> : null}
-          {data.nextCursor ? (
-            <Button
-              secondary
-              title="Daha fazla göster"
-              onPress={() => setCursor(data.nextCursor)}
-            />
-          ) : null}
+          ) : (
+            <Card>
+              <Txt translateText>İçerik artık kullanılamıyor.</Txt>
+            </Card>
+          )}
+          <Button
+            secondary
+            disabled={busy}
+            title="Kaydedilenlerden kaldır"
+            onPress={() =>
+              void run(async () => {
+                await api(`/api/v1/saved/${item.entityType}/${item.publicId}`, {
+                  method: 'DELETE',
+                });
+                refresh();
+              })
+            }
+          />
         </>
       )}
-    </DataResource>
+    />
   );
 }
 
@@ -318,14 +252,18 @@ export function PassportPage({ username }: { username?: string }) {
     >
       {(data, refresh) => (
         <>
-          <Txt large>Sosyal pasaport</Txt>
+          <Txt large translateText>
+            Sosyal pasaport
+          </Txt>
           <Card>
+            <Avatar uri={data.profile.avatarUrl} name={data.profile.displayName} size={80} />
             <Txt large>{data.profile.displayName}</Txt>
             <Txt muted>@{data.profile.username}</Txt>
             <Txt>{data.stats.earnedStampCount} damga</Txt>
           </Card>
           {data.badges.map((b) => (
             <Card key={b.slug}>
+              {b.iconUrl ? <RemoteImage uri={b.iconUrl} style={{ width: 64, height: 64 }} /> : null}
               <Txt large>{b.title}</Txt>
               <Txt muted>{date(b.earnedAt)}</Txt>
             </Card>
@@ -346,7 +284,9 @@ export function PassportPage({ username }: { username?: string }) {
           ))}
           {data.isOwner ? (
             <Card>
-              <Txt large>Gizlilik ve paylaşım</Txt>
+              <Txt large translateText>
+                Gizlilik ve paylaşım
+              </Txt>
               {[
                 ['public', 'Herkese açık'],
                 ['friends', 'Arkadaşlar'],
@@ -406,12 +346,15 @@ export function PassportPage({ username }: { username?: string }) {
 }
 
 export function BadgesPage() {
+  const { locale } = useLocale();
   const [earnedOnly, setEarned] = useState(false);
   return (
     <DataResource path="/api/v1/badges" parse={memberBadgesResponseSchema.parse}>
       {({ badges }) => (
         <>
-          <Txt large>Rozetler</Txt>
+          <Txt large translateText>
+            Rozetler
+          </Txt>
           <View style={styles.row}>
             <Button secondary={earnedOnly} title="Tüm rozetler" onPress={() => setEarned(false)} />
             <Button secondary={!earnedOnly} title="Kazandıklarım" onPress={() => setEarned(true)} />
@@ -423,13 +366,15 @@ export function BadgesPage() {
                 {b.iconUrl ? (
                   <RemoteImage uri={b.iconUrl} style={{ width: 48, height: 48 }} />
                 ) : null}
-                <Txt large>{b.name.tr}</Txt>
-                <Txt>{b.description.tr}</Txt>
+                <Txt large>{b.name[locale]}</Txt>
+                <Txt>{b.description[locale]}</Txt>
                 <Txt muted>{b.earnedAt ? date(b.earnedAt) : 'Henüz kazanılmadı'}</Txt>
               </Card>
             ))}
           {earnedOnly && !badges.some((b) => b.earnedAt) ? (
-            <Txt muted>Henüz kazandığın rozet yok.</Txt>
+            <Txt muted translateText>
+              Henüz kazandığın rozet yok.
+            </Txt>
           ) : null}
         </>
       )}
@@ -438,37 +383,43 @@ export function BadgesPage() {
 }
 
 export function NewsPage({ onOpen }: { onOpen: Navigate }) {
-  const [next, setNext] = useState<{ before: string; beforeSlug: string } | null>(null);
   return (
-    <DataResource
-      path={`/api/v1/public/news?limit=20${next ? `&before=${encodeURIComponent(next.before)}&beforeSlug=${encodeURIComponent(next.beforeSlug)}` : ''}`}
-      parse={publicNewsListSchema.parse}
-    >
-      {(data) => (
-        <>
-          <Txt large>Haberler</Txt>
-          {data.entries.map((article) => (
-            <Card key={article.slug}>
-              <Photo url={article.imageUrl} />
-              <Txt large>{article.title}</Txt>
-              <Txt>{article.summary}</Txt>
-              <Txt muted>
-                {article.provinceName} · {date(article.publishedAt)}
-              </Txt>
-              <Button
-                secondary
-                title="Haberi oku"
-                onPress={() => onOpen({ name: 'newsArticle', slug: article.slug })}
-              />
-            </Card>
-          ))}
-          {!data.entries.length ? <Txt muted>Gösterilecek haber bulunamadı.</Txt> : null}
-          {data.next ? (
-            <Button secondary title="Daha fazla haber" onPress={() => setNext(data.next)} />
-          ) : null}
-        </>
+    <Pages
+      identity="news"
+      load={async (cursor) => {
+        const query = cursor
+          ? (JSON.parse(cursor) as { before: string; beforeSlug: string })
+          : null;
+        const data = await api(
+          `/api/v1/public/news?limit=20${query ? `&before=${encodeURIComponent(query.before)}&beforeSlug=${encodeURIComponent(query.beforeSlug)}` : ''}`,
+          {},
+          publicNewsListSchema.parse,
+        );
+        return { items: data.entries, nextCursor: data.next ? JSON.stringify(data.next) : null };
+      }}
+      itemKey={(item) => item.slug}
+      empty="Gösterilecek haber bulunamadı."
+      header={
+        <Txt large translateText>
+          Haberler
+        </Txt>
+      }
+      render={(article) => (
+        <Card>
+          <Photo url={article.imageUrl} />
+          <Txt large>{article.title}</Txt>
+          <Txt>{article.summary}</Txt>
+          <Txt muted>
+            {article.provinceName} · {date(article.publishedAt)}
+          </Txt>
+          <Button
+            secondary
+            title="Haberi oku"
+            onPress={() => onOpen({ name: 'newsArticle', slug: article.slug })}
+          />
+        </Card>
       )}
-    </DataResource>
+    />
   );
 }
 

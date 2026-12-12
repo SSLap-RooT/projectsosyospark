@@ -61,8 +61,12 @@ export function NativeExplore({ navigate }: { navigate: Navigate }) {
       >
         {(data, refresh) => (
           <>
-            <Txt large>Keşfet</Txt>
-            <Txt muted>Şehrindeki insanları, etkinlikleri ve toplulukları keşfet.</Txt>
+            <Txt large translateText>
+              Keşfet
+            </Txt>
+            <Txt muted translateText>
+              Şehrindeki insanları, etkinlikleri ve toplulukları keşfet.
+            </Txt>
             <Txt muted>
               {data.provinceName} / {data.districtName}
             </Txt>
@@ -99,7 +103,9 @@ export function NativeExplore({ navigate }: { navigate: Navigate }) {
                 {section('people', 'Yakındaki Kişiler')}
                 {!data.people.length ? (
                   <Card>
-                    <Txt muted>Yakınında henüz önerilebilecek kişi bulunmuyor.</Txt>
+                    <Txt muted translateText>
+                      Yakınında henüz önerilebilecek kişi bulunmuyor.
+                    </Txt>
                   </Card>
                 ) : preview ? (
                   <ScrollView
@@ -138,7 +144,9 @@ export function NativeExplore({ navigate }: { navigate: Navigate }) {
                 ))}
                 {!data.events.length ? (
                   <Card>
-                    <Txt muted>Şu an önerilebilecek bir etkinlik yok.</Txt>
+                    <Txt muted translateText>
+                      Şu an önerilebilecek bir etkinlik yok.
+                    </Txt>
                   </Card>
                 ) : null}
               </>
@@ -156,7 +164,9 @@ export function NativeExplore({ navigate }: { navigate: Navigate }) {
                 ))}
                 {!data.groups.length ? (
                   <Card>
-                    <Txt muted>İlgini çekebilecek grup henüz yok.</Txt>
+                    <Txt muted translateText>
+                      İlgini çekebilecek grup henüz yok.
+                    </Txt>
                   </Card>
                 ) : null}
               </>
@@ -176,7 +186,9 @@ export function NativeExplore({ navigate }: { navigate: Navigate }) {
                 ))}
                 {!data.businesses.length ? (
                   <Card>
-                    <Txt muted>Şehrinde henüz keşfedilecek işletme yok.</Txt>
+                    <Txt muted translateText>
+                      Şehrinde henüz keşfedilecek işletme yok.
+                    </Txt>
                   </Card>
                 ) : null}
               </>
@@ -193,7 +205,9 @@ export function NativeExplore({ navigate }: { navigate: Navigate }) {
                 ))}
                 {!data.campaigns.length ? (
                   <Card>
-                    <Txt muted>Aktif kampanya bulunmuyor.</Txt>
+                    <Txt muted translateText>
+                      Aktif kampanya bulunmuyor.
+                    </Txt>
                   </Card>
                 ) : null}
               </>
@@ -282,7 +296,9 @@ export function PersonCard({
           }
         />
       ) : ['incoming_request', 'outgoing_request'].includes(status) ? (
-        <Txt muted>İstek bekliyor</Txt>
+        <Txt muted translateText>
+          İstek bekliyor
+        </Txt>
       ) : null}
     </DiscoverCard>
   );
@@ -465,7 +481,7 @@ export function NativeBusinessCard({
           {organization.district.name} · {organization.province.name}
         </Txt>
 
-        {hasCampaign ? <Txt>Aktif kampanya</Txt> : null}
+        {hasCampaign ? <Txt translateText>Aktif kampanya</Txt> : null}
         <Button
           secondary
           title="Profili gör"
