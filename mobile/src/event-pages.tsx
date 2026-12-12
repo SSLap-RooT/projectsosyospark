@@ -76,7 +76,7 @@ export function EventsPage() {
                     id: c.slug,
                     name:
                       (t.categoryLabels as Record<string, string>)[c.slug] ??
-                      c.nameKey.split('.').at(-1) ??
+                      c.nameKey.split('.').pop() ??
                       c.slug,
                   })),
                 ]}
@@ -445,7 +445,7 @@ function EventForm({
         id: c.slug,
         name:
           (t.categoryLabels as Record<string, string>)[c.slug] ??
-          c.nameKey.split('.').at(-1) ??
+          c.nameKey.split('.').pop() ??
           c.slug,
       })),
     },
