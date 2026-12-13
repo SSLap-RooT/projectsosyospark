@@ -1142,7 +1142,7 @@ export function NativeFeed() {
       empty="Henüz bir paylaşım yok. Etkinlikleri keşfetmeye başlayabilirsin."
       header={
         <>
-          <StoryStrip viewerUserId={user.id} />
+          <StoryStrip key={user.premium.dailyStoryLimit} viewerUserId={user.id} />
           <NativeWeeklyStrip />
           <Button secondary title="Mahallem" onPress={() => navigate({ name: 'neighborhood' })} />
         </>
@@ -1150,7 +1150,7 @@ export function NativeFeed() {
       render={(item, refresh) =>
         item.type === 'post' ? (
           <NativePostCard post={item.post} refresh={refresh} />
-        ) : item.type === 'preview' ? (
+        ) : user.premium.adFree ? null : item.type === 'preview' ? (
           <Card>
             <Txt muted translateText>
               Reklam alanı

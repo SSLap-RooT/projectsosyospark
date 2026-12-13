@@ -79,7 +79,7 @@ export function RightRail({
         if (active) setGroups([]);
       });
     // Premium üyelerde reklamsız deneyim: sponsorlu yerleşimleri hiç yükleme.
-    if (premium?.isPremium) {
+    if (premium?.adFree) {
       setAds([]);
     } else {
       void fetchRailAds()
@@ -93,8 +93,7 @@ export function RightRail({
     return () => {
       active = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [interestRevision]);
+  }, [interestRevision, premium?.adFree]);
 
   return (
     <div className="app-rail__inner">
@@ -153,7 +152,7 @@ export function RightRail({
         )}
       </section>
 
-      {ads === null
+      {premium?.adFree || ads === null
         ? null
         : fillRailAdSlots(ads).map((slot) =>
             slot.kind === 'ad' ? (

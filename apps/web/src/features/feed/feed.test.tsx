@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EligibleEvent, Post, PostComment, SessionUser } from '@sosyospark/contracts';
 import { getMessages } from '../locale';
+import { fetchRailAds } from '../ads/ads-placement-api';
 import { FeedExperience } from './feed';
 import { ComposeProvider } from './compose-sheet';
 import {
@@ -200,6 +201,30 @@ describe('FeedExperience interactions', () => {
     vi.mocked(fetchUnreadCount).mockResolvedValue(0);
     vi.mocked(fetchFriendTagOptions).mockResolvedValue([]);
     vi.mocked(fetchBusinessTagOptions).mockResolvedValue([]);
+  });
+
+  it('removes both empty ad slots when ad-free access becomes effective', async () => {
+    vi.mocked(fetchFeed).mockResolvedValue({ posts: [], nextCursor: null });
+    vi.mocked(fetchRailAds).mockClear();
+    const frame = (adFree: boolean) => (
+      <ComposeProvider messages={messages} locale="en" user={user}>
+        <FeedExperience
+          locale="en"
+          messages={messages}
+          user={{ ...user, premium: { ...user.premium, isPremium: true, adFree } }}
+        />
+      </ComposeProvider>
+    );
+    const view = renderBase(frame(true));
+    await waitFor(() => expect(fetchFeed).toHaveBeenCalled());
+    expect(fetchRailAds).not.toHaveBeenCalled();
+    expect(view.container.querySelectorAll('.ad-slot-preview')).toHaveLength(0);
+    view.rerender(frame(false));
+    await waitFor(() =>
+      expect(view.container.querySelectorAll('.ad-slot-preview')).toHaveLength(2),
+    );
+    view.rerender(frame(true));
+    expect(view.container.querySelectorAll('.ad-slot-preview')).toHaveLength(0);
   });
 
   it('opens external sharing without creating a new post and inserts comment emoji', async () => {

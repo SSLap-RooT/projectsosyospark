@@ -23,6 +23,14 @@ export const premiumEntitlementSummarySchema = z.object({
   showcaseEnabled: z.boolean().default(true),
   dailyStoryLimit: z.number().int().positive().default(2),
   adFree: z.boolean().default(false),
+  // Optional during deployments with an older API. These describe the offer, even for non-members.
+  premiumAdFree: z.boolean().optional(),
+  premiumBadgeEnabled: z.boolean().optional(),
+  premiumShowcaseEnabled: z.boolean().optional(),
+  standardDailyStoryLimit: z.number().int().positive().optional(),
+  premiumDailyStoryLimit: z.number().int().positive().optional(),
+  standardInterestPostDailyLimit: z.number().int().nonnegative().optional(),
+  premiumInterestPostDailyLimit: z.number().int().nonnegative().optional(),
 });
 
 export const premiumStatusResponseSchema = z.object({
@@ -65,28 +73,22 @@ export const premiumHistoryResponseSchema = z.object({
 
 export const updatePremiumSettingsSchema = z
   .object({
-    standardGroupCreationLimit: z.number().int().min(0).optional(),
-    premiumGroupCreationLimit: z.number().int().min(0).optional(),
+    standardGroupCreationLimit: z.number().int().min(0).max(2147483647).optional(),
+    premiumGroupCreationLimit: z.number().int().min(0).max(2147483647).optional(),
     standardPostMediaLimit: z.number().int().min(0).max(4).optional(),
     premiumPostMediaLimit: z.number().int().min(0).max(4).optional(),
     standardInterestPostDailyLimit: z.number().int().min(0).max(1000).optional(),
     premiumInterestPostDailyLimit: z.number().int().min(0).max(1000).optional(),
     showcaseEnabled: z.boolean().optional(),
+    premiumAdFree: z.boolean().optional(),
+    premiumBadgeEnabled: z.boolean().optional(),
+    standardDailyStoryLimit: z.number().int().min(1).max(40).optional(),
+    premiumDailyStoryLimit: z.number().int().min(1).max(40).optional(),
   })
   .strict();
 
 export const premiumSettingsResponseSchema = z.object({
-  settings: premiumEntitlementSummarySchema
-    .omit({
-      isPremium: true,
-      premiumExpiresAt: true,
-      groupCreationLimit: true,
-      postMediaLimit: true,
-    })
-    .extend({
-      standardInterestPostDailyLimit: z.number().int().nonnegative(),
-      premiumInterestPostDailyLimit: z.number().int().nonnegative(),
-    }),
+  settings: updatePremiumSettingsSchema.required().strip(),
 });
 
 export const updatePremiumPlanSchema = z

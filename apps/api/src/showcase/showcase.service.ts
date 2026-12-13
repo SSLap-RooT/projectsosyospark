@@ -943,7 +943,7 @@ export class ShowcaseService {
           select 1 from user_premium_subscriptions ups
           where ups.user_id = si.owner_user_id
             and ups.status in ('active', 'expired')
-            and ups.starts_at <= now()
+            and (ups.status = 'active' or ups.starts_at <= now())
             and ups.expires_at > now() - interval '7 days'
         )
       returning si.id

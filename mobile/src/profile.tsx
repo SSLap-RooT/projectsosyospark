@@ -65,10 +65,12 @@ export function NativeProfile({
   renderPost: (post: Post, refresh: () => void) => React.ReactNode;
 }) {
   const c = useTheme();
-  const [tab, setTab] = useState<ProfileTab>('posts'),
+  const [selectedTab, setTab] = useState<ProfileTab>('posts'),
     [reload, setReload] = useState(0);
   const own = viewer.profile.username === username;
-  const [hasShowcase, setHasShowcase] = useState(own && viewer.premium.isPremium);
+  const [hasShowcase, setHasShowcase] = useState(
+    own && viewer.premium.isPremium && viewer.premium.showcaseEnabled,
+  );
   useEffect(() => {
     const controller = new AbortController();
     void api(
@@ -81,12 +83,22 @@ export function NativeProfile({
         setHasShowcase(
           data.items.some((item) => ['active', 'reserved', 'sold'].includes(item.status)) ||
             (data.isOwner && data.accessState !== 'expired') ||
-            (own && viewer.premium.isPremium),
+            (own && viewer.premium.isPremium && viewer.premium.showcaseEnabled),
         );
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [username, own, viewer.premium.isPremium, reload, revision]);
+  }, [
+    username,
+    own,
+    viewer.premium.isPremium,
+    viewer.premium.showcaseEnabled,
+    viewer.premium.premiumShowcaseEnabled,
+    reload,
+    revision,
+  ]);
+  const showShowcase = viewer.premium.premiumShowcaseEnabled !== false && hasShowcase;
+  const tab = selectedTab === 'showcase' && !showShowcase ? 'posts' : selectedTab;
   const { busy, run } = useAction();
   const refresh = () => setReload((v) => v + 1);
   const changePhoto = (kind: 'avatar' | 'cover') =>
@@ -179,7 +191,7 @@ export function NativeProfile({
               </View>
               <ScrollView horizontal showsHorizontalScrollIndicator accessibilityRole="tablist">
                 {profileTabs
-                  .filter(([key]) => key !== 'showcase' || hasShowcase)
+                  .filter(([key]) => key !== 'showcase' || showShowcase)
                   .map(([key, label]) => {
                     const Icon = icons[key];
                     return (

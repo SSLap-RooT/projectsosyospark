@@ -1,3 +1,4 @@
+import { loadBenefits, loadEntitlements, premiumBadgeId } from './entitlements.js';
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type {
   GrantAdminPremium,
@@ -171,37 +172,15 @@ export class PremiumService {
 
   async entitlements(userId: string) {
     await this.expireUser(userId);
-    const settings = await this.settingsRow();
-    const active = (
-      await this.database.sql<{ expires_at: Date | string }[]>`
-        select expires_at from user_premium_subscriptions
-        where user_id = ${userId} and status = 'active' and expires_at > now()
-        order by expires_at desc
-        limit 1
-      `
-    )[0];
-    const isPremium = Boolean(active);
-    return {
-      isPremium,
-      premiumExpiresAt: active ? iso(active.expires_at) : null,
-      groupCreationLimit: isPremium
-        ? settings.premium_group_creation_limit
-        : settings.standard_group_creation_limit,
-      postMediaLimit: isPremium
-        ? settings.premium_post_media_limit
-        : settings.standard_post_media_limit,
-      standardGroupCreationLimit: settings.standard_group_creation_limit,
-      premiumGroupCreationLimit: settings.premium_group_creation_limit,
-      standardPostMediaLimit: settings.standard_post_media_limit,
-      premiumPostMediaLimit: settings.premium_post_media_limit,
-      showcaseEnabled: settings.showcase_enabled,
-      dailyStoryLimit: isPremium ? PREMIUM_DAILY_STORY_LIMIT : STANDARD_DAILY_STORY_LIMIT,
-      adFree: isPremium,
-    };
+    return loadEntitlements(this.database.sql, userId);
   }
 
   async getShowcaseAccessState(userId: string): Promise<'active' | 'grace' | 'expired'> {
     await this.expireUser(userId);
+    const [config] = await this.database.sql<
+      { showcase_enabled: boolean }[]
+    >`select showcase_enabled from premium_entitlement_settings where id = true`;
+    if (!config?.showcase_enabled) return 'expired';
     const active = (
       await this.database.sql<{ id: string }[]>`
         select id from user_premium_subscriptions
@@ -216,7 +195,6 @@ export class PremiumService {
         select expires_at from user_premium_subscriptions
         where user_id = ${userId}
           and status in ('active', 'expired')
-          and starts_at <= now()
         order by expires_at desc
         limit 1
       `
@@ -254,20 +232,7 @@ export class PremiumService {
 
   async settingsForAdmin(actorUserId: string) {
     await this.assertSuperAdmin(actorUserId);
-    return this.settings();
-  }
-
-  private async settings() {
-    const settings = await this.settingsRow();
-    return {
-      standardGroupCreationLimit: settings.standard_group_creation_limit,
-      premiumGroupCreationLimit: settings.premium_group_creation_limit,
-      standardPostMediaLimit: settings.standard_post_media_limit,
-      premiumPostMediaLimit: settings.premium_post_media_limit,
-      showcaseEnabled: settings.showcase_enabled,
-      standardInterestPostDailyLimit: settings.standard_interest_post_daily_limit,
-      premiumInterestPostDailyLimit: settings.premium_interest_post_daily_limit,
-    };
+    return loadBenefits(this.database.sql);
   }
 
   async updateSettings(actorUserId: string, input: UpdatePremiumSettings) {
@@ -275,8 +240,32 @@ export class PremiumService {
     await this.database.sql.begin(async (sql) => {
       const [before] =
         await sql`select * from premium_entitlement_settings where id = true for update`;
+      if (
+        !before ||
+        (input.standardGroupCreationLimit ?? before.standard_group_creation_limit) >
+          (input.premiumGroupCreationLimit ?? before.premium_group_creation_limit) ||
+        (input.standardPostMediaLimit ?? before.standard_post_media_limit) >
+          (input.premiumPostMediaLimit ?? before.premium_post_media_limit) ||
+        (input.standardDailyStoryLimit ?? before.standard_daily_story_limit) >
+          (input.premiumDailyStoryLimit ?? before.premium_daily_story_limit) ||
+        (input.standardInterestPostDailyLimit ?? before.standard_interest_post_daily_limit) >
+          (input.premiumInterestPostDailyLimit ?? before.premium_interest_post_daily_limit)
+      )
+        throwPremium('INVALID_PREMIUM_LIMITS', 'Premium limits cannot be below standard limits');
+      if (input.premiumBadgeEnabled !== undefined) {
+        const [badge] =
+          await sql`select id,active from badge_definitions where id = ${premiumBadgeId(this.database.sql)} for update`;
+        if (!badge && input.premiumBadgeEnabled)
+          throwPremium('PREMIUM_BADGE_MISSING', 'Premium badge is missing');
+        before.premium_badge_enabled = badge?.active ?? false;
+        if (badge && badge.active !== input.premiumBadgeEnabled)
+          await sql`update badge_definitions set active = ${input.premiumBadgeEnabled}, updated_at = now() where id = ${badge.id}`;
+      }
       await sql`
       update premium_entitlement_settings set
+        premium_ad_free = coalesce(${input.premiumAdFree ?? null}, premium_ad_free),
+        standard_daily_story_limit = coalesce(${input.standardDailyStoryLimit ?? null}, standard_daily_story_limit),
+        premium_daily_story_limit = coalesce(${input.premiumDailyStoryLimit ?? null}, premium_daily_story_limit),
         standard_group_creation_limit = coalesce(${input.standardGroupCreationLimit ?? null}, standard_group_creation_limit),
         premium_group_creation_limit = coalesce(${input.premiumGroupCreationLimit ?? null}, premium_group_creation_limit),
         standard_post_media_limit = coalesce(${input.standardPostMediaLimit ?? null}, standard_post_media_limit),
@@ -295,7 +284,7 @@ export class PremiumService {
           ${auditScopeColumns(sql, actorUserId)})
       `;
     });
-    return this.settings();
+    return loadBenefits(this.database.sql);
   }
 
   async updatePlan(actorUserId: string, publicId: string, input: UpdatePremiumPlan) {
@@ -339,27 +328,6 @@ export class PremiumService {
       `
     )[0];
     return row?.public_id ?? null;
-  }
-
-  private async settingsRow() {
-    return (
-      await this.database.sql<
-        {
-          standard_group_creation_limit: number;
-          premium_group_creation_limit: number;
-          standard_post_media_limit: number;
-          premium_post_media_limit: number;
-          showcase_enabled: boolean;
-          standard_interest_post_daily_limit: number;
-          premium_interest_post_daily_limit: number;
-        }[]
-      >`
-        select standard_group_creation_limit, premium_group_creation_limit,
-          standard_post_media_limit, premium_post_media_limit,
-          showcase_enabled, standard_interest_post_daily_limit, premium_interest_post_daily_limit
-        from premium_entitlement_settings where id = true
-      `
-    )[0]!;
   }
 
   private async assertSuperAdmin(userId: string): Promise<void> {

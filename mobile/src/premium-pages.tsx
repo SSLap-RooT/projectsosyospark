@@ -9,7 +9,7 @@ import { dateTime } from './format';
 import { StorePurchase } from './store-purchase';
 
 export function PremiumPage({ history = false }: { history?: boolean }) {
-  const { navigate } = useApp(),
+  const { navigate, user } = useApp(),
     t = useFeatureCopy('premium');
   const nav = (
     <View style={styles.row}>
@@ -49,7 +49,7 @@ export function PremiumPage({ history = false }: { history?: boolean }) {
     );
   return (
     <Query
-      identity="premium-plans"
+      identity={`premium-plans/${JSON.stringify(user.premium)}`}
       load={async () => ({
         plans: await premium.fetchPremiumPlans(),
         status: await premium.fetchPremiumStatus(),
@@ -65,17 +65,28 @@ export function PremiumPage({ history = false }: { history?: boolean }) {
                 {t.expires}: {dateTime(data.status.premiumExpiresAt)}
               </Txt>
             ) : null}
+          </Card>
+          <Card>
+            <Txt large>{t.benefits}</Txt>
             <Txt>
-              {t.groupLimit}: {data.status.groupCreationLimit}
+              {t.groupLimit}: {data.status.premiumGroupCreationLimit} / {t.standardLimit}:{' '}
+              {data.status.standardGroupCreationLimit}
             </Txt>
             <Txt>
-              {t.mediaLimit}: {data.status.postMediaLimit}
+              {t.mediaLimit}: {data.status.premiumPostMediaLimit} / {t.standardLimit}:{' '}
+              {data.status.standardPostMediaLimit}
             </Txt>
             <Txt>
-              {t.storyLimit}: {data.status.dailyStoryLimit}
+              {t.storyLimit}: {data.status.premiumDailyStoryLimit ?? '—'} / {t.standardLimit}:{' '}
+              {data.status.standardDailyStoryLimit ?? '—'}
             </Txt>
-            <Txt>{t.adFree}</Txt>
-            <Txt>{t.showcase}</Txt>
+            <Txt>
+              {t.interestLimit}: {data.status.premiumInterestPostDailyLimit ?? '—'} /{' '}
+              {t.standardLimit}: {data.status.standardInterestPostDailyLimit ?? '—'}
+            </Txt>
+            {data.status.premiumBadgeEnabled ? <Txt>{t.badge}</Txt> : null}
+            {data.status.premiumAdFree ? <Txt>{t.adFree}</Txt> : null}
+            {data.status.premiumShowcaseEnabled ? <Txt>{t.showcase}</Txt> : null}
           </Card>
           {data.plans
             .filter((plan) => plan.active)

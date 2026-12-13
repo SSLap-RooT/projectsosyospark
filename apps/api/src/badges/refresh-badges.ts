@@ -66,7 +66,7 @@ export async function refreshBadges(database: DatabaseClient, userId: string): P
           or exists (select 1 from community_role_assignments where user_id = ${userId}
             and role = 'district_representative' and active and revoked_at is null)) as "districtResponsible",
         exists (select 1 from user_premium_subscriptions where user_id = ${userId}
-          and status = 'active' and starts_at <= now() and expires_at > now()) as premium,
+          and status = 'active' and expires_at > now()) as premium,
         exists (select 1 from community_role_assignments ca
           join community_role_applications ap on ap.id = ca.application_id
           where ca.user_id = ${userId} and ca.role = 'group_representative'

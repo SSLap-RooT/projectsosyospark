@@ -381,6 +381,11 @@ describe('API Phase 14 premium and ads integration', () => {
     expect(await ledgerCount('payment.iyzico.purchase', concurrentPayment.verified.paymentId)).toBe(
       1,
     );
+    expect((await standard.agent.get('/api/v1/auth/session')).body.user.premium).toMatchObject({
+      isPremium: true,
+      adFree: true,
+      groupCreationLimit: 3,
+    });
     const yearlyUser = await signedInAt('yearly');
     const yearlyPurchase = await buyPremium(yearlyUser, yearly.publicId, `yearly-${RUN_ID}`);
     expect(yearlyPurchase.subscription.planCode).toBe('yearly');
@@ -526,6 +531,67 @@ describe('API Phase 14 premium and ads integration', () => {
     const rail = await owner.agent.get('/api/v1/ads/placement/rail');
     expect(rail.status).toBe(200);
     expect(rail.body.ads.some((ad: { publicId: string }) => ad.publicId === publicId)).toBe(true);
+    const viewer = await signedInAt('paidviewer');
+    const settingsPath = '/api/v1/admin/premium/settings';
+    const configure = (agent: Agent, changes: Record<string, unknown>) =>
+      agent.patch(settingsPath).set('Origin', ORIGIN).send(changes);
+    expect((await configure(viewer.agent, { premiumAdFree: false })).status).toBe(403);
+    const original = await adminUser.agent.get(settingsPath);
+    expect(original.status).toBe(200);
+    const monthly = await plan('monthly');
+    await buyPremium(viewer, monthly.publicId, `ad-free-${RUN_ID}`);
+    const railPath = '/api/v1/ads/placement/rail';
+    try {
+      expect(
+        (
+          await configure(adminUser.agent, {
+            premiumAdFree: true,
+            premiumBadgeEnabled: false,
+            premiumDailyStoryLimit: 8,
+            showcaseEnabled: false,
+          })
+        ).status,
+      ).toBe(200);
+      expect((await viewer.agent.get('/api/v1/auth/session')).body.user.premium).toMatchObject({
+        adFree: true,
+        premiumBadgeEnabled: false,
+        dailyStoryLimit: 8,
+        showcaseEnabled: false,
+      });
+      expect((await viewer.agent.get('/api/v1/premium/status')).body.status).toMatchObject({
+        adFree: true,
+        premiumBadgeEnabled: false,
+        dailyStoryLimit: 8,
+        showcaseEnabled: false,
+      });
+      expect((await viewer.agent.get(railPath)).body.ads).toEqual([]);
+      expect(
+        (
+          await viewer.agent
+            .post(`/api/v1/manual-ads/${publicId}/delivery`)
+            .set('Origin', ORIGIN)
+            .send({ kind: 'impression' })
+        ).status,
+      ).toBe(404);
+      expect(
+        (await configure(adminUser.agent, { premiumAdFree: false, standardDailyStoryLimit: 9 }))
+          .status,
+      ).toBe(400);
+      expect((await viewer.agent.get(railPath)).body.ads).toEqual([]);
+      const changed = await configure(adminUser.agent, {
+        premiumAdFree: false,
+        premiumBadgeEnabled: true,
+      });
+      expect(changed.status).toBe(200);
+      expect(
+        (await viewer.agent.get('/api/v1/premium/status')).body.status.premiumBadgeEnabled,
+      ).toBe(true);
+      expect((await viewer.agent.get(railPath)).body.ads).toEqual(
+        expect.arrayContaining([expect.objectContaining({ publicId })]),
+      );
+    } finally {
+      expect((await configure(adminUser.agent, original.body.settings)).status).toBe(200);
+    }
     const list = await adminUser.agent.get('/api/v1/manual-ads/admin');
     expect(list.body.ads.some((ad: { publicId: string }) => ad.publicId === publicId)).toBe(true);
     const paused = await adminUser.agent

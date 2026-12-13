@@ -1,3 +1,5 @@
+import { premiumEntitlementSummarySchema } from '@sosyospark/contracts';
+import { fetchPremiumStatus } from './src/reference-api/premium';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -613,6 +615,38 @@ function AppShell() {
   const [composeOpen, setComposeOpen] = useState(false),
     [composeBusy, setComposeBusy] = useState(false);
   const theme = useTheme();
+  const memberId = user?.accountKind === 'member' ? user.id : undefined;
+  const currentBenefits = user?.premium;
+  useEffect(() => {
+    if (!memberId || !currentBenefits) return;
+    let active = true;
+    let pending = false;
+    const refreshBenefits = async () => {
+      if (pending || AppState.currentState !== 'active') return;
+      pending = true;
+      try {
+        const status = await fetchPremiumStatus();
+        const premium = premiumEntitlementSummarySchema.parse(status);
+        if (active && JSON.stringify(currentBenefits) !== JSON.stringify(premium))
+          setUser((old) =>
+            old?.id === memberId && old.premium === currentBenefits ? { ...old, premium } : old,
+          );
+      } catch {
+        // Keep the last confirmed entitlements while offline.
+      } finally {
+        pending = false;
+      }
+    };
+    const timer = setInterval(() => void refreshBenefits(), 60000);
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refreshBenefits();
+    });
+    return () => {
+      active = false;
+      clearInterval(timer);
+      listener.remove();
+    };
+  }, [memberId, currentBenefits]);
   const initialLink = useRef<string | null>(null);
   const navigate = useCallback((route: Route) => {
     if (route.name === 'compose') {

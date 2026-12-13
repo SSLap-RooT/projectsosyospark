@@ -1,3 +1,4 @@
+import { acceptsAds } from '../premium/entitlements.js';
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { ApiEnv } from '@sosyospark/config';
 import type {
@@ -409,7 +410,7 @@ export class AdsService {
         ? await this.database.sql<{ public_id: string }[]>`
             update ad_campaigns
             set impressions = impressions + 1
-            where public_id = ${publicId}
+            where public_id = ${publicId} and ${acceptsAds(this.database.sql, scope.userId)}
               and status = 'active'
               and starts_at <= now() and ends_at > now()
               and province_id = ${scope.provinceId}
@@ -419,7 +420,7 @@ export class AdsService {
         : await this.database.sql<{ public_id: string }[]>`
             update ad_campaigns
             set clicks = clicks + 1
-            where public_id = ${publicId}
+            where public_id = ${publicId} and ${acceptsAds(this.database.sql, scope.userId)}
               and status = 'active'
               and starts_at <= now() and ends_at > now()
               and province_id = ${scope.provinceId}

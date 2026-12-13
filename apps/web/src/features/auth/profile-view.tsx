@@ -1,4 +1,5 @@
 'use client';
+import { useBenefits } from '../premium/benefits-context';
 
 import type {
   SessionUser,
@@ -70,7 +71,7 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
   // Own profile is never privacy-restricted, so an empty list is the right default.
   const [friends, setFriends] = useState<UserSummary[]>([]);
-  const [tab, setTab] = useState<
+  const [selectedTab, setTab] = useState<
     'posts' | 'about' | 'friends' | 'events' | 'groups' | 'showcase' | 'stories' | 'interests'
   >('posts');
   const [stories, setStories] = useState<Story[] | null>(null);
@@ -169,14 +170,17 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
     };
   }, [user.profile.username, archiveRetry]);
 
-  const rawItems = showcaseData?.items ?? [];
+  const premium = useBenefits(user.premium);
+  const rawItems = premium.premiumShowcaseEnabled === false ? [] : (showcaseData?.items ?? []);
   const publicShowcaseItems = rawItems.filter(
     (item) => item.status === 'active' || item.status === 'reserved' || item.status === 'sold',
   );
   const hasShowcase =
-    publicShowcaseItems.length > 0 ||
-    (showcaseData?.isOwner && showcaseData?.accessState !== 'expired') ||
-    user.premium.isPremium;
+    premium.premiumShowcaseEnabled !== false &&
+    (publicShowcaseItems.length > 0 ||
+      (showcaseData?.isOwner && showcaseData?.accessState !== 'expired') ||
+      (premium.isPremium && premium.showcaseEnabled));
+  const tab = selectedTab === 'showcase' && !hasShowcase ? 'posts' : selectedTab;
 
   useEffect(
     () => () => {
@@ -302,7 +306,7 @@ export function ProfileView({ locale, messages, user }: ProfileViewProps) {
         {...(user.location ? { location: user.location } : {})}
         memberSince={profile.memberSince}
         friendCount={friends.length}
-        premium={user.premium.isPremium}
+        premium={premium.isPremium && premium.premiumBadgeEnabled !== false}
         avatarSlot={
           <label className="profile__avatar-edit" title={m.editLink}>
             <span className="profile__avatar-edit-badge">

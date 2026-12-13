@@ -102,7 +102,7 @@ export class AdminPremiumController {
     @Res({ passthrough: true }) res: Response,
   ) {
     setNoStore(res);
-    await this.premium.updateSettings(auth.user.id, {});
+    await this.premium.settingsForAdmin(auth.user.id);
     return premiumPlansResponseSchema.parse({ plans: await this.premium.plans(true) });
   }
 
