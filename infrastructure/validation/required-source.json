@@ -96,6 +96,7 @@
   "infrastructure/deployment/test_worker_readiness.py",
   "infrastructure/docker/docker-compose.yml",
   "infrastructure/scripts/activate-release.sh",
+  "infrastructure/scripts/android-push.py",
   "infrastructure/scripts/build-release.sh",
   "infrastructure/scripts/deploy-release.sh",
   "infrastructure/scripts/deps-down.sh",

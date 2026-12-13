@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { Metadata } from 'next';
 import { BusinessDetails, LegalDraftNotice } from '../../features/legal/business-details';
 import { LegalPage } from '../../features/legal/legal-page';
@@ -82,9 +83,10 @@ export default function Page() {
       </p>
       <h2>Hesap kapatma ve kişisel verilerin silinmesi</h2>
       <p>
-        Ayarlar bölümünde Hesabımı kapat seçeneğiyle başvuru yapabilirsiniz. Talebiniz alındığı
-        tarihten itibaren en kısa sürede ve en geç 30 gün içinde sonuçlandırılır. Karar yazılı veya
-        elektronik ortamda bildirilir. Ret halinde gerekçe açıklanır.
+        Ayarlar bölümünde Hesabımı kapat seçeneğiyle veya{' '}
+        <Link href="/hesap-silme">hesap silme sayfasından</Link> başvuru yapabilirsiniz. Talebiniz
+        alındığı tarihten itibaren en kısa sürede ve en geç 30 gün içinde sonuçlandırılır. Karar
+        yazılı veya elektronik ortamda bildirilir. Ret halinde gerekçe açıklanır.
       </p>
       <p>
         Onay üzerine oturumlar sonlandırılır. İşlenmesi için hukuki sebep kalmayan veriler silinir,

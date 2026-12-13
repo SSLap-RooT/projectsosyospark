@@ -58,7 +58,9 @@ export function AccountClosure() {
   return (
     <Panel>
       <PanelBody>
-        <h2>Hesabımı kapat</h2>
+        <h2 id="hesap-kapatma" style={{ scrollMarginTop: '6rem' }}>
+          Hesabımı kapat
+        </h2>
         {error ? <p role="alert">{error}</p> : null}
         {request?.status === 'pending' ? (
           <>

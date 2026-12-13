@@ -4,6 +4,8 @@ import { NextRequest } from 'next/server';
 import { redirect } from 'next/navigation';
 import { middleware } from '../../middleware';
 import { fetchSession } from '../auth/session';
+import DeletionPage, { metadata as deletionMetadata } from '../../app/hesap-silme/page';
+import { GET as robots } from '../../app/robots.txt/route';
 import AboutPage from '../../app/hakkimizda/page';
 import DeliveryPage from '../../app/teslimat-ve-iade/page';
 import PrivacyPage from '../../app/gizlilik/page';
@@ -18,6 +20,7 @@ import { metadata as agreementMetadata } from '../../app/mesafeli-satis-sozlesme
 import { metadata as cookieMetadata } from '../../app/cerez-politikasi/page';
 import { metadata as helpMetadata } from '../../app/yardim/page';
 
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ host: 'example.test' }) }));
 vi.mock('../theme/theme-toggle', () => ({ ThemeToggle: () => null }));
 vi.mock('../auth/session', () => ({
   fetchSession: vi.fn(() => {
@@ -54,6 +57,28 @@ function expectBusinessDetails(container: HTMLElement) {
 }
 
 describe('Public legal pages', () => {
+  it('allows an account deletion request without a session or an app install', async () => {
+    const response = middleware(new NextRequest('https://example.test/hesap-silme'));
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(await (await robots()).text()).toContain('Allow: /hesap-silme');
+    render(<DeletionPage />);
+    expect(
+      screen.getByRole('heading', { name: 'SosyoSpark hesap silme', level: 1 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Hesap ayarlarını açın' })).toHaveAttribute(
+      'href',
+      '/profil/duzenle#hesap-kapatma',
+    );
+    const mail = new URL(
+      screen.getByRole('link', { name: 'destek@sosyospark.com' }).getAttribute('href') ?? '',
+    );
+    expect(mail.protocol + mail.pathname).toBe('mailto:destek@sosyospark.com');
+    expect(mail.searchParams.get('body')).toContain('kişisel verilerimin silinmesini');
+    expect(screen.getByRole('main')).toHaveTextContent('en geç 30 gün');
+    expect(screen.getByRole('main')).toHaveTextContent('en az üç yıl');
+    expect(fetchSession).not.toHaveBeenCalled();
+    expect(redirect).not.toHaveBeenCalled();
+  });
   it.each([
     ['Hakkımızda', AboutPage, '/hakkimizda'],
     ['Teslimat ve İade Şartları', DeliveryPage, '/teslimat-ve-iade'],
@@ -140,6 +165,7 @@ describe('Public legal pages', () => {
     ['/hakkimizda', aboutMetadata],
     ['/yardim', helpMetadata],
     ['/gizlilik', privacyMetadata],
+    ['/hesap-silme', deletionMetadata],
     ['/cerez-politikasi', cookieMetadata],
     ['/mesafeli-satis-sozlesmesi', agreementMetadata],
     ['/teslimat-ve-iade', deliveryMetadata],
