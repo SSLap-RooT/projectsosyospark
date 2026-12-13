@@ -299,7 +299,7 @@ export function MemberMenu() {
         { title: 'Şikâyetlerim', route: { name: 'myReports' } },
         { title: 'İtirazlarım', route: { name: 'myAppeals' } },
         { title: 'Yardım ve destek', route: { name: 'supportTickets' } },
-        { title: 'Hesabımı sil', route: { name: 'accountDelete' } },
+        { title: 'Hesabımı kapat', route: { name: 'accountDelete' } },
       ],
     },
   ];

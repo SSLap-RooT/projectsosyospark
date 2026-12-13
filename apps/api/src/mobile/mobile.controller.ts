@@ -66,7 +66,7 @@ export class MobileController {
       androidPackage: 'com.sosyospark.app',
       push: loadMobileEnv().MOBILE_PUSH_ENABLED,
       digitalPurchases: loadPlayStoreEnv().MOBILE_PLAY_ENABLED,
-      accountDeletion: false,
+      accountDeletion: true,
       captchaRequired: Boolean(this.env.TURNSTILE_SECRET_KEY),
       registrationAvailable:
         !this.env.TURNSTILE_SECRET_KEY || Boolean(loadMobileEnv().MOBILE_TURNSTILE_SITE_KEY),

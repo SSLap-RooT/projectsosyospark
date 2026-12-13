@@ -339,6 +339,29 @@ export class ModerationService {
       limit 1
     `;
     if (!row) throw notFound('REPORT_NOT_FOUND');
+    if (row.target_type === 'dm_message' && scope.platformRole === 'super_admin') {
+      // Older reports can lack a snapshot. Resolve only this exact message with
+      // its original author and a reporter who belongs to that conversation.
+      if (typeof row.evidence_json?.messageText !== 'string') {
+        const [message] = await this.database.sql`select jsonb_build_object(
+          'type','dm_message','messageText',m.body,'messageAuthorId',m.sender_user_id,
+          'conversationId',c.public_id,'messageCreatedAt',to_char(m.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+        ) as evidence from dm_messages m join dm_conversations c on c.id=m.conversation_id
+        join dm_participants p on p.conversation_id=c.id and p.user_id=${row.reporter_user_id}
+        where m.public_id=${row.target_public_id} and m.sender_user_id=${row.target_user_id}
+          and m.sender_user_id<>p.user_id and not exists(select 1 from account_closures ac where ac.user_id=m.sender_user_id and ac.status='erased')`;
+        row.evidence_json = message?.evidence ?? null;
+      }
+      if (row.evidence_json)
+        await this.auditInTx(
+          this.database.sql,
+          scope.userId,
+          'report.dm_read',
+          'report',
+          publicId,
+          { messageId: row.target_public_id },
+        );
+    }
     if (!row.evidence_json && ['post', 'comment'].includes(row.target_type)) {
       // Authorization belongs to the report's recorded scope. Only the reported
       // item is retrieved, including a soft-deleted item; never its conversation.
@@ -352,7 +375,7 @@ export class ModerationService {
             from post_comments pc where pc.public_id = ${row.target_public_id}`;
       row.evidence_json = content?.evidence ?? null;
     }
-    return { report: toReport(row, true) };
+    return { report: toReport(row, true, scope.platformRole === 'super_admin') };
   }
 
   async reportMediaKey(scope: ViewerScope, publicId: string, mediaId: string): Promise<string> {
@@ -454,7 +477,7 @@ export class ModerationService {
     });
     this.emitDecisionUpdates(recipients);
     if (!row) throw notFound('REPORT_NOT_FOUND');
-    return { report: toReport(row, true) };
+    return { report: toReport(row, true, scope.platformRole === 'super_admin') };
   }
 
   private async applyReportAction(
@@ -668,7 +691,7 @@ export class ModerationService {
     });
     this.emitDecisionUpdates(recipients);
     if (!row) throw notFound('REPORT_NOT_FOUND');
-    return { report: toReport(row, true) };
+    return { report: toReport(row, true, scope.platformRole === 'super_admin') };
   }
 
   private async lockReportedMessage(sql: TransactionSql, scope: ViewerScope, report: ReportRow) {
@@ -1087,7 +1110,7 @@ export class ModerationService {
       return updated;
     });
     if (!row) throw notFound('REPORT_NOT_FOUND');
-    return { report: toReport(row, true) };
+    return { report: toReport(row, true, scope.platformRole === 'super_admin') };
   }
 
   private async resolveEventConversationPeer(
@@ -1439,7 +1462,7 @@ export class ModerationService {
       limit 1
     `;
     if (!active) {
-      await sql`update users set status = 'active', updated_at = now() where id = ${userId} and status in ('suspended', 'disabled')`;
+      await sql`update users set status = 'active', updated_at = now() where id = ${userId} and status in ('suspended', 'disabled') and not exists(select 1 from account_closures where user_id=${userId} and status in ('approved','erased'))`;
     }
   }
 
@@ -1655,8 +1678,9 @@ function appealSelectSql(alias: string | null) {
   `;
 }
 
-function toReport(row: ReportRow, admin: boolean) {
-  const evidence = row.evidence_json;
+function toReport(row: ReportRow, admin: boolean, readDm = false) {
+  const hideDm = row.target_type === 'dm_message' && !readDm;
+  const evidence = hideDm ? null : row.evidence_json;
   const publicEvidence =
     evidence && (evidence.type === 'post' || evidence.type === 'comment')
       ? {
@@ -1681,7 +1705,7 @@ function toReport(row: ReportRow, admin: boolean) {
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
     resolvedAt: isoNullable(row.resolved_at),
-    targetSummary: admin ? row.target_summary : undefined,
+    targetSummary: admin && !hideDm ? row.target_summary : undefined,
     reporterSummary: admin ? (row.reporter_username ?? null) : undefined,
     evidence: admin ? (publicEvidence ?? undefined) : undefined,
   };

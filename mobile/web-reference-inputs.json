@@ -16,7 +16,7 @@
     "apps/web/src/features/groups/group-chat-room.tsx": "65d82584ddfb94beee1bd831e8737dfc5849616147ea1b53093a7ad30085be97",
     "apps/web/src/features/events/event-form-fields.tsx": "544887dfca57b2b7aa98a08d2dc82096369fc5c60e1b347518549a832cd38743",
     "apps/web/src/features/organizations/business-facilities.ts": "90735125abe1ad92ffa11d518336abe5950a504eb17de0f18dc5f76c2a161acf",
-    "apps/web/src/features/settings/settings-pages.tsx": "7e36edfa4e4c2d130f38961c4462ef5f085d7b33c4d5cff20f0db87940cd3462",
+    "apps/web/src/features/settings/settings-pages.tsx": "53e834237f19ee30fdf7a7db3d1bac18189b815b5492d5f7ca9ab7cc5b700f26",
     "apps/web/src/features/operator/operator-frame.tsx": "d9f45998ab0cf69a123fae8a1b5779a4ab9f953ccf84957b3ce80be5f9b3583d",
     "apps/web/src/features/operator/operator-home.tsx": "52307caf2d60d9f649457933b41248e9007666a967f7d3ea08913bafb3489d0f",
     "apps/web/src/features/operator/boost-post-dialog.tsx": "78af9ce4abab095798a31587671b53d1e929b686365fca0f717c64d0384eca06",

@@ -520,7 +520,14 @@ function Screen({ route }: { route: Route }) {
     case 'event':
       return <EventDetail slug={route.slug} />;
     case 'friends':
-      return <Friends />;
+      return (
+        <Friends
+          key={route.requestId ?? route.requesterName ?? String(route.incoming)}
+          incoming={route.incoming}
+          requestId={route.requestId}
+          requesterName={route.requesterName}
+        />
+      );
     case 'messages':
       return <Messages />;
     case 'conversation':

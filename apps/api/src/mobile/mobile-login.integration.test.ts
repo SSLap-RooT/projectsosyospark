@@ -77,6 +77,24 @@ describe('native and web session compatibility', () => {
     expect(session.status).toBe(200);
     expect(session.body.authenticated).toBe(true);
     expect(session.body.user.id).toBe(userId);
+    const path = '/api/v1/account/closure';
+    const payload = { confirmed: true, reason: 'privacy', password: member.password };
+    await request(server).post(path).set('Cookie', cookie).send(payload).expect(403);
+    const pending = await request(server)
+      .post(path)
+      .set('Origin', ORIGIN)
+      .set('Cookie', cookie)
+      .send(payload)
+      .expect(201);
+    expect(pending.body.request.status).toBe('pending');
+    await request(server).get('/api/v1/admin/account-closures').set('Cookie', cookie).expect(403);
+    const cancelled = await request(server)
+      .post(path + '/' + pending.body.request.id + '/cancel')
+      .set('Origin', ORIGIN)
+      .set('Cookie', cookie)
+      .send({})
+      .expect(201);
+    expect(cancelled.body.request.status).toBe('cancelled');
     const logout = await request(server)
       .post('/api/v1/auth/logout')
       .set('Origin', ORIGIN)
@@ -161,6 +179,22 @@ describe('native and web session compatibility', () => {
     const [result] =
       await db.sql`select count(*)::int as count from mobile_push_jobs where device_id = ${device!.id} and status = 'sent'`;
     expect(result!.count).toBe(1000);
+    const requestId = randomUUID();
+    await db.sql`insert into notifications(recipient_user_id,type,title_key,message_key,dedupe_key)
+     values (${userId},'friend_request_received','friend','friend',${'friend_request_received:' + requestId}),
+       (${userId},'post_commented','comment','comment',${'comment:' + randomUUID()})`;
+    sent.mockClear();
+    await dispatcher.drain();
+    await dispatcher.drain();
+    expect(sent).toHaveBeenCalledTimes(2);
+    expect(sent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ kind: 'friend_request', requestId }),
+      }),
+    );
+    expect(sent).toHaveBeenCalledWith(
+      expect.objectContaining({ body: 'Gönderine yorum yapıldı.' }),
+    );
     await db.sql`delete from mobile_push_devices where id = ${device!.id}`;
   });
 });

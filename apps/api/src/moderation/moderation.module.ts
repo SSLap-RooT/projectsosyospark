@@ -1,3 +1,6 @@
+import { ClosureCleanupService } from './closure-cleanup.service.js';
+import { AccountControlsController } from './account-controls.controller.js';
+import { AccountControlsService } from './account-controls.service.js';
 import { RealtimeModule } from '../realtime/realtime.module.js';
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
@@ -28,13 +31,20 @@ import { StorageModule } from '../posts/storage.module.js';
     StorageModule,
   ],
   controllers: [
+    AccountControlsController,
     ReportsController,
     AppealsController,
     AdminController,
     AdminModerationController,
     AdminUsersController,
   ],
-  providers: [ModerationService, AdminUsersService, PostsRepository],
+  providers: [
+    ClosureCleanupService,
+    AccountControlsService,
+    ModerationService,
+    AdminUsersService,
+    PostsRepository,
+  ],
   exports: [ModerationService],
 })
 export class ModerationModule {}

@@ -4,7 +4,7 @@ import { api } from './runtime';
 import { useApp } from './app-context';
 import { Pages } from './screen-kit';
 import { Button, Card, Txt, useAction } from './ui';
-import { useMessages } from './locale';
+import { useLocale, useMessages } from './locale';
 import { dateTime, statusLabel } from './format';
 import { routeFromWebUrl } from './web-navigation';
 import type { Route } from './routes';
@@ -20,7 +20,13 @@ export function notificationRoute(item: Notification): Route | null {
     )
   )
     return routeFromWebUrl(meta.targetPath);
-  if (item.type === 'friend_request_received') return { name: 'friends' };
+  if (item.type === 'friend_request_received')
+    return {
+      name: 'friends',
+      incoming: true,
+      requestId: typeof meta.requestId === 'string' ? meta.requestId : undefined,
+      requesterName: item.actor?.username,
+    };
   if (item.type === 'friend_request_accepted' || item.type === 'comment_mentioned')
     return item.actor ? { name: 'profile', username: item.actor.username } : null;
   if (item.type === 'organization_announcement' && typeof meta.organizationSlug === 'string')
@@ -54,6 +60,7 @@ export function notificationRoute(item: Notification): Route | null {
 export function NativeNotificationsPage() {
   const { busy, run } = useAction(),
     { navigate } = useApp(),
+    { locale } = useLocale(),
     m = useMessages();
   return (
     <Pages
@@ -89,10 +96,13 @@ export function NativeNotificationsPage() {
         return (
           <Card>
             <Txt large>
-              {typeof notice.metadata.subject === 'string'
-                ? notice.metadata.subject
-                : ((m.notificationCenter.types as Readonly<Record<string, string>>)[notice.type] ??
-                  'Yeni bildirim')}
+              {notice.type === 'friend_request_received' && locale === 'tr'
+                ? 'Arkadaşlık isteği gönderdi'
+                : typeof notice.metadata.subject === 'string'
+                  ? notice.metadata.subject
+                  : ((m.notificationCenter.types as Readonly<Record<string, string>>)[
+                      notice.type
+                    ] ?? 'Yeni bildirim')}
             </Txt>
             {notice.actor ? <Txt>{notice.actor.displayName}</Txt> : null}
             {typeof notice.metadata.title === 'string' ? <Txt>{notice.metadata.title}</Txt> : null}

@@ -28,8 +28,15 @@ import { useFeatureCopy, useLocale } from './locale';
 import { CurrentWeeklyQuestions } from './weekly-questions';
 export { WeeklyQuestionPage } from './weekly-questions';
 
-export function NativeFriendsPage() {
-  const [tab, setTab] = useState<'friends' | 'incoming' | 'outgoing' | 'search'>('friends'),
+export function NativeFriendsPage({
+  incoming,
+  requestId,
+  requesterName,
+}: { incoming?: boolean; requestId?: string; requesterName?: string } = {}) {
+  const [focused, setFocused] = useState(Boolean(incoming && (requestId || requesterName)));
+  const [tab, setTab] = useState<'friends' | 'incoming' | 'outgoing' | 'search'>(
+      incoming ? 'incoming' : 'friends',
+    ),
     [term, setTerm] = useState(''),
     [query, setQuery] = useState('');
   const { busy, run } = useAction(),
@@ -39,9 +46,15 @@ export function NativeFriendsPage() {
       <Txt large translateText>
         Arkadaşlar
       </Txt>
+      {focused ? (
+        <Button title="Tüm gelen istekler" secondary onPress={() => setFocused(false)} />
+      ) : null}
       <Tabs
         value={tab}
-        onChange={setTab}
+        onChange={(next) => {
+          setFocused(false);
+          setTab(next);
+        }}
         items={[
           { id: 'friends', label: 'Arkadaşlarım' },
           { id: 'incoming', label: 'Gelen istekler' },
@@ -110,13 +123,27 @@ export function NativeFriendsPage() {
     );
   return (
     <Pages
-      identity={`friend-requests/${tab}`}
+      identity={`friend-requests/${tab}/${focused ? (requestId ?? requesterName) : 'all'}`}
       load={async (cursor) => {
+        if (focused && tab === 'incoming') {
+          let after = cursor;
+          const seen = new Set<string>();
+          for (;;) {
+            const page = await social.fetchFriendRequests('incoming', after);
+            const selected = page.requests.find((r) =>
+              requestId ? r.publicId === requestId : r.requester.username === requesterName,
+            );
+            if (selected || !page.nextCursor || seen.has(page.nextCursor))
+              return { items: selected ? [selected] : [], nextCursor: null };
+            seen.add(page.nextCursor);
+            after = page.nextCursor;
+          }
+        }
         const data = await social.fetchFriendRequests(tab, cursor);
         return { items: data.requests, nextCursor: data.nextCursor };
       }}
       itemKey={(request) => request.publicId}
-      empty="Arkadaşlık isteği yok."
+      empty={focused ? 'Bu istek artık beklemede değil.' : 'Arkadaşlık isteği yok.'}
       header={header}
       render={(request, refresh) => (
         <Person person={tab === 'incoming' ? request.requester : request.recipient}>

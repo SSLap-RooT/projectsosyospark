@@ -70,6 +70,8 @@ export class NotificationsService {
     const rows = await this.database.sql<NotificationRow[]>`
       select n.public_id, n.type, n.entity_type, n.entity_public_id, n.title_key, n.message_key,
         case
+          when n.type = 'friend_request_received' and split_part(n.dedupe_key, ':', 2) ~* '^[0-9a-f-]{36}$'
+            then n.metadata_json || jsonb_build_object('requestId', split_part(n.dedupe_key, ':', 2))
           when n.type = 'system_message' then n.metadata_json || jsonb_strip_nulls(jsonb_build_object(
             'subject', sm.subject,
             'body', sm.body,
