@@ -57,6 +57,7 @@ export class FcmSender {
                 priority: 'high',
                 ttl: '86400s',
                 notification: {
+                  sound: 'default',
                   channel_id: message.data.kind === 'message' ? 'messages' : 'activity',
                 },
               },

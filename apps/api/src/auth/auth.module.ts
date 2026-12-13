@@ -26,6 +26,7 @@ import { TurnstileService } from './turnstile.service.js';
     MemberAccountGuard,
   ],
   exports: [
+    PasswordService,
     AuthService,
     SessionService,
     SessionGuard,

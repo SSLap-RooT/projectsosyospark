@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { Metadata } from 'next';
 import { BusinessDetails, LegalDraftNotice } from '../../features/legal/business-details';
 import { LegalPage } from '../../features/legal/legal-page';
@@ -79,6 +80,19 @@ export default function Page() {
         Saklama ve silme süreçleri, hizmetin gereksinimleri ile uygulanabilir yasal yükümlülükler
         birlikte değerlendirilerek belirlenmelidir. Hesap kullanımının sona ermesi, saklanması yasal
         olarak gerekli finansal veya güvenlik kayıtlarının derhal silineceği anlamına gelmez.
+      </p>
+      <h2>Hesap kapatma ve kişisel verilerin silinmesi</h2>
+      <p>
+        Hesabınıza giriş yaptıktan sonra ayarlardaki Hesabımı kapat seçeneğiyle başvuru
+        yapabilirsiniz. <Link href="/hesap-silme">Hesap silme adımlarını inceleyin.</Link> Talebiniz
+        alındığı tarihten itibaren en kısa sürede ve en geç 30 gün içinde sonuçlandırılır. Karar
+        yazılı veya elektronik ortamda bildirilir. Ret halinde gerekçe açıklanır.
+      </p>
+      <p>
+        Onay üzerine oturumlar sonlandırılır. İşlenmesi için hukuki sebep kalmayan veriler silinir,
+        yok edilir veya anonim hale getirilir. Gerekli durumlarda verilerin aktarıldığı üçüncü
+        kişilere bildirim yapılır ve işlemler takip edilir. Yasal yükümlülükler kapsamındaki
+        kayıtlar gerekli süreyle, imha işlem kayıtları ise en az üç yıl saklanır.
       </p>
       <h2>Haklarınız ve başvuru</h2>
       <p>

@@ -39,6 +39,7 @@ describe('FCM HTTP v1 transport', () => {
       expect(init.redirect).toBe('error');
       const body = JSON.parse(String(init.body));
       expect(body.message.android.notification.channel_id).toBe('activity');
+      expect(body.message.android.notification.sound).toBe('default');
       return Response.json({ name: 'sent-message' });
     });
     const sender = new FcmSender(

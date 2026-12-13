@@ -133,6 +133,7 @@ export class SocialService {
       type: 'friend_request_received',
       entityType: 'user',
       entityPublicId: viewerUserId,
+      metadata: { requestId: request.publicId },
       dedupeKey: `friend_request_received:${request.publicId}`,
     });
     return toFriendRequest(request);

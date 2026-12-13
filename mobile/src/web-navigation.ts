@@ -18,7 +18,7 @@ const simple: Record<string, Route> = {
   myReports: { name: 'myReports' },
   myAppeals: { name: 'myAppeals' },
   friends: { name: 'friends' },
-  friendRequests: { name: 'friends' },
+  friendRequests: { name: 'friends', incoming: true },
   groups: { name: 'groups' },
   createGroup: { name: 'groupCreate' },
   myGroups: { name: 'myGroups' },

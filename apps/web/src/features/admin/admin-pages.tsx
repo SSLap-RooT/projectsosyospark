@@ -7,6 +7,7 @@ import { AdminBadgesPage } from './admin-badges-page';
 import { AdminAuditPage } from './admin-audit-page';
 import { AdminWorkload } from './admin-workload';
 import { useIsSuperAdmin } from './admin-role';
+import { ClosureQueuePanel } from './account-controls';
 import { AdminUserManagement } from './admin-user-management';
 import { AdminResourceManagement } from './admin-resource-management';
 import { AdminChatRulesPage } from './admin-chat-rules-page';
@@ -282,6 +283,7 @@ function DashboardView({ locale }: { locale: Locale }) {
 type UserStatusFilter = '' | 'active' | 'suspended' | 'disabled';
 
 function UsersView({ locale }: { locale: Locale }) {
+  const isSuper = useIsSuperAdmin();
   const t = copy[locale];
   const messages = getMessages(locale);
   const [query, setQuery] = useState('');
@@ -345,6 +347,14 @@ function UsersView({ locale }: { locale: Locale }) {
 
   return (
     <>
+      {isSuper ? (
+        <ClosureQueuePanel
+          onChanged={() => {
+            setSelectedUserId(null);
+            void load(appliedQuery, status);
+          }}
+        />
+      ) : null}
       <Panel padded>
         <form
           className="adm-filterbar"

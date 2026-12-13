@@ -796,6 +796,7 @@ function ReportContent({ publicId, locale }: { publicId: string; locale: Locale 
     };
   }, [publicId, attempt]);
   const evidence = report?.evidence;
+  const superAdmin = useIsSuperAdmin();
   const { user: author } = useAdminUser(
     evidence && 'messageAuthorId' in evidence ? evidence.messageAuthorId : null,
   );
@@ -813,6 +814,8 @@ function ReportContent({ publicId, locale }: { publicId: string; locale: Locale 
       </InlineAlert>
     );
   if (!report) return <p role="status">{t.loading}</p>;
+  if (!evidence && report.targetType === 'dm_message' && !superAdmin)
+    return <p>Özel mesaj içeriğini yalnızca süper yönetici görebilir.</p>;
   if (!evidence) return <p>{m.noEvidence}</p>;
   if (evidence.type === 'review')
     return (
@@ -843,7 +846,6 @@ function ReportContent({ publicId, locale }: { publicId: string; locale: Locale 
         <div className="adm-evidence__images">
           {evidence.images.map((item, index) => (
             <a key={item.id} href={item.url} target="_blank" rel="noreferrer">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={item.url} alt={`${m.evidenceImage} ${index + 1}`} loading="lazy" />
             </a>
           ))}
@@ -863,7 +865,9 @@ function ReportContent({ publicId, locale }: { publicId: string; locale: Locale 
             {formatDateTime(evidence.messageCreatedAt, locale)}
           </DescriptionItem>
         </DescriptionList>
-        <blockquote className="adm-evidence__body">{evidence.messageText}</blockquote>
+        <blockquote className="adm-evidence__body" dir="auto">
+          {evidence.messageText}
+        </blockquote>
       </div>
     );
   return <p>{m.noEvidence}</p>;

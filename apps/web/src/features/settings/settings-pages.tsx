@@ -1,5 +1,6 @@
 'use client';
 
+import { AccountClosure } from './account-closure';
 import { NeighborhoodSettings } from '../neighborhoods/preferences';
 import type { NotificationPreferences, SessionUser, UserLocation } from '@sosyospark/contracts';
 import Link from 'next/link';
@@ -304,6 +305,7 @@ export function AccountSettingsPage({
         </PanelBody>
       </Panel>
       <Note icon={<IconLock size={18} />}>{t.privacyNote}</Note>
+      <AccountClosure />
     </SettingsSurface>
   );
 }

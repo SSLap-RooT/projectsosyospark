@@ -6,6 +6,7 @@ import {
   type PremiumEntitlementSummary,
   type SessionUser,
 } from '@sosyospark/contracts';
+import { incomingSoundKey, notificationSound } from './notification-sound';
 import { useOnlinePresence } from './use-online-presence';
 import { ComposeProvider } from '../feed/compose-sheet';
 import { authPath } from '../auth/routes';
@@ -159,6 +160,14 @@ export function ShellFrame({
         cleanupPolling();
       };
     const stream = acquireRealtimeStream();
+    const sound = notificationSound();
+    const announce = (event: Event) => {
+      const key = incomingSoundKey(event);
+      if (key) sound.play(key);
+    };
+    stream.addEventListener('notification.created', announce);
+    stream.addEventListener('message.created', announce);
+    stream.addEventListener('group_chat.message.created', announce);
     const onNotificationCreated = (event: Event) => {
       queueAccessRefresh();
       try {
@@ -198,6 +207,7 @@ export function ShellFrame({
     });
     return () => {
       mounted = false;
+      sound.dispose();
       stream.close();
       cleanupPolling();
     };

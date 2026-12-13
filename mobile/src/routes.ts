@@ -1,9 +1,9 @@
 export type Route =
+  | { name: 'friends'; incoming?: boolean; requestId?: string; requesterName?: string }
   | {
       name:
         | 'feed'
         | 'events'
-        | 'friends'
         | 'messages'
         | 'notifications'
         | 'menu'

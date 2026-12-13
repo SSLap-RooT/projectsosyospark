@@ -136,3 +136,17 @@ test('media uploads preserve raw content and use the same destination and creden
   );
   assert.equal(calls.length, 1);
 });
+
+test('opens only incoming requests, including when a stale push has no valid id', () => {
+  const requestId = '52450011-5c0e-4395-a775-c0600e79205a';
+  assert.deepEqual(pushRoute({ kind: 'friend_request', requestId }), {
+    name: 'friends',
+    incoming: true,
+    requestId,
+  });
+  assert.deepEqual(pushRoute({ kind: 'friend_request', requestId: 'https://example.org' }), {
+    name: 'friends',
+    incoming: true,
+    requestId: undefined,
+  });
+});

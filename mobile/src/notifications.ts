@@ -18,10 +18,12 @@ export async function registerPush(askPermission = false): Promise<boolean> {
   await Notifications.setNotificationChannelAsync('messages', {
     name: 'Mesajlar',
     importance: Notifications.AndroidImportance.HIGH,
+    sound: 'default',
   });
   await Notifications.setNotificationChannelAsync('activity', {
     name: 'Arkadaşlık, duyuru ve etkinlikler',
     importance: Notifications.AndroidImportance.HIGH,
+    sound: 'default',
   });
   let permission = await Notifications.getPermissionsAsync();
   if (!permission.granted && askPermission && permission.canAskAgain)

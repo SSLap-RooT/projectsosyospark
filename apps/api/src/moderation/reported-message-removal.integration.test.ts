@@ -555,6 +555,19 @@ describe('reported message removal', () => {
     }
   });
 
+  it('reads a legacy reported DM only on an audited super administrator detail request', async () => {
+    const f = await fixture('dm');
+    await database.sql`update moderation_reports set evidence_json=null where public_id=${f.reportId}`;
+    const regional = { ...admin, platformRole: 'district_admin' as const };
+    expect((await moderation.report(regional, f.reportId)).report.evidence).toBeUndefined();
+    expect((await moderation.report(regional, f.reportId)).report.targetSummary).toBeUndefined();
+    const detail = await moderation.report(admin, f.reportId);
+    expect(detail.report.evidence).toMatchObject({ messageText: 'Reported private message' });
+    const audit =
+      await database.sql`select id from admin_audit_events where target_public_id=${f.reportId} and action='report.dm_read'`;
+    expect(audit).toHaveLength(1);
+  });
+
   async function expectUntouched(f: Awaited<ReturnType<typeof fixture>>) {
     expect(await f.stored()).toMatchObject({ deleted_at: null, deleted_by_user_id: null });
     expect((await moderation.report(admin, f.reportId)).report.status).toBe('open');

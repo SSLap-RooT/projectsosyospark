@@ -30,6 +30,7 @@ import {
   sendAdminUserSystemMessage,
 } from './admin-api';
 import { adminErrorText } from './admin-error';
+import { JudicialExport } from './account-controls';
 import { useIsSuperAdmin } from './admin-role';
 
 type Detail = Awaited<ReturnType<typeof fetchAdminUserManagement>>;
@@ -809,6 +810,7 @@ export function AdminUserManagement({
         }
       />
       <PanelBody>
+        {isSuperAdmin ? <JudicialExport key={userId} userId={userId} /> : null}
         {feedback ? (
           <div className="adm-user-success" role="status">
             {feedback}
