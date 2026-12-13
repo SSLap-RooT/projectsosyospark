@@ -1346,12 +1346,29 @@ function PremiumAdminView({ locale }: { locale: Locale }) {
   }
 
   async function saveSettings(form: FormData) {
+    for (const quota of [
+      'GroupCreationLimit',
+      'PostMediaLimit',
+      'InterestPostDailyLimit',
+      'DailyStoryLimit',
+    ]) {
+      if (Number(form.get('standard' + quota)) > Number(form.get('premium' + quota))) {
+        setNotice(null);
+        setError(t.limitOrder);
+        return;
+      }
+    }
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
       setSettings(
         await updatePremiumSettings({
+          premiumAdFree: form.has('premiumAdFree'),
+          showcaseEnabled: form.has('showcaseEnabled'),
+          premiumBadgeEnabled: form.has('premiumBadgeEnabled'),
+          standardDailyStoryLimit: Number(form.get('standardDailyStoryLimit')),
+          premiumDailyStoryLimit: Number(form.get('premiumDailyStoryLimit')),
           standardGroupCreationLimit: Number(form.get('standardGroupCreationLimit')),
           premiumGroupCreationLimit: Number(form.get('premiumGroupCreationLimit')),
           standardPostMediaLimit: Number(form.get('standardPostMediaLimit')),
@@ -1375,7 +1392,7 @@ function PremiumAdminView({ locale }: { locale: Locale }) {
       {notice ? <InlineAlert tone="success">{notice}</InlineAlert> : null}
 
       <Panel>
-        <PanelHead title={t.premiumSettings} />
+        <PanelHead title={t.premiumSettings} description={t.premiumHelp} />
         <PanelBody>
           {settings === null && error ? (
             <ErrorBlock
@@ -1386,6 +1403,7 @@ function PremiumAdminView({ locale }: { locale: Locale }) {
             <RowSkeleton count={2} />
           ) : (
             <form
+              key={JSON.stringify(settings)}
               className="ss-form"
               onSubmit={(event) => {
                 event.preventDefault();
@@ -1393,12 +1411,61 @@ function PremiumAdminView({ locale }: { locale: Locale }) {
               }}
             >
               <div className="ss-form__grid">
+                {(['premiumAdFree', 'showcaseEnabled', 'premiumBadgeEnabled'] as const).map(
+                  (key) => (
+                    <label
+                      key={key}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 10,
+                        minHeight: 44,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        name={key}
+                        disabled={busy}
+                        defaultChecked={settings[key]}
+                        style={{ width: 20, height: 20 }}
+                      />
+                      {t[key]}
+                    </label>
+                  ),
+                )}
+              </div>
+              <div className="ss-form__grid">
+                <label className="ss-label">
+                  {t.standardStories}
+                  <input
+                    type="number"
+                    required
+                    name="standardDailyStoryLimit"
+                    min={1}
+                    max={40}
+                    defaultValue={settings.standardDailyStoryLimit}
+                  />
+                </label>
+                <label className="ss-label">
+                  {t.premiumStories}
+                  <input
+                    type="number"
+                    required
+                    name="premiumDailyStoryLimit"
+                    min={1}
+                    max={40}
+                    defaultValue={settings.premiumDailyStoryLimit}
+                  />
+                </label>
                 <label className="ss-label">
                   {t.standardGroups}
                   <input
                     name="standardGroupCreationLimit"
                     type="number"
                     min={0}
+                    max={2147483647}
+                    required
                     defaultValue={settings.standardGroupCreationLimit}
                     suppressHydrationWarning
                   />
@@ -1409,6 +1476,8 @@ function PremiumAdminView({ locale }: { locale: Locale }) {
                     name="premiumGroupCreationLimit"
                     type="number"
                     min={0}
+                    max={2147483647}
+                    required
                     defaultValue={settings.premiumGroupCreationLimit}
                     suppressHydrationWarning
                   />
@@ -1420,6 +1489,7 @@ function PremiumAdminView({ locale }: { locale: Locale }) {
                     type="number"
                     min={0}
                     max={4}
+                    required
                     defaultValue={settings.standardPostMediaLimit}
                     suppressHydrationWarning
                   />
@@ -1431,6 +1501,7 @@ function PremiumAdminView({ locale }: { locale: Locale }) {
                     type="number"
                     min={0}
                     max={4}
+                    required
                     defaultValue={settings.premiumPostMediaLimit}
                     suppressHydrationWarning
                   />

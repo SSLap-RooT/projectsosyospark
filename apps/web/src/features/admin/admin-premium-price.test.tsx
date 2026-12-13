@@ -34,8 +34,10 @@ beforeEach(() => {
     standardPostMediaLimit: 2,
     premiumPostMediaLimit: 4,
     showcaseEnabled: true,
-    dailyStoryLimit: 2,
-    adFree: false,
+    standardDailyStoryLimit: 2,
+    premiumDailyStoryLimit: 5,
+    premiumAdFree: true,
+    premiumBadgeEnabled: true,
     standardInterestPostDailyLimit: 3,
     premiumInterestPostDailyLimit: 6,
   });
@@ -64,6 +66,41 @@ describe('AdminPage premium fiyat düzenleme', () => {
       expect.objectContaining({
         standardInterestPostDailyLimit: 4,
         premiumInterestPostDailyLimit: 8,
+      }),
+    );
+    expect(await screen.findByText('Kaydedildi.')).toBeInTheDocument();
+  });
+  it('saves benefits including unchecked toggles and rejects inconsistent limits', async () => {
+    vi.mocked(fetchAdminPremiumPlans).mockResolvedValue([plan]);
+    vi.mocked(updatePremiumSettings).mockResolvedValue({
+      ...(await fetchPremiumSettings()),
+      premiumAdFree: false,
+      showcaseEnabled: false,
+      premiumBadgeEnabled: false,
+      premiumDailyStoryLimit: 9,
+    });
+    const user = userEvent.setup();
+    render(<AdminPage locale="tr" view="premium" />);
+    const ads = await screen.findByLabelText('Reklamsız kullanım');
+    expect(ads).toBeChecked();
+    await user.click(ads);
+    await user.click(screen.getByLabelText('Kişisel Vitrin'));
+    await user.click(screen.getByLabelText('Premium üye rozeti'));
+    const stories = screen.getByLabelText('Premium günlük hikâye limiti');
+    const save = within(ads.closest('form')!).getByRole('button', { name: 'Kaydet' });
+    await user.clear(stories);
+    await user.type(stories, '1');
+    await user.click(save);
+    expect(updatePremiumSettings).not.toHaveBeenCalled();
+    await user.clear(stories);
+    await user.type(stories, '9');
+    await user.click(save);
+    expect(updatePremiumSettings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        premiumAdFree: false,
+        showcaseEnabled: false,
+        premiumBadgeEnabled: false,
+        premiumDailyStoryLimit: 9,
       }),
     );
     expect(await screen.findByText('Kaydedildi.')).toBeInTheDocument();

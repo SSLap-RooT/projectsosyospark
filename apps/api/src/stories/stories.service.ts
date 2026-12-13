@@ -169,7 +169,7 @@ export class StoriesService {
     const publicId = await this.database.sql.begin(async (sql) => {
       await sql`select pg_advisory_xact_lock(hashtext(${`story-quota:${scope.userId}`}))`;
 
-      // Günlük kota kontrolü: Standart 2, Premium 5.
+      // Preserve the active window across midnight, including custom quotas above five.
       const entitlements = await this.premium.entitlements(scope.userId);
       const dailyLimit = entitlements.dailyStoryLimit;
       const [dailyRow] = await sql<{ count: number }[]>`
@@ -195,7 +195,7 @@ export class StoriesService {
           and deleted_at is null
           and expires_at > now()
       `;
-      if ((row?.count ?? 0) >= MAX_ACTIVE_STORIES) {
+      if ((row?.count ?? 0) >= Math.max(MAX_ACTIVE_STORIES, dailyLimit)) {
         throw storyError('STORY_LIMIT_REACHED', HttpStatus.CONFLICT, 'Active story limit reached');
       }
       const [created] = await sql<{ public_id: string }[]>`
@@ -254,7 +254,7 @@ export class StoriesService {
       rings: groupStoriesIntoRings(stories, scope.userId),
       quota: {
         activeCount,
-        maxActive: MAX_ACTIVE_STORIES,
+        maxActive: Math.max(MAX_ACTIVE_STORIES, entitlements.dailyStoryLimit),
         dailyCount,
         dailyLimit: entitlements.dailyStoryLimit,
       },
@@ -564,13 +564,7 @@ export class StoriesService {
   ): Promise<StoryRow[]> {
     const publicId = options?.publicId ?? null;
     const authorUserId = options?.authorUserId ?? null;
-    const limit = publicId
-      ? 1
-      : options?.period === 'archive'
-        ? 60
-        : authorUserId
-          ? MAX_ACTIVE_STORIES
-          : 40;
+    const limit = publicId ? 1 : options?.period === 'archive' ? 60 : 40;
     return this.database.sql<StoryRow[]>`
       select s.id, s.public_id, s.user_id, up.username, up.first_name, up.last_name,
         up.hide_last_name, up.avatar_key, s.visibility, s.text,

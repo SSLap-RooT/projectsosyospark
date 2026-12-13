@@ -26,6 +26,7 @@ export function StoryStrip({
   uploading,
   activeCount,
   maxActive = MAX_ACTIVE_STORIES,
+  dailyLimitReached = false,
   onPick,
 }: {
   messages: Messages;
@@ -35,6 +36,7 @@ export function StoryStrip({
   uploading: boolean;
   activeCount?: number;
   maxActive?: number;
+  dailyLimitReached?: boolean;
   onPick: (event: ChangeEvent<HTMLInputElement>) => void;
 }) {
   const track = useRef<HTMLDivElement>(null);
@@ -58,7 +60,7 @@ export function StoryStrip({
   const rings = groupStoriesIntoRings(stories, user.id);
   const quotaUsed =
     activeCount ?? rings.find((ring) => ring.author.userId === user.id)?.storyCount ?? 0;
-  const atLimit = quotaUsed >= maxActive;
+  const atLimit = dailyLimitReached || quotaUsed >= maxActive;
   const initial = user.profile.displayName.trim().slice(0, 1).toUpperCase() || '?';
 
   return (

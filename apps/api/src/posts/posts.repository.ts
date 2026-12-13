@@ -783,7 +783,7 @@ export class PostsRepository {
       select case when exists (
         select 1 from user_premium_subscriptions ups
         where ups.user_id = ${userId}::uuid and ups.status = 'active'
-          and ups.starts_at <= now() and ups.expires_at > now()
+          and ups.expires_at > now()
       ) then premium_interest_post_daily_limit else standard_interest_post_daily_limit end as daily_limit
       from premium_entitlement_settings where id = true
     `);

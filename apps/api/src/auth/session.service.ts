@@ -23,10 +23,7 @@ import {
   shouldUpdateLastSeen,
 } from './lib/session-expiry.js';
 import { toPrivateProfileDto } from './lib/profile-dto.js';
-import {
-  PREMIUM_DAILY_STORY_LIMIT,
-  STANDARD_DAILY_STORY_LIMIT,
-} from '../premium/premium.service.js';
+import { loadEntitlements } from '../premium/entitlements.js';
 import {
   generateSessionToken,
   hashIp,
@@ -367,52 +364,7 @@ export class SessionService {
       set status = 'expired', updated_at = now()
       where user_id = ${userId} and status = 'active' and expires_at <= now()
     `;
-    const settings = (
-      await this.database.sql<
-        {
-          standard_group_creation_limit: number;
-          premium_group_creation_limit: number;
-          standard_post_media_limit: number;
-          premium_post_media_limit: number;
-          showcase_enabled?: boolean;
-        }[]
-      >`
-        select standard_group_creation_limit, premium_group_creation_limit,
-          standard_post_media_limit, premium_post_media_limit, showcase_enabled
-        from premium_entitlement_settings where id = true
-      `
-    )[0] ?? {
-      standard_group_creation_limit: 3,
-      premium_group_creation_limit: 10,
-      standard_post_media_limit: 4,
-      premium_post_media_limit: 4,
-      showcase_enabled: true,
-    };
-    const active = (
-      await this.database.sql<{ expires_at: Date | string }[]>`
-        select expires_at from user_premium_subscriptions
-        where user_id = ${userId} and status = 'active' and expires_at > now()
-        limit 1
-      `
-    )[0];
-    const isPremium = Boolean(active);
-    return {
-      isPremium,
-      premiumExpiresAt: active ? iso(active.expires_at) : null,
-      groupCreationLimit: isPremium
-        ? settings.premium_group_creation_limit
-        : settings.standard_group_creation_limit,
-      postMediaLimit: isPremium
-        ? settings.premium_post_media_limit
-        : settings.standard_post_media_limit,
-      standardGroupCreationLimit: settings.standard_group_creation_limit,
-      premiumGroupCreationLimit: settings.premium_group_creation_limit,
-      standardPostMediaLimit: settings.standard_post_media_limit,
-      premiumPostMediaLimit: settings.premium_post_media_limit,
-      showcaseEnabled: isPremium ? (settings.showcase_enabled ?? true) : false,
-      dailyStoryLimit: isPremium ? PREMIUM_DAILY_STORY_LIMIT : STANDARD_DAILY_STORY_LIMIT,
-      adFree: isPremium,
-    };
+    return loadEntitlements(this.database.sql, userId);
   }
 
   /** Test helper: force-expire a session by rewriting timestamps. */
@@ -473,8 +425,4 @@ function toSessionLocation(row: {
     canChangeLocation: remainingWaitSeconds === 0,
     remainingWaitSeconds,
   };
-}
-
-function iso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { BenefitsContext } from '../premium/benefits-context';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   sessionResponseSchema,
@@ -64,13 +65,20 @@ export function ShellFrame({
   active,
   mobileActive,
   user,
-  premium,
+  premium: initialPremium,
   rail = false,
   isAdmin: isAdminFromSession,
   composeUser,
   children,
 }: ShellFrameProps) {
   const authenticated = Boolean(user);
+  const [fresh, setFresh] = useState<{
+    initial: typeof initialPremium;
+    value: PremiumEntitlementSummary;
+  }>();
+  const premium = fresh && fresh.initial === initialPremium ? fresh.value : initialPremium;
+  const memberId = composeUser?.id;
+
   useOnlinePresence(authenticated);
   const [unreadCount, setUnreadCount] = useState(0);
   const [messageUnreadCount, setMessageUnreadCount] = useState(0);
@@ -122,8 +130,18 @@ export function ShellFrame({
         .then(async (response) => {
           if (!response.ok) return;
           const session = sessionResponseSchema.safeParse(await response.json());
-          if (mounted && generation === accessGeneration && session.success)
+          if (mounted && generation === accessGeneration && session.success) {
             setIsAdmin(session.data.user.platformRole !== 'standard_user');
+            if (memberId && memberId === session.data.user.id) {
+              const value = session.data.user.premium;
+              setFresh((old) =>
+                JSON.stringify(old?.initial === initialPremium ? old?.value : initialPremium) ===
+                  JSON.stringify(value) && old?.initial === initialPremium
+                  ? old
+                  : { initial: initialPremium, value },
+              );
+            }
+          }
         })
         .catch(() => undefined);
       void fetchAuctionAccess()
@@ -143,7 +161,10 @@ export function ShellFrame({
     const refreshWhenVisible = () => {
       if (document.visibilityState !== 'hidden') refreshNotificationCount(true);
     };
-    const notificationPoll = window.setInterval(refreshWhenVisible, 60_000);
+    const notificationPoll = window.setInterval(() => {
+      refreshWhenVisible();
+      if (memberId && document.visibilityState !== 'hidden') refreshAccess();
+    }, 60_000);
     window.addEventListener('focus', refreshWhenVisible);
     window.addEventListener(NOTIFICATION_COUNT_CHANGED, refreshWhenVisible);
     const cleanupPolling = () => {
@@ -211,7 +232,14 @@ export function ShellFrame({
       stream.close();
       cleanupPolling();
     };
-  }, [authenticated, isAdminFromSession, refreshMessageCount, refreshNotificationCount]);
+  }, [
+    authenticated,
+    isAdminFromSession,
+    refreshMessageCount,
+    refreshNotificationCount,
+    initialPremium,
+    memberId,
+  ]);
 
   const notificationsHref = authPath(locale, 'notifications');
   const profileHref = authenticated ? authPath(locale, 'profile') : undefined;
@@ -313,8 +341,16 @@ export function ShellFrame({
   }
 
   return (
-    <ComposeProvider messages={messages} locale={locale} user={composeUser}>
-      {frame}
-    </ComposeProvider>
+    <BenefitsContext.Provider value={premium}>
+      <ComposeProvider
+        messages={messages}
+        locale={locale}
+        user={
+          premium && premium !== composeUser.premium ? { ...composeUser, premium } : composeUser
+        }
+      >
+        {frame}
+      </ComposeProvider>
+    </BenefitsContext.Provider>
   );
 }

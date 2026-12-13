@@ -3,7 +3,8 @@ import { DirectPurchaseForm } from '../finance/direct-purchases';
 import { Dialog } from '@sosyospark/ui';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { BenefitsContext } from './benefits-context';
+import { useContext, useCallback, useEffect, useRef, useState } from 'react';
 import { formatDate, formatDateTime, formatMoney } from '../../components/format';
 import { IconCheck, IconImage, IconGroups, IconSparkle, IconWallet } from '../../components/icons';
 import {
@@ -44,6 +45,8 @@ const copy = {
     mediaLimit: 'Gönderi medya limiti',
     storyLimit: 'Günlük hikâye limiti',
     adFree: 'Reklamsız deneyim',
+    interestLimit: 'Günlük serbest paylaşım hakkı',
+    badge: 'Premium üye rozeti',
     showcase: 'Vitrin (ürün/hizmet satışı)',
     standardLimit: 'Standart',
     premiumLimit: 'Premium',
@@ -78,6 +81,8 @@ const copy = {
     mediaLimit: 'Post media limit',
     storyLimit: 'Daily story limit',
     adFree: 'Ad-free experience',
+    interestLimit: 'Daily interest posts',
+    badge: 'Premium member badge',
     showcase: 'Showcase (sell products/services)',
     standardLimit: 'Standard',
     premiumLimit: 'Premium',
@@ -112,6 +117,8 @@ const copy = {
     mediaLimit: 'Medienlimit pro Beitrag',
     storyLimit: 'Tägliches Story-Limit',
     adFree: 'Werbefreies Erlebnis',
+    interestLimit: 'Tägliche freie Interessenbeiträge',
+    badge: 'Premium-Abzeichen',
     showcase: 'Vitrine (Produkte/Dienste verkaufen)',
     standardLimit: 'Standard',
     premiumLimit: 'Premium',
@@ -148,7 +155,8 @@ export function PremiumPage({ locale = 'tr' }: { locale?: Locale }) {
   const t = copy[locale];
   const messages = getMessages(locale);
   const [plans, setPlans] = useState<PremiumPlan[] | null>(null);
-  const [status, setStatus] = useState<Status | null>(null);
+  const [loadedStatus, setStatus] = useState<Status | null>(null);
+  const status = useContext(BenefitsContext) ?? loadedStatus;
   const [error, setError] = useState<string | null>(null);
   const [notice] = useState<string | null>(null);
   const [busy] = useState(false);
@@ -237,7 +245,9 @@ export function PremiumPage({ locale = 'tr' }: { locale?: Locale }) {
             <strong className="premium-hero__value">{t.lead}</strong>
           )}
         </div>
-        {status?.isPremium ? <PremiumMark label={messages.shell.premiumBadge} /> : null}
+        {status?.isPremium && status.premiumBadgeEnabled !== false ? (
+          <PremiumMark label={messages.shell.premiumBadge} />
+        ) : null}
       </section>
 
       {error ? <InlineAlert>{error}</InlineAlert> : null}
@@ -266,10 +276,12 @@ export function PremiumPage({ locale = 'tr' }: { locale?: Locale }) {
                 </span>
               </p>
               <ul className="plan__benefits">
-                <li>
-                  <IconSparkle size={18} />
-                  <span>{messages.shell.premiumBadge}</span>
-                </li>
+                {status?.premiumBadgeEnabled ? (
+                  <li>
+                    <IconSparkle size={18} />
+                    <span>{messages.shell.premiumBadge}</span>
+                  </li>
+                ) : null}
                 <li>
                   <IconImage size={18} />
                   <span>
@@ -285,17 +297,29 @@ export function PremiumPage({ locale = 'tr' }: { locale?: Locale }) {
                 <li>
                   <IconSparkle size={18} />
                   <span>
-                    {t.storyLimit}: 5 / {t.standardLimit}: 2
+                    {t.storyLimit}: {status?.premiumDailyStoryLimit ?? '—'} / {t.standardLimit}:{' '}
+                    {status?.standardDailyStoryLimit ?? '—'}
                   </span>
                 </li>
                 <li>
                   <IconCheck size={18} />
-                  <span>{t.adFree}</span>
+                  <span>
+                    {t.interestLimit}: {status?.premiumInterestPostDailyLimit ?? '—'} /{' '}
+                    {t.standardLimit}: {status?.standardInterestPostDailyLimit ?? '—'}
+                  </span>
                 </li>
-                <li>
-                  <IconCheck size={18} />
-                  <span>{t.showcase}</span>
-                </li>
+                {status?.premiumAdFree ? (
+                  <li>
+                    <IconCheck size={18} />
+                    <span>{t.adFree}</span>
+                  </li>
+                ) : null}
+                {status?.premiumShowcaseEnabled ? (
+                  <li>
+                    <IconCheck size={18} />
+                    <span>{t.showcase}</span>
+                  </li>
+                ) : null}
               </ul>
               <div className="plan__foot">
                 <button

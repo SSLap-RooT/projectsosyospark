@@ -1,5 +1,6 @@
 'use client';
 
+import { useBenefits } from '../premium/benefits-context';
 import { WeeklyStrip } from '../neighborhoods/weekly';
 import { MobileNeighborhoodCards } from '../shell/right-rail';
 import { acquireRealtimeStream } from '../messages/realtime-stream';
@@ -89,6 +90,7 @@ export function FeedExperience({
   locale: Locale;
   user: SessionUser;
 }) {
+  const premium = useBenefits(user.premium);
   const [items, setItems] = useState<FeedItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -121,18 +123,37 @@ export function FeedExperience({
 
   useEffect(() => {
     void loadFeed();
-    void loadStories();
-    void loadEligibility();
-    // Premium üyelerde reklamsız deneyim: sponsorlu yerleşimleri hiç yükleme.
-    if (user.premium.isPremium) {
-      setRailAds([]);
-    } else {
-      void fetchRailAds()
-        .then(setRailAds)
-        .catch(() => setRailAds([]));
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    void loadStories(true);
+    void loadEligibility();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    premium.dailyStoryLimit,
+    premium.isPremium,
+    premium.standardInterestPostDailyLimit,
+    premium.premiumInterestPostDailyLimit,
+  ]);
+
+  useEffect(() => {
+    if (premium.adFree) {
+      setRailAds([]);
+      return;
+    }
+    let active = true;
+    void fetchRailAds()
+      .then((ads) => {
+        if (active) setRailAds(ads);
+      })
+      .catch(() => {
+        if (active) setRailAds([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [premium.adFree]);
 
   useEffect(() => {
     if (typeof EventSource === 'undefined') return undefined;
@@ -215,7 +236,13 @@ export function FeedExperience({
   async function onStoryPick(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = '';
-    if (!file || storyUploading || storyQuota.activeCount >= storyQuota.maxActive) return;
+    if (
+      !file ||
+      storyUploading ||
+      storyQuota.dailyCount >= storyQuota.dailyLimit ||
+      storyQuota.activeCount >= storyQuota.maxActive
+    )
+      return;
     // Android galerisi boş veya `image/jpg` bir tür gönderebilir; video mu
     // görsel mi olduğu dosyanın kendisinden çözümlenir.
     const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
@@ -286,7 +313,7 @@ export function FeedExperience({
 
   const location = user.location;
   const scopeLabel = location ? `${location.provinceName} · ${location.districtName}` : '';
-  const mobileSlots = fillRailAdSlots(railAds);
+  const mobileSlots = premium.adFree ? [] : fillRailAdSlots(railAds);
 
   return (
     <div className="feed">
@@ -307,6 +334,7 @@ export function FeedExperience({
         user={user}
         uploading={storyUploading}
         activeCount={storyQuota.activeCount}
+        dailyLimitReached={storyQuota.dailyCount >= storyQuota.dailyLimit}
         maxActive={storyQuota.maxActive}
         onPick={(event) => void onStoryPick(event)}
       />
