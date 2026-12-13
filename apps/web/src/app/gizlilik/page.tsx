@@ -94,6 +94,12 @@ export default function Page() {
         kişilere bildirim yapılır ve işlemler takip edilir. Yasal yükümlülükler kapsamındaki
         kayıtlar gerekli süreyle, imha işlem kayıtları ise en az üç yıl saklanır.
       </p>
+      <h2>Çocuk güvenliği</h2>
+      <p>
+        Yasaklanan davranışlar ve ihbar yolları için{' '}
+        <Link href="/cocuk-guvenligi">SosyoSpark Çocuk Güvenliği Standartları</Link> sayfasını
+        inceleyebilirsiniz.
+      </p>
       <h2>Haklarınız ve başvuru</h2>
       <p>
         KVKK kapsamında kişisel verilerinizin işlenip işlenmediğini öğrenme, işlenmişse bilgi

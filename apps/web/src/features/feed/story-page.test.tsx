@@ -76,10 +76,11 @@ describe('story session playback', () => {
       .mockResolvedValue(new Response(JSON.stringify({ story: items[0], items })));
     vi.stubGlobal('fetch', fetchMock);
     const { container } = render(<StoryPage publicId={items[0]!.publicId} backHref="/tr/feed" />);
-    await waitFor(() =>
-      expect(container.querySelector('video')).toHaveAttribute('src', items[0]!.media.url),
-    );
-    expect(HTMLMediaElement.prototype.load).toHaveBeenCalledTimes(1);
+    // The visible video commits before the effect that preloads its successor.
+    await waitFor(() => {
+      expect(container.querySelector('video')).toHaveAttribute('src', items[0]!.media.url);
+      expect(HTMLMediaElement.prototype.load).toHaveBeenCalledTimes(1);
+    });
     fireEvent.click(screen.getByRole('button', { name: messages.feed.storyNext }));
     expect(container.querySelector('video')).toHaveAttribute('src', items[1]!.media.url);
     expect(fetchMock).toHaveBeenCalledTimes(1);

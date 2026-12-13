@@ -38,6 +38,7 @@ const STATIC_PAGES: Array<{
   { path: '/hakkimizda', changefreq: 'monthly', priority: '0.5' },
   { path: '/yardim', changefreq: 'monthly', priority: '0.4' },
   { path: '/hesap-silme', changefreq: 'monthly', priority: '0.3' },
+  { path: '/cocuk-guvenligi', changefreq: 'monthly', priority: '0.3' },
   { path: '/gizlilik', changefreq: 'monthly', priority: '0.3' },
   { path: '/cerez-politikasi', changefreq: 'monthly', priority: '0.3' },
   { path: '/mesafeli-satis-sozlesmesi', changefreq: 'monthly', priority: '0.3' },

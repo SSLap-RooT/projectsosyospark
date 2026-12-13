@@ -45,6 +45,12 @@ beforeEach(() => {
 });
 
 describe('sitemap homepages', () => {
+  it('lists the public child safety standards', async () => {
+    expect(locs(await (await sitemapXml()).text())).toContain(
+      'https://sosyospark.com/cocuk-guvenligi',
+    );
+  });
+
   it('lists all three homepages, not just the Turkish one', async () => {
     const xml = await (await sitemapXml()).text();
     const urls = locs(xml);

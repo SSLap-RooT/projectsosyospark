@@ -4,6 +4,7 @@ import { NextRequest } from 'next/server';
 import { redirect } from 'next/navigation';
 import { middleware } from '../../middleware';
 import { fetchSession } from '../auth/session';
+import ChildSafetyPage, { metadata as safetyMetadata } from '../../app/cocuk-guvenligi/page';
 import DeletionPage, { metadata as deletionMetadata } from '../../app/hesap-silme/page';
 import { GET as robots } from '../../app/robots.txt/route';
 import AboutPage from '../../app/hakkimizda/page';
@@ -57,6 +58,36 @@ function expectBusinessDetails(container: HTMLElement) {
 }
 
 describe('Public legal pages', () => {
+  it('exposes child safety rules and reporting channels without a session', async () => {
+    const response = middleware(new NextRequest('https://example.test/cocuk-guvenligi'));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(response.headers.has('location')).toBe(false);
+    expect((await (await robots()).text()).split('\n')).toContain('Allow: /cocuk-guvenligi');
+    render(<ChildSafetyPage />);
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'SosyoSpark Çocuk Güvenliği Standartları' }),
+    ).toBeInTheDocument();
+    const main = screen.getByRole('main');
+    for (const rule of [
+      '(CSAE) kesinlikle yasaklar',
+      '(CSAM)',
+      'Şikâyet et',
+      'Mesajı bildir',
+      'Şikâyeti gönder',
+      'kaldırırız',
+      'yetkili makamlara bildiririz',
+    ]) {
+      expect(main).toHaveTextContent(rule);
+    }
+    expect(within(main).getByRole('link', { name: 'contact@corelap.com' })).toHaveAttribute(
+      'href',
+      'mailto:contact@corelap.com',
+    );
+    expect(fetchSession).not.toHaveBeenCalled();
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
   it('shows public instructions but routes deletion only through authenticated settings', async () => {
     const response = middleware(new NextRequest('https://example.test/hesap-silme'));
     expect(response.headers.get('x-middleware-next')).toBe('1');
@@ -144,6 +175,9 @@ describe('Public legal pages', () => {
 
   it('covers payment provider, private-cache exclusions, data retention and application rights', () => {
     render(<PrivacyPage />);
+    expect(
+      screen.getByRole('link', { name: 'SosyoSpark Çocuk Güvenliği Standartları' }),
+    ).toHaveAttribute('href', '/cocuk-guvenligi');
     expect(screen.getByText(/ödeme sağlayıcısı iyzico kullanılır/)).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { name: 'Çerezler ve tarayıcı depolaması' }),
@@ -161,7 +195,7 @@ describe('Public legal pages', () => {
     expect(screen.getByText('Bu metin mevcut platform işleyişini açıklar.')).toBeInTheDocument();
   });
 
-  // These six pages are listed in sitemap.xml, so a crawler reaching them has to
+  // These pages are listed in sitemap.xml, so a crawler reaching them has to
   // find a self-referencing canonical. Without one the sitemap entry and the page
   // disagree about which URL is authoritative.
   it.each([
@@ -169,6 +203,7 @@ describe('Public legal pages', () => {
     ['/yardim', helpMetadata],
     ['/gizlilik', privacyMetadata],
     ['/hesap-silme', deletionMetadata],
+    ['/cocuk-guvenligi', safetyMetadata],
     ['/cerez-politikasi', cookieMetadata],
     ['/mesafeli-satis-sozlesmesi', agreementMetadata],
     ['/teslimat-ve-iade', deliveryMetadata],
