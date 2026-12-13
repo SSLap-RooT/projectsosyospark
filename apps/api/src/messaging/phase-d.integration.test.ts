@@ -54,7 +54,9 @@ describe('API social expansion phase D', () => {
       AUTH_RATE_LIMIT_LOGIN_ACCOUNT_MAX: '2000',
     });
     created = await createApiApp(env);
-    await created.app.init();
+    // Keep the listener alive across all concurrent registration, login and location requests.
+    // Otherwise Supertest closes it when the first registration finishes.
+    await created.app.listen(0, '127.0.0.1');
     await seedTurkiyeLocations(created.db);
 
     const rows = await created.db.sql<
