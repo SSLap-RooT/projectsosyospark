@@ -81,13 +81,35 @@ describe('account closure and restricted evidence', () => {
     await expect(service.request(member, input)).rejects.toMatchObject({ status: 409 });
     await expect(service.cancel(other, pending.id)).rejects.toMatchObject({ status: 409 });
     const cleanup = new ClosureCleanupService(db, {} as never);
-    await cleanup.notifyReviewers();
-    await cleanup.notifyReviewers();
+    // The shared integration database can contain more than one 50-recipient batch.
+    // Simulate all ticks for the current stage before advancing the request clock.
+    const [audience] = await db.sql<{ reviewers: number; requests: number }[]>`
+      select count(distinct r.user_id)::int as reviewers,
+        (select count(*)::int from account_closures where status='pending') as requests
+      from platform_role_assignments r join users u on u.id=r.user_id
+      where r.role='super_admin' and r.active and r.revoked_at is null and u.status='active'
+        and r.user_id<>${member}`;
+    const { reviewers, requests } = audience!;
+    expect(reviewers).toBeGreaterThan(0);
+    async function checkStage(stage: 'received' | 'day') {
+      const ticks = Math.ceil((reviewers * requests) / 50);
+      for (let i = 0; i < ticks; i++) await cleanup.notifyReviewers();
+      const alerts = await db.sql`select reviewer from closure_review_alerts
+        where closure_id=${pending.id} and stage=${stage}`;
+      expect(alerts).toHaveLength(reviewers);
+      expect(alerts.some((row) => row.reviewer === admin)).toBe(true);
+      await cleanup.notifyReviewers();
+    }
+    await checkStage('received');
     await db.sql`update account_closures set requested_at=now()-interval '29 days',reply_due_at=now()+interval '1 day' where id=${pending.id}`;
-    await cleanup.notifyReviewers();
+    await checkStage('day');
     const alerts =
       await db.sql`select stage from closure_review_alerts where closure_id=${pending.id} and reviewer=${admin} order by stage`;
     expect(alerts.map((a) => a.stage)).toEqual(['day', 'received']);
+    const messages =
+      await db.sql`select subject from system_messages where recipient_user_id=${admin}
+      and subject in ('Yeni hesap kapatma talebi', 'Başvuru süresinin bitmesine en fazla 24 saat kaldı')`;
+    expect(messages).toHaveLength(2);
     await service.cancel(member, pending.id);
     const rejected = await service.request(member, input);
     const denial = await service.decide(admin, rejected.request.id, {
