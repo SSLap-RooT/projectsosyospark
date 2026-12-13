@@ -83,8 +83,8 @@ export default function Page() {
       </p>
       <h2>Hesap kapatma ve kişisel verilerin silinmesi</h2>
       <p>
-        Ayarlar bölümünde Hesabımı kapat seçeneğiyle veya{' '}
-        <Link href="/hesap-silme">hesap silme sayfasından</Link> başvuru yapabilirsiniz. Talebiniz
+        Hesabınıza giriş yaptıktan sonra ayarlardaki Hesabımı kapat seçeneğiyle başvuru
+        yapabilirsiniz. <Link href="/hesap-silme">Hesap silme adımlarını inceleyin.</Link> Talebiniz
         alındığı tarihten itibaren en kısa sürede ve en geç 30 gün içinde sonuçlandırılır. Karar
         yazılı veya elektronik ortamda bildirilir. Ret halinde gerekçe açıklanır.
       </p>

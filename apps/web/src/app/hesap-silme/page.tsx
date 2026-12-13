@@ -9,16 +9,11 @@ export const metadata: Metadata = {
     'SosyoSpark hesabınızın ve ilgili kişisel verilerinizin silinmesini uygulamayı yüklemeden talep edin.',
 };
 
-const subject = encodeURIComponent('SosyoSpark hesap silme talebi');
-const body = encodeURIComponent(
-  'SosyoSpark hesabımın ve hesabımla ilişkili kişisel verilerimin silinmesini istiyorum.',
-);
-
 export default function Page() {
   return (
     <LegalPage
       title="SosyoSpark hesap silme"
-      lead="Hesabınızı ve ilgili verilerinizi sildirmek için aşağıdaki iki yöntemden birini kullanın."
+      lead="Silme talebi göndermek için SosyoSpark hesabınıza giriş yapmanız gerekir. İşlemi uygulamayı yüklemeden bu sitede tamamlayabilirsiniz."
     >
       <h2>Web üzerinden talep gönderin</h2>
       <ol>
@@ -35,19 +30,9 @@ export default function Page() {
           düğmesine basın.
         </li>
       </ol>
-      <h2>Giriş yapmadan e-posta ile başvurun</h2>
       <p>
-        Uygulamayı yüklemeniz gerekmez. Hesabınıza kayıtlı e-posta adresinden{' '}
-        <a href={`mailto:destek@sosyospark.com?subject=${subject}&body=${body}`}>
-          destek@sosyospark.com
-        </a>{' '}
-        adresine “SosyoSpark hesap silme talebi” konulu bir e-posta gönderin. Hesabınızın ve ilgili
-        kişisel verilerinizin silinmesini istediğinizi yazın.
-      </p>
-      <p>
-        Kayıtlı adresinize erişemiyorsanız aynı destek adresinden yardım isteyin. Hesabın size ait
-        olduğunu doğrulamak için ek bilgi isteyebiliriz. Şifrenizi veya doğrulama kodunuzu
-        e-postayla paylaşmayın.
+        Şifrenizi unuttuysanız <Link href="/sifremi-unuttum">şifrenizi sıfırlayın</Link> ve ardından
+        hesabınıza giriş yapın.
       </p>
       <h2>Talebinizden sonra ne olur?</h2>
       <p>

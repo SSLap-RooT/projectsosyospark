@@ -57,7 +57,7 @@ function expectBusinessDetails(container: HTMLElement) {
 }
 
 describe('Public legal pages', () => {
-  it('allows an account deletion request without a session or an app install', async () => {
+  it('shows public instructions but routes deletion only through authenticated settings', async () => {
     const response = middleware(new NextRequest('https://example.test/hesap-silme'));
     expect(response.headers.get('x-middleware-next')).toBe('1');
     expect(await (await robots()).text()).toContain('Allow: /hesap-silme');
@@ -69,11 +69,14 @@ describe('Public legal pages', () => {
       'href',
       '/profil/duzenle#hesap-kapatma',
     );
-    const mail = new URL(
-      screen.getByRole('link', { name: 'destek@sosyospark.com' }).getAttribute('href') ?? '',
-    );
-    expect(mail.protocol + mail.pathname).toBe('mailto:destek@sosyospark.com');
-    expect(mail.searchParams.get('body')).toContain('kişisel verilerimin silinmesini');
+    const main = screen.getByRole('main');
+    expect(main).toHaveTextContent('giriş yapmanız gerekir');
+    expect(main.querySelector('form, button, input, a[href^="mailto:"]')).toBeNull();
+    expect(
+      within(main)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href')),
+    ).toEqual(['/profil/duzenle#hesap-kapatma', '/sifremi-unuttum', '/gizlilik']);
     expect(screen.getByRole('main')).toHaveTextContent('en geç 30 gün');
     expect(screen.getByRole('main')).toHaveTextContent('en az üç yıl');
     expect(fetchSession).not.toHaveBeenCalled();

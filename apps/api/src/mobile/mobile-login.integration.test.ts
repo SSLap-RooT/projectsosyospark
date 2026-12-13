@@ -79,7 +79,15 @@ describe('native and web session compatibility', () => {
     expect(session.body.user.id).toBe(userId);
     const path = '/api/v1/account/closure';
     const payload = { confirmed: true, reason: 'privacy', password: member.password };
+    await request(server).get(path).expect(401);
+    await request(server).post(path).set('Origin', ORIGIN).send(payload).expect(401);
     await request(server).post(path).set('Cookie', cookie).send(payload).expect(403);
+    await request(server)
+      .post(path)
+      .set('Origin', ORIGIN)
+      .set('Cookie', cookie)
+      .send({ ...payload, password: 'incorrect-password' })
+      .expect(403);
     const pending = await request(server)
       .post(path)
       .set('Origin', ORIGIN)
@@ -95,6 +103,11 @@ describe('native and web session compatibility', () => {
       .send({})
       .expect(201);
     expect(cancelled.body.request.status).toBe('cancelled');
+    await request(server)
+      .post(path + '/' + pending.body.request.id + '/cancel')
+      .set('Origin', ORIGIN)
+      .send({})
+      .expect(401);
     const logout = await request(server)
       .post('/api/v1/auth/logout')
       .set('Origin', ORIGIN)
@@ -102,6 +115,12 @@ describe('native and web session compatibility', () => {
     expect(logout.status).toBe(200);
     const revoked = await request(server).get('/api/v1/auth/session').set('Cookie', cookie);
     expect(revoked.status).toBe(401);
+    await request(server)
+      .post(path)
+      .set('Origin', ORIGIN)
+      .set('Cookie', cookie)
+      .send(payload)
+      .expect(401);
   });
 
   it('preserves the web login cookie and keeps the token out of its JSON response', async () => {

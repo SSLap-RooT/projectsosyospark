@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "mobileImpact": "native-change",
   "distribution": "store-update",
-  "reason": "Apply migrations 0104 and 0105 and deploy the compatible API before the Android store update. Closure deadlines start at receipt. New settings use the authenticated closure endpoints. Existing clients keep working. New clients open the matching incoming request and enable notification channel sounds. Public deletion instructions at /hesap-silme allow requests without installing the app. Admin exports and complaint details stay on the web.",
+  "reason": "Apply migrations 0104 and 0105 and deploy the compatible API before the Android store update. Closure deadlines start at receipt. New settings use the authenticated closure endpoints. Existing clients keep working. New clients open the matching incoming request and enable notification channel sounds. Public instructions at /hesap-silme link only to authenticated settings for closure. Requests require a valid session and confirmation with the current password. Admin exports and complaint details stay on the web.",
   "reviewedPaths": [
     "apps/api/src/auth/auth.module.ts",
     "apps/api/src/mobile/fcm.ts",
