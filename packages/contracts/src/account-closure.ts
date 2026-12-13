@@ -25,11 +25,35 @@ export const requestClosureSchema = z
     password: z.string().min(1).max(256),
   })
   .strict();
-export const closureDecisionSchema = z.object({ decision: z.enum(['approve', 'reject']) }).strict();
+const reference = z
+  .string()
+  .trim()
+  .min(3)
+  .max(100)
+  .regex(/^[\p{L}\p{N} ._/-]+$/u);
+export const closureDecisionSchema = z.discriminatedUnion('decision', [
+  z
+    .object({
+      decision: z.literal('approve'),
+      responseReference: reference,
+      recipientReview: reference,
+    })
+    .strict(),
+  z
+    .object({
+      decision: z.literal('reject'),
+      responseReference: reference,
+      rejectionReason: z.string().trim().min(15).max(800),
+    })
+    .strict(),
+]);
+export type ClosureDecision = z.infer<typeof closureDecisionSchema>;
 export const closureStatusSchema = z.object({
   id: z.string().uuid(),
   status: z.enum(['pending', 'approved', 'rejected', 'cancelled', 'erased']),
   requestedAt: z.string().datetime(),
+  replyDueAt: z.string().datetime(),
+  rejectionReason: z.string().nullable(),
   eraseAt: z.string().datetime().nullable(),
 });
 export const closureResponseSchema = z.object({ request: closureStatusSchema.nullable() });
@@ -53,6 +77,7 @@ export const preservationSchema = z
       .regex(/^[\p{L}\p{N} ._/-]+$/u),
     password: z.string().min(1).max(256),
     until: z.string().date(),
+    legalBasis: z.string().trim().min(15).max(400),
   })
   .strict();
 export const evidenceRequestSchema = z

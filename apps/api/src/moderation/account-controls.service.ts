@@ -6,7 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { ClosureRequest, EvidenceRequest } from '@sosyospark/contracts';
+import type { ClosureDecision, ClosureRequest, EvidenceRequest } from '@sosyospark/contracts';
 import type { DatabaseClient, TransactionSql } from '@sosyospark/database';
 import { DATABASE_CLIENT } from '../tokens.js';
 import { PasswordService } from '../auth/password.service.js';
@@ -16,12 +16,21 @@ import { createHash } from 'node:crypto';
 
 type Transaction = TransactionSql;
 const iso = (v: Date | string) => new Date(v).toISOString();
-type ClosureRow = { id: string; status: string; requested_at: Date; erase_at: Date | null };
+type ClosureRow = {
+  id: string;
+  status: string;
+  requested_at: Date;
+  reply_due_at: Date;
+  rejection_reason: string | null;
+  erase_at: Date | null;
+};
 function status(row: ClosureRow) {
   return {
     id: row.id,
     status: row.status,
     requestedAt: iso(row.requested_at),
+    replyDueAt: iso(row.reply_due_at),
+    rejectionReason: row.rejection_reason,
     eraseAt: row.erase_at ? iso(row.erase_at) : null,
   };
 }
@@ -68,7 +77,7 @@ export class AccountControlsService {
       if (!member) throw new ForbiddenException();
       const [row] = await sql<
         ClosureRow[]
-      >`insert into account_closures(user_id,reason) values(${userId},${input.reason})
+      >`insert into account_closures(user_id,reason,reply_due_at) values(${userId},${input.reason},now()+interval '720 hours')
         on conflict do nothing returning *`;
       if (!row) throw new ConflictException();
       return { request: status(row) };
@@ -104,7 +113,8 @@ export class AccountControlsService {
       })),
     };
   }
-  async decide(actor: string, id: string, approve: boolean) {
+  async decide(actor: string, id: string, decision: ClosureDecision) {
+    const approve = decision.decision === 'approve';
     await this.admin(actor);
     return this.db.sql.begin(async (sql) => {
       await this.lockAdmin(sql, actor);
@@ -125,17 +135,19 @@ export class AccountControlsService {
       const [row] = await sql<
         ClosureRow[]
       >`update account_closures set decided_at=now(),decided_by=${actor},
-        status=${approve ? 'approved' : 'rejected'},erase_at=case when ${approve} then now()+interval '2160 hours' end
+        status=${approve ? 'approved' : 'rejected'},erase_at=case when ${approve} then now() end,
+        response_reference=${decision.responseReference},recipient_review=${decision.decision === 'approve' ? decision.recipientReview : null},
+        rejection_reason=${decision.decision === 'reject' ? decision.rejectionReason : null},reason=null
         where id=${id} returning *`;
       await sql`insert into admin_audit_events(actor_user_id,actor_role,action,target_type,target_public_id,metadata)
-        values(${actor},'super_admin',${approve ? 'account.closure_approved' : 'account.closure_rejected'},'user',${user},jsonb_build_object('requestId',${id}::uuid))`;
+        values(${actor},'super_admin',${approve ? 'account.closure_approved' : 'account.closure_rejected'},'user',${user},jsonb_build_object('requestId',${id}::uuid,'responseReference',${decision.responseReference}::text))`;
       return { request: status(row!) };
     });
   }
   async preserve(
     actor: string,
     userId: string,
-    input: { password: string; caseNumber: string; until: string },
+    input: { password: string; caseNumber: string; until: string; legalBasis: string },
   ) {
     await this.admin(actor);
     await this.password(actor, input.password);
@@ -148,8 +160,8 @@ export class AccountControlsService {
       const [gone] =
         await sql`select id from account_closures where user_id=${userId} and status='erased'`;
       if (gone) throw new ConflictException();
-      await sql`insert into account_preservation_orders(user_id,actor_id,case_number,expires_at)
-        values(${userId},${actor},${input.caseNumber},${until.toISOString()})`;
+      await sql`insert into account_preservation_orders(user_id,actor_id,case_number,expires_at,legal_basis)
+        values(${userId},${actor},${input.caseNumber},${until.toISOString()},${input.legalBasis})`;
       await sql`insert into admin_audit_events(actor_user_id,actor_role,action,target_type,target_public_id,metadata)
         values(${actor},'super_admin','account.preservation','user',${userId},${JSON.stringify({ caseNumber: input.caseNumber, until: input.until })}::jsonb)`;
       return { ok: true };

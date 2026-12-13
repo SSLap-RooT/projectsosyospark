@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   closureQueueSchema,
+  closureDecisionSchema,
+  type ClosureDecision,
   closureReasons,
   evidenceRequestSchema,
   preservationSchema,
@@ -45,16 +47,18 @@ export function ClosureQueuePanel({ onChanged }: { onChanged: () => void }) {
   }, []);
   useEffect(() => {
     void refresh();
+    const timer = setInterval(() => void refresh(), 60000);
+    return () => clearInterval(timer);
   }, [refresh]);
-  async function decide(row: ClosureQueue['requests'][number], decision: 'approve' | 'reject') {
+  async function decide(row: ClosureQueue['requests'][number], decision: ClosureDecision) {
     const message =
-      decision === 'approve'
-        ? ' hesabı kapatılacak. Tüm oturumlar sonlanacak ve 90 günlük silme süresi başlayacak. Onaylıyor musun?'
+      decision.decision === 'approve'
+        ? ' hesabı kapatılacak. Oturumlar kapanacak. Yasal saklama engeli yoksa silme işlemi hemen başlayacak ve geri alınamayacak. Onaylıyor musun?'
         : ' hesabının talebi reddedilecek. Onaylıyor musun?';
     if (!window.confirm('@' + row.username + message)) return;
     setBusy(true);
     try {
-      await request('account-closures/' + row.id, { decision });
+      await request('account-closures/' + row.id, decision);
       await refresh();
       onChanged();
     } catch (err) {
@@ -69,6 +73,12 @@ export function ClosureQueuePanel({ onChanged }: { onChanged: () => void }) {
         <details>
           <summary style={{ cursor: 'pointer', paddingBlock: 12 }}>
             Hesap kapatma talepleri · {rows.filter((r) => r.status === 'pending').length} bekleyen
+            {rows.some(
+              (r) =>
+                r.status === 'pending' && Date.parse(r.replyDueAt) <= Date.now() + 7 * 86400000,
+            )
+              ? ' · Acil başvuru var'
+              : ''}
           </summary>
           <button
             className="ss-button ss-button--secondary"
@@ -83,25 +93,14 @@ export function ClosureQueuePanel({ onChanged }: { onChanged: () => void }) {
               <strong>@{r.username}</strong> · {new Date(r.requestedAt).toLocaleString('tr-TR')}
               <p>{r.reason ? closureReasons[r.reason] : '—'}</p>
               {r.status === 'pending' ? (
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                  <button
-                    disabled={busy}
-                    className="ss-button ss-button--secondary"
-                    onClick={() => void decide(r, 'reject')}
-                  >
-                    Reddet
-                  </button>
-                  <button
-                    disabled={busy}
-                    className="ss-button ss-button--primary"
-                    onClick={() => void decide(r, 'approve')}
-                  >
-                    Onayla ve hesabı kapat
-                  </button>
-                </div>
+                <ClosureDecisionForm
+                  due={r.replyDueAt}
+                  busy={busy}
+                  submit={(decision) => void decide(r, decision)}
+                />
               ) : (
                 <p>
-                  Kapalı · 90 günlük sürenin sonu{' '}
+                  Kapalı · Silme sırasına alındı{' '}
                   {r.eraseAt ? new Date(r.eraseAt).toLocaleString('tr-TR') : '—'}
                 </p>
               )}
@@ -117,6 +116,107 @@ export function ClosureQueuePanel({ onChanged }: { onChanged: () => void }) {
         {error ? <p role="alert">{error}</p> : null}
       </PanelBody>
     </Panel>
+  );
+}
+
+function ClosureDecisionForm({
+  due,
+  busy,
+  submit,
+}: {
+  due: string;
+  busy: boolean;
+  submit: (value: ClosureDecision) => void;
+}) {
+  const [reject, setReject] = useState(false),
+    [invalid, setInvalid] = useState(false);
+  const left = Date.parse(due) - Date.now();
+  return (
+    <form
+      method="post"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const result = closureDecisionSchema.safeParse({
+          ...Object.fromEntries(new FormData(event.currentTarget)),
+          decision: reject ? 'reject' : 'approve',
+        });
+        setInvalid(!result.success);
+        if (result.success) submit(result.data);
+      }}
+    >
+      <p>
+        <strong>
+          {left <= 0
+            ? 'Yanıt süresi geçti. Hemen inceleyin.'
+            : left <= 86400000
+              ? 'Son 24 saat.'
+              : left <= 7 * 86400000
+                ? 'Son hafta.'
+                : ''}
+        </strong>{' '}
+        Son yanıt tarihi {new Date(due).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' })}{' '}
+        (Türkiye)
+      </p>
+      <fieldset disabled={busy} style={{ display: 'grid', gap: 10, minWidth: 0 }}>
+        <legend>Başvuruyu sonuçlandır</legend>
+        <label className="ss-label">
+          Karar
+          <select
+            className="ss-control"
+            value={reject ? 'reject' : 'approve'}
+            onChange={(e) => {
+              setReject(e.target.value === 'reject');
+              setInvalid(false);
+            }}
+          >
+            <option value="approve">Hesabı kapat ve silmeyi başlat</option>
+            <option value="reject">Gerekçeli ret</option>
+          </select>
+        </label>
+        {reject ? (
+          <label className="ss-label">
+            Kullanıcıya bildirilen ret gerekçesi
+            <textarea
+              className="ss-control"
+              name="rejectionReason"
+              minLength={15}
+              maxLength={800}
+              required
+            />
+          </label>
+        ) : (
+          <label className="ss-label">
+            Üçüncü kişilere bildirim ve takip kaydı
+            <input
+              className="ss-control"
+              name="recipientReview"
+              placeholder="Kayıt numarası veya aktarım yok"
+              minLength={3}
+              maxLength={100}
+              required
+            />
+          </label>
+        )}
+        <p>
+          Gerekçeli yanıtı yazılı veya elektronik olarak iletin. Yalnızca gönderim kaydının
+          referansını girin. Bu form e-posta göndermez.
+        </p>
+        <label className="ss-label">
+          Gönderilen yanıtın kayıt numarası
+          <input
+            className="ss-control"
+            name="responseReference"
+            required
+            minLength={3}
+            maxLength={100}
+          />
+        </label>
+        {invalid ? <p role="alert">Gerekçe ve kayıt bilgilerini kontrol edin.</p> : null}
+        <button className="ss-button ss-button--primary" type="submit">
+          {reject ? 'Reddet' : 'Onayla ve hesabı kapat'}
+        </button>
+      </fieldset>
+    </form>
   );
 }
 
@@ -217,9 +317,20 @@ export function JudicialExport({ userId }: { userId: string }) {
           {hold ? (
             <>
               <p>
-                Belirtilen günün sonuna kadar bu hesabın kalıcı silinmesi ertelenir. Süre dolduğunda
-                90 günlük süresi de dolmuşsa silme işlemi otomatik devam eder.
+                Bu işlem hesap genelinde silmeyi erteler. Yalnızca hesabın tamamını kapsayan bir
+                hukuki zorunluluk varsa kullanın. Yanıt süresi değişmez. Karar sona erdiğinde
+                onaylanmış hesap otomatik işlenir.
               </p>
+              <label className="ss-label">
+                Hukuki dayanak ve kapsam
+                <textarea
+                  name="legalBasis"
+                  className="ss-control"
+                  required
+                  minLength={15}
+                  maxLength={400}
+                />
+              </label>
               <label className="ss-label">
                 Saklama bitişi
                 <input className="ss-control" type="date" name="until" required />

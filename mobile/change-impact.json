@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "mobileImpact": "native-change",
   "distribution": "store-update",
-  "reason": "Apply migration 0104 and deploy the compatible API before the Android store update. New settings use the authenticated closure endpoints. Existing clients keep working. New clients open the matching incoming request and enable notification channel sounds. Admin exports and complaint details stay on the web.",
+  "reason": "Apply migrations 0104 and 0105 and deploy the compatible API before the Android store update. Closure deadlines start at receipt. New settings use the authenticated closure endpoints. Existing clients keep working. New clients open the matching incoming request and enable notification channel sounds. Admin exports and complaint details stay on the web.",
   "reviewedPaths": [
     "apps/api/src/auth/auth.module.ts",
     "apps/api/src/mobile/fcm.ts",
@@ -15,6 +15,7 @@
     "apps/api/src/moderation/moderation.service.ts",
     "apps/api/src/notifications/notifications.service.ts",
     "apps/api/src/social/social.service.ts",
+    "apps/web/src/app/gizlilik/page.tsx",
     "apps/web/src/features/admin/account-controls.tsx",
     "apps/web/src/features/admin/admin-moderation.tsx",
     "apps/web/src/features/admin/admin-pages.tsx",
@@ -36,6 +37,7 @@
     "packages/contracts/src/account-closure.ts",
     "packages/contracts/src/index.ts",
     "packages/database/drizzle/0104_account_closures.sql",
+    "packages/database/drizzle/0105_closure_deadlines.sql",
     "packages/database/drizzle/meta/_journal.json"
   ]
 }

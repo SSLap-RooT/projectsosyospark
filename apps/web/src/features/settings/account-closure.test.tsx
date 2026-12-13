@@ -4,7 +4,13 @@ import { AccountClosure } from './account-closure';
 
 it('submits a reason with confirmation and lets the owner withdraw a pending request', async () => {
   const id = '518a8d69-353e-4881-8855-854089591ca6';
-  const record = { id, requestedAt: '2026-12-13T00:00:00.000Z', eraseAt: null };
+  const record = {
+    id,
+    replyDueAt: '2027-01-12T00:00:00.000Z',
+    rejectionReason: null,
+    requestedAt: '2026-12-13T00:00:00.000Z',
+    eraseAt: null,
+  };
   const fetcher = vi
     .fn()
     .mockResolvedValueOnce({ ok: true, json: async () => ({ request: null }) })

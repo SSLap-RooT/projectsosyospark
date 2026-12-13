@@ -84,8 +84,9 @@ function ClosureForm({ initial }: { initial: ClosureStatus | null }) {
       {current?.status === 'pending' ? (
         <>
           <Txt>
-            Talebin yönetici onayı bekliyor. Onaylanana kadar hesabını kullanabilir veya talebi geri
-            çekebilirsin.
+            Talebin yönetici onayı bekliyor. Son yanıt tarihi{' '}
+            {new Date(current.replyDueAt).toLocaleDateString('tr-TR')}. Onaylanana kadar hesabını
+            kullanabilir veya talebi geri çekebilirsin.
           </Txt>
           <Button
             secondary
@@ -98,12 +99,14 @@ function ClosureForm({ initial }: { initial: ClosureStatus | null }) {
         <>
           {current?.status === 'cancelled' ? <Txt>Talebin geri çekildi.</Txt> : null}
           {current?.status === 'rejected' ? (
-            <Txt>Önceki talebin onaylanmadı. Hesabın açık.</Txt>
+            <Txt>Önceki talebin onaylanmadı. Hesabın açık. {current.rejectionReason}</Txt>
           ) : null}
           <Txt>
-            Yönetici onayladığında tüm oturumların kapanır. Onaydan 90 gün sonra hesap bilgilerin
-            anonimleştirilir, gönderdiğin mesajlar ve paylaşımların silinir. Yasal saklama
-            kapsamındaki kayıtlar ve zorunlu mali kayıtlar korunur.
+            Talebin başvuru tarihinden itibaren en kısa sürede ve en geç 30 gün içinde
+            sonuçlandırılır. Yönetici onayladığında tüm oturumların kapanır ve silme işlemi başlar.
+            Hesap bilgilerin, gönderdiğin mesajlar ve paylaşımların silinir veya kimliğinden
+            ayrılır. Saklanması zorunlu kayıtlar yasal dayanakları sürdüğü ölçüde korunur. Karar
+            sana yazılı veya elektronik olarak bildirilir.
           </Txt>
           <Txt large>Hesabını neden kapatmak istiyorsun?</Txt>
           {Object.entries(closureReasons).map(([value, title]) => (
@@ -129,7 +132,7 @@ function ClosureForm({ initial }: { initial: ClosureStatus | null }) {
             onChangeText={setPassword}
           />
           <CheckboxField value={confirmed} onChange={setConfirmed}>
-            Hesabımın kapatılmasını ve süre sonunda kalıcı olarak silinmesini istiyorum.
+            Hesabımın kapatılmasını ve kişisel verilerimin silinmesini istiyorum.
           </CheckboxField>
           <Button
             title="Talebi gönder"

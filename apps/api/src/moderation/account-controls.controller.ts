@@ -75,11 +75,7 @@ export class AccountControlsController {
     @Body(new ZodValidationPipe(closureDecisionSchema)) body: unknown,
   ) {
     return closureResponseSchema.parse(
-      await this.service.decide(
-        superAdmin(auth),
-        id,
-        closureDecisionSchema.parse(body).decision === 'approve',
-      ),
+      await this.service.decide(superAdmin(auth), id, closureDecisionSchema.parse(body)),
     );
   }
 

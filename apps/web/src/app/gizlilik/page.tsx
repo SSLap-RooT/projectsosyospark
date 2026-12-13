@@ -80,6 +80,18 @@ export default function Page() {
         birlikte değerlendirilerek belirlenmelidir. Hesap kullanımının sona ermesi, saklanması yasal
         olarak gerekli finansal veya güvenlik kayıtlarının derhal silineceği anlamına gelmez.
       </p>
+      <h2>Hesap kapatma ve kişisel verilerin silinmesi</h2>
+      <p>
+        Ayarlar bölümünde Hesabımı kapat seçeneğiyle başvuru yapabilirsiniz. Talebiniz alındığı
+        tarihten itibaren en kısa sürede ve en geç 30 gün içinde sonuçlandırılır. Karar yazılı veya
+        elektronik ortamda bildirilir. Ret halinde gerekçe açıklanır.
+      </p>
+      <p>
+        Onay üzerine oturumlar sonlandırılır. İşlenmesi için hukuki sebep kalmayan veriler silinir,
+        yok edilir veya anonim hale getirilir. Gerekli durumlarda verilerin aktarıldığı üçüncü
+        kişilere bildirim yapılır ve işlemler takip edilir. Yasal yükümlülükler kapsamındaki
+        kayıtlar gerekli süreyle, imha işlem kayıtları ise en az üç yıl saklanır.
+      </p>
       <h2>Haklarınız ve başvuru</h2>
       <p>
         KVKK kapsamında kişisel verilerinizin işlenip işlenmediğini öğrenme, işlenmişse bilgi

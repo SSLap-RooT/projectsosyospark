@@ -63,8 +63,9 @@ export function AccountClosure() {
         {request?.status === 'pending' ? (
           <>
             <p role="status">
-              Talebin yönetici onayı bekliyor. Onaylanana kadar hesabını kullanabilir veya talebi
-              geri çekebilirsin.
+              Talebin yönetici onayı bekliyor. Son yanıt tarihi{' '}
+              {new Date(request.replyDueAt).toLocaleDateString('tr-TR')}. Onaylanana kadar hesabını
+              kullanabilir veya talebi geri çekebilirsin.
             </p>
             <button
               type="button"
@@ -79,7 +80,9 @@ export function AccountClosure() {
           <>
             {request?.status === 'cancelled' ? <p role="status">Talebin geri çekildi.</p> : null}
             {request?.status === 'rejected' ? (
-              <p role="status">Önceki talebin onaylanmadı. Hesabın açık.</p>
+              <p role="status">
+                Önceki talebin onaylanmadı. Hesabın açık. {request.rejectionReason}
+              </p>
             ) : null}
             {!open ? (
               <button
@@ -105,9 +108,11 @@ export function AccountClosure() {
                 }}
               >
                 <p>
-                  Yönetici onayladığında tüm oturumların kapanır. Onaydan 90 gün sonra hesap
-                  bilgilerin anonimleştirilir, gönderdiğin mesajlar ve paylaşımların silinir. Yasal
-                  saklama kapsamındaki kayıtlar ve zorunlu mali kayıtlar korunur.
+                  Talebin başvuru tarihinden itibaren en kısa sürede ve en geç 30 gün içinde
+                  sonuçlandırılır. Yönetici onayladığında tüm oturumların kapanır ve silme işlemi
+                  başlar. Hesap bilgilerin, gönderdiğin mesajlar ve paylaşımların silinir veya
+                  kimliğinden ayrılır. Saklanması zorunlu kayıtlar yasal dayanakları sürdüğü ölçüde
+                  korunur. Karar sana yazılı veya elektronik olarak bildirilir.
                 </p>
                 <fieldset disabled={busy}>
                   <legend>Hesabını neden kapatmak istiyorsun?</legend>
@@ -134,7 +139,7 @@ export function AccountClosure() {
                 </label>
                 <label style={{ display: 'flex', gap: 10, paddingBlock: 16 }}>
                   <input type="checkbox" name="confirm" required />
-                  Hesabımın kapatılmasını ve süre sonunda kalıcı olarak silinmesini istiyorum.
+                  Hesabımın kapatılmasını ve kişisel verilerimin silinmesini istiyorum.
                 </label>
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                   <button type="submit" disabled={busy} className="ss-button ss-button--primary">

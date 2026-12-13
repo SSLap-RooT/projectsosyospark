@@ -4,6 +4,7 @@ import { describe, it, expect, vi, afterAll, beforeAll } from 'vitest';
 import { buildDatabaseUrl, loadApiEnv } from '@sosyospark/config';
 import { createDatabaseClient, type DatabaseClient } from '@sosyospark/database';
 import { closureResponseSchema, closureQueueSchema } from '@sosyospark/contracts';
+import { ClosureCleanupService } from './closure-cleanup.service.js';
 import { AccountControlsService } from './account-controls.service.js';
 
 describe('account closure and restricted evidence', () => {
@@ -11,6 +12,11 @@ describe('account closure and restricted evidence', () => {
   const admin = randomUUID(),
     member = randomUUID(),
     other = randomUUID();
+  const approval = {
+    decision: 'approve' as const,
+    responseReference: 'MAIL-01',
+    recipientReview: 'NONE',
+  };
   const input = { confirmed: true as const, reason: 'privacy' as const, password: 'test-confirm' };
   const evidence = {
     scope: 'profile_and_messages' as const,
@@ -67,34 +73,47 @@ describe('account closure and restricted evidence', () => {
     });
     expect(JSON.stringify(audit!.metadata)).not.toContain('included');
   });
-  it('enforces ownership, single pending request, approval and 90 days of retention', async () => {
+  it('enforces ownership, single pending request, a deadline from receipt, immediate cleanup after approval and documented holds', async () => {
     await expect(service.request(member, { ...input, password: 'bad' })).rejects.toMatchObject({
       status: 403,
     });
     const pending = closureResponseSchema.parse(await service.request(member, input)).request!;
     await expect(service.request(member, input)).rejects.toMatchObject({ status: 409 });
     await expect(service.cancel(other, pending.id)).rejects.toMatchObject({ status: 409 });
+    const cleanup = new ClosureCleanupService(db, {} as never);
+    await cleanup.notifyReviewers();
+    await cleanup.notifyReviewers();
+    await db.sql`update account_closures set requested_at=now()-interval '29 days',reply_due_at=now()+interval '1 day' where id=${pending.id}`;
+    await cleanup.notifyReviewers();
+    const alerts =
+      await db.sql`select stage from closure_review_alerts where closure_id=${pending.id} and reviewer=${admin} order by stage`;
+    expect(alerts.map((a) => a.stage)).toEqual(['day', 'received']);
     await service.cancel(member, pending.id);
     const rejected = await service.request(member, input);
-    await service.decide(admin, rejected.request.id, false);
+    const denial = await service.decide(admin, rejected.request.id, {
+      decision: 'reject',
+      responseReference: 'MAIL-02',
+      rejectionReason: 'Gerekçeli örnek test kararı.',
+    });
+    expect(denial.request.rejectionReason).toBe('Gerekçeli örnek test kararı.');
     const final = await service.request(member, input);
     expect(
       closureQueueSchema
         .parse(await service.queue(admin))
         .requests.some((r) => r.id === final.request.id),
     ).toBe(true);
-    await expect(service.decide(other, final.request.id, true)).rejects.toMatchObject({
+    await expect(service.decide(other, final.request.id, approval)).rejects.toMatchObject({
       status: 403,
     });
     const [session] =
       await db.sql`insert into sessions(user_id,token_hash,expires_at,absolute_expires_at) values(${member},${randomUUID()},now()+interval '1 day',now()+interval '1 day') returning id`;
-    await service.decide(admin, final.request.id, true);
-    await expect(service.decide(admin, final.request.id, true)).rejects.toMatchObject({
+    await service.decide(admin, final.request.id, approval);
+    await expect(service.decide(admin, final.request.id, approval)).rejects.toMatchObject({
       status: 409,
     });
     const [state] =
       await db.sql`select u.status,s.revoked_at, extract(epoch from c.erase_at-c.decided_at)::int seconds from users u join account_closures c on u.id=c.user_id join sessions s on s.user_id=u.id where c.id=${final.request.id} and s.id=${session!.id}`;
-    expect(state).toMatchObject({ status: 'disabled', seconds: 90 * 86400 });
+    expect(state).toMatchObject({ status: 'disabled', seconds: 0 });
     expect(state!.revoked_at).not.toBeNull();
     await expect(db.sql`update users set status='active' where id=${member}`).rejects.toThrow(
       'ACCOUNT_CLOSED',
@@ -103,6 +122,7 @@ describe('account closure and restricted evidence', () => {
     await service.preserve(admin, member, {
       until,
       password: input.password,
+      legalBasis: 'Yalıtılmış test için saklama gerekçesi',
       caseNumber: 'CASE-17',
     });
     const orders = await db.sql`select id from account_preservation_orders where user_id=${member}`;
@@ -110,11 +130,14 @@ describe('account closure and restricted evidence', () => {
     await service.preserve(admin, other, {
       until,
       password: input.password,
+      legalBasis: 'Yalıtılmış test için saklama gerekçesi',
       caseNumber: 'CASE-18',
     });
     const entry = (await service.queue(admin)).requests.find((r) => r.userId === member);
     expect(entry?.preservedUntil).toBe(until + 'T21:00:00.000Z');
-    await db.sql`update account_closures set decided_at=now()-interval '91 days',erase_at=now()-interval '1 day' where id=${final.request.id}`;
+    expect(Date.parse(final.request.replyDueAt) - Date.parse(final.request.requestedAt)).toBe(
+      30 * 86400000,
+    );
     expect((await db.sql`select erase_due_account() as done`)[0]?.done).toBe(false);
     await db.sql`update account_preservation_orders set created_at=now()-interval '2 days',expires_at=now()-interval '1 day' where user_id=${member}`;
     expect((await db.sql`select erase_due_account() as done`)[0]?.done).toBe(true);
@@ -122,6 +145,12 @@ describe('account closure and restricted evidence', () => {
     expect((await db.sql`select email from users where id=${member}`)[0]?.email).toMatch(
       /@deleted[.]invalid$/,
     );
+    const records =
+      await db.sql`select id from account_disposal_records where closure_id=${final.request.id}`;
+    expect(records).toHaveLength(1);
+    await expect(
+      db.sql`delete from account_disposal_records where id=${records[0]!.id}`,
+    ).rejects.toThrow('DISPOSAL_LOG_PROTECTED');
     const held = await service.evidence(admin, other, evidence);
     expect(JSON.parse(held.bytes.toString()).messages.map((m: { body: string }) => m.body)).toEqual(
       ['included', 'incoming'],
