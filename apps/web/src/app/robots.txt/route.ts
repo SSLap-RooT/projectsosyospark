@@ -25,6 +25,7 @@ export async function GET() {
       `Allow: /yardim`,
       `Allow: /gizlilik`,
       `Allow: /hesap-silme`,
+      `Allow: /cocuk-guvenligi`,
       `Allow: /cerez-politikasi`,
       `Allow: /mesafeli-satis-sozlesmesi`,
       `Allow: /teslimat-ve-iade`,
