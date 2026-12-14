@@ -21,6 +21,7 @@ import {
   SafeAreaView,
   initialWindowMetrics,
 } from 'react-native-safe-area-context';
+import { PlayUpdateGate } from './src/play-update-gate';
 import { SafeFrame } from './src/safe-frame';
 import { StatusBar } from 'expo-status-bar';
 import * as Notifications from 'expo-notifications';
@@ -888,7 +889,9 @@ export default function App() {
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <LocaleProvider>
         <ThemeProvider>
-          <AppShell />
+          <PlayUpdateGate>
+            <AppShell />
+          </PlayUpdateGate>
         </ThemeProvider>
       </LocaleProvider>
     </SafeAreaProvider>

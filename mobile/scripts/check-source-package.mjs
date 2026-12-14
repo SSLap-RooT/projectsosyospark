@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 export function allowedPackagePath(name) {
   const localNativeSource =
     typeof name === 'string' &&
-    /^mobile\/modules\/sosyospark-billing\/android\/(?:build\.gradle|src\/main\/(?:AndroidManifest\.xml|java\/expo\/modules\/sosyosparkbilling\/[A-Za-z]+\.kt))$/.test(
+    /^mobile\/modules\/sosyospark-(billing|updates)\/android\/(?:build\.gradle|src\/main\/(?:AndroidManifest\.xml|java\/expo\/modules\/sosyospark\1\/[A-Za-z]+\.kt))$/.test(
       name,
     );
   return (
@@ -48,6 +48,10 @@ export function verifySourcePackage(manifestFile) {
     'mobile/App.tsx',
     'mobile/Publish-Mobile.ps1',
     'mobile/pnpm-lock.yaml',
+    'mobile/modules/sosyospark-updates/android/build.gradle',
+    'mobile/modules/sosyospark-updates/android/src/main/AndroidManifest.xml',
+    'mobile/modules/sosyospark-updates/android/src/main/java/expo/modules/sosyosparkupdates/SosyoSparkUpdatesModule.kt',
+    'mobile/modules/sosyospark-updates/expo-module.config.json',
     'packages/contracts/dist/index.js',
     'packages/contracts/dist/index.d.ts',
   ])
