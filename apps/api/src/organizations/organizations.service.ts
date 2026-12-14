@@ -67,13 +67,18 @@ export class OrganizationsService {
     }
     await this.moderation.assertMutationAllowed(userId, 'organization_actions');
     await this.requireDistrict(input.provinceId, input.districtId);
+    if (input.businessHandle !== undefined && input.type !== 'business')
+      throw organizationError('ORGANIZATION_INVALID_TYPE', HttpStatus.BAD_REQUEST);
     const publicId = await this.organizations.createOrganization({
+      reserveHandle: input.businessHandle !== undefined,
       ownerUserId: userId,
       type: input.type,
       legalName: input.legalName,
       registrationNumber: input.registrationNumber ?? null,
       taxNumberHash: input.taxNumber ? hashTaxNumber(input.taxNumber) : null,
-      slug: `${slugifyLocationName(input.displayName)}-${randomUUID().slice(0, 8)}`,
+      slug:
+        input.businessHandle ??
+        `${slugifyLocationName(input.displayName)}-${randomUUID().slice(0, 8)}`,
       displayName: input.displayName,
       description: input.description ?? null,
       provinceId: input.provinceId,
@@ -192,6 +197,11 @@ export class OrganizationsService {
     if (!active && !editableStatus(profile.status)) {
       throw notFound();
     }
+    if (
+      input.businessHandle !== undefined &&
+      (manage.type !== 'business' || profile.viewerRole !== 'owner')
+    )
+      throw notFound();
     if (active && (input.provinceId || input.districtId)) {
       throw organizationError('ORGANIZATION_LOCATION_LOCKED', HttpStatus.BAD_REQUEST);
     }
@@ -215,7 +225,13 @@ export class OrganizationsService {
     if (input.publicPhone !== undefined) values.publicPhone = input.publicPhone;
     if (input.publicEmail !== undefined) values.publicEmail = input.publicEmail;
     if (input.websiteUrl !== undefined) values.websiteUrl = input.websiteUrl;
-    await this.organizations.updateProfile(publicId, profilePublicId, values, new Date());
+    await this.organizations.updateProfile(
+      publicId,
+      profilePublicId,
+      values,
+      new Date(),
+      input.businessHandle === undefined ? undefined : { name: input.businessHandle, userId },
+    );
     return this.mustManage(publicId, userId);
   }
 

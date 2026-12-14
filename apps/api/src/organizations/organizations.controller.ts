@@ -17,6 +17,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  type SessionUser,
   acceptOrganizationInvitationRequestSchema,
   createOrganizationInvitationRequestSchema,
   createOrganizationProfileRequestSchema,
@@ -1022,16 +1023,25 @@ export class OrganizationsController {
     @Param('publicId') publicId: string,
     @Param('profilePublicId') profilePublicId: string,
     @Body(new ZodValidationPipe(updateOrganizationProfileRequestSchema)) body: unknown,
-    @CurrentAuth() auth: { user: { id: string } },
+    @CurrentAuth() auth: { user: SessionUser },
     @Res({ passthrough: true }) res: Response,
   ) {
     setNoStore(res);
+    const input = updateOrganizationProfileRequestSchema.parse(body);
+    if (
+      input.businessHandle !== undefined &&
+      (auth.user.accountKind !== 'business' ||
+        auth.user.managedOrganization?.publicId !== publicId ||
+        auth.user.managedOrganization.profilePublicId !== profilePublicId)
+    ) {
+      throw new HttpException({ code: 'ORGANIZATION_NOT_FOUND' }, HttpStatus.NOT_FOUND);
+    }
     return organizationManageResponseSchema.parse({
       organization: await this.organizations.updateProfile(
         publicId,
         profilePublicId,
         auth.user.id,
-        updateOrganizationProfileRequestSchema.parse(body),
+        input,
       ),
     });
   }

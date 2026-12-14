@@ -212,7 +212,7 @@ export class ReviewsRepository {
     const sql = this.database.sql;
     const [business] = await sql<{ id: string }[]>`select op.id from organization_profiles op
       join organizations o on o.id = op.organization_id
-      where op.slug = ${slug} and op.status = 'active' and o.status = 'active' and o.type = 'business'
+      where op.id = (select profile_id from organization_profile_addresses where slug = ${slug}) and op.status = 'active' and o.status = 'active' and o.type = 'business'
         and ((op.province_id = ${scope.provinceId} and op.district_id = ${scope.districtId})
           or o.owner_user_id = ${scope.userId}
           or exists (select 1 from organization_memberships om where om.organization_id = o.id

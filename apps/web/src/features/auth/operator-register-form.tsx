@@ -1,6 +1,11 @@
 'use client';
 
-import { getPasswordValidationErrors, phoneNumberSchema } from '@sosyospark/contracts';
+import { BusinessHandleField, businessHandleCopy } from '../operator/business-handle-field';
+import {
+  businessHandleIssue,
+  getPasswordValidationErrors,
+  phoneNumberSchema,
+} from '@sosyospark/contracts';
 import type { District, Province } from '@sosyospark/contracts';
 import { Button, Checkbox, Input, LinkButton } from '@sosyospark/ui';
 import { useRouter } from 'next/navigation';
@@ -92,6 +97,7 @@ export function OperatorRegisterForm({
   const router = useRouter();
   const m = messages.auth;
   const t = copy[locale];
+  const [handle, setHandle] = useState('');
   const [legalName, setLegalName] = useState('');
   const [addressText, setAddressText] = useState('');
   const [phone, setPhone] = useState('');
@@ -159,6 +165,8 @@ export function OperatorRegisterForm({
     if (loading) return;
 
     const nextFields: Record<string, string> = {};
+    const issue = kind === 'business' ? businessHandleIssue(handle) : null;
+    if (issue) nextFields.businessHandle = businessHandleCopy[locale][issue];
     const passwordError = getPasswordValidationErrors(password)[0];
     if (passwordError) nextFields.password = mapAuthFieldError(passwordError, m);
     if (!termsAccepted) nextFields.termsAccepted = m.errorConsentRequired;
@@ -181,6 +189,7 @@ export function OperatorRegisterForm({
         email: email.trim(),
         password,
         legalName: legalName.trim(),
+        ...(kind === 'business' ? { businessHandle: handle } : {}),
         addressText: addressText.trim(),
         phone: parsedPhone.success ? parsedPhone.data : phone,
         provinceId,
@@ -205,6 +214,8 @@ export function OperatorRegisterForm({
                 key === 'phone' ? phoneCopy[locale].invalid : mapAuthFieldError(first, m);
           }
         }
+        if (kind === 'business' && error.code === 'USERNAME_TAKEN')
+          fromApi.businessHandle = businessHandleCopy[locale].unavailable;
         setFieldErrors(fromApi);
         setGeneralError(Object.keys(fromApi).length === 0 ? mapAuthError(error.code, m) : null);
       } else {
@@ -235,6 +246,18 @@ export function OperatorRegisterForm({
         disabled={loading}
       />
 
+      {kind === 'business' ? (
+        <BusinessHandleField
+          locale={locale}
+          value={handle}
+          disabled={loading}
+          error={fieldErrors.businessHandle}
+          onChange={(value) => {
+            setHandle(value);
+            setFieldErrors((old) => ({ ...old, businessHandle: '' }));
+          }}
+        />
+      ) : null}
       <Input
         name="addressText"
         label={t.address}

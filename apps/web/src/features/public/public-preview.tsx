@@ -644,6 +644,11 @@ export function PublicOrganizationPreviewPage({
               <div className="biz-header__identity">
                 <div className="biz-header__title-row">
                   <h1 className="biz-header__title">{preview.displayName}</h1>
+                  {preview.type === 'business' ? (
+                    <span className="ss-muted" style={{ overflowWrap: 'anywhere' }}>
+                      @{preview.slug}
+                    </span>
+                  ) : null}
                   {preview.verified ? (
                     <span className="ss-tag ss-tag--brand">{t.verified}</span>
                   ) : null}

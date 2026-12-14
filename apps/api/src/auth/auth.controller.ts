@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   HttpCode,
+  ForbiddenException,
   Inject,
   Param,
   Patch,
@@ -271,10 +272,16 @@ export class ProfileController {
   @UseGuards(OriginGuard, SessionGuard)
   async updateMe(
     @Body(new ZodValidationPipe(updateProfileRequestSchema)) body: unknown,
-    @CurrentAuth() auth: { user: { id: string } },
+    @CurrentAuth() auth: { user: { id: string; accountKind: string } },
     @Res({ passthrough: true }) res: Response,
   ) {
     const input = updateProfileRequestSchema.parse(body);
+    if (input.username !== undefined && auth.user.accountKind === 'business') {
+      throw new ForbiddenException({
+        code: 'BUSINESS_HANDLE_SETTINGS_REQUIRED',
+        message: 'Use business settings to update the username.',
+      });
+    }
     const user = await this.auth.updateProfile(auth.user.id, input);
     setNoStore(res);
     return { user };

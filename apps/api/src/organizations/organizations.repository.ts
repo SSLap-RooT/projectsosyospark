@@ -179,6 +179,17 @@ export class OrganizationsRepository {
       // Askıya alma/kapatmada tür korunur: kullanıcı geri üyeliğe düşürülmez.
       const accountKind = organization.type === 'business' ? 'business' : 'institution';
       if (toStatus === 'active') {
+        if (accountKind === 'business') {
+          const [pending] = await sql<{ slug: string }[]>`
+            select a.slug from organization_profile_addresses a join organization_profiles op on op.id=a.profile_id
+            where op.organization_id=${organization.id} and a.pending_owner_id=${organization.owner_user_id}
+            and a.slug=op.slug for update of a`;
+          if (pending) {
+            await sql`update user_profiles set username=${pending.slug}, normalized_username=${pending.slug},updated_at=now()
+              where user_id=${organization.owner_user_id}`;
+            await sql`update organization_profile_addresses set pending_owner_id=null where slug=${pending.slug}`;
+          }
+        }
         await sql`
           update users set account_kind = ${accountKind}::account_kind, updated_at = now()
           where id = ${organization.owner_user_id} and account_kind = 'member'
@@ -235,6 +246,7 @@ export class OrganizationsRepository {
   }
 
   async createOrganization(params: {
+    reserveHandle: boolean;
     ownerUserId: string;
     type: OrganizationType;
     legalName: string;
@@ -252,8 +264,9 @@ export class OrganizationsRepository {
     now: Date;
   }): Promise<string> {
     const timestamp = params.now.toISOString();
-    return this.database.sql.begin(async (sql) => {
-      const org = await sql<{ id: string; public_id: string }[]>`
+    return this.database.sql
+      .begin(async (sql) => {
+        const org = await sql<{ id: string; public_id: string }[]>`
         insert into organizations (
           type, legal_name, registration_number, tax_number_hash, status,
           owner_user_id, created_at, updated_at
@@ -264,9 +277,9 @@ export class OrganizationsRepository {
         )
         returning id, public_id
       `;
-      const created = org[0];
-      if (!created) throw new Error('ORGANIZATION_CREATE_FAILED');
-      const profile = await sql<{ id: string }[]>`
+        const created = org[0];
+        if (!created) throw new Error('ORGANIZATION_CREATE_FAILED');
+        const profile = await sql<{ id: string }[]>`
         insert into organization_profiles (
           organization_id, slug, display_name, description, province_id, district_id,
           address_text, public_phone, public_email, website_url, status, created_at, updated_at
@@ -278,7 +291,7 @@ export class OrganizationsRepository {
         )
         returning id
       `;
-      await sql`
+        await sql`
         insert into organization_memberships (
           organization_id, profile_id, user_id, role, status, approved_by_user_id,
           approved_at, created_at, updated_at
@@ -286,18 +299,27 @@ export class OrganizationsRepository {
         values (${created.id}, null, ${params.ownerUserId}, 'owner', 'active',
           ${params.ownerUserId}, ${timestamp}, ${timestamp}, ${timestamp})
       `;
-      await sql`
+        await sql`
         insert into organization_status_history (organization_id, from_status, to_status, actor_user_id, created_at)
         values (${created.id}, null, 'draft', ${params.ownerUserId}, ${timestamp})
       `;
-      if (profile[0]) {
-        await sql`
+        if (profile[0]) {
+          await sql`
           insert into organization_status_history (profile_id, from_status, to_status, actor_user_id, created_at)
           values (${profile[0].id}, null, 'draft', ${params.ownerUserId}, ${timestamp})
         `;
-      }
-      return created.public_id;
-    });
+        }
+        if (params.reserveHandle) {
+          await sql`select pg_advisory_xact_lock(hashtextextended('business-handle:' || ${params.slug}, 0))`;
+          const [taken] =
+            await sql`select 1 from user_profiles where normalized_username=${params.slug} and user_id <> ${params.ownerUserId}`;
+          if (taken) throw handleConflict();
+          await sql`update organization_profile_addresses set pending_owner_id=${params.ownerUserId}
+          where profile_id=${profile[0]!.id} and slug=${params.slug}`;
+        }
+        return created.public_id;
+      })
+      .catch(mapHandleConflict);
   }
 
   async listVisible(
@@ -349,7 +371,7 @@ export class OrganizationsRepository {
   async findPublicBySlug(scope: ViewerScope, slug: string) {
     const rows = await this.database.sql<OrganizationProfileRow[]>`
       ${this.baseSelect(scope.userId)}
-      where op.slug = ${slug}
+      where op.id = (select profile_id from organization_profile_addresses where slug = ${slug})
         and op.status = 'active'
         and o.status = 'active'
         and op.province_id = ${scope.provinceId}
@@ -600,9 +622,28 @@ export class OrganizationsRepository {
       websiteUrl?: string | null;
     },
     now: Date,
+    handle?: { name: string; userId: string },
   ) {
     const timestamp = now.toISOString();
-    await this.database.sql`
+    await this.database.sql
+      .begin(async (sql) => {
+        if (handle) {
+          const [owned] = await sql`select op.id from organization_profiles op
+          join organizations o on o.id=op.organization_id
+          join users u on u.id=o.owner_user_id
+          join organization_memberships om on om.organization_id=o.id and om.user_id=u.id
+          where o.public_id=${publicId} and op.public_id=${profilePublicId} and u.id=${handle.userId}
+          and o.type='business' and u.account_kind='business' and om.role='owner' and om.status='active'
+          and o.status in ('draft','active','changes_requested','rejected') and op.status=o.status
+          for update of op,o,om`;
+          if (!owned) throw new HttpException({ code: 'ORGANIZATION_NOT_FOUND' }, 404);
+          const [updated] =
+            await sql`update user_profiles set username=${handle.name},normalized_username=${handle.name},updated_at=${timestamp}
+          where user_id=${handle.userId} returning user_id`;
+          if (!updated) throw new HttpException({ code: 'ORGANIZATION_NOT_FOUND' }, 404);
+          await sql`update organization_profiles set slug=${handle.name} where id=${owned.id}`;
+        }
+        await sql`
       update organization_profiles op
       set display_name = coalesce(${values.displayName ?? null}, display_name),
           description = case when ${values.description !== undefined} then ${values.description ?? null} else description end,
@@ -616,6 +657,8 @@ export class OrganizationsRepository {
       from organizations o
       where op.organization_id = o.id and o.public_id = ${publicId} and op.public_id = ${profilePublicId}
     `;
+      })
+      .catch(mapHandleConflict);
   }
 
   async transition(params: {
@@ -827,7 +870,7 @@ export class OrganizationsRepository {
       const rows = await sql<{ id: string }[]>`
         select op.id from organization_profiles op
         join organizations o on o.id = op.organization_id
-        where op.slug = ${slug} and op.status = 'active' and o.status = 'active'
+        where op.id = (select profile_id from organization_profile_addresses where slug = ${slug}) and op.status = 'active' and o.status = 'active'
           and op.province_id = ${scope.provinceId}
           and (o.type <> 'business' or op.district_id = ${scope.districtId})
         limit 1
@@ -852,7 +895,7 @@ export class OrganizationsRepository {
       const rows = await sql<{ id: string }[]>`
         select op.id from organization_profiles op
         join organizations o on o.id = op.organization_id
-        where op.slug = ${slug} and op.status = 'active' and o.status = 'active'
+        where op.id = (select profile_id from organization_profile_addresses where slug = ${slug}) and op.status = 'active' and o.status = 'active'
           and op.province_id = ${scope.provinceId}
           and (o.type <> 'business' or op.district_id = ${scope.districtId})
         limit 1
@@ -1108,4 +1151,24 @@ export class OrganizationsRepository {
         and om.status = 'active'
     `;
   }
+}
+
+function handleConflict() {
+  return new HttpException({ code: 'USERNAME_TAKEN', message: 'Username unavailable' }, 409);
+}
+function mapHandleConflict(error: unknown): never {
+  if (
+    error &&
+    typeof error === 'object' &&
+    'code' in error &&
+    error.code === '23505' &&
+    'constraint_name' in error &&
+    [
+      'user_profiles_normalized_username_uidx',
+      'organization_profiles_slug_uidx',
+      'organization_profile_addresses_pkey',
+    ].includes(String(error.constraint_name))
+  )
+    throw handleConflict();
+  throw error;
 }

@@ -1161,7 +1161,7 @@ export class PublicService {
       join organizations o on o.id = op.organization_id
       join provinces p on p.id = op.province_id
       join districts d on d.id = op.district_id
-      where op.slug = ${slug}
+      where op.id = (select profile_id from organization_profile_addresses where slug = ${slug})
         and op.status = 'active'
         and o.status = 'active'
       limit 1
@@ -1200,7 +1200,7 @@ export class PublicService {
       select op.logo_key as "logoKey", op.cover_key as "coverKey"
       from organization_profiles op
       join organizations o on o.id = op.organization_id
-      where op.slug = ${slug}
+      where op.id = (select profile_id from organization_profile_addresses where slug = ${slug})
         and op.status = 'active'
         and o.status = 'active'
       limit 1

@@ -111,7 +111,7 @@ export class CampaignsService {
         and (${nearby} = false or pc.district_id = ${scope.districtId})
         and (${endingSoon} = false or pc.ends_at <= now() + interval '7 days')
         and (${isNew} = false or pc.created_at >= now() - interval '14 days')
-        and (${query.organizationSlug ?? null}::text is null or op.slug = ${query.organizationSlug ?? null})
+        and (${query.organizationSlug ?? null}::text is null or op.id = (select profile_id from organization_profile_addresses where slug = ${query.organizationSlug ?? null}))
         and (${query.cursor ?? null}::uuid is null or
           ((case when ${past} then pc.ends_at else pc.starts_at end), pc.public_id)
           < (${cursorAt}::timestamptz, ${query.cursor ?? null}::uuid))

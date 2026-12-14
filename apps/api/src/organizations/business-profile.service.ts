@@ -193,7 +193,7 @@ export class BusinessProfileService {
     const [profile] = await this.database.sql<{ id: string }[]>`
       select op.id from organization_profiles op
       join organizations o on o.id = op.organization_id
-      where op.slug = ${slug} and op.status = 'active' and o.status = 'active'
+      where op.id = (select profile_id from organization_profile_addresses where slug = ${slug}) and op.status = 'active' and o.status = 'active'
         and o.type = 'business'
     `;
     if (!profile) throw businessError('ORGANIZATION_NOT_FOUND', HttpStatus.NOT_FOUND);
@@ -392,7 +392,7 @@ export class BusinessProfileService {
       join organization_profiles op on op.id = c.organization_profile_id
       join organizations o on o.id = op.organization_id
       where i.public_id = ${itemPublicId}
-        and (op.slug = ${slugOrId} or o.public_id::text = ${slugOrId})
+        and (op.id = (select profile_id from organization_profile_addresses where slug = ${slugOrId}) or o.public_id::text = ${slugOrId})
     `;
     if (!row?.image_key) throw businessError('MENU_ITEM_NOT_FOUND', HttpStatus.NOT_FOUND);
     if (row.visible) await this.requirePublicProfile(scope, row.profile_slug);
@@ -770,7 +770,7 @@ export class BusinessProfileService {
         op.logo_key, op.cover_key
       from organization_profiles op
       join organizations o on o.id = op.organization_id
-      where op.slug = ${slug} and op.status = 'active' and o.status = 'active'
+      where op.id = (select profile_id from organization_profile_addresses where slug = ${slug}) and op.status = 'active' and o.status = 'active'
       limit 1
     `;
     if (!rows[0]) throw businessError('ORGANIZATION_NOT_FOUND', HttpStatus.NOT_FOUND);

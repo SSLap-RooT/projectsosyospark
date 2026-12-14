@@ -1,3 +1,4 @@
+import { businessHandleSchema } from './username.js';
 import { z } from 'zod';
 import { partialObject } from './partial.js';
 import { businessFacilitiesSchema } from './business-profile.js';
@@ -69,6 +70,7 @@ const publicContactSchema = z.object({
 export const createOrganizationRequestSchema = z
   .object({
     type: organizationTypeSchema,
+    businessHandle: businessHandleSchema.optional(),
     legalName: z.string().trim().min(2).max(ORGANIZATION_NAME_MAX_LENGTH),
     registrationNumber: z.string().trim().min(2).max(80).optional(),
     taxNumber: z.string().trim().min(4).max(64).optional(),
@@ -102,6 +104,7 @@ export const updateOrganizationProfileRequestSchema = partialObject(
   createOrganizationProfileRequestSchema,
 )
   .extend({
+    businessHandle: businessHandleSchema.optional(),
     description: z.string().trim().max(ORGANIZATION_DESCRIPTION_MAX_LENGTH).nullable().optional(),
     addressText: publicContactSchema.shape.addressText.unwrap().nullable().optional(),
     publicPhone: publicContactSchema.shape.publicPhone.unwrap().nullable().optional(),

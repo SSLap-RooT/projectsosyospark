@@ -239,6 +239,7 @@ export class AuthService {
   ): Promise<{ verificationRequired: true }> {
     return this.registerOperatorAccount({
       accountKind: 'business',
+      businessHandle: input.businessHandle,
       email: input.email,
       password: input.password,
       legalName: input.legalName,
@@ -275,6 +276,7 @@ export class AuthService {
 
   private async registerOperatorAccount(params: {
     accountKind: Extract<AccountKind, 'business' | 'institution'>;
+    businessHandle?: string | undefined;
     email: string;
     password: string;
     legalName: string;
@@ -357,7 +359,7 @@ export class AuthService {
           throw new Error('user insert failed');
         }
 
-        const username = syntheticUsername(params.accountKind, user.id);
+        const username = params.businessHandle ?? syntheticUsername(params.accountKind, user.id);
         const now = new Date();
 
         await tx.insert(authAccounts).values({
@@ -414,7 +416,7 @@ export class AuthService {
         });
 
         const slugBase = slugifyLocationName(legalName) || params.accountKind;
-        const slug = `${slugBase}-${randomUUID().slice(0, 8)}`;
+        const slug = params.businessHandle ?? `${slugBase}-${randomUUID().slice(0, 8)}`;
 
         const [organization] = await tx
           .insert(organizations)
@@ -530,7 +532,11 @@ export class AuthService {
       if (constraint?.includes('normalized_email')) {
         throw new AuthHttpException('EMAIL_TAKEN', HttpStatus.CONFLICT, 'Conflict');
       }
-      if (constraint?.includes('normalized_username')) {
+      if (
+        constraint?.includes('normalized_username') ||
+        constraint === 'organization_profiles_slug_uidx' ||
+        constraint === 'organization_profile_addresses_pkey'
+      ) {
         throw new AuthHttpException('USERNAME_TAKEN', HttpStatus.CONFLICT, 'Conflict');
       }
       if (constraint?.includes('provider_account')) {

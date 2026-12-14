@@ -6,7 +6,12 @@ import { useState, type FormEvent } from 'react';
 import { InlineAlert } from '../../components/ui';
 import { clearClientSession } from '../auth/client-session';
 import type { Locale } from '../locale';
-import { updateOrganizationProfile } from '../organizations/organizations-api';
+import { businessHandleIssue, businessHandleSchema } from '@sosyospark/contracts';
+import { BusinessHandleField, businessHandleCopy } from './business-handle-field';
+import {
+  OrganizationsApiError,
+  updateOrganizationProfile,
+} from '../organizations/organizations-api';
 
 const copy = {
   tr: {
@@ -45,6 +50,14 @@ export function OperatorAccountForm({ locale, user }: { locale: Locale; user: Se
   const t = copy[locale];
   const router = useRouter();
   const organization = user.managedOrganization;
+  const business =
+    organization?.type === 'business' &&
+    user.accountKind === 'business' &&
+    organization.viewerRole === 'owner';
+  const [handle, setHandle] = useState('');
+  const [current, setCurrent] = useState(user.profile.username);
+  const [handleError, setHandleError] = useState('');
+  const b = businessHandleCopy[locale];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -53,18 +66,31 @@ export function OperatorAccountForm({ locale, user }: { locale: Locale; user: Se
     event.preventDefault();
     if (!organization || busy) return;
     const displayName = String(new FormData(event.currentTarget).get('displayName') ?? '').trim();
+    const issue = business && handle ? businessHandleIssue(handle) : null;
+    if (issue) {
+      setHandleError(b[issue]);
+      return;
+    }
+    const nextHandle = business && handle ? businessHandleSchema.parse(handle) : null;
     setBusy(true);
     setSaved(false);
     setError(null);
     try {
       await updateOrganizationProfile(organization.publicId, organization.profilePublicId, {
         displayName,
+        ...(nextHandle ? { businessHandle: nextHandle } : {}),
       });
+      if (nextHandle) {
+        setCurrent(nextHandle);
+        setHandle('');
+      }
       clearClientSession();
       setSaved(true);
       router.refresh();
-    } catch {
-      setError(t.error);
+    } catch (cause) {
+      if (cause instanceof OrganizationsApiError && cause.code === 'USERNAME_TAKEN')
+        setHandleError(b.unavailable);
+      else setError(business ? b.failure : t.error);
     } finally {
       setBusy(false);
     }
@@ -74,7 +100,7 @@ export function OperatorAccountForm({ locale, user }: { locale: Locale; user: Se
   return (
     <form className="ss-form operator-account-form" onSubmit={(event) => void save(event)}>
       {error ? <InlineAlert>{error}</InlineAlert> : null}
-      {saved ? <InlineAlert tone="success">{t.saved}</InlineAlert> : null}
+      {saved ? <InlineAlert tone="success">{business ? b.saved : t.saved}</InlineAlert> : null}
       <label className="ss-label">
         {organization.type === 'business' ? t.business : t.institution}
         <input
@@ -88,6 +114,21 @@ export function OperatorAccountForm({ locale, user }: { locale: Locale; user: Se
         />
         <span className="ss-form__note">{t.help}</span>
       </label>
+      {business ? (
+        <BusinessHandleField
+          locale={locale}
+          value={handle}
+          current={current}
+          disabled={busy}
+          error={handleError}
+          onChange={(value) => {
+            setHandle(value);
+            setHandleError('');
+            setSaved(false);
+            setError(null);
+          }}
+        />
+      ) : null}
       <label className="ss-label">
         {t.email}
         <input type="email" value={user.email} readOnly autoComplete="email" />

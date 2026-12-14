@@ -77,6 +77,8 @@ export {
   unauthenticatedSessionResponseSchema,
   updateProfileRequestSchema,
   usernameSchema,
+  businessHandleSchema,
+  businessHandleIssue,
   type AccountKind,
   type ApiErrorResponse,
   type AuthErrorCode,

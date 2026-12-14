@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Image, Pressable, View, ScrollView } from 'react-native';
 import {
   sessionResponseSchema,
+  businessHandleSchema,
+  businessHandleIssue,
   participationAccountResponseSchema,
   advertiserReportSchema,
 } from '@sosyospark/contracts';
@@ -18,10 +20,16 @@ import { SystemInboxPage, SystemMessagePage } from './message-pages';
 import { MyEventsPage } from './event-pages';
 import { AuctionsPage, AuctionPage } from './auction-pages';
 import { HostingOpportunities } from './hosting-pages';
-import { NativeForm, text } from './native-form';
+import { BusinessHandleField } from './business-handle';
+import { FormField } from './forms';
+import { KeyboardScrollView } from './keyboard-focus';
 import { SecuritySettings, AppearanceSettings } from './account';
 import { LanguagePage } from './settings-pages';
-import { fetchManage, updateOrganizationProfile } from './reference-api/organizations';
+import {
+  fetchManage,
+  updateOrganizationProfile,
+  OrganizationsApiError,
+} from './reference-api/organizations';
 import { fetchAd, fetchMyAds } from './reference-api/ads';
 import { dateTime, money, statusLabel } from './format';
 import { StorePurchase } from './store-purchase';
@@ -319,31 +327,92 @@ function OperatorSettings({
       ) : current === 'notifications' ? (
         notifications
       ) : current === 'account' ? (
-        <NativeForm
-          title="Hesap"
-          fields={[
-            {
-              name: 'displayName',
-              label: user.accountKind === 'business' ? 'İşletme adı' : 'Kurum adı',
-              maxLength: 160,
-            },
-          ]}
-          initial={{ displayName: user.managedOrganization?.displayName }}
-          onSubmit={async (v) => {
-            const org = user.managedOrganization!;
-            await updateOrganizationProfile(org.publicId, org.profilePublicId, {
-              displayName: text(v, 'displayName'),
-            });
-            const session = await api('/api/v1/auth/session', {}, sessionResponseSchema.parse);
-            updateUser(session.user);
-          }}
-        />
+        <OperatorAccountSettings />
       ) : (
         <AppearanceSettings user={user} onSaved={updateUser} />
       )}
     </View>
   );
 }
+function OperatorAccountSettings() {
+  const { user, updateUser } = useApp();
+  const t = useFeatureCopy('businessHandle');
+  const org = user.managedOrganization;
+  const business =
+    user.accountKind === 'business' && org?.type === 'business' && org.viewerRole === 'owner';
+  const [name, setName] = useState(org?.displayName ?? '');
+  const [handle, setHandle] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const save = async () => {
+    if (!org || busy) return;
+    const issue = business && handle ? businessHandleIssue(handle) : null;
+    if (issue) {
+      setError(t[issue]);
+      return;
+    }
+    const next = business && handle ? businessHandleSchema.parse(handle) : null;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await updateOrganizationProfile(org.publicId, org.profilePublicId, {
+        displayName: name.trim(),
+        ...(next ? { businessHandle: next } : {}),
+      });
+      const session = await api('/api/v1/auth/session', {}, sessionResponseSchema.parse);
+      updateUser(session.user);
+      setHandle('');
+      setNotice(business ? t.saved : 'Hesap adı güncellendi.');
+    } catch (cause) {
+      if (cause instanceof OrganizationsApiError && cause.code === 'USERNAME_TAKEN')
+        setError(t.unavailable);
+      else setNotice(business ? t.failure : 'Hesap adı kaydedilemedi.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <KeyboardScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+      <Card>
+        <Txt large translateText>
+          Hesap
+        </Txt>
+        <FormField
+          label={business ? 'İşletme adı' : 'Kurum adı'}
+          value={name}
+          maxLength={160}
+          editable={!busy}
+          onChangeText={(v) => {
+            setName(v);
+            setNotice('');
+          }}
+        />
+        {business ? (
+          <BusinessHandleField
+            value={handle}
+            current={user.profile.username}
+            error={error}
+            disabled={busy}
+            onChange={(v) => {
+              setHandle(v);
+              setNotice('');
+              setError('');
+            }}
+          />
+        ) : null}
+        {notice ? <Txt>{notice}</Txt> : null}
+        <Button
+          title="Değişiklikleri kaydet"
+          disabled={busy || !org || name.trim().length < 2}
+          onPress={() => void save()}
+        />
+      </Card>
+    </KeyboardScrollView>
+  );
+}
+
 export function ParticipationPage({ profileId }: { profileId: string }) {
   const [quantity, setQuantity] = useState<1 | 3 | 5 | 10>(1);
   return (

@@ -191,6 +191,7 @@ describe('API organizations integration technical acceptance', () => {
       provinceId: string;
       districtId: string;
       displayName: string;
+      businessHandle: string;
     }> = {},
   ): Promise<OrganizationManage> {
     const displayName = params.displayName ?? nextOrgName('Organization');
@@ -199,6 +200,7 @@ describe('API organizations integration technical acceptance', () => {
       .set('Origin', ORIGIN)
       .send({
         type: params.type ?? 'business',
+        businessHandle: params.businessHandle,
         legalName: `${displayName} Legal`,
         registrationNumber: `REG-${RUN_ID}-${orgCounter}`,
         taxNumber: `99${orgCounter}00`,
@@ -627,6 +629,91 @@ describe('API organizations integration technical acceptance', () => {
       'active',
       'suspended',
     ]);
+  });
+
+  it('reserves business handles, binds them on approval and keeps all public addresses on the same profile', async () => {
+    const owner = await signedInAt('handleowner');
+    const other = await signedInAt('otherowner');
+    const viewer = await signedInAt('handleviewer');
+    const admin = await signedInAt('handleadmin');
+    await makePlatformRole({ userId: admin.userId, role: 'super_admin' });
+    const name = nextId('kahve');
+    const org = await createOrganization(owner, { businessHandle: '@' + name.toUpperCase() });
+    const profile = org.profiles[0]!;
+    expect(profile.slug).toBe(name);
+    const current = async (member: SignedInUser) =>
+      (await member.agent.get('/api/v1/auth/session')).body.user.profile.username;
+    expect(await current(owner)).toBe(owner.username);
+    const patch = (account: SignedInUser, target: OrganizationManage, businessHandle: string) =>
+      account.agent
+        .patch(`/api/v1/organizations/${target.publicId}/profiles/${target.profiles[0]!.publicId}`)
+        .set('Origin', ORIGIN)
+        .send({ businessHandle, displayName: 'Ada Kahve' });
+    const doc = await uploadDocument(owner, org.publicId);
+    await submit(owner, org.publicId);
+    await acceptDocument(admin, doc.publicId);
+    await approveOrganization(admin, org.publicId);
+    expect(await current(owner)).toBe(name);
+    const alt = await createActiveOrganization(other, admin);
+    expect((await patch(other, org, nextId('foreign'))).status).toBe(404);
+    expect((await patch(owner, org, 'İşletme')).status).toBe(400);
+    expect((await patch(owner, org, viewer.username)).status).toBe(409);
+    const middle = nextId('orta');
+    const latest = nextId('son');
+    expect((await patch(owner, org, middle)).status).toBe(200);
+    expect((await patch(owner, org, latest)).status).toBe(200);
+    expect(await current(owner)).toBe(latest);
+    for (const address of [name, middle, latest]) {
+      const response = await viewer.agent.get('/api/v1/organizations/' + address);
+      expect(response.body.organization).toMatchObject({
+        publicId: profile.publicId,
+        slug: latest,
+      });
+      const preview = await viewer.agent.get('/api/v1/public/organizations/' + address);
+      expect(preview.body.organization?.slug).toBe(latest);
+      expect((await patch(other, alt, address)).body.code).toBe('USERNAME_TAKEN');
+      expect(await current(other)).toBe(other.username);
+    }
+    expect(
+      (await viewer.agent.post('/api/v1/organizations/' + name + '/follow').set('Origin', ORIGIN))
+        .status,
+    ).toBe(201);
+    expect((await patch(owner, org, name)).status).toBe(200);
+    expect(
+      (await viewer.agent.get('/api/v1/organizations/' + latest)).body.organization
+        .followedByViewer,
+    ).toBe(true);
+    const race = nextId('race');
+    const results = await Promise.all([patch(owner, org, race), patch(other, alt, race)]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+  });
+
+  it('registers the same business handle on the account and address and rejects a duplicate', async () => {
+    const handle = nextId('biz');
+    const account = request.agent(created.app.getHttpServer());
+    const payload = {
+      email: handle + '@example.com',
+      password: 'ValidPass12',
+      legalName: 'Kahve Dünyası',
+      addressText: 'Antalya Test Sokak',
+      provinceId: antalyaProvinceId,
+      districtId: muratpasaDistrictId,
+      termsAccepted: true,
+      privacyAccepted: true,
+      businessHandle: '@' + handle.toUpperCase(),
+    };
+    const registered = await registerOperator(created, account, 'business', payload);
+    expect(registered.body.user.profile.username).toBe(handle);
+    const managed = await account.get(
+      '/api/v1/organizations/' + registered.body.user.managedOrganization.publicId + '/manage',
+    );
+    expect(managed.body.organization.profiles[0].slug).toBe(handle);
+    const duplicate = await request(created.app.getHttpServer())
+      .post('/api/v1/auth/register/business')
+      .set('Origin', ORIGIN)
+      .send({ ...payload, phone: '+905551112233', email: 'second' + handle + '@example.com' });
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.body.code).toBe('USERNAME_TAKEN');
   });
 
   it('promotes the member owner to the operator account kind on approval', async () => {
