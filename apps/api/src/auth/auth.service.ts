@@ -1256,46 +1256,46 @@ export class AuthService {
     if (input.username !== undefined) {
       assertUsernameAvailable(input.username);
     }
-    const updates: Partial<typeof userProfiles.$inferInsert> = {
-      updatedAt: new Date(),
-    };
-
-    if (input.firstName !== undefined) {
-      updates.firstName = input.firstName.trim();
-    }
-    if (input.lastName !== undefined) {
-      updates.lastName = input.lastName.trim();
-    }
-    if (input.hideLastName !== undefined) {
-      updates.hideLastName = input.hideLastName;
-    }
-    if (input.friendListVisibility !== undefined) {
-      updates.friendListVisibility = input.friendListVisibility;
-    }
-    if (input.bio !== undefined) {
-      updates.bio = input.bio === null ? null : input.bio.trim() || null;
-    }
-    if (input.username !== undefined) {
-      updates.username = input.username.trim();
-      updates.normalizedUsername = normalizeUsername(input.username);
-    }
-    if (input.themePreference !== undefined) {
-      updates.themePreference = input.themePreference;
-    }
-
-    try {
-      await this.database.db
-        .update(userProfiles)
-        .set(updates)
-        .where(eq(userProfiles.userId, userId));
-    } catch (error) {
-      if (isUniqueViolation(error)) {
-        throw new AuthHttpException('USERNAME_TAKEN', HttpStatus.CONFLICT, 'Conflict');
+    await this.database.sql.begin(async (tx) => {
+      const [user] =
+        await tx`select id from users where id=${userId} and status='active' for update`;
+      if (!user) throw new AuthHttpException('UNAUTHORIZED', HttpStatus.UNAUTHORIZED);
+      const [profile] =
+        await tx`select first_name,last_name,username from user_profiles where user_id=${userId} for update`;
+      if (!profile) throw new AuthHttpException('UNAUTHORIZED', HttpStatus.UNAUTHORIZED);
+      const first =
+        input.firstName && input.firstName !== profile.first_name ? input.firstName : null;
+      const last = input.lastName && input.lastName !== profile.last_name ? input.lastName : null;
+      const username =
+        input.username && input.username !== profile.username ? input.username : null;
+      if (username) {
+        const normalized = normalizeUsername(username);
+        const [taken] =
+          await tx`select 1 from user_profiles where normalized_username=${normalized} and user_id<>${userId}
+          union all select 1 from organization_profile_addresses where slug=${normalized} and pending_owner_id<>${userId} limit 1`;
+        if (taken) throw new AuthHttpException('USERNAME_TAKEN', HttpStatus.CONFLICT, 'Conflict');
       }
-      throw error;
-    }
-
-    await this.database.db.update(users).set({ updatedAt: new Date() }).where(eq(users.id, userId));
+      if (first || last || username) {
+        // A replacement gets a fresh review id so an old browser tab can never approve new values.
+        await tx`insert into pending_profile_changes(user_id,first_name,last_name,username)
+          values(${userId},${first},${last},${username})
+          on conflict(user_id) do update set id=excluded.id, requested_at=excluded.requested_at,
+          first_name=excluded.first_name,last_name=excluded.last_name,username=excluded.username
+          where (pending_profile_changes.first_name,pending_profile_changes.last_name,pending_profile_changes.username)
+          is distinct from (excluded.first_name,excluded.last_name,excluded.username)`;
+      }
+      const updates = {
+        updated_at: new Date().toISOString(),
+        ...(input.hideLastName !== undefined ? { hide_last_name: input.hideLastName } : {}),
+        ...(input.friendListVisibility !== undefined
+          ? { friend_list_visibility: input.friendListVisibility }
+          : {}),
+        ...(input.bio !== undefined ? { bio: input.bio?.trim() || null } : {}),
+        ...(input.themePreference !== undefined ? { theme_preference: input.themePreference } : {}),
+      };
+      await tx`update user_profiles set ${tx(updates)} where user_id=${userId}`;
+      await tx`update users set updated_at=now() where id=${userId}`;
+    });
 
     return this.sessions.loadSessionUser(userId);
   }

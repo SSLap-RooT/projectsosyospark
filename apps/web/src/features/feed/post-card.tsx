@@ -34,6 +34,7 @@ import {
   deletePostComment,
   fetchPostComments,
   likePost,
+  openPostToMembers,
   unlikePost,
   updatePostComment,
 } from './feed-api';
@@ -79,6 +80,31 @@ export function PostCard({
   const [shareOpen, setShareOpen] = useState(false);
   const [commentEmojiOpen, setCommentEmojiOpen] = useState(false);
   const commentInput = useRef<HTMLTextAreaElement>(null);
+  const audience = {
+    tr: {
+      label: 'Herkese açık yap',
+      title: 'Gönderi tüm üyelere açılsın mı?',
+      detail:
+        'Tüm şehirlerdeki oturum açmış kullanıcılar bu gönderiyi görebilecek. İlgi alanı şartı aranmayacak. Bu işlem geri alınamaz.',
+      badge: 'Tüm üyeler',
+    },
+    en: {
+      label: 'Share with all members',
+      title: 'Make this post visible to all members?',
+      detail:
+        'Signed-in users in all cities can see this post regardless of interests. This cannot be undone.',
+      badge: 'All members',
+    },
+    de: {
+      label: 'Für alle Mitglieder freigeben',
+      title: 'Diesen Beitrag für alle Mitglieder freigeben?',
+      detail:
+        'Angemeldete Nutzer aller Städte können diesen Beitrag unabhängig von Interessen sehen. Das lässt sich nicht rückgängig machen.',
+      badge: 'Alle Mitglieder',
+    },
+  }[locale];
+  const [confirmOpen, setConfirmOpen] = useState(false),
+    [opening, setOpening] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [likesOpen, setLikesOpen] = useState(false);
@@ -202,8 +228,9 @@ export function PostCard({
     }
   }
 
-  const scopeLabel =
-    current.visibility === 'friends'
+  const scopeLabel = current.membersOnly
+    ? audience.badge
+    : current.visibility === 'friends'
       ? messages.feed.friendsBadge
       : current.scope === 'district'
         ? messages.feed.scopeDistrict
@@ -306,6 +333,18 @@ export function PostCard({
                               ? current.organization.name
                               : `@${current.author.username}`,
                           }),
+                      },
+                    ]
+                  : []),
+                ...(current.viewerCanDelete &&
+                current.visibility === 'friends' &&
+                !current.organization &&
+                !current.news
+                  ? [
+                      {
+                        key: 'open-to-members',
+                        label: audience.label,
+                        onSelect: () => setConfirmOpen(true),
                       },
                     ]
                   : []),
@@ -667,6 +706,28 @@ export function PostCard({
           onClose={() => setLikesOpen(false)}
         />
       ) : null}
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={audience.title}
+        description={audience.detail}
+        confirmLabel={audience.label}
+        cancelLabel={messages.shell.cancel}
+        closeLabel={messages.shell.close}
+        pending={opening}
+        onConfirm={() => {
+          if (opening) return;
+          setOpening(true);
+          setActionError(null);
+          void openPostToMembers(current.publicId)
+            .then(setCurrent)
+            .catch(() => setActionError(messages.feed.loadError))
+            .finally(() => {
+              setOpening(false);
+              setConfirmOpen(false);
+            });
+        }}
+      />
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}

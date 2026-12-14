@@ -18,6 +18,7 @@ import { api } from './runtime';
 import { ApiError, errorMessage } from './api-client';
 import { CheckboxField, FormField, SelectField } from './forms';
 import { Button, Card, Txt, styles, useAction, useThemeControl } from './ui';
+import { useLocale } from './locale';
 import { webCopy } from './web-copy';
 import { chooseMedia, uploadMedia } from './media';
 import { RemoteImage, Avatar } from './remote-media';
@@ -29,6 +30,24 @@ export function ProfileSettings({
   user: SessionUser;
   onSaved: (user: SessionUser) => void;
 }) {
+  const pending = user.pendingProfileChange;
+  const [info, waiting, otherSaved] = {
+    tr: [
+      'Ad, soyad ve kullanıcı adı değişiklikleri yönetici onayından sonra uygulanır.',
+      'Yönetici onayı bekleniyor',
+      'Diğer profil ayarların kaydedildi.',
+    ],
+    en: [
+      'Name and username changes require admin approval.',
+      'Awaiting admin approval',
+      'Your other profile settings were saved.',
+    ],
+    de: [
+      'Änderungen am Namen oder Benutzernamen erfordern eine Freigabe.',
+      'Freigabe ausstehend',
+      'Die übrigen Profileinstellungen wurden gespeichert.',
+    ],
+  }[useLocale().locale];
   const [firstName, setFirst] = useState(user.profile.firstName),
     [lastName, setLast] = useState(user.profile.lastName ?? ''),
     [username, setUsername] = useState(user.profile.username),
@@ -81,27 +100,43 @@ export function ProfileSettings({
             })
           }
         />
-        {saved ? <Txt translateText>Profilin güncellendi.</Txt> : null}
+        {saved ? <Txt translateText>{pending ? otherSaved : 'Profilin güncellendi.'}</Txt> : null}
+        {pending ? (
+          <>
+            <Txt>{waiting}</Txt>
+            <Txt muted>
+              {[
+                pending.firstName,
+                pending.lastName,
+                pending.username ? '@' + pending.username : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </Txt>
+          </>
+        ) : (
+          <Txt muted>{info}</Txt>
+        )}
         <FormField
           label={webCopy.tr.auth.firstNameLabel}
           value={firstName}
           onChangeText={setFirst}
           autoComplete="given-name"
-          editable={!busy}
+          editable={!busy && !pending}
         />
         <FormField
           label={webCopy.tr.auth.lastNameLabel}
           value={lastName}
           onChangeText={setLast}
           autoComplete="family-name"
-          editable={!busy}
+          editable={!busy && !pending}
         />
         <FormField
           label={webCopy.tr.auth.usernameLabel}
           value={username}
           onChangeText={setUsername}
           autoCapitalize="none"
-          editable={!busy}
+          editable={!busy && !pending}
           hint={webCopy.tr.auth.usernameHint}
         />
         <FormField
@@ -133,9 +168,11 @@ export function ProfileSettings({
             void run(async () => {
               setSaved(false);
               const parsed = updateProfileRequestSchema.safeParse({
-                firstName,
-                ...(lastName.trim() ? { lastName: lastName.trim() } : {}),
-                username,
+                ...(!pending && firstName.trim() !== user.profile.firstName ? { firstName } : {}),
+                ...(!pending && lastName.trim() && lastName.trim() !== user.profile.lastName
+                  ? { lastName: lastName.trim() }
+                  : {}),
+                ...(!pending && username.trim() !== user.profile.username ? { username } : {}),
                 bio: bio.trim() || null,
                 hideLastName,
                 friendListVisibility,
@@ -145,7 +182,11 @@ export function ProfileSettings({
                 method: 'PATCH',
                 body: parsed.data,
               });
-              onSaved(sessionUserSchema.parse(result.user));
+              const savedUser = sessionUserSchema.parse(result.user);
+              setFirst(savedUser.profile.firstName);
+              setLast(savedUser.profile.lastName ?? '');
+              setUsername(savedUser.profile.username);
+              onSaved(savedUser);
               setSaved(true);
             })
           }

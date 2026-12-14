@@ -15,7 +15,12 @@ import { auditScopeColumns } from '../common/audit-scope.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { PremiumService } from '../premium/premium.service.js';
 import { PostsRepository } from '../posts/posts.repository.js';
-import { SystemMessagesService } from '../system-messages/system-messages.service.js';
+import { normalizeUsername } from '../auth/lib/normalize-username.js';
+import { updateProfileRequestSchema } from '@sosyospark/contracts';
+import {
+  createSystemMessageInTransaction,
+  SystemMessagesService,
+} from '../system-messages/system-messages.service.js';
 import { DATABASE_CLIENT } from '../tokens.js';
 import { ModerationService } from './moderation.service.js';
 
@@ -67,6 +72,98 @@ export class AdminUsersService {
     @Inject(BadgesService) private readonly badges: BadgesService,
     @Inject(PostsRepository) private readonly postRepository: PostsRepository,
   ) {}
+
+  async profileChanges(scope: ViewerScope) {
+    if (scope.platformRole === 'standard_user')
+      throw adminUserError('ADMIN_FORBIDDEN', HttpStatus.FORBIDDEN);
+    const sql = this.database.sql;
+    const requests = await sql`
+      select pc.id,pc.requested_at as "requestedAt",
+        json_build_object('firstName',p.first_name,'lastName',p.last_name,'username',p.username) as current,
+        json_build_object('firstName',pc.first_name,'lastName',pc.last_name,'username',pc.username) as proposed
+      from pending_profile_changes pc join users u on u.id=pc.user_id and u.status='active'
+      join user_profiles p on p.user_id=u.id
+      left join user_locations l on l.user_id=u.id and l.is_active
+      where pc.user_id<>${scope.userId} and ${this.reviewRegion(scope)}
+      order by pc.requested_at,pc.id limit 100`;
+    return { requests: requests.map((row) => ({ ...row, requestedAt: iso(row.requestedAt) })) };
+  }
+
+  private reviewRegion(scope: ViewerScope) {
+    const sql = this.database.sql;
+    if (scope.platformRole === 'super_admin') return sql`true`;
+    if (scope.platformRole === 'province_admin') return sql`l.province_id=${scope.adminProvinceId}`;
+    if (scope.platformRole === 'district_admin')
+      return sql`l.province_id=${scope.adminProvinceId} and l.district_id=${scope.adminDistrictId}`;
+    return sql`false`;
+  }
+
+  async reviewProfileChange(scope: ViewerScope, id: string, decision: 'approve' | 'reject') {
+    if (scope.platformRole === 'standard_user')
+      throw adminUserError('ADMIN_FORBIDDEN', HttpStatus.FORBIDDEN);
+    try {
+      return await this.database.sql.begin(async (tx) => {
+        const [assignment] =
+          await tx`select id from platform_role_assignments where user_id=${scope.userId}
+          and role=${scope.platformRole} and active and revoked_at is null
+          and province_id is not distinct from ${scope.adminProvinceId}::uuid
+          and district_id is not distinct from ${scope.adminDistrictId}::uuid for share`;
+        if (!assignment) throw adminUserError('ADMIN_FORBIDDEN', HttpStatus.FORBIDDEN);
+        const [target] = await tx`select u.id,u.account_kind from pending_profile_changes pc
+          join users u on u.id=pc.user_id and u.status='active'
+          where pc.id=${id} and pc.user_id<>${scope.userId} for update of u`;
+        if (!target) throw adminUserError('PROFILE_CHANGE_NOT_FOUND', HttpStatus.NOT_FOUND);
+        if (scope.platformRole !== 'super_admin') {
+          const [allowed] = await tx`select l.user_id from user_locations l
+            where l.user_id=${target.id} and l.is_active and ${this.reviewRegion(scope)} for share`;
+          if (!allowed) throw adminUserError('PROFILE_CHANGE_NOT_FOUND', HttpStatus.NOT_FOUND);
+        }
+        await tx`select user_id from user_profiles where user_id=${target.id} for update`;
+        const [row] = await tx<
+          { first_name: string | null; last_name: string | null; username: string | null }[]
+        >`
+          delete from pending_profile_changes where id=${id} and user_id=${target.id}
+          returning first_name,last_name,username`;
+        if (!row) throw adminUserError('PROFILE_CHANGE_NOT_FOUND', HttpStatus.NOT_FOUND);
+        const approve = decision === 'approve';
+        if (approve) {
+          const changes = updateProfileRequestSchema.safeParse({
+            ...(row.first_name ? { firstName: row.first_name } : {}),
+            ...(row.last_name ? { lastName: row.last_name } : {}),
+            ...(row.username ? { username: row.username } : {}),
+          });
+          if (!changes.success || (row.username && target.account_kind === 'business'))
+            throw adminUserError('PROFILE_CHANGE_INVALID', HttpStatus.CONFLICT);
+          const update = {
+            updated_at: new Date().toISOString(),
+            ...(row.first_name ? { first_name: row.first_name } : {}),
+            ...(row.last_name ? { last_name: row.last_name } : {}),
+            ...(row.username
+              ? { username: row.username, normalized_username: normalizeUsername(row.username) }
+              : {}),
+          };
+          await tx`update user_profiles set ${tx(update)} where user_id=${target.id}`;
+          await tx`update users set updated_at=now() where id=${target.id}`;
+        }
+        await tx`insert into admin_audit_events(actor_user_id,actor_role,action,target_type,target_public_id,metadata,province_id,district_id)
+          values(${scope.userId},${scope.platformRole},${approve ? 'profile.change_approved' : 'profile.change_rejected'},'user',${target.id},
+          jsonb_build_object('requestId',${id}::uuid),${auditScopeColumns(tx, scope.userId)})`;
+        await createSystemMessageInTransaction(tx, {
+          recipientUserId: target.id,
+          templateKey: 'moderation_decision',
+          subject: approve ? 'Profil değişikliğin onaylandı' : 'Profil değişikliğin reddedildi',
+          body: approve
+            ? 'Yeni bilgilerin profiline uygulandı.'
+            : 'Profil bilgilerin değişmedi. Ayarlardan yeni bir talep gönderebilirsin.',
+        });
+        return { ok: true };
+      });
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === '23505')
+        throw adminUserError('USERNAME_TAKEN', HttpStatus.CONFLICT);
+      throw error;
+    }
+  }
 
   async detail(scope: ViewerScope, targetUserId: string) {
     const authorized = await this.authorizeTarget(scope, targetUserId);

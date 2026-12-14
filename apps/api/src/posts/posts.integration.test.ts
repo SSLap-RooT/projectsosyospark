@@ -295,6 +295,161 @@ describe('API posts integration technical acceptance', () => {
     expect(post.media).toHaveLength(0);
   });
 
+  it('opens tagged recipients from notifications and limits friends across cities and open-to-members changes', async () => {
+    const owner = await signedInAt(antalyaProvinceId, muratpasaDistrictId, 'Owner', false);
+    const local = await signedInAt(antalyaProvinceId, kepezDistrictId, 'Local', false);
+    const remote = await signedInAt(izmirProvinceId, konakDistrictId, 'Friend', false);
+    const stranger = await signedInAt(izmirProvinceId, konakDistrictId, 'Stranger', false);
+    const sql = created.db.sql;
+    const suffix = unique().username.replaceAll('_', '-');
+    const [category] =
+      await sql`insert into interest_categories(slug,name) values(${'cat-' + suffix},'Category') returning id`;
+    const [interest] =
+      await sql`insert into interests(category_id,slug,name) values(${category!.id},${'tag-' + suffix},'Tag') returning id,public_id`;
+    await sql`insert into user_interests(user_id,interest_id) values(${owner.userId},${interest!.id})`;
+    await sql`insert into friendships(user_low_id,user_high_id) values (least(${owner.userId}::uuid,${remote.userId}::uuid),greatest(${owner.userId}::uuid,${remote.userId}::uuid))`;
+    const name = async (user: SignedInUser) =>
+      (await user.agent.get('/api/v1/profile/me')).body.user.profile.username as string;
+    const cityPost = async (body: string, visibility: string, friendTagUserIds: string[] = []) => {
+      const response = await owner.agent
+        .post('/api/v1/posts')
+        .set('Origin', ORIGIN)
+        .send({
+          body,
+          visibility,
+          friendTagUserIds,
+          scope: 'district',
+          interestPublicId: interest!.public_id,
+          showInFeed: true,
+        })
+        .expect(201);
+      return response.body.post.publicId as string;
+    };
+    const feed = async (user: SignedInUser) =>
+      (await user.agent.get('/api/v1/feed?limit=30').expect(200)).body.posts.map(
+        (p: PostResponse) => p.publicId,
+      );
+    const tagged = await cityPost(
+      `Hi @${await name(local)} @${await name(stranger)}`,
+      'same_city',
+      [remote.userId],
+    );
+    for (const person of [local, remote]) {
+      const notices = await person.agent.get('/api/v1/notifications').expect(200);
+      const notice = notices.body.notifications.find(
+        (n: { type: string }) => n.type === 'post_mentioned',
+      );
+      expect(notice).toMatchObject({ entityType: 'post', entityPublicId: tagged });
+      await person.agent.get('/api/v1/posts/' + notice.entityPublicId).expect(200);
+      await person.agent.get('/api/v1/posts/' + tagged + '/comments').expect(200);
+      await person.agent
+        .post('/api/v1/posts/' + tagged + '/like')
+        .set('Origin', ORIGIN)
+        .expect(200);
+    }
+    expect(await feed(local)).not.toContain(tagged);
+    expect(await feed(remote)).toContain(tagged);
+    expect(
+      (await stranger.agent.get('/api/v1/notifications')).body.notifications,
+    ).not.toContainEqual(expect.objectContaining({ entityPublicId: tagged }));
+    await stranger.agent.get('/api/v1/posts/' + tagged).expect(404);
+    const city = await cityPost('City only', 'same_city');
+    expect(await feed(remote)).not.toContain(city);
+    await remote.agent.get('/api/v1/posts/' + city).expect(404);
+    await sql`insert into friendships(user_low_id,user_high_id) values (least(${owner.userId}::uuid,${local.userId}::uuid),greatest(${owner.userId}::uuid,${local.userId}::uuid))`;
+    expect(await feed(local)).toContain(city);
+    const friends = await cityPost('Friends only', 'friends');
+    expect(await feed(remote)).toContain(friends);
+    expect(await feed(stranger)).not.toContain(friends);
+    const path = '/api/v1/posts/' + friends;
+    await stranger.agent.get(path).expect(404);
+    await remote.agent
+      .post(path + '/open-to-members')
+      .set('Origin', ORIGIN)
+      .expect(404);
+    await owner.agent
+      .post(path + '/open-to-members')
+      .set('Origin', ORIGIN)
+      .expect(200);
+    expect((await stranger.agent.get(path).expect(200)).body.post.membersOnly).toBe(true);
+    await stranger.agent.get('/api/v1/public/posts/' + friends).expect(404);
+    expect(await feed(remote)).toContain(friends);
+    await sql`delete from friendships where user_low_id=least(${owner.userId}::uuid,${remote.userId}::uuid) and user_high_id=greatest(${owner.userId}::uuid,${remote.userId}::uuid)`;
+    await remote.agent.get('/api/v1/posts/' + tagged).expect(404);
+    expect(await feed(remote)).not.toContain(tagged);
+    await sql`insert into user_blocks(blocker_user_id,blocked_user_id) values (${owner.userId},${local.userId})`;
+    await local.agent.get(path).expect(404);
+    await local.agent.get('/api/v1/posts/' + tagged).expect(404);
+    expect(await feed(local)).not.toContain(friends);
+  });
+
+  it('reviews profile proposals in current regional scope without changing unrelated settings', async () => {
+    const member = await signedInAt(antalyaProvinceId, muratpasaDistrictId, 'Original', false);
+    const manager = await signedInAt(antalyaProvinceId, muratpasaDistrictId, 'Manager', false);
+    const outside = await signedInAt(antalyaProvinceId, kepezDistrictId, 'Other', false);
+    const admin = await signedInAt(izmirProvinceId, konakDistrictId, 'Super', false);
+    await grantAdminRole(manager.userId, 'district_admin', antalyaProvinceId, muratpasaDistrictId);
+    await grantAdminRole(outside.userId, 'district_admin', antalyaProvinceId, kepezDistrictId);
+    await grantAdminRole(admin.userId, 'super_admin');
+    const path = '/api/v1/admin/users/profile-changes/';
+    const me = '/api/v1/profile/me';
+    const username = unique().username;
+    const proposal = { firstName: 'New', lastName: 'Family', username };
+    const result = await member.agent
+      .patch(me)
+      .set('Origin', ORIGIN)
+      .send({ ...proposal, bio: 'immediate' })
+      .expect(200);
+    expect(result.body.user.pendingProfileChange).toMatchObject(proposal);
+    expect(result.body.user.profile).toMatchObject({ firstName: 'Original', bio: 'immediate' });
+    await member.agent.get(path + 'pending').expect(403);
+    const queue = async (user: SignedInUser) =>
+      (await user.agent.get(path + 'pending').expect(200)).body.requests as {
+        id: string;
+        proposed: { username: string };
+      }[];
+    const request = (await queue(manager)).find((row) => row.proposed.username === username)!;
+    expect(request.proposed).toMatchObject(proposal);
+    expect(await queue(outside)).not.toContainEqual(expect.objectContaining({ id: request.id }));
+    const decide = (user: SignedInUser, id: string, decision = 'approve') =>
+      user.agent
+        .post(path + id)
+        .set('Origin', ORIGIN)
+        .send({ decision });
+    await decide(outside, request.id).expect(404);
+    await decide(manager, request.id).expect(201);
+    await decide(admin, request.id).expect(404);
+    const refreshed = (await member.agent.get(me)).body.user;
+    expect(refreshed.profile).toMatchObject(proposal);
+    expect(refreshed.pendingProfileChange).toBeNull();
+    await member.agent.patch(me).set('Origin', ORIGIN).send({ firstName: 'Review' }).expect(200);
+    const [pending] = await created.db
+      .sql`select id from pending_profile_changes where user_id=${member.userId}`;
+    await decide(admin, pending!.id, 'reject').expect(201);
+    expect((await member.agent.get(me)).body.user.profile.firstName).toBe('New');
+    const [audit] = await created.db
+      .sql`select count(*)::int as n from admin_audit_events where target_public_id=${member.userId} and action in ('profile.change_approved','profile.change_rejected')`;
+    expect(audit!.n).toBe(2);
+    const province = await signedInAt(antalyaProvinceId, kepezDistrictId, 'Province', false);
+    await grantAdminRole(province.userId, 'province_admin', antalyaProvinceId);
+    const fresh = unique().username;
+    await member.agent.patch(me).set('Origin', ORIGIN).send({ username: fresh }).expect(200);
+    const oldId = (await queue(province)).find((row) => row.proposed.username === fresh)!.id;
+    await member.agent
+      .patch(me)
+      .set('Origin', ORIGIN)
+      .send({ username: fresh, firstName: 'Updated' })
+      .expect(200);
+    await decide(province, oldId).expect(404);
+    const replacement = (await queue(province)).find((row) => row.proposed.username === fresh)!.id;
+    await created.db
+      .sql`update user_profiles set username=${fresh}, normalized_username=${fresh.toLowerCase()} where user_id=${outside.userId}`;
+    await decide(province, replacement).expect(409);
+    expect((await member.agent.get(me)).body.user.profile).toMatchObject(proposal);
+    await decide(province, replacement, 'reject').expect(201);
+    expect((await member.agent.get(me)).body.user.pendingProfileChange).toBeNull();
+  });
+
   it('offers three daily interest posts, persists profile selection and enforces concurrent quota and audience', async () => {
     const user = await signedInAt(antalyaProvinceId, muratpasaDistrictId, 'FreePost', false);
     const suffix = unique().username.replaceAll('_', '-');

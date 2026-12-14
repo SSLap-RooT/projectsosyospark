@@ -7,6 +7,7 @@ import { AdminBadgesPage } from './admin-badges-page';
 import { AdminAuditPage } from './admin-audit-page';
 import { AdminWorkload } from './admin-workload';
 import { useIsSuperAdmin } from './admin-role';
+import { ProfileChangeQueue } from './profile-change-queue';
 import { ClosureQueuePanel } from './account-controls';
 import { AdminUserManagement } from './admin-user-management';
 import { AdminResourceManagement } from './admin-resource-management';
@@ -347,6 +348,13 @@ function UsersView({ locale }: { locale: Locale }) {
 
   return (
     <>
+      <ProfileChangeQueue
+        locale={locale}
+        onChanged={() => {
+          setSelectedUserId(null);
+          void load(appliedQuery, status);
+        }}
+      />
       {isSuper ? (
         <ClosureQueuePanel
           onChanged={() => {

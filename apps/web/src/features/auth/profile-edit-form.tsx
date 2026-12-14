@@ -21,6 +21,24 @@ export function ProfileEditForm({ locale, messages, user, cancelHref }: ProfileE
   const m = messages.profile;
   const a = messages.auth;
   const profile = user.profile;
+  const [pending, setPending] = useState(user.pendingProfileChange);
+  const [info, waiting, otherSaved] = {
+    tr: [
+      'Ad, soyad ve kullanıcı adı değişiklikleri yönetici onayından sonra uygulanır.',
+      'Yönetici onayı bekleniyor',
+      'Diğer profil ayarların kaydedildi.',
+    ],
+    en: [
+      'Name and username changes require admin approval.',
+      'Awaiting admin approval',
+      'Your other profile settings were saved.',
+    ],
+    de: [
+      'Änderungen am Namen oder Benutzernamen erfordern eine Freigabe.',
+      'Freigabe ausstehend',
+      'Die übrigen Profileinstellungen wurden gespeichert.',
+    ],
+  }[locale];
 
   const [firstName, setFirstName] = useState(profile.firstName);
   const [lastName, setLastName] = useState(profile.lastName ?? '');
@@ -51,15 +69,23 @@ export function ProfileEditForm({ locale, messages, user, cancelHref }: ProfileE
     }
 
     try {
-      await updateProfile({
-        firstName: firstName.trim(),
-        ...(lastName.trim() ? { lastName: lastName.trim() } : {}),
-        username: username.trim(),
+      const saved = await updateProfile({
+        ...(!pending && firstName.trim() !== profile.firstName
+          ? { firstName: firstName.trim() }
+          : {}),
+        ...(!pending && lastName.trim() && lastName.trim() !== profile.lastName
+          ? { lastName: lastName.trim() }
+          : {}),
+        ...(!pending && username.trim() !== profile.username ? { username: username.trim() } : {}),
         hideLastName,
         friendListVisibility,
         bio: bio.trim() === '' ? null : bio.trim(),
       });
-      setSuccess(m.saveSuccess);
+      setPending(saved.pendingProfileChange);
+      setFirstName(saved.profile.firstName);
+      setLastName(saved.profile.lastName ?? '');
+      setUsername(saved.profile.username);
+      setSuccess(saved.pendingProfileChange ? (otherSaved ?? null) : m.saveSuccess);
       router.refresh();
       setLoading(false);
     } catch (error) {
@@ -101,6 +127,18 @@ export function ProfileEditForm({ locale, messages, user, cancelHref }: ProfileE
         </p>
       ) : null}
 
+      {pending ? (
+        <div role="status">
+          <strong>{waiting}</strong>
+          <p>
+            {[pending.firstName, pending.lastName, pending.username ? '@' + pending.username : null]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        </div>
+      ) : (
+        <p>{info}</p>
+      )}
       <div className="auth-form__row auth-form__row--2">
         <Input
           name="firstName"
@@ -110,7 +148,7 @@ export function ProfileEditForm({ locale, messages, user, cancelHref }: ProfileE
           onChange={(event) => setFirstName(event.target.value)}
           error={fieldErrors.firstName}
           required
-          disabled={loading}
+          disabled={loading || !!pending}
         />
         <Input
           name="lastName"
@@ -120,7 +158,7 @@ export function ProfileEditForm({ locale, messages, user, cancelHref }: ProfileE
           onChange={(event) => setLastName(event.target.value)}
           error={fieldErrors.lastName}
           required
-          disabled={loading}
+          disabled={loading || !!pending}
         />
       </div>
 
@@ -133,7 +171,7 @@ export function ProfileEditForm({ locale, messages, user, cancelHref }: ProfileE
         error={fieldErrors.username}
         hint={a.usernameHint}
         required
-        disabled={loading}
+        disabled={loading || !!pending}
       />
 
       <Textarea

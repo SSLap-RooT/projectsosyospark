@@ -202,6 +202,10 @@ export class SessionService {
         status: users.status,
         emailVerifiedAt: users.emailVerifiedAt,
         accountKind: users.accountKind,
+        pendingProfileChange: sql<NonNullable<SessionUser['pendingProfileChange']> | null>`(
+          select json_build_object('firstName', pc.first_name, 'lastName', pc.last_name, 'username', pc.username)
+          from pending_profile_changes pc where pc.user_id=${users.id}
+        )`,
         username: userProfiles.username,
         firstName: userProfiles.firstName,
         lastName: userProfiles.lastName,
@@ -284,6 +288,7 @@ export class SessionService {
       emailVerified: row.emailVerifiedAt != null,
       hasLocation,
       location,
+      pendingProfileChange: row.pendingProfileChange,
       profile: toPrivateProfileDto(
         {
           userId: row.id,

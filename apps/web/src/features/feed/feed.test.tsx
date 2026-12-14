@@ -20,6 +20,7 @@ import {
   fetchStories,
   fetchUnreadCount,
   likePost,
+  openPostToMembers,
   unlikePost,
   updatePostComment,
 } from './feed-api';
@@ -38,6 +39,7 @@ vi.mock('./feed-api', () => ({
   fetchStories: vi.fn(),
   fetchUnreadCount: vi.fn(),
   likePost: vi.fn(),
+  openPostToMembers: vi.fn(),
   unlikePost: vi.fn(),
   updatePostComment: vi.fn(),
   uploadPostMedia: vi.fn(),
@@ -225,6 +227,24 @@ describe('FeedExperience interactions', () => {
     );
     view.rerender(frame(true));
     expect(view.container.querySelectorAll('.ad-slot-preview')).toHaveLength(0);
+  });
+
+  it('requires confirmation before opening a friends post to signed-in members', async () => {
+    const current = post({ visibility: 'friends', viewerCanDelete: true });
+    vi.mocked(fetchFeed).mockResolvedValue({ posts: [current], nextCursor: null });
+    vi.mocked(openPostToMembers).mockResolvedValue({
+      ...current,
+      visibility: 'public',
+      membersOnly: true,
+    });
+    render(<FeedExperience messages={messages} locale="en" user={user} />);
+    const card = await screen.findByRole('article');
+    await userEvent.click(within(card).getByRole('button', { name: messages.shell.more }));
+    await userEvent.click(await screen.findByText('Share with all members'));
+    expect(openPostToMembers).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole('button', { name: 'Share with all members' }));
+    expect(openPostToMembers).toHaveBeenCalledWith(current.publicId);
+    expect(await screen.findByText('All members')).toBeInTheDocument();
   });
 
   it('opens external sharing without creating a new post and inserts comment emoji', async () => {
@@ -434,9 +454,10 @@ describe('FeedExperience interactions', () => {
     await actor.clear(screen.getByRole('searchbox', { name: messages.feed.tagSearchPlaceholder }));
     await actor.type(
       screen.getByRole('searchbox', { name: messages.feed.tagSearchPlaceholder }),
-      'Lo',
+      'L',
     );
     await actor.click(await screen.findByRole('button', { name: /Local Coffee/ }));
+    expect(fetchBusinessTagOptions).toHaveBeenCalledWith('L');
     await actor.click(screen.getByRole('button', { name: messages.feed.submit }));
 
     await waitFor(() =>
