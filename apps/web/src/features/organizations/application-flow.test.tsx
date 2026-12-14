@@ -95,6 +95,7 @@ beforeEach(() => {
 
 async function identity(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText('Yasal ad'), 'Ada Kahve');
+  await user.type(screen.getByLabelText(/İşletme kullanıcı adı/), 'ada-kahve');
   await user.type(screen.getByLabelText('Görünen ad'), 'Ada Kahve');
   await user.click(screen.getByRole('button', { name: 'Devam' }));
   await screen.findByRole('heading', { name: 'Adres' });

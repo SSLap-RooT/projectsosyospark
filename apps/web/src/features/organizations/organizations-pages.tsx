@@ -1,5 +1,7 @@
 'use client';
 
+import { businessHandleIssue } from '@sosyospark/contracts';
+import { BusinessHandleField, businessHandleCopy } from '../operator/business-handle-field';
 import { BusinessReviewsPanel } from '../reviews/reviews-panel';
 import { reviewsCopy } from '../reviews/reviews-copy';
 
@@ -1423,6 +1425,11 @@ export function OrganizationDetailPage({ locale, slug }: { locale: Locale; slug:
             <div className="biz-header__identity">
               <div className="biz-header__title-row">
                 <h1 className="biz-header__title">{item.displayName}</h1>
+                {item.type === 'business' ? (
+                  <span className="ss-muted" style={{ overflowWrap: 'anywhere' }}>
+                    @{item.slug}
+                  </span>
+                ) : null}
                 {item.verified ? (
                   <StatusTag tone="brand" plain>
                     <IconBuilding size={14} />
@@ -1786,6 +1793,7 @@ export function OrganizationApplyPage({ locale }: { locale: Locale }) {
   const [existing, setExisting] = useState<OrganizationManage[]>([]);
   const [documentSaved, setDocumentSaved] = useState(false);
   const [step, setStep] = useState(0);
+  const [handle, setHandle] = useState('');
   const [orgType, setOrgType] = useState<OrganizationType>(
     preset === 'business' ||
       preset === 'municipality' ||
@@ -1824,10 +1832,17 @@ export function OrganizationApplyPage({ locale }: { locale: Locale }) {
         setError(t.error);
         return;
       }
+      const issue =
+        orgType === 'business' && !draftRef.current ? businessHandleIssue(handle) : null;
+      if (issue) {
+        setError(businessHandleCopy[locale][issue]);
+        return;
+      }
       let organization = draftRef.current;
       if (!organization)
         organization = await createOrganization({
           type: orgType,
+          ...(orgType === 'business' ? { businessHandle: handle } : {}),
           legalName: String(form.get('legalName') ?? ''),
           registrationNumber: String(form.get('registrationNumber') ?? '') || undefined,
           taxNumber: String(form.get('taxNumber') ?? '') || undefined,
@@ -1894,12 +1909,14 @@ export function OrganizationApplyPage({ locale }: { locale: Locale }) {
       setCreated(submitted);
     } catch (cause) {
       setError(
-        cause instanceof OrganizationsApiError &&
-          cause.code === 'ORGANIZATION_REQUIRED_DOCUMENT_MISSING'
-          ? t.documentRequired
-          : cause instanceof OrganizationsApiError && cause.code === 'ORGANIZATION_LOGO_REQUIRED'
-            ? t.logoRequired
-            : t.error,
+        cause instanceof OrganizationsApiError && cause.code === 'USERNAME_TAKEN'
+          ? businessHandleCopy[locale].unavailable
+          : cause instanceof OrganizationsApiError &&
+              cause.code === 'ORGANIZATION_REQUIRED_DOCUMENT_MISSING'
+            ? t.documentRequired
+            : cause instanceof OrganizationsApiError && cause.code === 'ORGANIZATION_LOGO_REQUIRED'
+              ? t.logoRequired
+              : t.error,
       );
     } finally {
       setBusy(false);
@@ -2030,6 +2047,18 @@ export function OrganizationApplyPage({ locale }: { locale: Locale }) {
                         suppressHydrationWarning
                       />
                     </label>
+                    {orgType === 'business' ? (
+                      <BusinessHandleField
+                        locale={locale}
+                        value={handle}
+                        application
+                        disabled={busy || Boolean(draft)}
+                        onChange={(value) => {
+                          setHandle(value);
+                          setError(null);
+                        }}
+                      />
+                    ) : null}
                     <label className="ss-label">
                       {t.displayName}
                       <input

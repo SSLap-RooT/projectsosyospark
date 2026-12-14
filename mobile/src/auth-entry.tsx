@@ -17,6 +17,7 @@ import {
   loginRequestSchema,
   registerRequestSchema,
   registerBusinessRequestSchema,
+  businessHandleIssue,
   registerInstitutionRequestSchema,
   registrationPendingResponseSchema,
   sessionUserSchema,
@@ -46,13 +47,15 @@ import {
 } from './icons';
 import { useTheme, useThemeControl } from './ui';
 import { webCopy } from './web-copy';
-import { useLocale } from './locale';
+import { useFeatureCopy, useLocale } from './locale';
+import { BusinessHandleField } from './business-handle';
 
 type Mode = 'login' | 'register' | 'accountType' | 'forgot' | 'verify' | 'reset';
 type Kind = 'member' | 'business' | 'institution';
 
 export function AuthEntry({ onLogin }: { onLogin: (user: SessionUser) => void }) {
   const { locale } = useLocale();
+  const handleCopy = useFeatureCopy('businessHandle');
   const t = webCopy[locale].entry,
     m = webCopy[locale].auth;
   const mappedErrors: Record<string, string> = {
@@ -115,6 +118,7 @@ export function AuthEntry({ onLogin }: { onLogin: (user: SessionUser) => void })
     lastName: '',
     birthDate: '',
     legalName: '',
+    businessHandle: '',
     addressText: '',
     token: '',
   });
@@ -308,6 +312,11 @@ export function AuthEntry({ onLogin }: { onLogin: (user: SessionUser) => void })
         setValues((v) => ({ ...v, password: '' }));
         onLogin(user);
       } else if (mode === 'register') {
+        const issue = kind === 'business' ? businessHandleIssue(values.businessHandle) : null;
+        if (issue) {
+          setFields({ businessHandle: handleCopy[issue] });
+          return;
+        }
         const common = {
           email: values.email.trim(),
           phone: values.phone,
@@ -335,6 +344,7 @@ export function AuthEntry({ onLogin }: { onLogin: (user: SessionUser) => void })
             : {
                 ...common,
                 legalName: values.legalName,
+                ...(kind === 'business' ? { businessHandle: values.businessHandle } : {}),
                 addressText: values.addressText,
                 provinceId,
                 districtId,
@@ -376,6 +386,10 @@ export function AuthEntry({ onLogin }: { onLogin: (user: SessionUser) => void })
       }
     } catch (e) {
       if (e instanceof ApiError) {
+        if (kind === 'business' && mode === 'register' && e.code === 'USERNAME_TAKEN') {
+          setFields({ businessHandle: handleCopy.unavailable });
+          return;
+        }
         setUnverified(e.code === 'EMAIL_NOT_VERIFIED');
         setError(mappedErrors[e.code] ?? errorMessage(e));
       } else setError(m.errorGeneric);
@@ -626,6 +640,17 @@ export function AuthEntry({ onLogin }: { onLogin: (user: SessionUser) => void })
                   {input('legalName', kind === 'business' ? 'İşletme adı' : 'Kurum adı', {
                     autoCapitalize: 'words',
                   })}
+                  {kind === 'business' ? (
+                    <BusinessHandleField
+                      value={values.businessHandle}
+                      disabled={busy}
+                      error={fields.businessHandle}
+                      onChange={(value) => {
+                        setValue('businessHandle', value);
+                        setFields((prev) => ({ ...prev, businessHandle: '' }));
+                      }}
+                    />
+                  ) : null}
                   {input('addressText', 'Adres', { autoCapitalize: 'sentences' })}
                   <SelectField
                     label="İl"

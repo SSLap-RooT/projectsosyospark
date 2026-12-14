@@ -13,6 +13,8 @@ import {
   themePreferenceSchema,
   updateProfileRequestSchema,
   usernameSchema,
+  businessHandleSchema,
+  businessHandleIssue,
 } from './auth.js';
 
 describe('auth contracts', () => {
@@ -194,4 +196,30 @@ describe('registration phone numbers', () => {
   );
   it('accepts international phone numbers', () =>
     expect(phoneNumberSchema.parse('+49 151 23456789')).toBe('+4915123456789'));
+});
+
+describe('business handles', () => {
+  it('uses one canonical address and refuses reserved routes and ambiguous paths', () => {
+    expect(businessHandleSchema.parse(' @Ada-Kahve2 ')).toBe('ada-kahve2');
+    for (const name of [
+      'ab',
+      '@',
+      '@@ada',
+      'a'.repeat(33),
+      'ada_kafe',
+      'a--b',
+      '-ada',
+      'ada-',
+      'admin',
+      'mine',
+      'Following',
+      'a.b',
+      'a/b',
+      'a b',
+    ]) {
+      expect(businessHandleSchema.safeParse(name).success).toBe(false);
+    }
+    for (const ch of 'çÇğĞıİöÖşŞüÜ') expect(businessHandleIssue('ada' + ch)).toBe('turkish');
+    expect(businessHandleIssue('aI\u0307b')).toBe('turkish');
+  });
 });

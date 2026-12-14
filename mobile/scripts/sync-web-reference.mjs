@@ -83,6 +83,7 @@ const surfaceCopies = {
   eventForm: ['events/event-form-fields.tsx', 'memberEventCopy'],
   facilities: ['organizations/business-facilities.ts', 'businessFacilitiesCopy'],
   settings: ['settings/settings-pages.tsx', 'copy'],
+  businessHandle: ['operator/business-handle-field.tsx', 'businessHandleCopy'],
   operator: ['operator/operator-frame.tsx', 'operatorSectionLabels'],
   operatorHome: ['operator/operator-home.tsx', 'copy'],
   boost: ['operator/boost-post-dialog.tsx', 'copy'],

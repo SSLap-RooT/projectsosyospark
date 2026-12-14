@@ -743,6 +743,13 @@
       "when": 1797206402000,
       "tag": "0106_premium_benefits",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1797246900000,
+      "tag": "0107_business_handles",
+      "breakpoints": true
     }
   ]
 }

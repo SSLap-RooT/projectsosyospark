@@ -3,6 +3,7 @@ import { Alert, Linking, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import {
   createOrganizationRequestSchema,
+  businessHandleIssue,
   createOrganizationProfileRequestSchema,
   updateOrganizationProfileRequestSchema,
   updateOrganizationRequestSchema,
@@ -18,6 +19,7 @@ import * as orgs from './reference-api/organizations';
 import { api } from './runtime';
 import { useApp } from './app-context';
 import { Query, Pages, Tabs } from './screen-kit';
+import { BusinessHandleField } from './business-handle';
 import { GeoForm } from './geo-form';
 import {
   NativeForm,
@@ -55,6 +57,7 @@ export function NativeOrganizationPage({
         <>
           <NativeBusinessCard organization={organization} navigate={navigate} />
           <Card>
+            {organization.type === 'business' ? <Txt muted>@{organization.slug}</Txt> : null}
             <Txt>{organization.description}</Txt>
             <Txt muted>{organization.followerCount} takipçi</Txt>
             <Button
@@ -267,6 +270,8 @@ function profileInput(values: FormValues, nullable = false) {
   };
 }
 export function OrganizationApplyPage() {
+  const t = useFeatureCopy('businessHandle');
+  const [handleError, setHandleError] = useState('');
   const { user, navigate } = useApp();
   return (
     <GeoForm
@@ -284,6 +289,23 @@ export function OrganizationApplyPage() {
           ],
         },
         { name: 'legalName', label: 'Resmî unvan', maxLength: 160 },
+        {
+          name: 'businessHandle',
+          label: t.label,
+          visible: (v) => v.type === 'business',
+          render: ({ value, onChange, disabled }) => (
+            <BusinessHandleField
+              value={String(value ?? '')}
+              onChange={(v) => {
+                onChange(v);
+                setHandleError('');
+              }}
+              error={handleError}
+              disabled={disabled}
+              application
+            />
+          ),
+        },
         { name: 'taxNumber', label: 'Vergi numarası' },
         { name: 'registrationNumber', label: 'Sicil numarası' },
         ...profileFields,
@@ -294,18 +316,34 @@ export function OrganizationApplyPage() {
         districtId: user.location?.districtId ?? '',
       }}
       onSubmit={async (values) => {
-        const result = await orgs.createOrganization(
-          createOrganizationRequestSchema.parse({
-            ...profileInput(values),
-            type: text(values, 'type'),
-            legalName: text(values, 'legalName'),
-            ...(text(values, 'taxNumber') ? { taxNumber: text(values, 'taxNumber') } : {}),
-            ...(text(values, 'registrationNumber')
-              ? { registrationNumber: text(values, 'registrationNumber') }
-              : {}),
-          }),
-        );
-        navigate({ name: 'organizationManage', id: result.publicId });
+        const business = text(values, 'type') === 'business';
+        const handle = text(values, 'businessHandle');
+        const issue = business ? businessHandleIssue(handle) : null;
+        if (issue) {
+          setHandleError(t[issue]);
+          return;
+        }
+        try {
+          const result = await orgs.createOrganization(
+            createOrganizationRequestSchema.parse({
+              ...profileInput(values),
+              type: text(values, 'type'),
+              ...(business ? { businessHandle: handle } : {}),
+              legalName: text(values, 'legalName'),
+              ...(text(values, 'taxNumber') ? { taxNumber: text(values, 'taxNumber') } : {}),
+              ...(text(values, 'registrationNumber')
+                ? { registrationNumber: text(values, 'registrationNumber') }
+                : {}),
+            }),
+          );
+          navigate({ name: 'organizationManage', id: result.publicId });
+        } catch (cause) {
+          if (cause instanceof orgs.OrganizationsApiError && cause.code === 'USERNAME_TAKEN') {
+            setHandleError(t.unavailable);
+            return;
+          }
+          throw cause;
+        }
       }}
     />
   );
