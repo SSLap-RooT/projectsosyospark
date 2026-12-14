@@ -102,7 +102,7 @@ export interface PostRow {
   provinceSlug: string;
   districtSlug: string | null;
   scope: 'province' | 'district';
-  visibility: 'public' | 'same_city' | 'friends';
+  visibility: 'public' | 'same_city' | 'friends' | 'members';
   kind: 'standard' | 'repost' | 'poll';
   originalPostId: string | null;
   status: 'published' | 'deleted' | 'hidden';
@@ -494,7 +494,6 @@ export class PostsRepository {
           inArray(organizationProfiles.publicId, publicIds),
           eq(organizationProfiles.provinceId, provinceId),
           eq(organizationProfiles.status, 'active'),
-          eq(organizationProfiles.verified, true),
           eq(organizations.status, 'active'),
           eq(organizations.type, 'business'),
         ),
@@ -585,7 +584,11 @@ export class PostsRepository {
     q: string;
     limit: number;
   }): Promise<Omit<BusinessTagRow, 'postId'>[]> {
-    const pattern = `%${params.q.toLocaleLowerCase('tr')}%`;
+    // Fold Turkish I variants consistently even on servers with a non-Turkish collation.
+    const query = params.q.trim().replace(/^@/, '').normalize('NFC');
+    const folded = sql`lower(translate(${query}::text,'İIıŞĞÜÖÇ','iiişğüöç'))`;
+    const display = sql`lower(translate(${organizationProfiles.displayName},'İIıŞĞÜÖÇ','iiişğüöç'))`;
+    const slug = sql`lower(${organizationProfiles.slug})`;
     const rows = await this.database.db
       .select({
         profileId: organizationProfiles.id,
@@ -601,13 +604,17 @@ export class PostsRepository {
         and(
           eq(organizationProfiles.provinceId, params.provinceId),
           eq(organizationProfiles.status, 'active'),
-          eq(organizationProfiles.verified, true),
           eq(organizations.status, 'active'),
           eq(organizations.type, 'business'),
-          sql`lower(${organizationProfiles.displayName}) LIKE ${pattern}`,
+          or(sql`strpos(${display},${folded}) > 0`, sql`strpos(${slug},${folded}) > 0`),
         ),
       )
-      .orderBy(organizationProfiles.displayName)
+      .orderBy(
+        sql`case when ${slug}=${folded} or ${display}=${folded} then 0
+        when starts_with(${display},${folded}) or starts_with(${slug},${folded}) then 1 else 2 end`,
+        organizationProfiles.displayName,
+        organizationProfiles.id,
+      )
       .limit(params.limit);
     return rows as Omit<BusinessTagRow, 'postId'>[];
   }
@@ -853,7 +860,7 @@ export class PostsRepository {
 
   async findVisiblePostByPublicId(scope: ViewerScope, publicId: string): Promise<PostRow | null> {
     const rows = await this.baseVisibleQuery(scope.userId)
-      .where(and(eq(posts.publicId, publicId), this.visibleWhere(scope, 'read')))
+      .where(and(eq(posts.publicId, publicId), this.visibleWhere(scope, 'direct')))
       .limit(1);
     return (rows[0] as PostRow | undefined) ?? null;
   }
@@ -1070,7 +1077,7 @@ export class PostsRepository {
       .where(
         and(
           eq(posts.publicId, publicId),
-          this.visibleWhere(scope, 'read'),
+          this.visibleWhere(scope, 'direct'),
           eq(users.status, 'active'),
           cursor ? gt(userProfiles.normalizedUsername, cursor) : undefined,
           sql`NOT EXISTS (SELECT 1 FROM ${userBlocks}
@@ -1891,8 +1898,46 @@ export class PostsRepository {
     );
   }
 
-  private visibleWhere(scope: ViewerScope, mode: 'feed' | 'read' | 'group_read' | 'interact') {
+  async eligiblePostRecipients(
+    scope: ViewerScope,
+    visibility: 'same_city' | 'friends',
+    ids: readonly string[],
+  ) {
+    if (!ids.length) return new Set<string>();
+    const rows = await this.database.sql<{ user_id: string }[]>`
+      select l.user_id from user_locations l join users u on u.id=l.user_id and u.status='active'
+      where l.is_active and l.user_id=any(${ids}::uuid[])
+      and ((${visibility}::text='same_city' and l.province_id=${scope.provinceId})
+        or exists(select 1 from friendships f where f.user_low_id=least(l.user_id,${scope.userId}::uuid)
+          and f.user_high_id=greatest(l.user_id,${scope.userId}::uuid)))`;
+    return new Set(rows.map((row) => row.user_id));
+  }
+
+  async openToMembers(scope: ViewerScope, publicId: string): Promise<boolean> {
+    const changed = await this.database.db
+      .update(posts)
+      .set({ visibility: 'members', updatedAt: new Date() })
+      .where(
+        and(
+          eq(posts.publicId, publicId),
+          eq(posts.authorUserId, scope.userId),
+          eq(posts.visibility, 'friends'),
+          eq(posts.status, 'published'),
+          lte(posts.publishedAt, new Date()),
+          isNull(posts.groupId),
+          isNull(posts.organizationId),
+        ),
+      )
+      .returning({ id: posts.id });
+    return changed.length === 1;
+  }
+
+  private visibleWhere(
+    scope: ViewerScope,
+    mode: 'feed' | 'read' | 'group_read' | 'interact' | 'direct',
+  ) {
     const interestAudience = or(
+      eq(posts.visibility, 'members'),
       isNull(posts.interestId),
       eq(posts.authorUserId, scope.userId),
       sql`EXISTS (
@@ -1909,30 +1954,67 @@ export class PostsRepository {
          OR (ub.blocker_user_id = posts.author_user_id AND ub.blocked_user_id = ${scope.userId}::uuid)
     )`;
 
+    const friend = sql`EXISTS (
+      SELECT 1 FROM ${friendships}
+      WHERE ${friendships.userLowId} = least(${scope.userId}::uuid, ${posts.authorUserId})
+        AND ${friendships.userHighId} = greatest(${scope.userId}::uuid, ${posts.authorUserId})
+    )`;
+    // Only the original author's explicit post tags count, never comment mentions,
+    // notification metadata, or an identifier supplied by a client.
+    const explicitTag = or(
+      sql`EXISTS (SELECT 1 FROM ${contentMentions}
+          WHERE ${contentMentions.entityType}='post' AND ${contentMentions.entityId}=${posts.id}
+            AND ${contentMentions.createdByUserId}=${posts.authorUserId}
+            AND ${contentMentions.mentionedUserId}=${scope.userId}::uuid)`,
+      sql`EXISTS (SELECT 1 FROM ${postFriendTags}
+          WHERE ${postFriendTags.postId}=${posts.id} AND ${postFriendTags.taggedUserId}=${scope.userId}::uuid)`,
+    );
+    const personal = and(
+      isNull(posts.groupId),
+      isNull(posts.organizationId),
+      lte(posts.publishedAt, new Date()),
+    );
+    const sameCity = eq(posts.provinceId, scope.provinceId);
+    const friendAudience = and(
+      personal,
+      friend,
+      or(
+        inArray(posts.visibility, ['friends', 'members']),
+        and(eq(posts.visibility, 'same_city'), or(sameCity, explicitTag)),
+      ),
+    );
+    const tagged =
+      mode === 'direct' || mode === 'interact'
+        ? and(personal, eq(posts.visibility, 'same_city'), sameCity, explicitTag)
+        : undefined;
+
     if (mode === 'feed') {
       return and(
         eq(posts.status, 'published'),
         lte(posts.publishedAt, new Date()),
         notBlocked,
-        interestAudience,
         or(
-          // 1. Eligible Member posts in the viewer's province (all districts)
+          and(eq(posts.showInFeed, true), friendAudience),
           and(
-            isNull(posts.groupId),
-            isNull(posts.organizationId),
-            eq(posts.showInFeed, true),
-            eq(posts.provinceId, scope.provinceId),
+            interestAudience,
             or(
-              inArray(posts.visibility, ['public', 'same_city']),
-              eq(posts.authorUserId, scope.userId),
-            ),
-          ),
-          // 2. Eligible posts from followed active businesses
-          and(
-            isNull(posts.groupId),
-            sql`${posts.organizationId} IS NOT NULL`,
-            inArray(posts.visibility, ['public', 'same_city']),
-            sql`EXISTS (
+              // 1. Eligible Member posts in the viewer's province (all districts)
+              and(
+                isNull(posts.groupId),
+                isNull(posts.organizationId),
+                eq(posts.showInFeed, true),
+                eq(posts.provinceId, scope.provinceId),
+                or(
+                  inArray(posts.visibility, ['public', 'same_city', 'members']),
+                  eq(posts.authorUserId, scope.userId),
+                ),
+              ),
+              // 2. Eligible posts from followed active businesses
+              and(
+                isNull(posts.groupId),
+                sql`${posts.organizationId} IS NOT NULL`,
+                inArray(posts.visibility, ['public', 'same_city']),
+                sql`EXISTS (
               SELECT 1 FROM organization_follows ofl
               INNER JOIN organization_profiles op ON op.id = ofl.organization_profile_id
               INNER JOIN organizations org ON org.id = op.organization_id
@@ -1941,12 +2023,12 @@ export class PostsRepository {
                 AND org.status = 'active'
                 AND op.status = 'active'
             )`,
-          ),
-          // Group managers also see their own published group posts in their feed.
-          and(
-            eq(posts.authorUserId, scope.userId),
-            eq(posts.provinceId, scope.provinceId),
-            sql`EXISTS (
+              ),
+              // Group managers also see their own published group posts in their feed.
+              and(
+                eq(posts.authorUserId, scope.userId),
+                eq(posts.provinceId, scope.provinceId),
+                sql`EXISTS (
               SELECT 1 FROM ${groupMemberships}
               INNER JOIN ${groups} ON ${groups.id} = ${groupMemberships.groupId}
               WHERE ${groupMemberships.groupId} = ${posts.groupId}
@@ -1955,6 +2037,8 @@ export class PostsRepository {
                 AND ${groupMemberships.role} IN ('owner', 'admin')
                 AND ${groups.status} = 'active'
             )`,
+              ),
+            ),
           ),
         ),
       );
@@ -1972,7 +2056,6 @@ export class PostsRepository {
     return and(
       eq(posts.status, 'published'),
       notBlocked,
-      interestAudience,
       or(
         isNull(posts.groupId),
         mode === 'interact'
@@ -1999,16 +2082,16 @@ export class PostsRepository {
         )`,
       ),
       or(
-        eq(posts.authorUserId, scope.userId),
-        eq(posts.visibility, 'public'),
-        and(eq(posts.visibility, 'same_city'), eq(posts.provinceId, scope.provinceId)),
+        tagged,
+        friendAudience,
         and(
-          eq(posts.visibility, 'friends'),
-          sql`EXISTS (
-            SELECT 1 FROM ${friendships}
-            WHERE ${friendships.userLowId} = least(${scope.userId}::uuid, ${posts.authorUserId})
-              AND ${friendships.userHighId} = greatest(${scope.userId}::uuid, ${posts.authorUserId})
-          )`,
+          interestAudience,
+          or(
+            eq(posts.authorUserId, scope.userId),
+            inArray(posts.visibility, ['public', 'members']),
+            and(eq(posts.visibility, 'same_city'), eq(posts.provinceId, scope.provinceId)),
+            and(eq(posts.visibility, 'friends'), friend),
+          ),
         ),
       ),
     );

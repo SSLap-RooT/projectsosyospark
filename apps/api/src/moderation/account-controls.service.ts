@@ -127,6 +127,7 @@ export class AccountControlsService {
       if (approve) {
         await sql`update users set status='disabled',updated_at=now() where id=${user}`;
         await sql`update sessions set revoked_at=now(),revoke_reason='account_closed' where user_id=${user} and revoked_at is null`;
+        await sql`delete from pending_profile_changes where user_id=${user}`;
         await sql`delete from mobile_push_devices where user_id=${user}`;
         await sql`update user_profiles set passport_share_enabled=false,passport_share_id=null,passport_share_created_at=null,
           friend_list_visibility='private',passport_visibility='private',updated_at=now() where user_id=${user}`;

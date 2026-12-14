@@ -244,6 +244,7 @@ export interface Post {
   organization: z.infer<typeof postOrganizationSchema> | null;
   scope: z.infer<typeof postScopeSchema>;
   visibility: z.infer<typeof postVisibilitySchema>;
+  membersOnly?: boolean | undefined;
   status: z.infer<typeof postStatusSchema>;
   kind: z.infer<typeof postKindSchema>;
   provinceId: string;
@@ -278,6 +279,7 @@ export const postSchema: z.ZodType<Post> = z.lazy(() =>
     organization: postOrganizationSchema.nullable(),
     scope: postScopeSchema,
     visibility: postVisibilitySchema,
+    membersOnly: z.boolean().optional(),
     status: postStatusSchema,
     kind: postKindSchema,
     provinceId: z.string().uuid(),

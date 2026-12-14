@@ -430,6 +430,18 @@ export async function deletePost(publicId: string): Promise<void> {
   invalidateRequestCache('feed:first:');
 }
 
+export async function openPostToMembers(publicId: string): Promise<Post> {
+  const response = await fetch(`/api/v1/posts/${publicId}/open-to-members`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) throw await parseError(response);
+  const result = getPostResponseSchema.parse(await response.json());
+  invalidateRequestCache('feed:first:');
+  return result.post;
+}
+
 export async function likePost(publicId: string): Promise<Post> {
   const response = await fetch(`/api/v1/posts/${publicId}/like`, {
     method: 'POST',

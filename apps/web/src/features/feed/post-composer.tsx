@@ -136,6 +136,7 @@ export function PostComposer({
   const [error, setError] = useState<string | null>(null);
   const [tagPanel, setTagPanel] = useState<'friends' | 'businesses' | null>(null);
   const [tagQuery, setTagQuery] = useState('');
+  const tagMinimum = tagPanel === 'businesses' ? 1 : 2;
   const [tagLoading, setTagLoading] = useState(false);
   const [friendOptions, setFriendOptions] = useState<PostFriendTag[]>([]);
   const [businessOptions, setBusinessOptions] = useState<PostBusinessTag[]>([]);
@@ -153,8 +154,8 @@ export function PostComposer({
   useEffect(() => {
     setFriendOptions([]);
     setBusinessOptions([]);
-    setTagLoading(false);
-    if (!tagPanel || tagQuery.trim().length < 2) return undefined;
+    setTagLoading(Boolean(tagPanel && tagQuery.trim().length >= tagMinimum));
+    if (!tagPanel || tagQuery.trim().length < tagMinimum) return undefined;
     let active = true;
     const timeout = window.setTimeout(() => {
       setTagLoading(true);
@@ -181,7 +182,7 @@ export function PostComposer({
       active = false;
       window.clearTimeout(timeout);
     };
-  }, [tagPanel, tagQuery]);
+  }, [tagPanel, tagQuery, tagMinimum]);
 
   const uploading = media.some((item) => item.uploading);
   const tokens = media
@@ -487,7 +488,7 @@ export function PostComposer({
             onChange={(event) => setTagQuery(event.target.value)}
           />
           {tagLoading ? <p>{messages.feed.tagOptionsLoading}</p> : null}
-          {tagQuery.trim().length < 2 ? (
+          {tagPanel === 'friends' && tagQuery.trim().length < tagMinimum ? (
             <p>
               {locale === 'tr'
                 ? 'Aramak için en az 2 karakter yaz.'
@@ -496,7 +497,7 @@ export function PostComposer({
                   : 'Type at least 2 characters to search.'}
             </p>
           ) : null}
-          {!tagLoading && tagQuery.trim().length >= 2 ? (
+          {!tagLoading && tagQuery.trim().length >= tagMinimum ? (
             <ul>
               {tagPanel === 'friends'
                 ? friendOptions.map((friend) => {
@@ -533,7 +534,10 @@ export function PostComposer({
                           <UserAvatar name={business.name} src={business.logoUrl} size="xs" />
                           <span>
                             <strong>{business.name}</strong>
-                            <small>{business.verified ? messages.feed.businessBadge : ''}</small>
+                            <small>
+                              @{business.slug}
+                              {business.verified ? ' · ' + messages.feed.businessBadge : ''}
+                            </small>
                           </span>
                         </button>
                       </li>
@@ -542,7 +546,7 @@ export function PostComposer({
             </ul>
           ) : null}
           {!tagLoading &&
-          tagQuery.trim().length >= 2 &&
+          tagQuery.trim().length >= tagMinimum &&
           (tagPanel === 'friends' ? friendOptions.length === 0 : businessOptions.length === 0) ? (
             <p>{messages.feed.tagOptionsEmpty}</p>
           ) : null}

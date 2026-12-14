@@ -13,6 +13,8 @@ import {
 } from '@nestjs/common';
 import {
   adminActionOkResponseSchema,
+  profileChangeQueueSchema,
+  profileChangeDecisionSchema,
   adminUserBadgesResponseSchema,
   adminUserManagementResponseSchema,
   adminUserPostsQuerySchema,
@@ -37,6 +39,34 @@ export class AdminUsersController {
     @Inject(AdminUsersService) private readonly users: AdminUsersService,
     @Inject(LocationsService) private readonly locations: LocationsService,
   ) {}
+
+  @Get('profile-changes/pending')
+  async changes(
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    noStore(res);
+    return profileChangeQueueSchema.parse(
+      await this.users.profileChanges(await this.locations.buildViewerScope(auth.user.id)),
+    );
+  }
+
+  @Post('profile-changes/:id')
+  @UseGuards(OriginGuard)
+  async reviewChange(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodValidationPipe(profileChangeDecisionSchema)) body: unknown,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    noStore(res);
+    const { decision } = profileChangeDecisionSchema.parse(body);
+    return this.users.reviewProfileChange(
+      await this.locations.buildViewerScope(auth.user.id),
+      id,
+      decision,
+    );
+  }
 
   @Get(':userId/management')
   async detail(

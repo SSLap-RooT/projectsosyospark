@@ -37,7 +37,7 @@ import {
 import { api, API_ORIGIN } from './runtime';
 import { useApp } from './app-context';
 import { Query, Pages, Tabs } from './screen-kit';
-import { useMessages } from './locale';
+import { useMessages, useLocale } from './locale';
 import { dateTime } from './format';
 import { Button, Card, Field, Txt, styles, useAction, useTheme } from './ui';
 import { Avatar, RemoteImage } from './remote-media';
@@ -71,6 +71,29 @@ export function NativePostCard({
     c = useTheme(),
     m = useMessages(),
     { busy, run } = useAction();
+  const audience = {
+    tr: {
+      label: 'Herkese açık yap',
+      title: 'Gönderi tüm üyelere açılsın mı?',
+      detail:
+        'Tüm şehirlerdeki oturum açmış kullanıcılar bu gönderiyi görebilecek. İlgi alanı şartı aranmayacak. Bu işlem geri alınamaz.',
+      badge: 'Tüm üyeler',
+    },
+    en: {
+      label: 'Share with all members',
+      title: 'Make this post visible to all members?',
+      detail:
+        'Signed-in users in all cities can see this post regardless of interests. This cannot be undone.',
+      badge: 'All members',
+    },
+    de: {
+      label: 'Für alle Mitglieder freigeben',
+      title: 'Diesen Beitrag für alle Mitglieder freigeben?',
+      detail:
+        'Angemeldete Nutzer aller Städte können diesen Beitrag unabhängig von Interessen sehen. Das lässt sich nicht rückgängig machen.',
+      badge: 'Alle Mitglieder',
+    },
+  }[useLocale().locale];
   const [post, setPost] = useState(incomingPost),
     [unavailable, setUnavailable] = useState(false);
   const postVersion = useRef(0);
@@ -158,6 +181,11 @@ export function NativePostCard({
             <Txt>{post.organization?.name ?? post.author.displayName}</Txt>
             <Txt muted>
               {dateTime(post.publishedAt)}
+              {post.membersOnly
+                ? ' · ' + audience.badge
+                : post.visibility === 'friends'
+                  ? ' · ' + m.feed.friendsBadge
+                  : ''}
               {post.editedAt ? ' · Düzenlendi' : ''}
             </Txt>
           </View>
@@ -339,6 +367,34 @@ export function NativePostCard({
             />
             {member && !post.viewerCanDelete ? (
               <Button secondary title={m.feed.report} onPress={() => setMore('report')} />
+            ) : null}
+            {post.viewerCanDelete &&
+            post.visibility === 'friends' &&
+            !post.organization &&
+            !post.news ? (
+              <Button
+                secondary
+                title={audience.label}
+                disabled={busy}
+                onPress={() =>
+                  Alert.alert(audience.title, audience.detail, [
+                    { text: m.shell.cancel, style: 'cancel' },
+                    {
+                      text: audience.label,
+                      onPress: () =>
+                        void run(async () => {
+                          const result = await api(
+                            `/api/v1/posts/${post.publicId}/open-to-members`,
+                            { method: 'POST' },
+                            getPostResponseSchema.parse,
+                          );
+                          acceptPost(result.post);
+                          setMore(null);
+                        }),
+                    },
+                  ])
+                }
+              />
             ) : null}
             {post.viewerCanDelete && !post.news ? (
               <Button
@@ -777,7 +833,16 @@ export function SelectedPostComposer({
   const [friendTags, setFriends] = useState<string[]>([]),
     [businessTags, setBusinesses] = useState<string[]>([]),
     [tags, setTags] = useState(false),
-    [tagQuery, setTagQuery] = useState('');
+    [tagQuery, setTagQuery] = useState(''),
+    [tagSearch, setTagSearch] = useState('');
+  useEffect(() => {
+    if (!tags || !tagQuery.trim()) {
+      setTagSearch('');
+      return;
+    }
+    const timer = setTimeout(() => setTagSearch(tagQuery.trim()), 180);
+    return () => clearTimeout(timer);
+  }, [tags, tagQuery]);
   const scoped = !!groupSlug || !!organizationId,
     selectedEvent = eligibility?.events.find((event) => `event:${event.publicId}` === target);
   const selectedInterest = eligibility?.interests.find(
@@ -932,70 +997,76 @@ export function SelectedPostComposer({
                 onChangeText={setTagQuery}
                 maxLength={80}
               />
-              <Query
-                embedded
-                identity={`tag-options/${tagQuery}`}
-                load={async () =>
-                  tagQuery.trim().length < 2
-                    ? { friends: [], businesses: [] }
-                    : {
-                        friends: (
-                          await api(
-                            `/api/v1/posts/tag-options/friends?q=${encodeURIComponent(tagQuery)}`,
+              {tagSearch && tagSearch === tagQuery.trim() ? (
+                <Query
+                  key={tagSearch}
+                  embedded
+                  identity={`tag-options/${tagSearch}`}
+                  load={async () => {
+                    const q = encodeURIComponent(tagSearch);
+                    const [businesses, friends] = await Promise.all([
+                      api(
+                        `/api/v1/posts/tag-options/businesses?q=${q}`,
+                        {},
+                        postBusinessTagOptionsResponseSchema.parse,
+                      ),
+                      tagSearch.length < 2
+                        ? { friends: [] }
+                        : api(
+                            `/api/v1/posts/tag-options/friends?q=${q}`,
                             {},
                             postFriendTagOptionsResponseSchema.parse,
-                          )
-                        ).friends,
-                        businesses: (
-                          await api(
-                            `/api/v1/posts/tag-options/businesses?q=${encodeURIComponent(tagQuery)}`,
-                            {},
-                            postBusinessTagOptionsResponseSchema.parse,
-                          )
-                        ).businesses,
-                      }
-                }
-              >
-                {(data) => (
-                  <>
-                    {data.friends.map((friend) => (
-                      <CheckboxField
-                        key={friend.userId}
-                        value={friendTags.includes(friend.userId)}
-                        disabled={
-                          busy || (friendTags.length >= 10 && !friendTags.includes(friend.userId))
-                        }
-                        onChange={(on) =>
-                          setFriends((old) =>
-                            on ? [...old, friend.userId] : old.filter((id) => id !== friend.userId),
-                          )
-                        }
-                      >
-                        {friend.displayName}
-                      </CheckboxField>
-                    ))}
-                    {data.businesses.map((business) => (
-                      <CheckboxField
-                        key={business.publicId}
-                        value={businessTags.includes(business.publicId)}
-                        disabled={
-                          busy ||
-                          (businessTags.length >= 5 && !businessTags.includes(business.publicId))
-                        }
-                        onChange={(on) =>
-                          setBusinesses((old) =>
-                            on
-                              ? [...old, business.publicId]
-                              : old.filter((id) => id !== business.publicId),
-                          )
-                        }
-                      >
-                        {business.name}
-                      </CheckboxField>
-                    ))}
-                  </>
-                )}
-              </Query>
+                          ),
+                    ]);
+                    return { ...businesses, ...friends };
+                  }}
+                >
+                  {(data) => (
+                    <>
+                      {!data.businesses.length && !data.friends.length ? (
+                        <Txt muted>{m.feed.tagOptionsEmpty}</Txt>
+                      ) : null}
+                      {data.businesses.map((business) => (
+                        <CheckboxField
+                          key={business.publicId}
+                          value={businessTags.includes(business.publicId)}
+                          disabled={
+                            busy ||
+                            (businessTags.length >= 5 && !businessTags.includes(business.publicId))
+                          }
+                          onChange={(on) =>
+                            setBusinesses((old) =>
+                              on
+                                ? [...old, business.publicId]
+                                : old.filter((id) => id !== business.publicId),
+                            )
+                          }
+                        >
+                          {business.name} · @{business.slug}
+                        </CheckboxField>
+                      ))}
+                      {data.friends.map((friend) => (
+                        <CheckboxField
+                          key={friend.userId}
+                          value={friendTags.includes(friend.userId)}
+                          disabled={
+                            busy || (friendTags.length >= 10 && !friendTags.includes(friend.userId))
+                          }
+                          onChange={(on) =>
+                            setFriends((old) =>
+                              on
+                                ? [...old, friend.userId]
+                                : old.filter((id) => id !== friend.userId),
+                            )
+                          }
+                        >
+                          {friend.displayName}
+                        </CheckboxField>
+                      ))}
+                    </>
+                  )}
+                </Query>
+              ) : null}
             </>
           ) : null}
         </>

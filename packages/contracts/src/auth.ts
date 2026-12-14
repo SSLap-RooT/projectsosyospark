@@ -262,7 +262,26 @@ export const privateProfileSchema = publicProfileSchema.extend({
   themePreference: themePreferenceSchema,
 });
 
+export const profileChangeSchema = z.object({
+  firstName: z.string().nullable(),
+  lastName: z.string().nullable(),
+  username: z.string().nullable(),
+});
+export const profileChangeQueueSchema = z.object({
+  requests: z.array(
+    z.object({
+      id: z.string().uuid(),
+      requestedAt: z.string().datetime(),
+      current: z.object({ firstName: z.string(), lastName: z.string(), username: z.string() }),
+      proposed: profileChangeSchema,
+    }),
+  ),
+});
+export const profileChangeDecisionSchema = z
+  .object({ decision: z.enum(['approve', 'reject']) })
+  .strict();
 export const sessionUserSchema = z.object({
+  pendingProfileChange: profileChangeSchema.nullable().optional(),
   id: z.string().uuid(),
   email: z.string().email(),
   status: z.enum(['active', 'suspended', 'disabled']),

@@ -301,7 +301,8 @@ describe('API auth integration', () => {
       .set('X-Forwarded-For', nextAuthIp())
       .send({ firstName: 'Augusta', bio: 'Mathematician', hideLastName: true });
     expect(updated.status).toBe(200);
-    expect(updated.body.user.profile.firstName).toBe('Augusta');
+    expect(updated.body.user.profile.firstName).toBe(a.firstName);
+    expect(updated.body.user.pendingProfileChange.firstName).toBe('Augusta');
     expect(updated.body.user.profile.lastName).toBeNull();
     expect(updated.body.user.profile.bio).toBe('Mathematician');
 

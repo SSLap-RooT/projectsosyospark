@@ -750,6 +750,13 @@
       "when": 1797246900000,
       "tag": "0107_business_handles",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1797256800000,
+      "tag": "0108_member_post_and_profile_requests",
+      "breakpoints": true
     }
   ]
 }

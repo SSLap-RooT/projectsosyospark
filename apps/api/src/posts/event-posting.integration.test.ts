@@ -135,7 +135,13 @@ describe('event-based social posting', () => {
     districtId: string;
     verified: boolean;
   }) {
-    const slug = `${params.name.toLocaleLowerCase('tr').replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const slug = `${params.name
+      .toLocaleLowerCase('tr')
+      .replaceAll('ı', 'i')
+      .replace(
+        /[^a-z0-9]+/g,
+        '-',
+      )}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const rows = await created.db.sql<{ public_id: string }[]>`
       with created_org as (
         insert into organizations (type, legal_name, status, owner_user_id, approved_at)
@@ -310,7 +316,7 @@ describe('event-based social posting', () => {
     ).toBe(false);
   });
 
-  it('accepts only active friends and same-city active verified businesses as structured tags', async () => {
+  it('accepts only active friends and same-city active businesses with or without verification as structured tags', async () => {
     const author = await signedIn('tag_author');
     const friend = await signedIn('tag_friend');
     const arbitraryMember = await signedIn('tag_other');
@@ -331,7 +337,7 @@ describe('event-based social posting', () => {
     });
     const unverifiedBusiness = await createBusiness({
       ownerUserId: businessOwner.userId,
-      name: 'Unverified Local Coffee',
+      name: 'IŞIK İZMİR Kahve',
       provinceId,
       districtId,
       verified: false,
@@ -357,7 +363,34 @@ describe('event-based social posting', () => {
     expect(arbitraryFriendTag.status).toBe(400);
     expect(arbitraryFriendTag.body.code).toBe('POST_FRIEND_TAG_NOT_ALLOWED');
 
-    for (const businessPublicId of [unverifiedBusiness, otherCityBusiness]) {
+    const [local] = await created.db
+      .sql`select slug from organization_profiles where public_id=${unverifiedBusiness}`;
+    for (const q of ['ı', 'iŞıK', 'IŞIK izmir', '@' + String(local!.slug).toUpperCase()]) {
+      const found = await author.agent
+        .get('/api/v1/posts/tag-options/businesses')
+        .query({ q })
+        .expect(200);
+      expect(found.body.businesses).toContainEqual(
+        expect.objectContaining({ publicId: unverifiedBusiness, verified: false }),
+      );
+    }
+    const inactive = await createBusiness({
+      ownerUserId: businessOwner.userId,
+      name: 'Suspended Coffee',
+      provinceId,
+      districtId,
+      verified: true,
+    });
+    await created.db
+      .sql`update organization_profiles set status='suspended' where public_id=${inactive}`;
+    const options = await author.agent
+      .get('/api/v1/posts/tag-options/businesses')
+      .query({ q: 'coFFee' })
+      .expect(200);
+    for (const businessPublicId of [otherCityBusiness, inactive]) {
+      expect(options.body.businesses).not.toContainEqual(
+        expect.objectContaining({ publicId: businessPublicId }),
+      );
       const rejected = await author.agent
         .post('/api/v1/posts')
         .set('Origin', ORIGIN)
@@ -382,15 +415,18 @@ describe('event-based social posting', () => {
         eventPublicId: event.eventPublicId,
         showInFeed: true,
         friendTagUserIds: [friend.userId],
-        businessTagPublicIds: [validBusiness],
+        businessTagPublicIds: [validBusiness, unverifiedBusiness],
       });
     expect(createdPost.status).toBe(201);
     expect(createdPost.body.post.friendTags).toEqual([
       expect.objectContaining({ userId: friend.userId, username: friend.username }),
     ]);
-    expect(createdPost.body.post.businessTags).toEqual([
-      expect.objectContaining({ publicId: validBusiness, name: 'Verified Local Coffee' }),
-    ]);
+    expect(createdPost.body.post.businessTags).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ publicId: validBusiness, name: 'Verified Local Coffee' }),
+        expect.objectContaining({ publicId: unverifiedBusiness, verified: false }),
+      ]),
+    );
   });
 
   it('keeps existing posts visible after expiration and does not restore quota on delete', async () => {

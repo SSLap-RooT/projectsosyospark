@@ -211,6 +211,23 @@ export class PostsController {
     return postLikesResponseSchema.parse(result);
   }
 
+  @Post(':publicId/open-to-members')
+  @HttpCode(200)
+  @UseGuards(OriginGuard, SessionGuard, MemberAccountGuard)
+  async openToMembers(
+    @Param('publicId', new ParseUUIDPipe()) publicId: string,
+    @CurrentAuth() auth: { user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    setNoStore(res);
+    const post = await this.posts.openToMembers(
+      await this.locations.buildViewerScope(auth.user.id),
+      publicId,
+    );
+    if (!post) throw postNotFound();
+    return getPostResponseSchema.parse({ post });
+  }
+
   @Post(':publicId/like')
   @HttpCode(200)
   @UseGuards(OriginGuard, SessionGuard, MemberAccountGuard)

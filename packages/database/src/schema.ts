@@ -48,7 +48,12 @@ export const locationChangeRequestStatusEnum = pgEnum('location_change_request_s
 
 export const postScopeEnum = pgEnum('post_scope', ['province', 'district']);
 
-export const postVisibilityEnum = pgEnum('post_visibility', ['public', 'same_city', 'friends']);
+export const postVisibilityEnum = pgEnum('post_visibility', [
+  'public',
+  'same_city',
+  'friends',
+  'members',
+]);
 export const postKindEnum = pgEnum('post_kind', ['standard', 'repost', 'poll']);
 export const friendRequestStatusEnum = pgEnum('friend_request_status', [
   'pending',

@@ -317,7 +317,7 @@ export class PostsService {
           throw postError(
             'POST_BUSINESS_TAG_NOT_ALLOWED',
             HttpStatus.BAD_REQUEST,
-            'Every tagged business must be active, verified, and in the same city',
+            'Every tagged business must be active and in the same city',
           );
         }
         uploads = await this.posts.findPendingUploadsForOwner(scope.userId, input.mediaTokens, tx);
@@ -395,9 +395,14 @@ export class PostsService {
         [...mentioned, ...friendTags].map((user) => [user.userId, user] as const),
       ).values(),
     ];
+    const eligible = await this.posts.eligiblePostRecipients(
+      scope,
+      input.visibility,
+      notifiedUsers.map((user) => user.userId),
+    );
     await this.notifyMentions(
       scope.userId,
-      notifiedUsers,
+      notifiedUsers.filter((user) => eligible.has(user.userId)),
       'post_mentioned',
       publicId,
       `post:${publicId}:mention`,
@@ -781,6 +786,20 @@ export class PostsService {
     const media = await this.posts.listMediaForPosts(pageRows.map((post) => post.id));
     const next = rows.length > limit ? encodeCursor(pageRows[pageRows.length - 1]) : null;
     return { posts: await this.hydratePosts(scope, pageRows, media), nextCursor: next };
+  }
+
+  async openToMembers(scope: ViewerScope, publicId: string) {
+    await this.moderation.assertMutationAllowed(scope.userId, 'posting');
+    if (!(await this.posts.openToMembers(scope, publicId))) return null;
+    const post = await this.getPost(scope, publicId);
+    if (post)
+      this.realtime.emit({
+        channel: 'feed',
+        provinceId: post.provinceId,
+        type: 'feed.invalidated',
+        payload: { postPublicId: publicId },
+      });
+    return post;
   }
 
   async getPost(scope: ViewerScope, publicId: string): Promise<Post | null> {
@@ -1233,7 +1252,9 @@ function toPost(
     },
     organization,
     scope: row.scope,
-    visibility: row.visibility,
+    // Keep the existing wire enum readable by older Android builds.
+    visibility: row.visibility === 'members' ? 'public' : row.visibility,
+    ...(row.visibility === 'members' ? { membersOnly: true } : {}),
     status: row.status,
     kind: row.kind,
     provinceId: row.provinceId,
