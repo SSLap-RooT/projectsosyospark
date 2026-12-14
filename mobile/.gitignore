@@ -6,6 +6,11 @@ modules/sosyospark-billing/android/*
 !modules/sosyospark-billing/android/build.gradle
 !modules/sosyospark-billing/android/src/
 !modules/sosyospark-billing/android/src/**
+!modules/sosyospark-updates/android/
+modules/sosyospark-updates/android/*
+!modules/sosyospark-updates/android/build.gradle
+!modules/sosyospark-updates/android/src/
+!modules/sosyospark-updates/android/src/**
 ios/
 dist/
 artifacts/

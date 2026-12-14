@@ -6,11 +6,11 @@ Web/sunucu yayını VDS'deki mevcut `sudo /usr/local/sbin/sosyospark-deploy rele
 
 1. Mobil değişikliği PR ile birleştir; `main` CI sonucunun yeşil olmasını bekle.
 2. GitHub → Actions → **Mobile source package** → en son başarılı çalışma → **sosyospark-mobile-windows** artifact'ını indir. Bu paket başarılı main CI sonrasında otomatik hazırlanır. Gerekirse aynı ekrandaki **Run workflow** ile `main` için tekrar hazırlanabilir.
-3. ZIP içindeki `mobile`, `packages` ve `mobile-source-manifest.json` dosyasını birlikte `C:\ss-review` içine çıkar. Mevcut kaynak dosyalarını değiştir; yerel `google-services.json`, Android önbellekleri ve kullanıcı klasöründeki imzalama anahtarı paketin parçası değildir.
+3. ZIP içindeki `mobile`, `packages` ve `mobile-source-manifest.json` dosyasını birlikte `C:\ss-final` içine çıkar. Mevcut kaynak dosyalarını değiştir; yerel `google-services.json`, Android önbellekleri ve kullanıcı klasöründeki imzalama anahtarı paketin parçası değildir.
 4. Windows **PowerShell** içinde şu tek komutu çalıştır:
 
 ```powershell
-& "C:\ss-review\mobile\Publish-Mobile.ps1"
+& "C:\ss-final\mobile\Publish-Mobile.ps1"
 ```
 
 Sürüm adını, Play'deki son sürüm kodunu ve imzalama parolasını sorar. Son sürüm kodu aynı bilgisayarda saklanır; sonraki çalıştırmalarda Enter yeterlidir. Başka bilgisayara geçersen Play Console'daki en yüksek kodu gir. Yeni kod hem kayıtlı koddan hem girilen koddan büyük seçilir; başarısız bir derlemenin kodu da tekrar kullanılmaz.
@@ -22,7 +22,7 @@ Varsayılan Auto modu kabul eksikleri varsa test adayı için devam onayı ister
 Bu uygulamada tüm özellikler, cihaz testleri ve Play politikası kabulü henüz tamamlanmadı. Açıkça üretim isteyen `Publish-Mobile.ps1 -Target Production` komutu bunlar tamamlanana kadar durur; varsayılan Auto modu test adayı önerir. Kontrolleri tamamlanmış gibi işaretleme. Yalnız imzalı test adayı oluşturmak için:
 
 ```powershell
-& "C:\ss-review\mobile\Publish-Mobile.ps1" -Target Candidate
+& "C:\ss-final\mobile\Publish-Mobile.ps1" -Target Candidate
 ```
 
 Bu çıktı **`...-candidate.aab`** adını taşır. İç test için değerlendirilir; üretim yayını veya Google Play onayı anlamına gelmez. Play Console'un istediği hesap/test/politika işlemlerini ayrıca tamamla. AAB doğrudan telefona kurulmaz; Play test kanalı üzerinden test edilir. Mevcut debug APK testi için `Run-NativeReview.ps1` kullanılmaya devam eder.
@@ -35,7 +35,7 @@ Eski `2feea89` paketindeki ilk derleme `PropertyEscape` ve `PermissionImpliesUns
 - Android `google-services.json` dosyası `mobile` klasöründe olmalıdır. Sonraki kaynak ZIP'leri bunu silmez; araç ayrıca kullanıcı profilindeki `.sosyospark` klasöründe istemci kopyasını saklar. Firebase hizmet hesabı özel anahtarı bilgisayar paketine konmaz.
 - İlk çalıştırmada upload anahtarı yoksa keytool ile oluşturulur. `%USERPROFILE%\.sosyospark\upload.jks` dosyasını ve parolasını güvenli biçimde yedekle. Bu anahtar yeni sürümlerde korunur. Araç önceki başarılı derlemenin sertifikasını hatırlar ve farklı anahtarla devam etmez.
 - Bilgisayar değiştirirken `.sosyospark` klasörünü ve anahtar yedeğini güvenli biçimde taşı. Parola kaynak koduna, komut argümanına, GitHub artifact'ına veya bu sohbete yazılmaz; derleme sırasında process environment üzerinden araçlara iletilir ve sonunda önceki ortam geri yüklenir.
-- Ninja/uzun yol kontrolü durdurursa, bir defa yönetici PowerShell'de `C:\ss-review\mobile\scripts\Repair-WindowsNativeBuild.ps1` çalıştır. Bu araç resmi Ninja arşivinin SHA256 özetini denetler, eski SDK dosyasını yedekler, uzun yol desteğini açar ve gerçek uzun yol denemesi yapar. Kendisi uygulama derlemez. Windows yeniden başlatma isterse tamamlayıp yayın komutunu tekrar çalıştır.
+- Ninja/uzun yol kontrolü durdurursa, bir defa yönetici PowerShell'de `C:\ss-final\mobile\scripts\Repair-WindowsNativeBuild.ps1` çalıştır. Bu araç resmi Ninja arşivinin SHA256 özetini denetler, eski SDK dosyasını yedekler, uzun yol desteğini açar ve gerçek uzun yol denemesi yapar. Kendisi uygulama derlemez. Windows yeniden başlatma isterse tamamlayıp yayın komutunu tekrar çalıştır.
 
 Araç kaynak paketi bütünlüğünü, dondurulmuş bağımlılıkları, TypeScript/testleri, Firebase paketini, upload imzasını, gerçek AAB paket/sürüm bilgisini, ELF 16 KB uyumunu ve bundletool'dan üretilen APK'nin ZIP hizalamasını denetler. Gerçek cihaz davranışı, Google Play'in imzaladığı APK'ler ve Play incelemesi ayrıca doğrulanır. Bu araç bunları yapılmış gibi raporlamaz.
 
@@ -55,3 +55,14 @@ Kaynaklar: [Android sürüm kodları](https://developer.android.com/studio/publi
 ## Yeni native ekranlar ve Play satın almaları
 
 Premium ve işletme katılım hakkı satın alma kurulumu için [GOOGLE_PLAY_SETUP_TR.md](GOOGLE_PLAY_SETUP_TR.md) dosyasını izle. Ürünler henüz Console’da tanımlanmadığından satın almalar varsayılan kapalıdır. Yeni kaynakta yerel Android modülü bulunduğu için yalnız JavaScript dosyalarını eski APK üzerine kopyalamak yeterli değildir; yeni AAB derlemesi ve Play test sürümü gerekir.
+
+## Zorunlu Android güncellemesini deneme
+
+1. Bu kontrolü içeren ilk AAB’yi kapalı test kanalında yayımla. Test hesabınla Google Play’den kur ve uygulamayı aç. Daha eski sürümler henüz kontrol yapamaz.
+2. Aynı kanalda daha yüksek sürüm koduyla ikinci bir AAB yayımla. Test telefonunda otomatik güncellemeyi geçici olarak kapat. Play Store’da **Güncelle** seçeneği görününce eski sürümü aç.
+3. Güncelleme ekranından mağazaya git. Güncellemeden geri dönünce uygulama kilitli kalmalı. Kurulum tamamlanınca SosyoSpark’ı yeniden aç. Test sonunda önceki otomatik güncelleme tercihini geri yükle.
+4. Güncel sürümü uçak modunda yeniden aç. Sürüm doğrulanamadığı için giriş ve içerik ekranları açılmamalı. Bağlantıyı açıp **Tekrar dene** düğmesine bas.
+
+Uygulama açılışta, ön plana dönüşte ve kullanım sırasında 15 dakikada bir Google Play’e sorar. Mağaza yanıt vermediğinde erişim kapalı kalır ve 30 saniye sonra tekrar denenir. Güncelleme gerektiği doğrulanmış bir sürüm, uygulama yeniden başlatılsa da kilitli kalır. Bir sürümü geri çekersen etkilenen kullanıcılar için daha yüksek sürüm koduyla düzeltme yayımla. Google Play’in ilgili hesaba ve cihaza sunduğu sürüm esas alınır. Bu kontrol geliştirme amaçlı debug derlemelerinde çalışmaz.
+
+[Google Play ile uygulama güncelleme testleri](https://developer.android.com/guide/playcore/in-app-updates/test)
