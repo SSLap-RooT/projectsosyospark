@@ -28,6 +28,9 @@ def validate_candidate(app):
 def runtime_environment(app, samples):
     """Compare in memory, never log environment values or secret-derived hashes."""
     import json
+    import runtime_profiles
+    if runtime_profiles.configured():
+        return runtime_profiles.evidence(app, samples)
     wrapper = app / 'infrastructure/scripts/run-release-env.sh'
     command = ['/usr/bin/bash', str(wrapper), '/usr/bin/python3', '-I', '-B', '-c',
         'import json,os; print(json.dumps(dict(os.environ)))']

@@ -5,12 +5,10 @@ services:
     image: postgres:16.9-alpine
     container_name: sosyospark-postgres
     restart: unless-stopped
-    env_file:
-      - ../../.env.local
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD required}
     ports:
       - '127.0.0.1:${POSTGRES_PORT}:5432'
     volumes:
@@ -29,8 +27,8 @@ services:
     image: redis:7.4.3-alpine
     container_name: sosyospark-redis
     restart: unless-stopped
-    env_file:
-      - ../../.env.local
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD required}
     command: ['redis-server', '--requirepass', '${REDIS_PASSWORD}', '--appendonly', 'yes']
     ports:
       - '127.0.0.1:${REDIS_PORT}:6379'
@@ -50,8 +48,8 @@ services:
     container_name: sosyospark-minio
     restart: unless-stopped
     environment:
-      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY}
-      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY}
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?MINIO_ACCESS_KEY required}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:?MINIO_SECRET_KEY required}
     command: server /data --console-address ":9001"
     ports:
       - '127.0.0.1:${MINIO_PORT}:9000'
@@ -73,8 +71,10 @@ services:
     depends_on:
       minio:
         condition: service_started
-    env_file:
-      - ../../.env.local
+    environment:
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?MINIO_ACCESS_KEY required}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?MINIO_SECRET_KEY required}
+      MINIO_BUCKET: ${MINIO_BUCKET:?MINIO_BUCKET required}
     networks:
       - sosyospark_internal
     entrypoint: >

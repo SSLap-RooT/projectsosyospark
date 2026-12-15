@@ -1,25 +1,7 @@
 {
   "schemaVersion": 1,
-  "mobileImpact": "native-change",
-  "distribution": "store-update",
-  "reason": "Deploy the minimum Android version API first. Launcher and notification resources plus the dual Play and server check require a new store build. Existing clients retain their current behavior.",
-  "reviewedPaths": [
-    "apps/api/src/mobile/android-policy.controller.ts",
-    "apps/api/src/mobile/mobile.module.ts",
-    "apps/web/src/features/admin/admin-pages.tsx",
-    "apps/web/src/features/admin/android-version-panel.tsx",
-    "mobile/app.config.ts",
-    "mobile/assets/android-foreground.png",
-    "mobile/assets/android-monochrome.png",
-    "mobile/assets/icon.png",
-    "mobile/assets/notification.png",
-    "mobile/modules/sosyospark-updates/android/src/main/java/expo/modules/sosyosparkupdates/SosyoSparkUpdatesModule.kt",
-    "mobile/plugins/with-launch-icon.cjs",
-    "mobile/src/android-version.ts",
-    "mobile/src/play-update-gate.tsx",
-    "packages/contracts/src/android-version.ts",
-    "packages/contracts/src/index.ts",
-    "packages/database/drizzle/0109_android_release_policy.sql",
-    "packages/database/drizzle/meta/_journal.json"
-  ]
+  "mobileImpact": "no-client-change",
+  "distribution": "server-only",
+  "reason": "Only API request logging, backup handling and CI configuration change. No response, client protocol or native code changes.",
+  "reviewedPaths": ["apps/api/src/create-app.ts", "apps/api/src/logging/request-log.ts"]
 }
