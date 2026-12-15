@@ -1,0 +1,19 @@
+[Unit]
+Description=SosyoSpark sunucu ve yedek izleme
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/sosyospark/monitor.py run
+StateDirectory=sosyospark-monitor
+StateDirectoryMode=0700
+RuntimeDirectory=sosyospark-monitor
+RuntimeDirectoryMode=0711
+RuntimeDirectoryPreserve=yes
+UMask=0077
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+LimitCORE=0
+TimeoutStartSec=100

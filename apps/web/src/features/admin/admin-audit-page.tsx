@@ -1,5 +1,6 @@
 'use client';
 
+import { AdminSecurity, outcome as describeStatus } from './admin-security';
 import type { District, Province } from '@sosyospark/contracts';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { formatDateTime } from '../../components/format';
@@ -18,7 +19,12 @@ import {
 import { listDistricts, listProvinces } from '../auth/api';
 import type { Locale } from '../locale';
 import { AdminApiError, fetchAudit } from './admin-api';
-import { AuditSnapshot, auditActionTitle } from './admin-audit-presentation';
+import {
+  AuditSnapshot,
+  auditActionTitle,
+  resourceTitle,
+  readableValue,
+} from './admin-audit-presentation';
 
 const copy = {
   tr: {
@@ -60,13 +66,13 @@ const copy = {
     audit: 'İşlem kararı',
     request: 'Yönetim isteği',
     finance: 'Finans denetimi',
-    super_admin: 'Süper admin',
+    super_admin: 'Süper yönetici',
     province_admin: 'İl yöneticisi',
     district_admin: 'İlçe yöneticisi',
-    method: 'İstek',
+    method: 'İşlem sonucu',
     duration: 'Süre',
     changes: 'Değişen alanlar',
-    actorId: 'Kullanıcı kimliği',
+    actorId: 'İşlemi yapan',
   },
   en: {
     title: 'Detailed audit log',
@@ -279,6 +285,7 @@ export function AdminAuditPage({
     events.filter((event) => event.metadata.outcome === outcome).length;
   return (
     <div className="ss-stack">
+      {!regionalOnly ? <AdminSecurity /> : null}
       <Panel>
         <PanelHead title={regionalOnly ? text.regional : text.title} description={text.lead} />
         <PanelBody>
@@ -489,7 +496,8 @@ function AuditEntry({
         </p>
         {typeof metadata.reason === 'string' && metadata.reason ? (
           <p>
-            <strong>{text.reason}:</strong> {metadata.reason}
+            <strong>{text.reason}:</strong>{' '}
+            {locale === 'tr' ? readableValue(metadata.reason) : metadata.reason}
           </p>
         ) : null}
         <details className="adm-audit-details">
@@ -497,24 +505,24 @@ function AuditEntry({
           <dl>
             <dt>{text.actorId}</dt>
             <dd>
-              {event.actorUsername ? `@${event.actorUsername} · ` : ''}
-              {event.actorUserId ?? '—'}
+              {event.actorUsername
+                ? '@' + event.actorUsername
+                : (event.actorDisplayName ?? text.unknown)}
             </dd>
             <dt>{text.target}</dt>
-            <dd>
-              {event.targetType} · {event.targetPublicId ?? '—'}
-            </dd>
+            <dd>{resourceTitle(event.targetType, locale)}</dd>
             <dt>{text.method}</dt>
             <dd>
-              {typeof metadata.path === 'string'
-                ? `${metadata.method ?? ''} ${metadata.path}`
-                : event.action}
-              {typeof metadata.httpStatus === 'number' ? ` · HTTP ${metadata.httpStatus}` : ''}
+              {locale === 'tr' && typeof metadata.httpStatus === 'number'
+                ? describeStatus(metadata.httpStatus)
+                : auditActionTitle(event.action, event.targetType, locale)}
             </dd>
             {typeof metadata.durationMs === 'number' ? (
               <>
                 <dt>{text.duration}</dt>
-                <dd>{metadata.durationMs} ms</dd>
+                <dd>
+                  {metadata.durationMs} {locale === 'tr' ? 'milisaniye' : 'ms'}
+                </dd>
               </>
             ) : null}
           </dl>
@@ -532,24 +540,27 @@ function AuditEntry({
           ) : (
             <p>{text.missing}</p>
           )}
-          <details>
-            <summary>
-              {locale === 'tr'
-                ? 'Teknik kayıt ayrıntıları'
-                : locale === 'en'
-                  ? 'Technical record details'
-                  : 'Technische Protokolldetails'}
-            </summary>
-            <pre>
-              {JSON.stringify(
-                Object.fromEntries(
-                  Object.entries(metadata).filter(([key]) => !['before', 'after'].includes(key)),
+          {locale === 'tr' ? (
+            <AuditSnapshot
+              locale={locale}
+              value={Object.fromEntries(
+                Object.entries(metadata).filter(([k]) =>
+                  [
+                    'decision',
+                    'fromStatus',
+                    'toStatus',
+                    'count',
+                    'previousRole',
+                    'role',
+                    'amountKurus',
+                    'state',
+                    'active',
+                    'changedFields',
+                  ].includes(k),
                 ),
-                null,
-                2,
               )}
-            </pre>
-          </details>
+            />
+          ) : null}
         </details>
       </PanelBody>
     </Panel>

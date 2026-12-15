@@ -1,0 +1,8 @@
+[Unit]
+Description=SosyoSpark iki dakikada bir sağlık kontrolü
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+AccuracySec=10s
+[Install]
+WantedBy=timers.target

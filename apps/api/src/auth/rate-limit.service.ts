@@ -29,6 +29,11 @@ export class RateLimitService implements OnModuleDestroy {
     });
   }
 
+  async securityStore(): Promise<Redis> {
+    await this.ensureConnected();
+    return this.redis;
+  }
+
   async onModuleDestroy(): Promise<void> {
     try {
       await this.redis.quit();

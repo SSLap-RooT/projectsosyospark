@@ -1,3 +1,4 @@
+import { SecurityEvents } from './logging/security-events.js';
 import { Module, type INestApplication, type NestApplicationOptions } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -56,6 +57,7 @@ export async function createApiApp(
 function configureHttp(app: NestExpressApplication, env: ApiEnv, logger: AppLogger): void {
   app.setGlobalPrefix('api/v1');
   app.use(correlationIdMiddleware);
+  app.use(app.get(SecurityEvents).middleware());
   app.use(cookieParser());
   app.useBodyParser('raw', {
     // The parser must admit the largest supported upload. Each surface applies

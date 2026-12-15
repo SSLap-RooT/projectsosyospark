@@ -1,3 +1,6 @@
+import { SecurityEvents, SecurityEventsController } from '../logging/security-events.js';
+import { AdminEmailService } from './admin-email.service.js';
+import { AdminEmailController } from './admin-email.controller.js';
 import { Module } from '@nestjs/common';
 import { StorageModule } from '../posts/storage.module.js';
 import { AuthController, ProfileController } from './auth.controller.js';
@@ -13,8 +16,10 @@ import { TurnstileService } from './turnstile.service.js';
 
 @Module({
   imports: [StorageModule],
-  controllers: [AuthController, ProfileController],
+  controllers: [SecurityEventsController, AuthController, ProfileController, AdminEmailController],
   providers: [
+    SecurityEvents,
+    AdminEmailService,
     AuthService,
     SessionService,
     PasswordService,
@@ -26,6 +31,7 @@ import { TurnstileService } from './turnstile.service.js';
     MemberAccountGuard,
   ],
   exports: [
+    AdminEmailService,
     PasswordService,
     AuthService,
     SessionService,

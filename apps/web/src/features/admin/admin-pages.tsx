@@ -5,6 +5,7 @@ import { WeeklyEditor } from '../neighborhoods/weekly';
 import { AdminBroadcasts } from '../support/admin-support';
 
 import { AdminBadgesPage } from './admin-badges-page';
+import { readableValue } from './admin-audit-presentation';
 import { AdminAuditPage } from './admin-audit-page';
 import { AdminWorkload } from './admin-workload';
 import { useIsSuperAdmin } from './admin-role';
@@ -1294,14 +1295,22 @@ function SuspiciousUploadsView({ locale }: { locale: Locale }) {
                   <span className="adm-audit__meta">{event.displayName}</span>
                 ) : null}
                 <span className="adm-audit__meta">
-                  {t.mime}: {event.declaredMimeType ?? '—'}
+                  {t.mime}:{' '}
+                  {locale === 'tr'
+                    ? uploadType(event.declaredMimeType)
+                    : (event.declaredMimeType ?? '—')}
                   {size ? ` · ${size}` : ''}
                 </span>
                 <span className="adm-audit__meta">
-                  {t.surface}: {event.surface ?? '—'} · {t.reason}: {event.reason ?? '—'}
+                  {t.surface}:{' '}
+                  {locale === 'tr' ? uploadArea(event.surface) : (event.surface ?? '—')} ·{' '}
+                  {t.reason}:{' '}
+                  {locale === 'tr'
+                    ? readableValue(event.reason ?? '', true)
+                    : (event.reason ?? '—')}
                 </span>
                 <span className="adm-audit__meta" suppressHydrationWarning>
-                  {formatDateTime(event.createdAt, locale)} · {t.request}: {event.correlationId}
+                  {formatDateTime(event.createdAt, locale)}
                 </span>
               </div>
             </li>
@@ -1674,4 +1683,32 @@ function PremiumAdminView({ locale }: { locale: Locale }) {
       </Panel>
     </>
   );
+}
+
+function uploadArea(path?: string | null) {
+  if (!path) return 'Dosya yükleme';
+  const areas: Record<string, string> = {
+    avatar: 'Profil fotoğrafı',
+    cover: 'Kapak fotoğrafı',
+    posts: 'Paylaşım',
+    stories: 'Hikâye',
+    news: 'Haber',
+    messages: 'Mesaj',
+    organizations: 'Kuruluş belgesi',
+    groups: 'Grup',
+    events: 'Etkinlik',
+    support: 'Destek talebi',
+    campaigns: 'Kampanya',
+    badges: 'Rozet',
+  };
+  for (const segment of path.split('/').reverse())
+    if (Object.hasOwn(areas, segment)) return areas[segment];
+  return 'Dosya yükleme';
+}
+function uploadType(mime?: string | null) {
+  if (mime?.startsWith('image/')) return 'Görsel';
+  if (mime?.startsWith('video/')) return 'Video';
+  if (mime?.startsWith('audio/')) return 'Ses';
+  if (mime === 'application/pdf') return 'PDF belgesi';
+  return 'Diğer veya tanınmayan dosya';
 }
