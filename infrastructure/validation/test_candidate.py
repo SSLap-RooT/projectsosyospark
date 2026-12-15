@@ -1,6 +1,7 @@
 """Real disposable Git index tests. No commits or host services are created."""
 import importlib.util
 import json
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -128,6 +129,33 @@ class CandidateTests(unittest.TestCase):
                     if base in sys.stdlib_module_names:
                         continue
                     self.assertIn(str((path.parent / (base + '.py')).relative_to(root)), required)
+
+    def test_all_candidate_files_have_a_release_policy(self):
+        # CI copies the index without .git, then adds dependencies and a test env.
+        # A new directory can contain operational files without a package.json.
+        root = Path(__file__).resolve().parents[2]
+        if (root / '.git').exists():
+            paths = candidate.git(root, 'ls-files', '-z').decode().split('\0')[:-1]
+        else:
+            paths = []
+            for folder, dirs, files in os.walk(root):
+                dirs[:] = [d for d in dirs if d not in {'node_modules', '__pycache__'}]
+                paths.extend(str(Path(folder, name).relative_to(root)) for name in files
+                             if name != '.env.local')
+        self.assertIn('infrastructure/deployment/change_detection.py', paths)
+        spec = importlib.util.spec_from_file_location(
+            'change_detection', root / 'infrastructure/deployment/change_detection.py')
+        changes = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(changes)
+        old = {'README.md': {'sha256': 'a' * 64, 'mode': '100644'}}
+        for name in paths:
+            new = {**old, name: {'sha256': 'b' * 64, 'mode': '100644'}}
+            try:
+                route, _ = changes.classify(old, new)
+            except changes.ClassificationFailure:
+                self.fail(f'Unclassified source path: {name}')
+            if name.startswith('infrastructure/monitor/'):
+                self.assertEqual(route, changes.INFRA_OR_CONTROL_PLANE, name)
 
     def test_every_workspace_package_has_a_source_change_policy(self):
         # Package manifests alone can hide missing source-prefix coverage because
