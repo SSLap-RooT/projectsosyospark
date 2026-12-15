@@ -1,4 +1,5 @@
 'use client';
+import { AdminPageHeader } from './admin-page-header';
 import { useCallback, useEffect, useState, type ReactNode, type FormEvent } from 'react';
 
 const url = '/api/v1/auth/panel-verification';
@@ -87,7 +88,7 @@ export function AdminEmailGate({ children }: { children: ReactNode }) {
   if (state === 'open') return children;
   return (
     <main className="adm-verify">
-      <h1>Yönetici doğrulaması</h1>
+      <AdminPageHeader locale="tr" title="Yönetici doğrulaması" />
       {state === 'loading' ? (
         <p role="status">Oturumunuz kontrol ediliyor…</p>
       ) : state === 'failure' ? (
