@@ -1,3 +1,5 @@
+import { AdminEmailGate } from './admin-email-gate';
+import './admin-security.css';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -53,50 +55,52 @@ export async function AdminShell({
   const groups = visibleAdminNavGroups(user);
 
   return (
-    <div className="adm">
-      <OnlinePresence />
-      <a className="adm-skip" href="#admin-main">
-        {labels.skipToContent}
-      </a>
-      <header className="adm-topbar">
-        <div className="adm-topbar__inner">
-          <Link className="adm-topbar__brand" href={authPath(locale, 'adminDashboard')}>
-            <BrandMark className="app-brand__mark" title={messages.a11y.brandMark} />
-            <strong>{messages.brandName}</strong>
-            <span className="adm-topbar__tag">{labels.tag}</span>
-          </Link>
-          <div className="adm-topbar__actions">
-            <ThemeToggle locale={locale} variant="icon" />
-            <Link className="adm-topbar__link" href={homeHref}>
-              {labels.backToApp}
+    <AdminEmailGate>
+      <div className="adm">
+        <OnlinePresence />
+        <a className="adm-skip" href="#admin-main">
+          {labels.skipToContent}
+        </a>
+        <header className="adm-topbar">
+          <div className="adm-topbar__inner">
+            <Link className="adm-topbar__brand" href={authPath(locale, 'adminDashboard')}>
+              <BrandMark className="app-brand__mark" title={messages.a11y.brandMark} />
+              <strong>{messages.brandName}</strong>
+              <span className="adm-topbar__tag">{labels.tag}</span>
             </Link>
+            <div className="adm-topbar__actions">
+              <ThemeToggle locale={locale} variant="icon" />
+              <Link className="adm-topbar__link" href={homeHref}>
+                {labels.backToApp}
+              </Link>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <div className="adm-body">
-        <nav className="adm-nav" aria-label={labels.console}>
-          <AdminNavScroll
-            active={active}
-            locale={locale}
-            groups={groups.map((group) => ({
-              caption: labels.sections[group.caption],
-              items: group.items.map((item) => ({
-                key: item.key,
-                label: labels.nav[item.key],
-                href: authPath(locale, item.route),
-                icon: item.icon,
-              })),
-            }))}
-          />
-        </nav>
+        <div className="adm-body">
+          <nav className="adm-nav" aria-label={labels.console}>
+            <AdminNavScroll
+              active={active}
+              locale={locale}
+              groups={groups.map((group) => ({
+                caption: labels.sections[group.caption],
+                items: group.items.map((item) => ({
+                  key: item.key,
+                  label: labels.nav[item.key],
+                  href: authPath(locale, item.route),
+                  icon: item.icon,
+                })),
+              }))}
+            />
+          </nav>
 
-        <main className="adm-main" id="admin-main" tabIndex={-1}>
-          {/* Rol, yalnız süper yöneticiye açık eylemleri arayüzde gizlemek için
+          <main className="adm-main" id="admin-main" tabIndex={-1}>
+            {/* Rol, yalnız süper yöneticiye açık eylemleri arayüzde gizlemek için
               aşağı akar; yetki kontrolü yine arka uçtadır. */}
-          <AdminRoleProvider role={user.platformRole}>{children}</AdminRoleProvider>
-        </main>
+            <AdminRoleProvider role={user.platformRole}>{children}</AdminRoleProvider>
+          </main>
+        </div>
       </div>
-    </div>
+    </AdminEmailGate>
   );
 }

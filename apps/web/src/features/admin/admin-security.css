@@ -1,0 +1,92 @@
+.adm-verify {
+  background: var(--ss-color-bg-surface);
+  color: var(--ss-color-text-primary);
+  width: min(29rem, 94%);
+  margin: 9vh auto;
+  padding: clamp(1rem, 4vw, 2rem);
+  border: 1px solid var(--ss-color-border-default);
+  border-radius: 1.25rem;
+  line-height: 1.6;
+}
+.adm-verify h1 {
+  font-size: 1.45rem;
+  letter-spacing: -0.02em;
+}
+.adm-verify form,
+.adm-sec-list li > div {
+  display: grid;
+  gap: 0.65rem;
+}
+.adm-verify input,
+.adm-sec-tools select {
+  border: 1px solid var(--ss-color-border-default);
+  border-radius: 0.6rem;
+  padding: 0.65rem 0.9rem;
+  color: inherit;
+  background: var(--ss-color-bg-surface);
+  font: inherit;
+  max-width: 100%;
+}
+.adm-verify input {
+  font-size: 1.25rem;
+  letter-spacing: 0.35em;
+  text-align: center;
+  min-width: 0;
+}
+.adm-sec-tools,
+.adm-sec-list li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+}
+.adm-sec-tools {
+  align-items: end;
+}
+.adm-sec-tools label {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+}
+.adm-sec-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  gap: 0.7rem;
+  margin: 1rem 0;
+}
+.adm-sec-stats > div,
+.adm-sec-host {
+  border-radius: 0.85rem;
+  padding: 1rem;
+  background: var(--ss-color-bg-muted);
+}
+.adm-sec-stats strong {
+  display: block;
+  font-size: 1.65rem;
+  font-variant-numeric: tabular-nums;
+}
+.adm-sec-host h3,
+.adm-sec-list p {
+  margin: 0;
+}
+.adm-sec-warning {
+  font-weight: 650;
+  border-inline-start: 0.28rem solid #e69b26;
+  padding-inline-start: 0.7rem;
+}
+.adm-sec-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.adm-sec-list li {
+  border-bottom: 1px solid var(--ss-color-border-subtle);
+  padding: 1rem 0;
+  justify-content: space-between;
+}
+.adm-sec-list time,
+.adm-sec-list p,
+.adm-sec-stats span {
+  font-size: 0.88rem;
+  color: var(--ss-color-text-muted);
+}

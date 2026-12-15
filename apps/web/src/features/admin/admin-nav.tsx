@@ -242,7 +242,7 @@ const LABELS: Record<Locale, AdminLabels> = {
       sanctions: 'Yaptırımlar',
       appeals: 'İtirazlar',
       chatRules: 'Sohbet Kuralları',
-      audit: 'Denetim Kaydı',
+      audit: 'Güvenlik ve denetim',
       activity: 'Yönetici Aktiviteleri',
       suspicious: 'Şüpheli İşlemler',
     },

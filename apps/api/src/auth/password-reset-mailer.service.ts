@@ -21,6 +21,19 @@ interface PasswordChangeCodeEmail {
 export class PasswordResetMailer {
   constructor(@Inject(API_ENV) private readonly env: ApiEnv) {}
 
+  async sendAdminCode(email: string, code: string): Promise<boolean> {
+    const text =
+      'Yönetim paneli doğrulama kodunuz ' +
+      code +
+      '. Kod 5 dakika geçerli ve tek kullanımlıktır. Kimseyle paylaşmayın. Bu isteği siz yapmadıysanız parolanızı değiştirin.';
+    return this.send({
+      email,
+      subject: 'SosyoSpark yönetim paneli doğrulaması',
+      text,
+      html: '<p lang="tr">' + escapeHtml(text) + '</p>',
+    });
+  }
+
   async sendPasswordReset({ email, resetUrl }: PasswordResetEmail): Promise<boolean> {
     if (!this.env.RESEND_API_KEY) {
       return false;

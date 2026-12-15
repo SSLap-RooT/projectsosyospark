@@ -1,3 +1,5 @@
+import { AdminEmailService, managedRoute, isManager } from '../auth/admin-email.service.js';
+import { ForbiddenException } from '@nestjs/common';
 import {
   HttpException,
   Inject,
@@ -20,13 +22,24 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 @Injectable()
 export class AdminAuditInterceptor implements NestInterceptor {
   private readonly logger = new Logger(AdminAuditInterceptor.name);
-  constructor(@Inject(DATABASE_CLIENT) private readonly database: DatabaseClient) {}
+  constructor(
+    @Inject(AdminEmailService) private readonly stepUp: AdminEmailService,
+    @Inject(DATABASE_CLIENT) private readonly database: DatabaseClient,
+  ) {}
 
   async intercept(context: ExecutionContext, next: CallHandler): Promise<Observable<unknown>> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const response = context.switchToHttp().getResponse<Response>();
     const user = request.auth?.user;
     const routePath: string = request.route?.path ?? '';
+    if (managedRoute(routePath) && user && isManager(user.platformRole)) {
+      if (!(await this.stepUp.verified(request))) {
+        throw new ForbiddenException({
+          code: 'ADMIN_VERIFICATION_REQUIRED',
+          message: 'Yönetim paneli için e-posta doğrulaması gerekiyor.',
+        });
+      }
+    }
     const routeSegments = routePath
       .replace(/^\/api\/v1\//, '/')
       .split('/')

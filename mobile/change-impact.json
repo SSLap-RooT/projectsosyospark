@@ -2,6 +2,24 @@
   "schemaVersion": 1,
   "mobileImpact": "no-client-change",
   "distribution": "server-only",
-  "reason": "Only API request logging, backup handling and CI configuration change. No response, client protocol or native code changes.",
-  "reviewedPaths": ["apps/api/src/create-app.ts", "apps/api/src/logging/request-log.ts"]
+  "reason": "Management console email challenge and protected security reporting only. Mobile sign-in payloads, member API and native implementation stay unchanged.",
+  "reviewedPaths": [
+    "apps/api/src/auth/admin-email.controller.ts",
+    "apps/api/src/auth/admin-email.service.ts",
+    "apps/api/src/auth/auth.module.ts",
+    "apps/api/src/auth/password-reset-mailer.service.ts",
+    "apps/api/src/auth/rate-limit.service.ts",
+    "apps/api/src/common/admin-audit.interceptor.ts",
+    "apps/api/src/create-app.ts",
+    "apps/api/src/logging/security-events.ts",
+    "apps/web/src/features/admin/admin-api.ts",
+    "apps/web/src/features/admin/admin-audit-page.tsx",
+    "apps/web/src/features/admin/admin-audit-presentation.tsx",
+    "apps/web/src/features/admin/admin-email-gate.tsx",
+    "apps/web/src/features/admin/admin-nav.tsx",
+    "apps/web/src/features/admin/admin-pages.tsx",
+    "apps/web/src/features/admin/admin-security.css",
+    "apps/web/src/features/admin/admin-security.tsx",
+    "apps/web/src/features/admin/admin-shell.tsx"
+  ]
 }

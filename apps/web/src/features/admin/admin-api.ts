@@ -122,7 +122,12 @@ async function json<T>(path: string | URL, init?: RequestInit): Promise<T> {
   };
   if (!init?.method || init.method === 'GET') requestInit.cache = 'no-store';
   const response = await fetch(path, requestInit);
-  if (!response.ok) throw await parseError(response);
+  if (!response.ok) {
+    const error = await parseError(response);
+    if (error.code === 'ADMIN_VERIFICATION_REQUIRED' && typeof window !== 'undefined')
+      window.dispatchEvent(new Event('admin-verification-required'));
+    throw error;
+  }
   return (await response.json()) as T;
 }
 
