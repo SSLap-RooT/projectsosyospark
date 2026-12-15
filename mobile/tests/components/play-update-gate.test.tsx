@@ -6,6 +6,7 @@ import { AndroidReleaseGate } from '../../src/play-update-gate';
 jest.mock('expo-modules-core', () => ({
   ...jest.requireActual('expo-modules-core'),
   requireOptionalNativeModule: jest.fn(() => ({
+    versionCode: 42,
     check: () => mockCheck(),
     openStore: () => mockStore(),
   })),
@@ -15,6 +16,10 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 24, bottom: 48, left: 0, right: 0 }),
 }));
 
+jest.mock('../../src/android-version', () => ({
+  checkAndroidVersion: (code: number, signal: AbortSignal) => mockPolicy(code, signal),
+}));
+const mockPolicy = jest.fn();
 const mockCheck = jest.fn();
 const mockStore = jest.fn();
 const app = (
@@ -24,6 +29,7 @@ const app = (
 );
 let change: (state: string) => void;
 beforeEach(() => {
+  mockPolicy.mockReset().mockResolvedValue('current');
   mockCheck.mockReset();
   mockStore.mockReset();
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_, listener) => {
@@ -123,4 +129,39 @@ test('a timeout or unknown response stays locked, then retries and checks during
   await advance(15 * 60_000);
   expect(screen.getByText('Güncelle')).toBeOnTheScreen();
   expect(screen.queryByText('private')).toBeNull();
+});
+
+test('server minimum overrides stale Play availability and can be rolled back', async () => {
+  jest.useFakeTimers();
+  mockCheck.mockResolvedValue('current');
+  mockPolicy.mockResolvedValueOnce('required').mockRejectedValueOnce(new Error());
+  await render(app);
+  expect(mockPolicy).toHaveBeenCalledWith(42, expect.anything());
+  expect(screen.getByText('Güncelle')).toBeOnTheScreen();
+  expect(screen.queryByText('private')).toBeNull();
+  await act(async () => {
+    jest.advanceTimersByTime(30_000);
+  });
+  expect(screen.getByText('Güncelle')).toBeOnTheScreen();
+  await act(async () => {
+    jest.advanceTimersByTime(30_000);
+  });
+  expect(screen.getByText('private')).toBeOnTheScreen();
+});
+
+test('server can block immediately even if Play hangs', async () => {
+  mockCheck.mockImplementation(() => new Promise(() => {}));
+  mockPolicy.mockResolvedValue('required');
+  await render(app);
+  expect(screen.getByText('Güncelle')).toBeOnTheScreen();
+  expect(screen.queryByText('private')).toBeNull();
+});
+
+test('server outage cannot authorize access or hide an available Play update', async () => {
+  mockCheck.mockResolvedValueOnce('current').mockResolvedValue('required');
+  mockPolicy.mockRejectedValue(new Error());
+  await render(app);
+  expect(screen.queryByText('private')).toBeNull();
+  await fireEvent.press(screen.getByText('Tekrar dene'));
+  expect(screen.getByText('Güncelle')).toBeOnTheScreen();
 });

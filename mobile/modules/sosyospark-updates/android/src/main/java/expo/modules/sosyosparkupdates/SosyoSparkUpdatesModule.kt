@@ -15,13 +15,14 @@ class SosyoSparkUpdatesModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("SosyoSparkUpdates")
 
+    Constant("versionCode") { installedCode(appContext.applicationContext) }
+
     AsyncFunction("check") { promise: Promise ->
       val context = appContext.applicationContext
       val prefs = context.getSharedPreferences("play_updates", Context.MODE_PRIVATE)
       // The installed build stays blocked even if the user leaves the test track
       // or restarts offline. A new installation must pass its own Play check.
-      @Suppress("DEPRECATION")
-      val installed = context.packageManager.getPackageInfo(context.packageName, 0).versionCode
+      val installed = installedCode(context)
       fun locked() = prefs.getInt("blockedBuild", -1) == installed
 
       if (locked()) {
@@ -55,6 +56,10 @@ class SosyoSparkUpdatesModule : Module() {
       )
     }
   }
+
+  @Suppress("DEPRECATION")
+  private fun installedCode(context: Context): Int =
+    context.packageManager.getPackageInfo(context.packageName, 0).versionCode
 
   private fun online(context: Context): Boolean {
     val manager = context.getSystemService(ConnectivityManager::class.java) ?: return false

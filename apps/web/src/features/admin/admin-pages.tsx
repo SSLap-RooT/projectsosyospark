@@ -1,4 +1,5 @@
 'use client';
+import { AndroidVersionPanel } from './android-version-panel';
 import { NeighborhoodQueue } from '../neighborhoods/preferences';
 import { WeeklyEditor } from '../neighborhoods/weekly';
 import { AdminBroadcasts } from '../support/admin-support';
@@ -251,6 +252,7 @@ function DashboardView({ locale }: { locale: Locale }) {
   return (
     <>
       <AdminWorkload data={data} locale={locale} />
+      {superAdmin ? <AndroidVersionPanel locale={locale} /> : null}
       <MetricRow>
         {Object.entries(data.summary)
           .filter(([key]) => superAdmin || key !== 'pendingEft')
