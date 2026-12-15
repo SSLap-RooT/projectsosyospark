@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "mobileImpact": "no-client-change",
   "distribution": "server-only",
-  "reason": "Management console email challenge and protected security reporting only. Mobile sign-in payloads, member API and native implementation stay unchanged.",
+  "reason": "The management email gate uses the shared web panel heading. Its verification endpoints and security reports are web-only. Native sign-in, session payloads and mobile screens are unchanged.",
   "reviewedPaths": [
     "apps/api/src/auth/admin-email.controller.ts",
     "apps/api/src/auth/admin-email.service.ts",
