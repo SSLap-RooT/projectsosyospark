@@ -4,8 +4,11 @@ import request from 'supertest';
 import { loadApiEnv } from '@sosyospark/config';
 import { createApiApp, type CreatedApi } from '../create-app.js';
 import { PasswordResetMailer } from './password-reset-mailer.service.js';
+import { createTestIpAllocator } from './test-client-ip.js';
 import { registerMember } from './test-register-member.js';
 
+// Other suites share the Redis rate counters. Reserve this suite's own block.
+const nextIp = createTestIpAllocator(32);
 const origin = 'http://127.0.0.1:3000';
 const endpoint = '/api/v1/auth/panel-verification';
 const panel = '/api/v1/admin/security-events';
@@ -36,17 +39,23 @@ describe('yönetici doğrulaması', () => {
     const username = 'mfa' + randomUUID().slice(0, 8);
     const email = username + '@example.invalid';
     const password = 'ValidPass12';
-    const result = await registerMember(api, first, {
-      email,
-      password,
-      username,
-      firstName: 'Test',
-      lastName: 'Yönetici',
-      birthDate: '1990-01-15',
-      hideLastName: false,
-      termsAccepted: true,
-      privacyAccepted: true,
-    });
+    const result = await registerMember(
+      api,
+      first,
+      {
+        email,
+        password,
+        username,
+        firstName: 'Test',
+        lastName: 'Yönetici',
+        birthDate: '1990-01-15',
+        hideLastName: false,
+        termsAccepted: true,
+        privacyAccepted: true,
+      },
+      nextIp(),
+    );
+    expect(result.status).toBe(200);
     const uid = result.body.user.id;
     await first
       .post(endpoint + '/send')
@@ -57,6 +66,7 @@ describe('yönetici doğrulaması', () => {
     await second
       .post('/api/v1/auth/login')
       .set('Origin', origin)
+      .set('X-Forwarded-For', nextIp())
       .send({ email, password })
       .expect(200);
     const mail = vi
