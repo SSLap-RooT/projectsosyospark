@@ -10,6 +10,7 @@ import { AppModule } from './app.module.js';
 import { correlationIdMiddleware } from './common/correlation-id.middleware.js';
 import { SafeHttpExceptionFilter } from './common/http-exception.filter.js';
 import { createInfrastructureDynamicModule } from './infra.module.js';
+import { requestLogMiddleware } from './logging/request-log.js';
 import { createLogger, type AppLogger } from './logging/logger.js';
 import { isOrganizationDocumentPath, isUploadPath, requestPath } from './posts/upload-security.js';
 
@@ -95,20 +96,7 @@ function configureHttp(app: NestExpressApplication, env: ApiEnv, logger: AppLogg
     credentials: true,
   });
   app.enableShutdownHooks();
-  app.use((req: Request, res: Response, next: NextFunction) => {
-    const started = Date.now();
-    res.on('finish', () => {
-      logger.info({
-        msg: 'request',
-        method: req.method,
-        path: req.path,
-        statusCode: res.statusCode,
-        durationMs: Date.now() - started,
-        requestId: req.header('x-request-id'),
-      });
-    });
-    next();
-  });
+  app.use(requestLogMiddleware(logger));
 }
 
 function isBodyParserError(error: unknown): error is { type?: string; status?: number } {

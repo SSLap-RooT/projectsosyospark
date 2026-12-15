@@ -12,6 +12,7 @@ import secrets
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import time
@@ -274,16 +275,36 @@ def backup():
     if root.resolve() != root or not root.is_dir():
         raise ValueError('Canonical existing backup directory required')
     p = root / (time.strftime('production-%Y%m%dT%H%M%SZ-', time.gmtime()) + secrets.token_hex(6) + '.dump')
-    with p.open('xb') as stream:
-        os.chmod(p, 0o600)
-        run(['docker', 'exec', 'sosyospark-postgres', 'sh', '-ec',
-             'exec pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"'], timeout=900, output=stream)
-        stream.flush()
-        os.fsync(stream.fileno())
-    if p.stat().st_size == 0:
-        raise RuntimeError('Empty backup')
-    with p.open('rb') as stream:
-        run(['docker', 'exec', '-i', 'sosyospark-postgres', 'pg_restore', '--list'], input_file=stream, timeout=120)
+    # Keep the directory and the dump pinned through verification. Never create
+    # a readable file and narrow its permissions afterwards.
+    directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        folder = os.fstat(directory)
+        if folder.st_uid != os.geteuid() or stat.S_IMODE(folder.st_mode) != 0o700:
+            raise ValueError('Private backup directory required')
+        flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+        with os.fdopen(os.open(p.name, flags, 0o600, dir_fd=directory), 'w+b') as stream:
+            def verify_permissions():
+                info = os.fstat(stream.fileno())
+                if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
+                        info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o600 or
+                        not os.path.samestat(info, p.lstat())):
+                    raise ValueError('Unsafe backup file')
+                return info
+
+            verify_permissions()
+            run(['docker', 'exec', 'sosyospark-postgres', 'sh', '-ec',
+                 'exec pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"'], timeout=900, output=stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+            if verify_permissions().st_size == 0:
+                raise RuntimeError('Empty backup')
+            stream.seek(0)
+            run(['docker', 'exec', '-i', 'sosyospark-postgres', 'pg_restore', '--list'],
+                input_file=stream, timeout=120)
+            verify_permissions()
+    finally:
+        os.close(directory)
     return p
 
 
