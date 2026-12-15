@@ -11,11 +11,17 @@ if (!Number.isInteger(versionCode) || versionCode < 1 || versionCode > 210000000
 const config: ExpoConfig = {
   name: 'SosyoSpark',
   slug: 'sosyospark',
+  icon: './assets/icon.png',
   version,
   scheme: 'sosyospark',
   userInterfaceStyle: 'automatic',
   android: {
     package: 'com.sosyospark.app',
+    adaptiveIcon: {
+      foregroundImage: './assets/android-foreground.png',
+      monochromeImage: './assets/android-monochrome.png',
+      backgroundColor: '#06195B',
+    },
     versionCode,
     allowBackup: false,
     softwareKeyboardLayoutMode: 'resize',
@@ -46,7 +52,15 @@ const config: ExpoConfig = {
       },
     ],
     'expo-system-ui',
-    ['expo-notifications', { color: '#50B5FF', defaultChannel: 'activity' }],
+    [
+      'expo-notifications',
+      {
+        icon: './assets/notification.png',
+        largeIcon: './assets/icon.png',
+        color: '#50B5FF',
+        defaultChannel: 'activity',
+      },
+    ],
     [
       'expo-location',
       {
@@ -73,6 +87,7 @@ const config: ExpoConfig = {
       },
     ],
     './plugins/with-upload-signing.cjs',
+    './plugins/with-launch-icon.cjs',
     ['./plugins/with-optional-camera.cjs', { cameraEnabled: true }],
   ],
   extra: { apiOrigin: process.env.EXPO_PUBLIC_API_ORIGIN ?? 'https://sosyospark.com' },

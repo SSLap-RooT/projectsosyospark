@@ -61,6 +61,51 @@ describe('native and web session compatibility', () => {
     }
   });
 
+  it('enforces Android minimum version by build code and restricts audited updates to super admins', async () => {
+    const server = created!.app.getHttpServer();
+    const sql = created!.db.sql;
+    const admin = '/api/v1/admin/android-version';
+    const mobile = '/api/v1/mobile/android-version';
+    const actor = request.agent(server);
+    const id = randomUUID().replaceAll('-', '').slice(0, 14);
+    const session = await registerMember(created!, actor, {
+      ...member,
+      email: id + '@example.com',
+      username: 'ver_' + id,
+    });
+    const uid = session.body.user.id;
+    const patch = (minimumVersionCode: number, revision: number) =>
+      actor.put(admin).set('Origin', ORIGIN).send({ minimumVersionCode, revision });
+    await request(server).get(admin).expect(401);
+    await actor.get(admin).expect(403);
+    await patch(42, 0).expect(403);
+    await sql`insert into platform_role_assignments(user_id,role) values(${uid},'super_admin')`;
+    const initial = (await actor.get(admin).expect(200)).body;
+    await actor.put(admin).send(initial).expect(403);
+    for (const code of [0, -1, 1.5, 2100000001]) await patch(code, initial.revision).expect(400);
+    await request(server)
+      .get(mobile + '?versionCode=1.0.0')
+      .expect(400);
+    const saved = (await patch(42, initial.revision).expect(200)).body;
+    expect(saved.minimumVersionCode).toBe(42);
+    await patch(43, initial.revision).expect(409);
+    for (const versionCode of [41, 42, 43]) {
+      const response = await request(server).get(mobile).query({ versionCode }).expect(200);
+      expect(response.headers['cache-control']).toContain('no-store');
+      expect(response.body).toEqual({
+        minimumVersionCode: 42,
+        versionCode,
+        updateRequired: versionCode < 42,
+      });
+    }
+    const [audit] =
+      await sql`select count(*)::int as n from admin_audit_events where actor_user_id=${uid} and action='android.minimum_version_changed'`;
+    expect(audit!.n).toBe(1);
+    await patch(initial.minimumVersionCode, saved.revision).expect(200);
+    await sql`update platform_role_assignments set active=false,revoked_at=now() where user_id=${uid}`;
+    await patch(44, saved.revision + 1).expect(403);
+  });
+
   it('uses the existing PostgreSQL session and revokes it through the existing logout', async () => {
     const server = created!.app.getHttpServer();
     const login = await request(server)

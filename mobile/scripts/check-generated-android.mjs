@@ -1,3 +1,4 @@
+import { checkGeneratedIcons } from './check-generated-icons.mjs';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { readFirebaseConfig } from './firebase-config.mjs';
@@ -17,6 +18,7 @@ try {
     throw new Error('Upload signing configuration is missing');
   if (!/applicationId\s+["']com\.sosyospark\.app["']/.test(gradle))
     throw new Error('Android applicationId does not match Firebase');
+  checkGeneratedIcons(resolve(root, 'android/app/src/main'));
   const manifest = readFileSync(resolve(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
   if (!manifest.includes('android.permission.POST_NOTIFICATIONS'))
     throw new Error('Android notification permission is missing');

@@ -56,13 +56,21 @@ Kaynaklar: [Android sürüm kodları](https://developer.android.com/studio/publi
 
 Premium ve işletme katılım hakkı satın alma kurulumu için [GOOGLE_PLAY_SETUP_TR.md](GOOGLE_PLAY_SETUP_TR.md) dosyasını izle. Ürünler henüz Console’da tanımlanmadığından satın almalar varsayılan kapalıdır. Yeni kaynakta yerel Android modülü bulunduğu için yalnız JavaScript dosyalarını eski APK üzerine kopyalamak yeterli değildir; yeni AAB derlemesi ve Play test sürümü gerekir.
 
+## Android sürüm sınırı
+
+Önce web ve API dağıtımını tamamla. Yeni Android paketi sunucudaki sürüm kontrolüne ihtiyaç duyar. Dağıtım sonrası `https://sosyospark.com/api/v1/mobile/android-version?versionCode=1` adresi oturum açmadan JSON döndürmelidir.
+
+Süper yönetici olarak **Yönetim → Android güncellemeleri** bölümünden minimum sürüm kodunu belirleyebilirsin. Başlangıç değeri 1’dir. Kodu ancak güncelleme tüm ilgili hesap ve kanallarda indirilebilir olduğunda yükselt. Kademeli dağıtım sürerken veya yalnız iç test kanalında yeni sürüm varken herkesi kilitleme. Play Console’daki sayısal kodu veya `mobile\artifacts\latest-build.json` içindeki `versionCode` değerini kullan. Örneğin 42 girersen 41 ve altındakiler güncellemek zorunda kalır. Hatalı girilen sınırı aynı yerden düşürebilirsin.
+
+Sunucu kontrolünü içermeyen eski paketler bu ayarı okuyamaz. İlk geçiş için Google Play’den elle güncellemek gerekebilir.
+
 ## Zorunlu Android güncellemesini deneme
 
-1. Bu kontrolü içeren ilk AAB’yi kapalı test kanalında yayımla. Test hesabınla Google Play’den kur ve uygulamayı aç. Daha eski sürümler henüz kontrol yapamaz.
+1. Bu kontrolü içeren ilk AAB’yi kapalı test kanalında yayımla. Test hesabınla Google Play’den kur ve uygulamayı aç. Ana ekranda renkli, temalı simgeler açıkken tek renkli logoyu kontrol et. Yeni bir bildirim göndererek durum çubuğundaki simgeyi de doğrula.
 2. Aynı kanalda daha yüksek sürüm koduyla ikinci bir AAB yayımla. Test telefonunda otomatik güncellemeyi geçici olarak kapat. Play Store’da **Güncelle** seçeneği görününce eski sürümü aç.
 3. Güncelleme ekranından mağazaya git. Güncellemeden geri dönünce uygulama kilitli kalmalı. Kurulum tamamlanınca SosyoSpark’ı yeniden aç. Test sonunda önceki otomatik güncelleme tercihini geri yükle.
 4. Güncel sürümü uçak modunda yeniden aç. Sürüm doğrulanamadığı için giriş ve içerik ekranları açılmamalı. Bağlantıyı açıp **Tekrar dene** düğmesine bas.
 
-Uygulama açılışta, ön plana dönüşte ve kullanım sırasında 15 dakikada bir Google Play’e sorar. Mağaza yanıt vermediğinde erişim kapalı kalır ve 30 saniye sonra tekrar denenir. Güncelleme gerektiği doğrulanmış bir sürüm, uygulama yeniden başlatılsa da kilitli kalır. Bir sürümü geri çekersen etkilenen kullanıcılar için daha yüksek sürüm koduyla düzeltme yayımla. Google Play’in ilgili hesaba ve cihaza sunduğu sürüm esas alınır. Bu kontrol geliştirme amaçlı debug derlemelerinde çalışmaz.
+Uygulama açılışta, ön plana dönüşte ve kullanım sırasında 15 dakikada bir sunucuya ve Google Play’e sorar. İkisinden birinin güncelleme istemesi yeterlidir. Sürüm doğrulanamazsa uygulama kapalı kalır ve 30 saniye sonra tekrar dener. Sunucu sınırı düşürüldüğünde en geç sonraki başarılı kontrolde yeni değer geçerli olur. Google Play’in doğruladığı güncelleme ise o sürümde kilitli kalır. Bir sürümü geri çekersen etkilenen kullanıcılar için daha yüksek kodlu düzeltme yayımla. Geliştirme amaçlı debug derlemeleri bu kontrolü atlar.
 
 [Google Play ile uygulama güncelleme testleri](https://developer.android.com/guide/playcore/in-app-updates/test)

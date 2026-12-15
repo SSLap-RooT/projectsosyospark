@@ -10,11 +10,13 @@ import {
   ScrollView,
   View,
 } from 'react-native';
+import { checkAndroidVersion } from './android-version';
 import { useLocale } from './locale';
 import { SafeFrame } from './safe-frame';
 import { Button, Card, Txt, useTheme } from './ui';
 
 const play = requireOptionalNativeModule<{
+  readonly versionCode: number;
   check(): Promise<string>;
   openStore(): Promise<void>;
 }>('SosyoSparkUpdates');
@@ -74,29 +76,49 @@ export function AndroidReleaseGate({ children }: React.PropsWithChildren) {
   useEffect(() => {
     let active = AppState.currentState !== 'background';
     let generation = 0;
-    let required = false;
+    let playLocked = false;
+    let controller: AbortController | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     function check(resume = false) {
-      if (!active || required) return;
+      if (!active || playLocked) return;
       if (resume) setResuming(true);
       const request = ++generation;
       clearTimeout(timer);
-      function finish(result: unknown) {
+      controller = new AbortController();
+      let current = 0;
+      let settled = 0;
+      function finish(next: 'current' | 'required' | 'unverified') {
         if (request !== generation) return;
         ++generation;
         clearTimeout(timer);
-        const next = result === 'current' || result === 'required' ? result : 'unverified';
-        required = next === 'required';
-        setStatus(next);
+        controller?.abort();
+        setStatus((old) => (old === 'required' && next === 'unverified' ? old : next));
         setResuming(false);
-        // A Play update replaces the package and restarts the process.
-        if (!required) timer = setTimeout(check, next === 'current' ? 15 * 60_000 : 30_000);
+        // Play locks last until replacement. Server limits may be rolled back.
+        if (!playLocked) timer = setTimeout(check, next === 'current' ? 15 * 60_000 : 30_000);
+      }
+      function receive(source: 'play' | 'server', value: unknown) {
+        if (request !== generation) return;
+        if (value === 'required') {
+          playLocked = source === 'play';
+          finish('required');
+          return;
+        }
+        if (value === 'current') ++current;
+        if (++settled === 2) finish(current === 2 ? 'current' : 'unverified');
       }
       timer = setTimeout(() => finish('unverified'), 12_000);
       Promise.resolve()
         .then(() => play?.check())
-        .then(finish, () => finish('unverified'));
+        .then(
+          (result) => receive('play', result),
+          () => receive('play', 'unverified'),
+        );
+      checkAndroidVersion(play?.versionCode, controller.signal).then(
+        (result) => receive('server', result),
+        () => receive('server', 'unverified'),
+      );
     }
 
     check();
@@ -108,12 +130,14 @@ export function AndroidReleaseGate({ children }: React.PropsWithChildren) {
       } else {
         active = false;
         ++generation;
+        controller?.abort();
         clearTimeout(timer);
       }
     });
     return () => {
       ++generation;
       clearTimeout(timer);
+      controller?.abort();
       subscription.remove();
     };
   }, [attempt]);

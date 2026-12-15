@@ -757,6 +757,13 @@
       "when": 1797256800000,
       "tag": "0108_member_post_and_profile_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1797328800000,
+      "tag": "0109_android_release_policy",
+      "breakpoints": true
     }
   ]
 }

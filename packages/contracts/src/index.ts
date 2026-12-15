@@ -1163,3 +1163,4 @@ export * from './ad-report.js';
 export * from './public-news.js';
 export * from './neighborhoods.js';
 export * from './mobile-store.js';
+export * from './android-version.js';
