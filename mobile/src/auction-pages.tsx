@@ -1,3 +1,5 @@
+import { participationAccountResponseSchema } from '@sosyospark/contracts';
+import { api } from './runtime';
 import React, { useState } from 'react';
 import * as Crypto from 'expo-crypto';
 import { auctionBidRequestSchema, type BusinessAuction } from '@sosyospark/contracts/auctions';
@@ -158,6 +160,39 @@ export function AuctionPage({ id }: { id: string }) {
                 <Txt translateText>İşletmeniz bu ihale için gereken koşulları karşılamıyor.</Txt>
               ) : null}
             </Card>
+            {auction.myEligibility?.organizationProfilePublicId &&
+            auction.requiredParticipationCredits ? (
+              <Query
+                embedded
+                identity={'rights/' + id + '/' + auction.myBid?.status}
+                load={() =>
+                  api(
+                    `/api/v1/organizations/${auction.myEligibility?.organizationProfilePublicId}/participation-rights`,
+                    {},
+                    participationAccountResponseSchema.parse,
+                  )
+                }
+              >
+                {(data) => {
+                  const hold =
+                    auction.myBid?.status === 'submitted'
+                      ? 0
+                      : (auction.requiredParticipationCredits ?? 0);
+                  return (
+                    <Card>
+                      <Txt>
+                        Kullanılabilir · {data.account.availableCredits} · Ek ayrılacak · {hold} ·
+                        Serbest kalacak · {Math.max(0, data.account.availableCredits - hold)}
+                      </Txt>
+                      <Txt>
+                        Son tarih · {new Date(auction.closesAt).toLocaleString(dateLocale())}.
+                        Seçilirsen belirtilen kapasite ve imkânlarla ev sahipliği yapmalısın.
+                      </Txt>
+                    </Card>
+                  );
+                }}
+              </Query>
+            ) : null}
             {auction.myBid ? (
               <Card>
                 <Txt large translateText>

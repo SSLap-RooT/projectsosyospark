@@ -156,6 +156,12 @@ export function OnboardingLocation({ locale, messages }: OnboardingLocationProps
         required
       />
 
+      {districtId ? (
+        <h2>
+          {provinces.find((p) => p.id === provinceId)?.name} ·{' '}
+          {districts.find((d) => d.id === districtId)?.name}
+        </h2>
+      ) : null}
       <p className="onboarding-location__privacy">{m.privacyNote}</p>
 
       {error ? (

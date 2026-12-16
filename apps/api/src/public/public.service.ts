@@ -34,6 +34,7 @@ export interface PublicEventPreview {
   organizerUsername: string | null;
   scope: string;
   eventType: string;
+  attendanceMode: string;
   status: string;
   provinceId: string;
   districtId: string | null;
@@ -183,6 +184,7 @@ type EventPreviewRow = {
   organizerGroupName: string | null;
   scope: string;
   eventType: string;
+  attendanceMode: string;
   status: string;
   provinceId: string;
   districtId: string | null;
@@ -976,7 +978,7 @@ export class PublicService {
         og.slug as "organizerGroupSlug",
         og.name as "organizerGroupName",
         e.scope,
-        e.event_type as "eventType",
+        e.event_type as "eventType", e.attendance_mode as "attendanceMode",
         e.status,
         e.province_id as "provinceId",
         e.district_id as "districtId",
@@ -1031,6 +1033,7 @@ export class PublicService {
       organizerUsername: row.organizerUsername,
       scope: row.scope,
       eventType: row.eventType,
+      attendanceMode: row.attendanceMode,
       status: row.status,
       provinceId: row.provinceId,
       districtId: row.districtId,

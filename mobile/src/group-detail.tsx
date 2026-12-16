@@ -114,6 +114,16 @@ function GroupDetail({
   const about = panel(
     <>
       <Text style={[s.panelTitle, { color: c.text, borderColor: c.border }]}>{t.about}</Text>
+      {group.viewerCanManage && Date.now() - Date.parse(group.createdAt) < 604800000 ? (
+        <>
+          <Txt>
+            İlk hafta · Karşılama metni ve kurallarını paylaş. Anketle uygun günü seç ve grubun
+            adına buluşma planla.
+          </Txt>
+          <Button title="Buluşma planla" onPress={() => navigate({ name: 'eventCreate' })} />
+        </>
+      ) : null}
+      <Button secondary title="Grubun etkinliklerine bak" onPress={() => setTab('events')} />
       <Text style={[s.text, { color: c.muted, padding: 20 }]}>{group.description}</Text>
     </>,
   );

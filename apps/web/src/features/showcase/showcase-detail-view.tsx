@@ -163,6 +163,7 @@ export function ShowcaseDetailView({
             </div>
 
             <h1 className="showcase-info__title">{item.title}</h1>
+            <p>Son güncelleme · {new Date(item.updatedAt).toLocaleString(locale)}</p>
 
             <div className="showcase-info__tags">
               <span className="showcase-info__tag">

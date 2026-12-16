@@ -424,12 +424,19 @@ export class EventsRepository {
       from?: string;
       to?: string;
       joined?: boolean;
+      q?: string;
+      window?: string;
     },
   ) {
     return this.database.sql<EventRow[]>`
       ${this.baseSelect(scope.userId)}
       where e.status = 'published'
         and e.ends_at > now()
+        and (${params.q ?? null}::text is null or strpos(lower(translate(e.title,'İI','iı')),lower(translate(${params.q ?? null}::text,'İI','iı'))) > 0)
+        and (${params.window === 'active'}=false or e.starts_at<=now())
+        and (${params.window === 'today'}=false or (e.starts_at at time zone 'Europe/Istanbul')::date <= (now() at time zone 'Europe/Istanbul')::date)
+        and (${params.window === 'weekend'}=false or (extract(isodow from e.starts_at at time zone 'Europe/Istanbul')>=6 and (e.starts_at at time zone 'Europe/Istanbul')::date < (now() at time zone 'Europe/Istanbul')::date+7))
+        and (${params.window === 'available'}=false or (e.registration_deadline>now() and e.confirmed_count<e.capacity))
         and (${params.timing === 'active'} = false or e.starts_at <= now())
         and (${params.timing === 'upcoming'} = false or e.starts_at > now())
         and (${params.recommended ?? false} = false or viewer_matches_event_interests(${scope.userId}, e.id) or not exists (
@@ -463,7 +470,14 @@ export class EventsRepository {
 
   async listDiscoverCalendar(
     scope: ViewerScope,
-    params: { from: string; to: string; limit: number; category?: string; joined?: boolean },
+    params: {
+      from: string;
+      to: string;
+      limit: number;
+      category?: string;
+      joined?: boolean;
+      cursor?: { startsAt: string; publicId: string };
+    },
   ) {
     return this.database.sql<EventRow[]>`
       ${this.baseSelect(scope.userId)}
@@ -473,6 +487,7 @@ export class EventsRepository {
         and (${params.category ?? null}::text is null or ec.slug = ${params.category ?? null})
         and e.starts_at >= ${params.from}::timestamptz
         and e.starts_at < ${params.to}::timestamptz
+ and (${params.cursor?.startsAt ?? null}::timestamptz is null or e.starts_at>${params.cursor?.startsAt ?? null}::timestamptz or (e.starts_at=${params.cursor?.startsAt ?? null}::timestamptz and e.public_id<${params.cursor?.publicId ?? null}::uuid))
         and (${params.joined ?? false} = false or ep.status in ('confirmed', 'waitlisted', 'checked_in'))
       order by e.starts_at asc, e.public_id desc
       limit ${params.limit}
@@ -1115,7 +1130,9 @@ export class EventsRepository {
           from event_participations ep
           join events e on e.id = ep.event_id
           where e.slug = ${params.eventSlug} and ep.public_id = ${params.participationPublicId}
-            and (${params.self} = false or ep.user_id = ${params.actorUserId})
+            and (${params.self} = false or (ep.user_id = ${params.actorUserId} and e.status='published' and
+ (case when e.event_type='instant' then e.ends_at else e.starts_at end)>clock_timestamp()
+ and not exists (select 1 from event_check_ins ci where ci.participation_id=ep.id and ci.verified_at is not null)))
           for update
         `
       )[0];
@@ -1159,6 +1176,7 @@ export class EventsRepository {
           from event_participations ep
           join events e on e.id = ep.event_id
           where ep.event_id = ${target.event_id} and ep.status = 'waitlisted'
+          and e.status='published' and e.ends_at>clock_timestamp()
           order by ep.joined_at asc, ep.public_id asc
           limit 1
           for update skip locked
@@ -1174,6 +1192,15 @@ export class EventsRepository {
           insert into event_tickets (public_id, event_id, participation_id, token_hash, issued_at, expires_at, created_at)
           values (${params.promotionTicketPublicId}, ${target.event_id}, ${promoted.id}, ${params.promotionTokenHash}, ${timestamp}, ${new Date(promoted.ends_at).toISOString()}, ${timestamp})
         `;
+        await sql`
+          insert into notifications (recipient_user_id,actor_user_id,type,entity_type,entity_public_id,title_key,message_key,metadata_json,dedupe_key)
+ select ep.user_id,null,'event_update','event',e.public_id,'notifications.event_update.title','notifications.event_update.message',
+ jsonb_build_object('action','event.promoted','eventSlug',e.slug,'eventTitle',e.title,'ticketId',${params.promotionTicketPublicId}::text,'startsAt',e.starts_at,'venue',e.venue_name),
+ 'event.promoted:' || ep.public_id::text || ':' || ${params.promotionTicketPublicId}::text
+ from event_participations ep join events e on e.id=ep.event_id left join notification_preferences pref on pref.user_id=ep.user_id
+ where ep.id=${promoted.id} and coalesce(pref.event_update,true)
+ on conflict (recipient_user_id,dedupe_key) do nothing
+ `;
         await sql`
           update events
           set confirmed_count = confirmed_count + 1, waitlist_count = greatest(waitlist_count - 1, 0), updated_at = ${timestamp}

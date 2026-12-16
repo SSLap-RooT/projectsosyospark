@@ -1,17 +1,13 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { fetchCityDiscover } from '../discover/discover-api';
 import { IconSearch } from '../../components/icons';
 import { UserAvatar } from '../../components/ui';
-import { publicUserPath } from '../auth/routes';
+import { eventPath, groupPath, organizationPath, publicUserPath } from '../auth/routes';
 import type { Locale, Messages } from '../locale';
 import { searchPeople, type PeopleSearchResult } from '../social/social-api';
 
-/**
- * People search. The API only exposes user lookup (mention search), so the
- * topbar searches people rather than pretending to search everything.
- */
 export function TopbarSearch({
   messages,
   locale,
@@ -23,7 +19,9 @@ export function TopbarSearch({
   variant?: 'inline' | 'page';
   autoFocus?: boolean;
 }) {
-  const router = useRouter();
+  const [local, setLocal] = useState<{ href: string; label: string }[]>([]);
+  const [failed, fail] = useState(false);
+  const [full, setFull] = useState(false);
   const listId = useId();
   const [term, setTerm] = useState('');
   const [results, setResults] = useState<PeopleSearchResult[] | null>(null);
@@ -38,19 +36,44 @@ export function TopbarSearch({
     }
     let active = true;
     const timer = setTimeout(() => {
-      void searchPeople(trimmed)
-        .then((users) => {
-          if (active) setResults(users);
+      void Promise.all([
+        searchPeople(trimmed),
+        ...(['events', 'groups', 'businesses'] as const).map((c) =>
+          fetchCityDiscover(c, full ? 30 : 4, { q: trimmed }),
+        ),
+      ] as const)
+        .then(([users, ...data]) => {
+          if (!active) return;
+          setResults(users);
+          setLocal(
+            data.flatMap((d) => [
+              ...d.events.map((x) => ({
+                label: 'Etkinlik · ' + x.title,
+                href: eventPath(locale, x.slug),
+              })),
+              ...d.groups.map((x) => ({
+                label: 'Grup · ' + x.name,
+                href: groupPath(locale, x.slug),
+              })),
+              ...d.businesses.map((x) => ({
+                label: 'İşletme · ' + x.displayName,
+                href: organizationPath(locale, x.slug),
+              })),
+            ]),
+          );
         })
         .catch(() => {
-          if (active) setResults([]);
+          if (active) {
+            fail(true);
+            setResults([]);
+          }
         });
     }, 250);
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [term]);
+  }, [term, locale, full]);
 
   useEffect(() => {
     function onPointerDown(event: MouseEvent) {
@@ -71,30 +94,67 @@ export function TopbarSearch({
         aria-expanded={showResults}
         aria-controls={listId}
         aria-label={messages.shell.searchPeople}
-        placeholder={messages.shell.searchPeople}
+        maxLength={80}
+        placeholder={
+          locale === 'tr' ? 'Kişi, etkinlik, grup, işletme' : messages.shell.searchPeople
+        }
         value={term}
         autoComplete="off"
         autoFocus={autoFocus}
         suppressHydrationWarning
         onFocus={() => setOpen(true)}
         onChange={(event) => {
+          setLocal([]);
+          setResults(null);
+          fail(false);
+          setFull(false);
           setTerm(event.target.value);
           setOpen(true);
         }}
         onKeyDown={(event) => {
+          if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            containerRef.current?.querySelector<HTMLAnchorElement>('a')?.focus();
+          }
           if (event.key === 'Escape') setOpen(false);
-          if (event.key === 'Enter' && results && results[0]) {
-            router.push(publicUserPath(locale, results[0].username));
-            setOpen(false);
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            setOpen(true);
+            setFull(true);
           }
         }}
       />
       {showResults ? (
-        <div className={`app-search__panel${variant === 'page' ? ' app-search__panel--page' : ''}`}>
-          {results.length === 0 ? (
+        <div
+          className={`app-search__panel${variant === 'page' || full ? ' app-search__panel--page' : ''}`}
+        >
+          {full ? <strong>Arama sonuçları · {term}</strong> : null}
+          {failed ? (
+            <p role="alert">Sonuçlar alınamadı. Lütfen yeniden deneyin.</p>
+          ) : results.length + local.length === 0 ? (
             <p className="app-search__empty">{messages.shell.peopleEmpty}</p>
           ) : (
-            <ul id={listId} className="app-search__list">
+            <ul
+              onKeyDown={(event) => {
+                if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+                event.preventDefault();
+                const links = Array.from(event.currentTarget.querySelectorAll('a'));
+                const next =
+                  links.indexOf(event.target as HTMLAnchorElement) +
+                  (event.key === 'ArrowDown' ? 1 : -1);
+                if (next < 0) containerRef.current?.querySelector('input')?.focus();
+                else links[next]?.focus();
+              }}
+              id={listId}
+              className="app-search__list"
+            >
+              {local.map((x) => (
+                <li key={x.href}>
+                  <a className="app-search__hit" href={x.href}>
+                    {x.label}
+                  </a>
+                </li>
+              ))}
               {results.map((user) => (
                 <li key={user.userId}>
                   <a className="app-search__hit" href={publicUserPath(locale, user.username)}>

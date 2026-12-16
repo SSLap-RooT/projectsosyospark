@@ -270,6 +270,12 @@ export class CampaignsService {
     `;
     const includeCounts = membership.role === 'owner' || membership.role === 'admin';
     return {
+      activeCount:
+        (
+          await this.database.sql<
+            { total: number }[]
+          >`select count(*)::int as total from promo_campaigns pc join organizations o on o.id=pc.organization_id where o.public_id=${organizationPublicId} and pc.status='active' and pc.starts_at<=now() and pc.ends_at>now()`
+        )[0]?.total ?? 0,
       campaigns: rows.map((row) => campaignDto(row, userId, includeCounts)),
       nextCursor: null,
     };

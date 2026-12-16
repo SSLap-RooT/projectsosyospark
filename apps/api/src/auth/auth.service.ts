@@ -202,11 +202,17 @@ export class AuthService {
         return user.id;
       });
 
+      const invitation = input.invitation;
+      if (invitation)
+        await this.rateLimits
+          .securityStore()
+          .then((store) => store.set('member:invite:' + userId, invitation, 'EX', 7 * 86400))
+          .catch(() => undefined);
       await this.ensureWelcomeSystemNotification({
         userId,
         body: 'Hesabınız oluşturuldu. Yerel akışınız, gruplar, etkinlikler ve işletme kampanyaları konumunuza göre açılır. Bildirimler kısa hatırlatmalardır; bu gelen kutusu ise platformun size gönderdiği kalıcı mesajlar içindir.',
-        ctaLabel: 'Akışa git',
-        ctaPath: '/',
+        ctaLabel: input.invitation ? 'Davetine geri dön' : 'Akışa git',
+        ctaPath: input.invitation ?? '/',
       }).catch(() => undefined);
 
       const verificationUrl = new URL(emailVerificationPath(input.locale), this.env.APP_ORIGIN);

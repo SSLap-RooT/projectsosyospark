@@ -46,6 +46,7 @@ export const recommendationsResponseSchema = z.object({
 
 export const hideRecommendationRequestSchema = z
   .object({
+    reason: z.enum(['time', 'distance', 'interest']).optional(),
     entityType: recommendationEntityTypeSchema,
     entityPublicId: z.string().uuid(),
   })

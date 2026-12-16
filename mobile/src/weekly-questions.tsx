@@ -116,6 +116,7 @@ function WeeklyCard({
 }) {
   const { busy, run } = useAction();
   const { locale } = useLocale();
+  const { navigate } = useApp();
   const voteLabel = { tr: 'oy', en: 'votes', de: 'Stimmen' }[locale];
   return (
     <Card>
@@ -124,6 +125,18 @@ function WeeklyCard({
       <Txt>
         {question.totalVotes} {voteLabel}
       </Txt>
+      {canVote && question.totalVotes >= 3 ? (
+        <>
+          <Button
+            secondary
+            title="Buluşma taslağı oluştur"
+            onPress={() =>
+              navigate({ name: 'eventCreate', question: question.question.slice(0, 160) })
+            }
+          />
+          <Txt muted>Oy vermek otomatik kayıt oluşturmaz.</Txt>
+        </>
+      ) : null}
       {question.options.map((option) => (
         <Button
           key={option.id}

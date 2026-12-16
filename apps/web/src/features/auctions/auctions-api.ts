@@ -89,7 +89,11 @@ export async function fetchAuctionAccess(): Promise<boolean> {
   return auctionAccessResponseSchema.parse(await json('/api/v1/auctions/access')).allowed;
 }
 
-export async function fetchAuctions(query?: { limit?: number; cursor?: string }) {
+export async function fetchAuctions(query?: {
+  openOnly?: string;
+  limit?: number;
+  cursor?: string;
+}) {
   return auctionsResponseSchema.parse(await json(url('/api/v1/auctions', query)));
 }
 

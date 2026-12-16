@@ -324,7 +324,7 @@ export class OrganizationsRepository {
 
   async listVisible(
     scope: ViewerScope,
-    params: { limit: number; cursor?: string; type?: OrganizationType },
+    params: { limit: number; cursor?: string; type?: OrganizationType; q?: string },
   ) {
     return this.database.sql<OrganizationProfileRow[]>`
       ${this.baseSelect(scope.userId)}
@@ -333,7 +333,8 @@ export class OrganizationsRepository {
         and op.province_id = ${scope.provinceId}
         and (o.type <> 'business' or op.district_id = ${scope.districtId})
         and (${params.type ?? null}::organization_type is null or o.type = ${params.type ?? null})
-        and (${params.cursor ?? null}::uuid is null or op.public_id < ${params.cursor ?? null}::uuid)
+        and (${params.cursor ?? null}::uuid is null or (op.created_at,op.public_id) < (select created_at,public_id from organization_profiles where public_id=${params.cursor ?? null}::uuid))
+ and (${params.q ?? null}::text is null or strpos(lower(translate(op.display_name,'İI','iı')),lower(translate(${params.q ?? null}::text,'İI','iı'))) > 0)
       order by op.created_at desc, op.public_id desc
       limit ${params.limit}
     `;

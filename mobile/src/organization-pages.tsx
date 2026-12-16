@@ -415,6 +415,17 @@ export function OrganizationManagePage({
           <>
             <Txt large>{organization.legalName}</Txt>
             <Txt muted>{organization.status}</Txt>
+            {organization.status !== 'active' && canManage ? (
+              <Button
+                secondary
+                title={
+                  organization.type === 'business'
+                    ? 'Vergi levhasını kontrol et'
+                    : 'Resmî yetki belgesini kontrol et'
+                }
+                onPress={() => setSection('documents')}
+              />
+            ) : null}
             {organization.rejectionReason ? (
               <Card>
                 <Txt>{organization.rejectionReason}</Txt>
@@ -681,8 +692,23 @@ function OrganizationDocuments({ id, canManage }: { id: string; canManage: boole
         <>
           {documents.map((document) => (
             <Card key={document.publicId}>
-              <Txt>{document.documentType}</Txt>
-              <Txt muted>{document.status}</Txt>
+              <Txt>
+                {
+                  {
+                    tax_certificate: 'Vergi levhası',
+                    official_authorization: 'Resmî yetki belgesi',
+                    registration_document: 'Kayıt belgesi',
+                    other: 'Diğer',
+                  }[document.documentType]
+                }
+              </Txt>
+              <Txt muted>
+                {document.status === 'accepted'
+                  ? 'Kabul edildi'
+                  : document.status === 'pending'
+                    ? 'İncelemede'
+                    : 'Düzeltme gerekli'}
+              </Txt>
               <Txt>{document.rejectionReason}</Txt>
               <Txt muted>{Math.ceil(document.sizeBytes / 1024)} KB</Txt>
               <Button

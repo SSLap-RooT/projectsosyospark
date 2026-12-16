@@ -89,6 +89,23 @@ export function HelpContent({ locale }: { locale: Locale }) {
       {authenticated ? (
         <ContactTickets locale={locale} initialId={initialId} revision={revision} />
       ) : null}
+      {locale === 'tr' ? (
+        <section>
+          <h2>Hangi işlemi yapmak istiyorsun?</h2>
+          <p>
+            <a href="#contact">Bir işlem çalışmadı</a> · Sorunu ve ne zaman olduğunu yaz.
+          </p>
+          <p>
+            Bir içeriği bildirmek için içeriğin menüsünden Bildir’i seç.{' '}
+            {authenticated ? (
+              <Link href={authPath(locale, 'myReports')}>Bildirimlerimi takip et</Link>
+            ) : null}
+          </p>
+          {authenticated ? (
+            <Link href={authPath(locale, 'myAppeals')}>Hakkımdaki karara itiraz ediyorum</Link>
+          ) : null}
+        </section>
+      ) : null}
       <section id="rules">
         <h2>{t.rules}</h2>
         <ul>

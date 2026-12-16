@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Image, Pressable, View, ScrollView } from 'react-native';
 import {
+  adCampaignsResponseSchema,
+  promoCampaignsResponseSchema,
   sessionResponseSchema,
   businessHandleSchema,
   businessHandleIssue,
@@ -566,10 +568,14 @@ function OperatorStats() {
       identity={`operator-stats/${org.publicId}`}
       load={async () => {
         const [campaigns, ads, announcements, auctions, rights] = await Promise.all([
-          import('./reference-api/campaigns')
-            .then((api) => api.fetchManagedCampaigns(org.publicId))
+          api(
+            `/api/v1/campaigns/manage?organizationPublicId=${org.publicId}`,
+            {},
+            promoCampaignsResponseSchema.parse,
+          ).catch(() => null),
+          api('/api/v1/ads/mine', {}, adCampaignsResponseSchema.parse)
+            .then((result) => result.totals?.find((x) => x.profile === org.profilePublicId))
             .catch(() => null),
-          fetchMyAds().catch(() => null),
           import('./reference-api/organizations')
             .then((api) => api.fetchManagedAnnouncements(org.publicId))
             .catch(() => null),
@@ -586,32 +592,32 @@ function OperatorStats() {
           {
             section: 'campaigns',
             title: t.campaigns,
-            count: campaigns?.filter((item) => item.status === 'active').length,
+            count: campaigns?.activeCount,
           },
           {
             section: 'ads',
-            title: t.ads,
-            count: ads?.filter(
-              (item) =>
-                item.organizationProfilePublicId === org.profilePublicId &&
-                ['active', 'scheduled'].includes(item.status),
-            ).length,
+            title: t.ads + ' · Planlanan ' + (ads?.scheduled ?? '—'),
+            count: ads?.active,
           },
           {
             section: 'announcements',
             title: t.announcements,
             count: announcements?.filter((item) => item.status === 'published').length,
           },
-          { section: 'auctions', title: t.auctions, count: auctions?.auctions.length },
+          { section: 'auctions', title: t.auctions, count: auctions?.openCount },
           { section: 'wallet', title: t.wallet, count: rights?.account.availableCredits },
         ];
       }}
     >
-      {(items) => (
+      {(items, refresh) => (
         <View style={{ gap: 8 }}>
           {items.map((item) => (
             <Card key={item.section}>
-              <Txt large>{item.count ?? '—'}</Txt>
+              {item.count == null ? (
+                <Button secondary title="Şu anda alınamadı · Yenile" onPress={refresh} />
+              ) : (
+                <Txt large>{item.count}</Txt>
+              )}
               <Button
                 secondary
                 title={item.title}

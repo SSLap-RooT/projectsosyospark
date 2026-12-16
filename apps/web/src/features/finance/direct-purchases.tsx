@@ -298,29 +298,61 @@ export function ParticipationRightsPage({ publicId }: { publicId: string }) {
 }
 
 export function DirectPurchaseResultPage() {
-  const [status, setStatus] = useState('Ödeme sonucu kontrol ediliyor…');
+  const [status, setStatus] = useState('');
+  const [attempt, retry] = useState(0);
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get('paymentIntent');
+    const id = new URLSearchParams(location.search).get('paymentIntent');
     if (!id) {
-      setStatus('Ödeme bulunamadı.');
+      setStatus('missing');
       return;
     }
-    void purchaseJson(`/api/v1/purchases/${encodeURIComponent(id)}`)
-      .then((result) =>
-        setStatus(
-          result.status === 'succeeded'
-            ? 'Satın alma tamamlandı.'
-            : result.status === 'failed'
-              ? 'Ödeme tamamlanamadı.'
-              : 'Ödeme doğrulaması bekleniyor.',
-        ),
-      )
-      .catch(() => setStatus('Ödeme sonucu alınamadı.'));
-  }, []);
+    let active = true,
+      tries = 0,
+      timer: ReturnType<typeof setTimeout> | undefined;
+    async function check() {
+      try {
+        const result = await purchaseJson(`/api/v1/purchases/${encodeURIComponent(id!)}`);
+        if (!active) return;
+        setStatus(result.status);
+        if (['created', 'pending'].includes(result.status) && ++tries < 5)
+          timer = setTimeout(() => void check(), 5000);
+      } catch {
+        if (active) setStatus('error');
+      }
+    }
+    void check();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [attempt]);
+  const labels: Record<string, string> = {
+    '': 'Ödeme sonucu kontrol ediliyor…',
+    missing: 'Ödeme bulunamadı.',
+    error: 'Bağlantı kurulamadı. Ödemen reddedilmiş olmayabilir.',
+    failed: 'Ödeme tamamlanamadı.',
+    expired: 'Ödeme süresi doldu.',
+    cancelled: 'Ödeme iptal edildi.',
+    succeeded: 'Satın alma tamamlandı.',
+  };
   return (
     <div className="ss-page">
       <h1>Satın Alma Sonucu</h1>
-      <p role="status">{status}</p>
+      <p role="status">
+        {labels[status] ?? 'Ödeme doğrulaması bekleniyor. Lütfen yeniden ödeme yapmayın.'}
+      </p>
+      <button className="ss-button" onClick={() => retry((n) => n + 1)}>
+        Durumu yenile
+      </button>
+      <a className="ss-button" href="/premium/gecmis">
+        Premium geçmişi
+      </a>
+      <a className="ss-button" href="/isletme-paneli">
+        İşletme haklarım
+      </a>
+      <a className="ss-button" href="/yardim#contact">
+        Destek iste
+      </a>
     </div>
   );
 }

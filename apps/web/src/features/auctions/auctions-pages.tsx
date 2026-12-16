@@ -69,22 +69,32 @@ export function AuctionsListPage({ locale }: { locale: Locale }) {
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
 
-  const load = useCallback(async () => {
-    setError(null);
-    setForbidden(false);
-    setAuctions(null);
-    try {
-      const result = await fetchAuctions({ limit: 20 });
-      setAuctions(result.auctions);
-    } catch (caught) {
-      setAuctions([]);
-      if (caught instanceof AuctionsApiError && caught.status === 403) {
-        setForbidden(true);
-      } else {
-        setError(t.error);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const load = useCallback(
+    async (next?: string) => {
+      setError(null);
+      setForbidden(false);
+      if (!next) setAuctions(null);
+      setCursor(null);
+      try {
+        const result = await fetchAuctions({
+          limit: 20,
+          ...(next ? { cursor: next } : {}),
+          ...(new URLSearchParams(location.search).get('open') ? { openOnly: '1' } : {}),
+        });
+        setAuctions((old) => (next ? [...(old ?? []), ...result.auctions] : result.auctions));
+        setCursor(result.nextCursor ?? null);
+      } catch (caught) {
+        setAuctions([]);
+        if (caught instanceof AuctionsApiError && caught.status === 403) {
+          setForbidden(true);
+        } else {
+          setError(t.error);
+        }
       }
-    }
-  }, [t.error]);
+    },
+    [t.error],
+  );
 
   useEffect(() => {
     void load();
@@ -129,27 +139,36 @@ export function AuctionsListPage({ locale }: { locale: Locale }) {
       ) : (
         <div className="ss-cards">
           {auctions.map((auction) => (
-            <AuctionCard
-              key={auction.publicId}
-              auction={auction}
-              locale={locale}
-              messages={messages}
-              href={links.auctionDetail(auction.publicId)}
-              labels={{
-                eyebrow: t.sealed,
-                closesAt: t.closesAt,
-                capacity: t.capacity,
-                myBid: t.myBid,
-                detail: t.detail,
-              }}
-            />
+            <div key={auction.publicId}>
+              <strong>
+                {auction.myEligibility?.eligible ? 'Başvuru koşulları uygun' : 'Koşulları incele'}
+              </strong>
+              <AuctionCard
+                key={auction.publicId}
+                auction={auction}
+                locale={locale}
+                messages={messages}
+                href={links.auctionDetail(auction.publicId)}
+                labels={{
+                  eyebrow: t.sealed,
+                  closesAt: t.closesAt,
+                  capacity: t.capacity,
+                  myBid: t.myBid,
+                  detail: t.detail,
+                }}
+              />
+            </div>
           ))}
+          {cursor ? (
+            <button className="ss-button" onClick={() => void load(cursor)}>
+              Daha fazla göster
+            </button>
+          ) : null}
         </div>
       )}
     </div>
   );
 }
-
 export function MyAuctionBidsPage({ locale }: { locale: Locale }) {
   const t = text[locale];
   const messages = getMessages(locale);

@@ -195,6 +195,12 @@ export function PremiumPage({ locale = 'tr' }: { locale?: Locale }) {
         <div className="ss-head__text">
           <h1 className="ss-head__title">{t.title}</h1>
           <p className="ss-head__lead">{t.lead}</p>
+          {locale === 'tr' ? (
+            <p>
+              Premium kişisel kullanım sınırlarını artırır. İşletme reklamı veya vitrin ilanı satın
+              almazsın. <a href="/">Ücretsiz devam et</a>
+            </p>
+          ) : null}
         </div>
       </header>
 

@@ -42,8 +42,9 @@ export async function fetchUnreadCounts(
   );
 }
 
-export async function fetchConversationPage(cursor?: string) {
+export async function fetchConversationPage(cursor?: string, q?: string) {
   const params = new URLSearchParams({ limit: '30' });
+  if (q) params.set('q', q);
   if (cursor) params.set('cursor', cursor);
   return dmConversationsResponseSchema.parse(await json(`/api/v1/conversations?${params}`));
 }

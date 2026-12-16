@@ -86,7 +86,7 @@ export class MessagingService {
     return { dm, group, system, total: dm + group + system };
   }
 
-  async list(userId: string, limit: number, cursor?: string) {
+  async list(userId: string, limit: number, cursor?: string, q?: string) {
     const decoded = decodeMessageCursor(cursor);
     if (cursor && !decoded)
       throw dmError('INVALID_CURSOR', HttpStatus.BAD_REQUEST, 'Invalid cursor');
@@ -111,6 +111,7 @@ export class MessagingService {
       join dm_participants p on p.conversation_id = c.id and p.user_id <> ${userId}
       join user_profiles up on up.user_id = p.user_id
       where me.user_id = ${userId}
+ and (${q ?? null}::text is null or strpos(lower(translate(concat_ws(' ',up.first_name,case when up.hide_last_name=false then up.last_name end,up.username),'İI','iı')),lower(translate(${q ?? null}::text,'İI','iı')))>0)
         and (${decoded?.createdAt ?? null}::timestamptz is null
           or (coalesce(latest.last_message_at, c.created_at), c.public_id)
             < (${decoded?.createdAt ?? null}::timestamptz, ${decoded?.publicId ?? null}::uuid))

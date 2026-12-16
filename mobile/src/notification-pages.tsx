@@ -45,6 +45,8 @@ export function notificationRoute(item: Notification): Route | null {
       typeof meta.event === 'object' && meta.event !== null
         ? (meta.event as Record<string, unknown>)
         : null;
+    if (meta.action === 'event.promoted' && typeof meta.ticketId === 'string')
+      return { name: 'ticket', id: meta.ticketId };
     const slug = event?.slug ?? meta.eventSlug;
     return typeof slug === 'string' && slug
       ? { name: 'event', slug }
@@ -80,7 +82,7 @@ export function NativeNotificationsPage() {
           <Txt large>{m.notificationsLabel}</Txt>
           <Button
             secondary
-            title="Tümünü okundu işaretle"
+            title="Tümünü okundu işaretle (eski bildirimler dahil)"
             disabled={busy}
             onPress={() =>
               void run(async () => {
@@ -96,15 +98,34 @@ export function NativeNotificationsPage() {
         return (
           <Card>
             <Txt large>
-              {notice.type === 'friend_request_received' && locale === 'tr'
-                ? 'Arkadaşlık isteği gönderdi'
-                : typeof notice.metadata.subject === 'string'
-                  ? notice.metadata.subject
-                  : ((m.notificationCenter.types as Readonly<Record<string, string>>)[
-                      notice.type
-                    ] ?? 'Yeni bildirim')}
+              {notice.metadata.action === 'event.followed'
+                ? 'Takip ettiğin yeni plan · ' + String(notice.metadata.eventTitle ?? '')
+                : notice.metadata.action === 'event.promoted'
+                  ? 'Sıran geldi, yerin ayrıldı'
+                  : notice.type === 'friend_request_received' && locale === 'tr'
+                    ? 'Arkadaşlık isteği gönderdi'
+                    : typeof notice.metadata.subject === 'string'
+                      ? notice.metadata.subject
+                      : ((m.notificationCenter.types as Readonly<Record<string, string>>)[
+                          notice.type
+                        ] ?? 'Yeni bildirim')}
             </Txt>
             {notice.actor ? <Txt>{notice.actor.displayName}</Txt> : null}
+            {notice.metadata.action === 'event.promoted' ? (
+              <Txt>
+                {[
+                  notice.metadata.eventTitle,
+                  typeof notice.metadata.startsAt === 'string'
+                    ? new Date(notice.metadata.startsAt).toLocaleString('tr-TR', {
+                        timeZone: 'Europe/Istanbul',
+                      })
+                    : '',
+                  notice.metadata.venue,
+                ]
+                  .filter((v) => typeof v === 'string' && v)
+                  .join(' · ')}
+              </Txt>
+            ) : null}
             {typeof notice.metadata.title === 'string' ? <Txt>{notice.metadata.title}</Txt> : null}
             {typeof notice.metadata.reviewDecision === 'string' ? (
               <Txt>{statusLabel(notice.metadata.reviewDecision)}</Txt>

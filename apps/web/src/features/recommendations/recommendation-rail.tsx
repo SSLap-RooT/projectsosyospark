@@ -90,7 +90,7 @@ export function RecommendationRail({
     };
   }, [surface, interestRevision]);
 
-  async function hide(item: RecommendationItem) {
+  async function hide(item: RecommendationItem, reason?: string) {
     if (hidingIds.has(item.publicId)) return;
     setHidingIds((prev) => new Set(prev).add(item.publicId));
     setError(null);
@@ -99,7 +99,8 @@ export function RecommendationRail({
     setItems((current) => (current ?? []).filter((entry) => entry.publicId !== item.publicId));
 
     try {
-      await hideRecommendation(item);
+      if (reason) await hideRecommendation(item, reason);
+      else await hideRecommendation(item);
     } catch {
       setItems(previousItems);
       setError(t.hideError);
@@ -136,7 +137,7 @@ export function RecommendationRail({
                 viewLabel={t.view}
                 dismissLabel={t.dismiss}
                 isHiding={hidingIds.has(item.publicId)}
-                onHide={() => void hide(item)}
+                onHide={(reason) => void hide(item, reason)}
               />
             ))}
           </ul>
@@ -154,7 +155,7 @@ export function RecommendationRail({
                 viewLabel={t.view}
                 dismissLabel={t.dismiss}
                 isHiding={hidingIds.has(item.publicId)}
-                onHide={() => void hide(item)}
+                onHide={(reason) => void hide(item, reason)}
               />
             ))}
           </ul>
@@ -172,7 +173,7 @@ export function RecommendationRail({
                 viewLabel={t.view}
                 dismissLabel={t.dismiss}
                 isHiding={hidingIds.has(item.publicId)}
-                onHide={() => void hide(item)}
+                onHide={(reason) => void hide(item, reason)}
               />
             ))}
           </ul>
@@ -195,7 +196,7 @@ function RecommendationRow({
   viewLabel: string;
   dismissLabel: string;
   isHiding: boolean;
-  onHide: () => void;
+  onHide: (reason?: string) => void;
 }) {
   const targetHref = hrefFor(locale, item);
 
@@ -213,6 +214,21 @@ function RecommendationRow({
         </div>
       </div>
       <div className="rec-item__actions">
+        {item.entityType === 'event' && locale === 'tr' ? (
+          <select
+            aria-label="Gizleme nedeni (isteğe bağlı)"
+            defaultValue=""
+            disabled={isHiding}
+            onChange={(e) => {
+              if (e.target.value) onHide(e.target.value);
+            }}
+          >
+            <option value="">Neden belirt ve gizle</option>
+            <option value="time">Saat uygun değil</option>
+            <option value="distance">Çok uzak</option>
+            <option value="interest">İlgimi çekmiyor</option>
+          </select>
+        ) : null}
         <Link href={targetHref} className="ss-button ss-button--sm rec-item__btn-view">
           {viewLabel}
         </Link>
@@ -221,7 +237,7 @@ function RecommendationRow({
           className="ss-button ss-button--ghost ss-button--sm rec-item__btn-dismiss"
           disabled={isHiding}
           aria-disabled={isHiding}
-          onClick={onHide}
+          onClick={() => onHide()}
         >
           {dismissLabel}
         </button>

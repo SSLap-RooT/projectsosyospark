@@ -334,7 +334,15 @@ export const eventDiscoverCalendarQuerySchema = z
   });
 
 export const eventCalendarAgendaQuerySchema = eventsCursorQuerySchema
-  .omit({ cursor: true, timing: true, recommended: true })
+  .omit({ timing: true, recommended: true })
+  .extend({
+    cursor: z
+      .string()
+      .min(32)
+      .max(512)
+      .regex(/^[A-Za-z0-9_-]+$/)
+      .optional(),
+  })
   .required({ from: true, to: true })
   .strict()
   .superRefine((value, ctx) => {
@@ -585,6 +593,7 @@ export const eventResponseSchema = z.object({ event: eventSchema });
 
 /** Girişsiz ziyaretçiler için salt-okunur etkinlik önizlemesi (SEO). */
 export const publicEventPreviewSchema = z.object({
+  attendanceMode: eventAttendanceModeSchema.optional(),
   publicId: z.string().uuid(),
   slug: z.string(),
   title: z.string(),

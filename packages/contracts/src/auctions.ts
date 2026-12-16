@@ -110,6 +110,7 @@ export const auctionEligibilityCheckSchema = z.object({
 });
 
 export const auctionCursorQuerySchema = z.object({
+  openOnly: z.literal('1').optional(),
   cursor: z.string().min(1).max(512).optional(),
   limit: z.coerce.number().int().min(1).max(30).default(20),
   status: auctionStatusSchema.optional(),
@@ -319,6 +320,7 @@ export const disqualifyAuctionBidRequestSchema = auctionReasonRequestSchema.exte
 });
 
 export const auctionsResponseSchema = z.object({
+  openCount: z.number().int().optional(),
   auctions: z.array(businessAuctionSchema),
   nextCursor: z.string().nullable(),
 });

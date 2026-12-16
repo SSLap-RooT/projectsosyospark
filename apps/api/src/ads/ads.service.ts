@@ -56,6 +56,15 @@ export class AdsService {
     };
   }
 
+  async totals(userId: string) {
+    return this.database.sql<{ profile: string; active: number; scheduled: number }[]>`
+ select op.public_id as profile,
+ count(*) filter(where ac.status='active' and ac.starts_at<=now() and ac.ends_at>now())::int as active,
+ count(*) filter(where ac.status='scheduled' and ac.ends_at>now() or (ac.status='active' and ac.starts_at>now()))::int as scheduled
+ from organization_profiles op left join ad_campaigns ac on ac.organization_profile_id=op.id
+ where exists (select 1 from organization_memberships om where om.organization_id=op.organization_id and (om.profile_id is null or om.profile_id=op.id) and om.user_id=${userId} and om.status='active')
+ group by op.public_id`;
+  }
   async mine(userId: string) {
     const rows = await this.database.sql<AdRow[]>`
       ${this.database.sql.unsafe(CAMPAIGN_SELECT)}

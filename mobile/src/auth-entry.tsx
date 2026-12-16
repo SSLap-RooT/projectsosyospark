@@ -53,7 +53,15 @@ import { BusinessHandleField } from './business-handle';
 type Mode = 'login' | 'register' | 'accountType' | 'forgot' | 'verify' | 'reset';
 type Kind = 'member' | 'business' | 'institution';
 
-export function AuthEntry({ onLogin }: { onLogin: (user: SessionUser) => void }) {
+export function AuthEntry({
+  onLogin,
+  returnPath = '',
+}: {
+  returnPath?: string;
+  onLogin: (user: SessionUser, invitation?: string) => void;
+}) {
+  const [selectedPath, setInvite] = useState('');
+  const invite = selectedPath || returnPath;
   const { locale } = useLocale();
   const handleCopy = useFeatureCopy('businessHandle');
   const t = webCopy[locale].entry,
@@ -310,7 +318,7 @@ export function AuthEntry({ onLogin }: { onLogin: (user: SessionUser) => void })
           throw new Error('Invalid mobile session response');
         await saveSession({ token: result.token, cookieName: result.cookieName });
         setValues((v) => ({ ...v, password: '' }));
-        onLogin(user);
+        onLogin(user, invite);
       } else if (mode === 'register') {
         const issue = kind === 'business' ? businessHandleIssue(values.businessHandle) : null;
         if (issue) {
@@ -318,6 +326,7 @@ export function AuthEntry({ onLogin }: { onLogin: (user: SessionUser) => void })
           return;
         }
         const common = {
+          ...(kind === 'member' && invite ? { invitation: invite } : {}),
           email: values.email.trim(),
           phone: values.phone,
           password: values.password,
@@ -481,7 +490,7 @@ export function AuthEntry({ onLogin }: { onLogin: (user: SessionUser) => void })
           {t.headline} <Text style={{ color: blue }}>{t.headlineAccent}</Text>
         </Text>
         <Text style={[a.intro, { color: c.muted }]}>{t.intro}</Text>
-        <AuthDiscovery />
+        <AuthDiscovery onInvite={(slug) => setInvite('/etkinlikler/' + slug)} />
         <View style={a.features}>
           {[
             { Icon: IconCalendar, label: t.events },
@@ -703,7 +712,11 @@ export function AuthEntry({ onLogin }: { onLogin: (user: SessionUser) => void })
                 ? input('phone', webCopy[locale].phone.label, {
                     keyboardType: 'phone-pad',
                     autoComplete: 'tel',
-                    hint: webCopy[locale].phone.hint,
+                    hint:
+                      webCopy[locale].phone.hint +
+                      (locale === 'tr'
+                        ? ' Kayıt sonrası e-postanı doğrula ve ilçeni seç. İlgi alanlarını sonra tamamlayabilirsin.'
+                        : ''),
                   })
                 : null}
               {mode === 'login' ||

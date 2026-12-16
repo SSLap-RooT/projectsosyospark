@@ -1,4 +1,6 @@
 'use client';
+import { PlanPreferences } from '../discover/plan-preferences';
+import { calendarFile, attendanceStep } from '@sosyospark/contracts';
 
 import { EventReviewsPanel } from '../reviews/reviews-panel';
 
@@ -28,7 +30,9 @@ import type {
   Post,
 } from '@sosyospark/contracts';
 import Link from 'next/link';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useContinuation } from '../use-continuation';
+import { eventLocalDay } from '@sosyospark/contracts';
+import { useRef, useEffect, useState, type FormEvent } from 'react';
 import { EventCard } from '../../components/entity-cards';
 import { formatDate, formatDateTime } from '../../components/format';
 import {
@@ -215,7 +219,7 @@ const copy = {
     back: 'Geri',
     waitlistHint: 'Kontenjan dolunca yedek listeye alınır.',
     locationLocked: 'Etkinlik konumun, hesabındaki il / ilçeye göre kaydedilir.',
-    joinWaitlist: 'Waitlist’e Katıl',
+    joinWaitlist: 'Yedek sıraya gir',
     joined: 'Katılıyorsun ✓',
     presentCta: 'Buradayım 👋',
     presentSuccessTitle: 'Buradasın!',
@@ -239,7 +243,7 @@ const copy = {
     attendingLabel: 'Katılıyor',
     hereLabel: 'Buradayım',
     verifiedLabel: 'Doğrulandı',
-    waitlisted: 'Waitlist’tesin',
+    waitlisted: 'Yedek sıradasın',
     capacityFull: 'Kapasite Dolu',
     registrationClosed: 'Kayıt Süresi Doldu',
     eventCancelled: 'Etkinlik İptal Edildi',
@@ -961,7 +965,11 @@ function JoinCtaButton({
           disabled={busy}
           onClick={onCancel}
         >
-          {t.cancelParticipation}
+          {t.cancelParticipation === 'Katılımımı iptal et'
+            ? event.viewerParticipation?.status === 'waitlisted'
+              ? 'Yedek sıradan ayrıl'
+              : 'Gelemeyeceğim'
+            : t.cancelParticipation}
         </button>
       ) : null}
     </>
@@ -1352,14 +1360,15 @@ export function EventsListPage({
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [cursor, setCursor] = useState(() => {
-    const now = new Date();
-    return { year: now.getFullYear(), month: now.getMonth() };
+    const [y, m] = eventLocalDay().split('-');
+    return { year: Number(y), month: Number(m) - 1 };
   });
-  const [selectedDay, setSelectedDay] = useState<string | null>(() => isoDay(new Date()));
+  const [selectedDay, setSelectedDay] = useState<string | null>(() => eventLocalDay());
   const [error, setError] = useState<string | null>(null);
 
-  const from = new Date(cursor.year, cursor.month, 1).toISOString();
-  const to = new Date(cursor.year, cursor.month + 1, 1).toISOString();
+  const version = useRef(0);
+  const from = new Date(Date.UTC(cursor.year, cursor.month, 1, -3)).toISOString();
+  const to = new Date(Date.UTC(cursor.year, cursor.month + 1, 1, -3)).toISOString();
 
   useEffect(() => {
     void fetchEventCategories()
@@ -1373,11 +1382,12 @@ export function EventsListPage({
   }, [category, joined, view, from, to, listDay, selectedDay, activeOnly]);
 
   async function load(pageCursor?: string) {
+    const currentVersion = ++version.current;
     setError(null);
     if (pageCursor) setLoadingMore(true);
     else {
       setNextCursor(null);
-      if (view !== 'calendar') setEvents(null);
+      setEvents(null);
     }
     try {
       if (view === 'calendar') {
@@ -1387,26 +1397,30 @@ export function EventsListPage({
           limit: 200,
           ...(category ? { category } : {}),
         });
+        if (version.current !== currentVersion) return;
         const nextDays = new Map<string, EventDiscoverCalendarItem[]>();
         for (const item of calendar.items) {
-          const key = isoDay(new Date(item.startsAt));
+          const key = eventLocalDay(new Date(item.startsAt));
           const current = nextDays.get(key) ?? [];
           current.push(item);
           nextDays.set(key, current);
         }
         setCalendarDays(nextDays);
-        const day = selectedDay ?? isoDay(new Date());
+        const day = selectedDay ?? eventLocalDay();
         const [year, month, date] = day.split('-').map(Number);
-        const dayStart = new Date(year ?? cursor.year, (month ?? 1) - 1, date ?? 1);
-        const dayEnd = new Date(year ?? cursor.year, (month ?? 1) - 1, (date ?? 1) + 1);
+        const dayStart = new Date(Date.UTC(year ?? cursor.year, (month ?? 1) - 1, date ?? 1, -3));
+        const dayEnd = new Date(dayStart.getTime() + 86400000);
         const result = await fetchCalendarAgenda({
+          ...(pageCursor ? { cursor: pageCursor } : {}),
           limit: 50,
           from: dayStart.toISOString(),
           to: dayEnd.toISOString(),
           ...(category ? { category } : {}),
           ...(joined ? { joined: true as const } : {}),
         });
-        setEvents(result.events);
+        if (version.current !== currentVersion) return;
+        setNextCursor(result.nextCursor);
+        setEvents((old) => (pageCursor ? [...(old ?? []), ...result.events] : result.events));
       } else {
         setCalendarDays(new Map());
         const result = await fetchEvents({
@@ -1417,22 +1431,26 @@ export function EventsListPage({
           ...(joined ? { joined: true as const } : {}),
           ...(listDay
             ? {
-                from: new Date(`${listDay}T00:00:00`).toISOString(),
-                to: new Date(new Date(`${listDay}T00:00:00`).getTime() + 86_400_000).toISOString(),
+                from: new Date(`${listDay}T00:00:00+03:00`).toISOString(),
+                to: new Date(
+                  new Date(`${listDay}T00:00:00+03:00`).getTime() + 86_400_000,
+                ).toISOString(),
               }
             : {}),
         });
+        if (version.current !== currentVersion) return;
         setEvents((current) =>
           pageCursor ? [...(current ?? []), ...result.events] : result.events,
         );
         setNextCursor(result.nextCursor);
       }
     } catch {
+      if (version.current !== currentVersion) return;
       setEvents([]);
       setCalendarDays(new Map());
       setError(t.error);
     } finally {
-      setLoadingMore(false);
+      if (version.current === currentVersion) setLoadingMore(false);
     }
   }
 
@@ -1571,13 +1589,11 @@ export function EventsListPage({
               type="button"
               className="ss-button ss-button--secondary ss-button--sm event-cal__nav-button"
               aria-label={`${t.back}: ${monthLabel}`}
-              onClick={() =>
-                setCursor((current) =>
-                  current.month === 0
-                    ? { year: current.year - 1, month: 11 }
-                    : { year: current.year, month: current.month - 1 },
-                )
-              }
+              onClick={() => {
+                const next = new Date(cursor.year, cursor.month + -1, 1);
+                setCursor({ year: next.getFullYear(), month: next.getMonth() });
+                setSelectedDay(isoDay(next));
+              }}
             >
               <IconArrowLeft size={16} />
               {t.back}
@@ -1587,13 +1603,11 @@ export function EventsListPage({
               type="button"
               className="ss-button ss-button--secondary ss-button--sm event-cal__nav-button"
               aria-label={`${t.next}: ${monthLabel}`}
-              onClick={() =>
-                setCursor((current) =>
-                  current.month === 11
-                    ? { year: current.year + 1, month: 0 }
-                    : { year: current.year, month: current.month + 1 },
-                )
-              }
+              onClick={() => {
+                const next = new Date(cursor.year, cursor.month + 1, 1);
+                setCursor({ year: next.getFullYear(), month: next.getMonth() });
+                setSelectedDay(isoDay(next));
+              }}
             >
               {t.next}
               <IconChevronRight size={16} />
@@ -1614,7 +1628,7 @@ export function EventsListPage({
               const inMonth = day.getMonth() === cursor.month;
               const items = calendarDays.get(key) ?? [];
               const extra = Math.max(items.length - 2, 0);
-              const isToday = key === isoDay(new Date());
+              const isToday = key === eventLocalDay();
               return (
                 <button
                   key={key}
@@ -1653,7 +1667,7 @@ export function EventsListPage({
               .map((day) => {
                 const key = isoDay(day);
                 const items = calendarDays.get(key) ?? [];
-                const isToday = key === isoDay(new Date());
+                const isToday = key === eventLocalDay();
                 return (
                   <button
                     key={key}
@@ -1685,7 +1699,7 @@ export function EventsListPage({
           </div>
         </div>
       )}
-      {!error && activeOnly && nextCursor ? (
+      {!error && nextCursor ? (
         <button
           type="button"
           className="ss-button ss-button--secondary"
@@ -1744,15 +1758,27 @@ export function MyEventsPage({ locale }: { locale: Locale }) {
   const [events, setEvents] = useState<Event[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    void fetchMyEvents({ limit: 30 })
-      .then((result) => setEvents(result.events))
-      .catch(() => {
+  const paging = useContinuation(locale);
+  async function load(cursor?: string) {
+    const request = paging.start(cursor);
+    try {
+      const result = await fetchMyEvents({ limit: 30, ...(cursor ? { cursor } : {}) });
+      if (!request.active()) return;
+      setEvents((old) => (cursor ? [...(old ?? []), ...result.events] : result.events));
+      request.done(result.nextCursor);
+    } catch {
+      if (!request.active()) return;
+      request.fail();
+      if (!cursor) {
         setEvents([]);
         setError(t.error);
-      });
-  }, [t.error]);
-
+      }
+    }
+  }
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <div className="ss-page">
       <header className="ss-head">
@@ -1770,9 +1796,7 @@ export function MyEventsPage({ locale }: { locale: Locale }) {
           </Link>
         </div>
       </header>
-
       <TabNav items={eventTabs(locale, t, 'mine')} label={t.title} />
-
       {error ? (
         <ErrorBlock title={messages.shell.errorTitle} description={error} />
       ) : events === null ? (
@@ -1782,11 +1806,44 @@ export function MyEventsPage({ locale }: { locale: Locale }) {
       ) : (
         <EventGrid events={events} locale={locale} t={t} />
       )}
+      {paging.more(load)}{' '}
     </div>
   );
 }
 
 export function CreateEventPage({ locale }: { locale: Locale }) {
+  const [question, suggest] = useState('');
+  useEffect(() => {
+    let live = true;
+    const id = new URLSearchParams(location.search).get('question');
+    if (id && /^[0-9a-f-]{36}$/i.test(id))
+      void fetch('/api/v1/public/weekly-questions?post=' + id, { cache: 'no-store' })
+        .then((r) => r.json())
+        .then((data) => {
+          if (!live || !Array.isArray(data)) return;
+          const q = data.find((v) => v?.id === id && v.totalVotes >= 3);
+          if (typeof q?.question === 'string') suggest(q.question.slice(0, 160));
+        })
+        .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+  const [template, setTemplate] = useState<Event | null>(null);
+  useEffect(() => {
+    let active = true;
+    const slug = new URLSearchParams(location.search).get('repeat');
+    if (slug && /^[a-z0-9-]+$/.test(slug))
+      void fetchEvent(slug)
+        .then((e) => {
+          if (active && e.viewerCanManageParticipants && e.status === 'completed') setTemplate(e);
+        })
+        .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const t = copy[locale];
   const [eventType, setEventType] = useState<'scheduled' | 'instant'>('scheduled');
   const [durationMinutes, setDurationMinutes] = useState<30 | 60 | 120 | 180 | 240>(60);
@@ -2032,6 +2089,7 @@ export function CreateEventPage({ locale }: { locale: Locale }) {
                   {t.titleLabel}
                   <input
                     name="title"
+                    defaultValue={template?.title ?? question}
                     required
                     minLength={3}
                     maxLength={160}
@@ -2046,6 +2104,10 @@ export function CreateEventPage({ locale }: { locale: Locale }) {
                   {t.description}
                   <textarea
                     name="description"
+                    defaultValue={
+                      template?.description ??
+                      (question ? 'Haftanın sorusundan doğan buluşma · ' + question : '')
+                    }
                     rows={4}
                     required
                     minLength={10}
@@ -2056,7 +2118,13 @@ export function CreateEventPage({ locale }: { locale: Locale }) {
                 <div className="ss-form__grid">
                   <label className="ss-label">
                     {t.category}
-                    <select name="categorySlug" required suppressHydrationWarning>
+                    <select
+                      key={template?.publicId}
+                      defaultValue={template?.category.slug}
+                      name="categorySlug"
+                      required
+                      suppressHydrationWarning
+                    >
                       {categories.map((item) => (
                         <option key={item.slug} value={item.slug}>
                           {categoryLabel(t, item)}
@@ -2130,6 +2198,7 @@ export function CreateEventPage({ locale }: { locale: Locale }) {
                   {t.notes}
                   <textarea
                     name="participantNotes"
+                    placeholder="İlk kez veya tek gelenler için uygun mu? Bizi nasıl tanırsın? Yanında neler getirmelisin? Erişilebilirlik bilgisi"
                     rows={3}
                     maxLength={2000}
                     suppressHydrationWarning
@@ -2618,6 +2687,47 @@ export function EventDetailPage({ locale, slug }: { locale: Locale; slug: string
             </section>
           ) : null}
 
+          {attendanceStep(event) ? (
+            <section className="ss-card">
+              <strong>{attendanceStep(event)}</strong>
+              {event.status === 'published' && Date.parse(event.endsAt) > Date.now() ? (
+                <p>
+                  <a
+                    download="SosyoSpark.ics"
+                    href={
+                      'data:text/calendar;charset=utf-8,' + encodeURIComponent(calendarFile(event))
+                    }
+                  >
+                    Takvime ekle
+                  </a>{' '}
+                  · Saat değişirse veya etkinlik iptal edilirse takvimini güncelle.
+                </p>
+              ) : null}
+            </section>
+          ) : null}
+          {event.status === 'completed' ? (
+            <section className="ss-card">
+              <h2>Etkinlik sonrası</h2>
+              <PlanPreferences series={event.slug} />
+              {event.viewerAttendance?.verifiedAt ? (
+                <p>
+                  <a href="#reviews">Etkinliği ve varsa mekânı ayrı değerlendir</a> ·{' '}
+                  <a href={authPath(locale, 'badges')}>Sosyal pasaportum</a>
+                </p>
+              ) : null}
+              {event.viewerCanManageParticipants ? (
+                <a
+                  href={
+                    authPath(locale, 'createEvent') + '?repeat=' + encodeURIComponent(event.slug)
+                  }
+                >
+                  Yeni tarihe kopyala
+                </a>
+              ) : (
+                <a href={authPath(locale, 'explore')}>Sonraki planı keşfet</a>
+              )}
+            </section>
+          ) : null}
           {event.summary || event.description ? (
             <Panel>
               <PanelHead title={t.aboutEvent} />
@@ -2646,6 +2756,7 @@ export function EventDetailPage({ locale, slug }: { locale: Locale; slug: string
             </Panel>
           ) : null}
 
+          <span id="reviews" />
           <EventReviewsPanel locale={locale} slug={slug} />
 
           <Panel>
@@ -3514,14 +3625,30 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
 
 export function TicketsPage({ locale }: { locale: Locale }) {
   const t = copy[locale];
+  const [failed, setFailed] = useState(false);
   const [tickets, setTickets] = useState<EventTicket[] | null>(null);
 
+  const paging = useContinuation(locale);
+  async function load(cursor?: string) {
+    const request = paging.start(cursor);
+    try {
+      const result = await fetchTickets({ limit: 30, ...(cursor ? { cursor } : {}) });
+      if (!request.active()) return;
+      setTickets((old) => (cursor ? [...(old ?? []), ...result.tickets] : result.tickets));
+      request.done(result.nextCursor);
+    } catch {
+      if (!request.active()) return;
+      request.fail();
+      if (!cursor) {
+        setTickets([]);
+        setFailed(true);
+      }
+    }
+  }
   useEffect(() => {
-    void fetchTickets({ limit: 30 })
-      .then((result) => setTickets(result.tickets))
-      .catch(() => setTickets([]));
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
   return (
     <div className="ss-page">
       <header className="ss-head">
@@ -3530,10 +3657,10 @@ export function TicketsPage({ locale }: { locale: Locale }) {
           <p className="ss-head__lead">{t.ticketLead}</p>
         </div>
       </header>
-
       <TabNav items={eventTabs(locale, t, 'tickets')} label={t.title} />
-
-      {tickets === null ? (
+      {failed ? (
+        <p role="alert">{t.error}</p>
+      ) : tickets === null ? (
         <CardSkeleton count={2} />
       ) : tickets.length === 0 ? (
         <EmptyBlock
@@ -3581,6 +3708,7 @@ export function TicketsPage({ locale }: { locale: Locale }) {
           ))}
         </div>
       )}
+      {paging.more(load)}{' '}
     </div>
   );
 }
@@ -3651,6 +3779,7 @@ export function TicketDetailPage({ publicId, locale }: { publicId: string; local
           <IconTicket size={18} />
           <strong>{ticket.eventTitle}</strong>
         </div>
+        <Link href={eventPath(locale, ticket.eventSlug)}>Etkinlik ve katılım seçenekleri</Link>
         <div className="ticket__perforation" aria-hidden="true" />
         <div className="ticket__body">
           <span className="ec__fact" suppressHydrationWarning>

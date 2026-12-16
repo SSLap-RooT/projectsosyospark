@@ -1,3 +1,4 @@
+import { TodayPlan } from './today-plan';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AppState,
@@ -823,6 +824,7 @@ export function SelectedPostComposer({
     [target, setTarget] = useState(
       eventId ? `event:${eventId}` : interestId ? `interest:${interestId}` : '',
     ),
+    [previewBody, preview] = useState(false),
     [scope, setScope] = useState<'district' | 'province'>('district'),
     [friendsOnly, setFriendsOnly] = useState(false),
     [showInFeed, setShowInFeed] = useState(false);
@@ -907,8 +909,9 @@ export function SelectedPostComposer({
           ) : null}
           {selectedInterest ? (
             <Txt muted>
-              Günlük paylaşım: {eligibility!.interestPostsToday}/
-              {eligibility!.interestPostsDailyLimit}
+              Bugün{' '}
+              {Math.max(0, eligibility!.interestPostsDailyLimit - eligibility!.interestPostsToday)}{' '}
+              hakkın kaldı · Türkiye saatiyle 03.00’te yenilenir
             </Txt>
           ) : null}
         </>
@@ -1112,6 +1115,27 @@ export function SelectedPostComposer({
           olabilir.
         </Txt>
       ) : null}
+      <Txt muted>
+        {scoped
+          ? 'Seçtiğin topluluğun görünürlük kuralları geçerli.'
+          : selectedEvent && !showInFeed
+            ? 'Etkinlik sayfasında paylaşılacak.'
+            : friendsOnly
+              ? 'Arkadaş görünürlüğü seçili.'
+              : scope === 'district'
+                ? 'İlçe akışında görünebilir.'
+                : 'İl akışında görünebilir.'}
+      </Txt>
+      <Button
+        secondary
+        title={previewBody ? 'Önizlemeyi kapat' : 'Önizle'}
+        onPress={() => preview(!previewBody)}
+      />
+      {previewBody ? (
+        <Card>
+          <Txt>{body}</Txt>
+        </Card>
+      ) : null}
       <Button
         title="Paylaş"
         disabled={busy || !allowed || (!body.trim() && !media.length && !repost && !poll)}
@@ -1193,7 +1217,10 @@ export function NativeFeed() {
           : posts;
         const items: NativeFeedItem[] =
           !cursor && !user.premium.adFree
-            ? interleaveFeedAds(organic, fillRailAdSlots(ads)).map((item) =>
+            ? interleaveFeedAds(
+                organic,
+                fillRailAdSlots(ads).filter((slot) => slot.kind === 'ad' || organic.length > 0),
+              ).map((item) =>
                 item.kind === 'feed'
                   ? item.item
                   : item.kind === 'ad'
@@ -1213,6 +1240,7 @@ export function NativeFeed() {
       empty="Henüz bir paylaşım yok. Etkinlikleri keşfetmeye başlayabilirsin."
       header={
         <>
+          <TodayPlan />
           <StoryStrip key={user.premium.dailyStoryLimit} viewerUserId={user.id} />
           <NativeWeeklyStrip />
           <Button secondary title="Mahallem" onPress={() => navigate({ name: 'neighborhood' })} />

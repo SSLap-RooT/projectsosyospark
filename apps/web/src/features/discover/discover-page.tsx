@@ -11,6 +11,7 @@ import {
   DiscoverGroupCard,
   DiscoverPersonCard,
 } from './discover-cards';
+import { useContinuation } from '../use-continuation';
 import { fetchCityDiscover } from './discover-api';
 
 const categories: CityDiscoverCategory[] = [
@@ -36,19 +37,35 @@ export function DiscoverPage({ locale, messages }: { locale: Locale; messages: M
   const [data, setData] = useState<CityDiscoverResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function load(next = category) {
+  const paging = useContinuation(locale);
+  const [when, setWhen] = useState('');
+  async function load(next = category, cursor?: string) {
+    const request = paging.start(cursor);
+    if (!cursor) setData(null);
     setError(null);
     try {
-      setData(await fetchCityDiscover(next, 12));
+      const result = await fetchCityDiscover(next, 12, {
+        ...(cursor ? { cursor } : {}),
+        ...(next === 'events' && when ? { when } : {}),
+      });
+      if (!request.active()) return;
+      setData((prev) =>
+        prev && cursor && next !== 'all'
+          ? { ...result, [next]: [...prev[next], ...result[next]] }
+          : result,
+      );
+      request.done(result.nextCursor);
     } catch {
-      setError(t.error);
+      if (!request.active()) return;
+      request.fail();
+      if (!cursor) setError(t.error);
     }
   }
 
   useEffect(() => {
     void load(category);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [category]);
+  }, [category, when]);
 
   const preview = category === 'all';
   const city = data ? { districtName: data.districtName, provinceName: data.provinceName } : null;
@@ -81,6 +98,30 @@ export function DiscoverPage({ locale, messages }: { locale: Locale; messages: M
           </p>
         ) : null}
       </header>
+      {showEvents ? (
+        <div className="discover-nav">
+          {Object.entries({
+            '': 'Hepsi',
+            today: 'Bugün',
+            weekend: 'Hafta sonu',
+            available: 'Yer var',
+            active: 'Şu anda devam edenler',
+          }).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              className="discover-nav__item"
+              aria-pressed={category === 'events' && when === key}
+              onClick={() => {
+                setCategory('events');
+                setWhen(key);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       <div className="discover-nav" role="tablist" aria-label={t.title}>
         {categories.map((item) => (
@@ -226,6 +267,7 @@ export function DiscoverPage({ locale, messages }: { locale: Locale; messages: M
           ) : null}
         </div>
       ) : null}
+      {data ? paging.more((cursor) => load(category, cursor)) : null}
     </PageContainer>
   );
 }

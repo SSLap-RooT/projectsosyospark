@@ -92,10 +92,11 @@ export class OrganizationsService {
     return this.mustManage(publicId, userId);
   }
 
-  async list(scope: ViewerScope, input: OrganizationsCursorQuery) {
-    const params: { limit: number; cursor?: string; type?: OrganizationType } = {
+  async list(scope: ViewerScope, input: OrganizationsCursorQuery & { q?: string }) {
+    const params: { limit: number; cursor?: string; type?: OrganizationType; q?: string } = {
       limit: input.limit + 1,
     };
+    if (input.q) params.q = input.q;
     if (input.cursor) params.cursor = input.cursor;
     if (input.type) params.type = input.type;
     const rows = await this.organizations.listVisible(scope, params);

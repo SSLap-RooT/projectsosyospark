@@ -477,7 +477,26 @@ export function AuctionDetailPage({ locale, publicId }: { locale: Locale; public
             </p>
           ) : null}
           {auction.requiredParticipationCredits && availableCredits !== null ? (
-            <p>Kullanılabilir Katılım Hakkı: {availableCredits}</p>
+            <div>
+              <p>Kullanılabilir Katılım Hakkı: {availableCredits}</p>
+              <p>
+                Bu başvuruda ek ayrılacak ·{' '}
+                {auction.myBid?.status === 'submitted' ? 0 : auction.requiredParticipationCredits} ·
+                Serbest kalacak ·{' '}
+                {Math.max(
+                  0,
+                  availableCredits -
+                    (auction.myBid?.status === 'submitted'
+                      ? 0
+                      : auction.requiredParticipationCredits),
+                )}
+              </p>
+              <p>
+                Son tarih · {new Date(auction.closesAt).toLocaleString(locale)}. Seçilirsen ilan
+                edilen kapasite ve imkânlarla ev sahipliği yapmalısın. Hak hareketlerini Katılım
+                Haklarım ekranında kontrol et.
+              </p>
+            </div>
           ) : null}
           {!creditsSufficient && availableCredits !== null ? (
             <p role="alert">Bu ihaleye katılmak için yeterli Katılım Hakkınız yok.</p>

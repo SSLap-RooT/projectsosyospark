@@ -1164,3 +1164,12 @@ export * from './public-news.js';
 export * from './neighborhoods.js';
 export * from './mobile-store.js';
 export * from './android-version.js';
+
+export { calendarFile, attendanceStep, planInvitation, shareablePlan } from './plan.js';
+export {
+  planPreferenceSchema,
+  planUpdateSchema,
+  planSettingsSchema,
+  type PlanPreference,
+  type PlanUpdate,
+} from './discover.js';

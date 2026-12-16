@@ -143,6 +143,16 @@ function ComposeSheet({
   const [stage, setStage] = useState<'choose' | 'free' | 'events' | 'news'>(
     initialKind ?? (initialEventPublicId ? 'events' : 'choose'),
   );
+  const requestClose = useCallback(() => {
+    const value = panelRef.current?.querySelector('textarea')?.value ?? '';
+    if (
+      value.trim().length < 40 ||
+      window.confirm(
+        'Metnin silinecek. Kapatmak istiyor musun? İptal ederek taslağını koruyabilirsin.',
+      )
+    )
+      onClose();
+  }, [onClose]);
   const panelRef = useRef<HTMLDivElement>(null);
   const [events, setEvents] = useState<EligibleEvent[] | null>(null);
   const [selected, setSelected] = useState<EligibleEvent | null>(null);
@@ -186,7 +196,7 @@ function ComposeSheet({
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onClose();
+        requestClose();
       }
       if (event.key !== 'Tab') return;
       const controls = Array.from(
@@ -220,7 +230,7 @@ function ComposeSheet({
       document.removeEventListener('keydown', handleKey);
       if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
     };
-  }, [onClose]);
+  }, [requestClose]);
 
   const feedAvailable = (selected?.remainingFeedPosts ?? 0) > 0;
   const selectedInterest = eligibility?.interests.find(
@@ -241,7 +251,7 @@ function ComposeSheet({
         type="button"
         className="compose-sheet__backdrop"
         aria-label={messages.closeLabel}
-        onClick={onClose}
+        onClick={requestClose}
       />
       <div className="compose-sheet__panel" ref={panelRef} tabIndex={-1}>
         <span id="compose-title" className="ss-sr-only">
@@ -271,7 +281,7 @@ function ComposeSheet({
             type="button"
             className="compose-sheet__close"
             aria-label={messages.closeLabel}
-            onClick={onClose}
+            onClick={requestClose}
           >
             <IconClose size={20} />
           </button>
@@ -340,7 +350,7 @@ function ComposeSheet({
               <Link
                 className="ss-button ss-button--secondary ss-button--sm"
                 href={authPath(locale, 'events')}
-                onClick={onClose}
+                onClick={requestClose}
               >
                 {messages.feed.lockedCta}
               </Link>
@@ -405,6 +415,13 @@ function ComposeSheet({
           <div className="compose-sheet__composer">
             <div className="compose-sheet__event-meta">
               <h2>{selected.title}</h2>
+              <small>
+                Son paylaşım ·{' '}
+                {new Date(selected.postingClosesAt).toLocaleString(locale, {
+                  timeZone: 'Europe/Istanbul',
+                })}{' '}
+                (Türkiye)
+              </small>
               <p>
                 {quotaLabel(
                   messages.feed.composeRemainingPosts,

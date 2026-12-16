@@ -68,6 +68,14 @@ export function PremiumPage({ history = false }: { history?: boolean }) {
           </Card>
           <Card>
             <Txt large>{t.benefits}</Txt>
+            <Txt muted>Premium kişisel sınırlarını artırır. Reklam veya vitrin ilanı içermez.</Txt>
+            {!data.status.isPremium ? (
+              <Button
+                secondary
+                title="Ücretsiz devam et"
+                onPress={() => navigate({ name: 'feed' })}
+              />
+            ) : null}
             <Txt>
               {t.groupLimit}: {data.status.premiumGroupCreationLimit} / {t.standardLimit}:{' '}
               {data.status.standardGroupCreationLimit}

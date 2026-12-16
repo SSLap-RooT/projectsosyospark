@@ -168,6 +168,7 @@ export const publicCampaignPreviewResponseSchema = z.object({
 });
 export type PublicCampaignPreview = z.infer<typeof publicCampaignPreviewSchema>;
 export const promoCampaignsResponseSchema = z.object({
+  activeCount: z.number().int().optional(),
   campaigns: z.array(promoCampaignSchema),
   nextCursor: z.string().uuid().nullable(),
 });

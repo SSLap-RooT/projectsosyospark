@@ -1013,6 +1013,12 @@ export function CampaignDetailPage({ locale, publicId }: { locale: Locale; publi
                     ? t.expired
                     : t.unused}
               </StatusTag>
+              {participation.redeemedAt ? (
+                <span>
+                  {participation.organizationName} ·{' '}
+                  {new Date(participation.redeemedAt).toLocaleString(locale)}
+                </span>
+              ) : null}
               <Link className="ss-button ss-button--link" href={authPath(locale, 'campaignCodes')}>
                 {t.myCodes}
               </Link>
@@ -1583,7 +1589,15 @@ export function CampaignRedemptionPage({ locale, publicId }: { locale: Locale; p
     setBusy(true);
     setError(null);
     try {
-      await redeemCampaignCode(code);
+      try {
+        await redeemCampaignCode(code);
+      } catch (error) {
+        const latest = await lookupCampaignCode(code);
+        setResult(latest);
+        if (latest.participation.status !== 'redeemed') throw error;
+        return;
+      }
+      setResult(null);
       setResult(await lookupCampaignCode(code));
     } catch (caught) {
       const codeName = caught instanceof Error ? caught.message : 'CAMPAIGN_REQUEST_FAILED';
@@ -1618,7 +1632,11 @@ export function CampaignRedemptionPage({ locale, publicId }: { locale: Locale; p
               {t.code}
               <input
                 value={code}
-                onChange={(event) => setCode(event.target.value.toUpperCase())}
+                disabled={busy}
+                onChange={(event) => {
+                  setResult(null);
+                  setCode(event.target.value.toUpperCase());
+                }}
                 placeholder="SPK-8F4K2Q"
                 required
               />
@@ -1634,12 +1652,18 @@ export function CampaignRedemptionPage({ locale, publicId }: { locale: Locale; p
                   {result.participation.status === 'redeemed'
                     ? t.used
                     : result.participation.status === 'issued'
-                      ? t.validCode
+                      ? locale === 'tr'
+                        ? 'Geçerli · Henüz kullanılmadı'
+                        : t.validCode
                       : t.expired}
                 </strong>
               </p>
               <p>
-                {t.manage}: {result.participation.campaignTitle}
+                {t.manage}: {result.participation.campaignTitle} ·{' '}
+                {result.participation.organizationName}{' '}
+                {result.participation.redeemedAt
+                  ? new Date(result.participation.redeemedAt).toLocaleString(locale)
+                  : null}
               </p>
               {result.participation.benefitText ? (
                 <p>
@@ -1900,12 +1924,32 @@ export function CampaignCodesPage({ locale }: { locale: Locale }) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    void fetchMyParticipations()
-      .then(setItems)
-      .catch(() => {
-        setError(t.error);
-        setItems([]);
-      });
+    let live = true,
+      seq = 0;
+    function refresh() {
+      const id = ++seq;
+      void fetchMyParticipations()
+        .then((items) => {
+          if (live && id === seq) {
+            setItems(items);
+            setError(null);
+          }
+        })
+        .catch(() => {
+          if (live && id === seq) {
+            setError(t.error);
+            setItems((old) => old ?? []);
+          }
+        });
+    }
+    refresh();
+    window.addEventListener('focus', refresh);
+    window.addEventListener('online', refresh);
+    return () => {
+      live = false;
+      window.removeEventListener('online', refresh);
+      window.removeEventListener('focus', refresh);
+    };
   }, [t.error]);
 
   const filtered = (items ?? []).filter((item) => {
@@ -1980,6 +2024,9 @@ export function CampaignCodesPage({ locale }: { locale: Locale }) {
                     ? t.expired
                     : t.unused}
               </StatusTag>
+              {item.redeemedAt ? (
+                <time>{new Date(item.redeemedAt).toLocaleString(locale)}</time>
+              ) : null}
             </article>
           ))}
         </div>

@@ -290,7 +290,10 @@ export class EventsService {
     limit: number,
     cursor?: string,
     category?: string,
-    filters?: Pick<EventsCursorQuery, 'from' | 'to' | 'joined' | 'timing' | 'recommended'>,
+    filters?: Pick<EventsCursorQuery, 'from' | 'to' | 'joined' | 'timing' | 'recommended'> & {
+      q?: string;
+      window?: string;
+    },
   ) {
     const params: {
       limit: number;
@@ -307,6 +310,8 @@ export class EventsService {
     if (filters?.joined) params.joined = true;
     const rows = await this.events.listVisible(scope, {
       limit: params.limit,
+      ...(filters?.q ? { q: filters.q } : {}),
+      ...(filters?.window ? { window: filters.window } : {}),
       ...(params.cursor ? { cursor: decodeCursor(params.cursor, 'startsAt') } : {}),
       ...(params.category ? { category: params.category } : {}),
       ...(params.from ? { from: params.from } : {}),
@@ -369,18 +374,30 @@ export class EventsService {
 
   async calendarAgenda(
     scope: ViewerScope,
-    input: { from: string; to: string; limit: number; category?: string; joined?: boolean },
+    input: {
+      from: string;
+      to: string;
+      limit: number;
+      category?: string;
+      joined?: boolean;
+      cursor?: string;
+    },
   ) {
-    const rows = await this.events.listDiscoverCalendar(scope, input);
+    const { cursor, ...filter } = input;
+    const result = await this.events.listDiscoverCalendar(scope, {
+      ...filter,
+      limit: input.limit + 1,
+      ...(cursor ? { cursor: decodeCursor(cursor, 'startsAt') } : {}),
+    });
+    const rows = result.slice(0, input.limit);
     return {
       events: await this.withFriendsAttending(
         scope.userId,
         rows.map((row) => toEvent(row, scope)),
       ),
-      nextCursor: null,
+      nextCursor: result.length > input.limit ? encodeCursor(rows.at(-1), 'startsAt') : null,
     };
   }
-
   async getVisibleByPublicIds(scope: ViewerScope, publicIds: readonly string[]): Promise<Event[]> {
     const rows = await this.events.findVisibleByPublicIds(scope, publicIds);
     return this.withFriendsAttending(
@@ -1213,11 +1230,13 @@ function toEvent(row: EventRow, scope: ViewerScope): Event {
     hasHostingCommitment: row.hasHostingCommitment,
     viewerCanSubmit: canSubmitEvent(scope, row),
     viewerCanJoin: joinCta === 'join' || joinCta === 'join_waitlist',
-    viewerCanCancelParticipation: canCancelOwnParticipation({
-      event: row,
-      participationStatus: row.viewerParticipationStatus,
-      now: new Date(),
-    }),
+    viewerCanCancelParticipation:
+      !row.viewerVerifiedAt &&
+      canCancelOwnParticipation({
+        event: row,
+        participationStatus: row.viewerParticipationStatus,
+        now: new Date(),
+      }),
     viewerCanManageParticipants: canManageEventParticipants(scope, row),
     viewerCanCheckIn: canOpenCheckInSession(scope, row),
     attendanceMode: row.attendanceMode ?? 'self_present',

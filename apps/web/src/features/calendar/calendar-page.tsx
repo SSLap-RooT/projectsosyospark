@@ -1,6 +1,7 @@
 'use client';
+import { useContinuation } from '../use-continuation';
 
-import type { CalendarFilter, Event } from '@sosyospark/contracts';
+import { eventLocalDay, type CalendarFilter, type Event } from '@sosyospark/contracts';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { EventCard } from '../../components/entity-cards';
@@ -46,25 +47,36 @@ export function CalendarPage({ locale, messages }: { locale: Locale; messages: M
   const [events, setEvents] = useState<Event[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cursor, setCursor] = useState(() => {
-    const now = new Date();
-    return { year: now.getFullYear(), month: now.getMonth() };
+    const today = eventLocalDay().split('-');
+    return { year: Number(today[0]), month: Number(today[1]) - 1 };
   });
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
 
-  const from = new Date(cursor.year, cursor.month, 1).toISOString();
-  const to = new Date(cursor.year, cursor.month + 1, 1).toISOString();
+  const from = new Date(Date.UTC(cursor.year, cursor.month, 1, -3)).toISOString();
+  const to = new Date(Date.UTC(cursor.year, cursor.month + 1, 1, -3)).toISOString();
 
-  async function load() {
+  const paging = useContinuation(locale);
+  async function load(nextPage?: string) {
+    const request = paging.start(nextPage);
     setError(null);
-    setEvents(null);
+    if (!nextPage) setEvents(null);
     try {
       const query =
         view === 'calendar'
           ? { filter: 'all' as const, from, to, limit: 100 }
           : { filter, limit: 30 };
-      const result = await fetchCalendar(query);
-      setEvents(result.events);
+      const result = await fetchCalendar({ ...query, ...(nextPage ? { cursor: nextPage } : {}) });
+      if (!request.active()) return;
+      request.done(result.nextCursor);
+      setEvents((old) =>
+        nextPage
+          ? [...new Map([...(old ?? []), ...result.events].map((v) => [v.publicId, v])).values()]
+          : result.events,
+      );
     } catch {
+      if (!request.active()) return;
+      request.fail();
+      if (nextPage) return;
       setEvents([]);
       setError(t.error);
     }
@@ -77,7 +89,7 @@ export function CalendarPage({ locale, messages }: { locale: Locale; messages: M
 
   const byDay = new Map<string, Event[]>();
   for (const event of events ?? []) {
-    const key = event.startsAt.slice(0, 10);
+    const key = eventLocalDay(new Date(event.startsAt));
     const list = byDay.get(key) ?? [];
     list.push(event);
     byDay.set(key, list);
@@ -146,13 +158,14 @@ export function CalendarPage({ locale, messages }: { locale: Locale; messages: M
             <button
               type="button"
               className="ss-button ss-button--ghost ss-button--sm"
-              onClick={() =>
+              onClick={() => (
+                setSelectedDay(null),
                 setCursor((current) =>
                   current.month === 0
                     ? { year: current.year - 1, month: 11 }
                     : { year: current.year, month: current.month - 1 },
                 )
-              }
+              )}
             >
               ←
             </button>
@@ -160,13 +173,14 @@ export function CalendarPage({ locale, messages }: { locale: Locale; messages: M
             <button
               type="button"
               className="ss-button ss-button--ghost ss-button--sm"
-              onClick={() =>
+              onClick={() => (
+                setSelectedDay(null),
                 setCursor((current) =>
                   current.month === 11
                     ? { year: current.year + 1, month: 0 }
                     : { year: current.year, month: current.month + 1 },
                 )
-              }
+              )}
             >
               →
             </button>
@@ -191,7 +205,7 @@ export function CalendarPage({ locale, messages }: { locale: Locale; messages: M
                   key={key}
                   type="button"
                   className={`event-cal__day${inMonth ? '' : ' is-muted'}${selectedDay === key ? ' is-active' : ''}${count ? ' has-events' : ''}`}
-                  onClick={() => setSelectedDay(key)}
+                  onClick={() => setSelectedDay(selectedDay === key ? null : key)}
                 >
                   <span className="event-cal__num">{day.getDate()}</span>
                   {count ? (
@@ -223,7 +237,7 @@ export function CalendarPage({ locale, messages }: { locale: Locale; messages: M
                     key={key}
                     type="button"
                     className={`event-cal__strip-day${selectedDay === key ? ' is-active' : ''}${count ? ' has-events' : ''}`}
-                    onClick={() => setSelectedDay(key)}
+                    onClick={() => setSelectedDay(selectedDay === key ? null : key)}
                   >
                     <span>{day.getDate()}</span>
                     {count ? <b className="event-cal__count">{count}</b> : null}
@@ -256,6 +270,7 @@ export function CalendarPage({ locale, messages }: { locale: Locale; messages: M
       ) : (
         <EventGrid events={events} locale={locale} messages={messages} />
       )}
+      {paging.more(load)}
     </PageContainer>
   );
 }

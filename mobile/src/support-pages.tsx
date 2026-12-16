@@ -33,6 +33,20 @@ export function SupportTicketsPage() {
           <Txt large translateText>
             Destek taleplerim
           </Txt>
+          <Txt muted>
+            Bir işlem çalışmadıysa destek talebi oluştur. İçerik şikâyetleri için ilgili içerikten
+            Bildir’i seç.
+          </Txt>
+          <Button
+            secondary
+            title="Şikâyetlerimi takip et"
+            onPress={() => navigate({ name: 'myReports' })}
+          />
+          <Button
+            secondary
+            title="Hakkımdaki karara itiraz ediyorum"
+            onPress={() => navigate({ name: 'myAppeals' })}
+          />
           <Button title="Destek talebi oluştur" onPress={() => setCreating(!creating)} />
           {creating ? (
             <NativeForm
@@ -99,6 +113,14 @@ export function SupportTicketPage({ id }: { id: string }) {
         <>
           <Card>
             <Txt large>{thread.ticket.subject}</Txt>
+            <Txt muted>
+              Destek talebi ·{' '}
+              {thread.ticket.resolved
+                ? 'İşlem tamamlandı.'
+                : thread.replies[thread.replies.length - 1]?.fromAdmin
+                  ? 'Destek ekibi yanıtladı. Gerekiyorsa ek bilgi gönder.'
+                  : 'Destek ekibinin yanıtı bekleniyor.'}
+            </Txt>
             <Txt>{thread.ticket.body}</Txt>
           </Card>
           {thread.replies.map((reply) => (

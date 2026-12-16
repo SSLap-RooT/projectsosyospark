@@ -50,7 +50,7 @@ export function ExtraScreen({
     case 'myEvents':
       return <MyEventsPage />;
     case 'eventCreate':
-      return <EventEditorPage />;
+      return <EventEditorPage question={route.question} repeat={route.repeat} />;
     case 'eventManage':
       return <EventManagePage slug={route.slug} />;
     case 'eventCheckIn':
@@ -147,28 +147,7 @@ export function ExtraScreen({
         />
       );
     case 'purchaseResult':
-      return (
-        <Query
-          identity={`purchase-result/${route.id}`}
-          load={() => api<{ status: string }>(`/api/v1/purchases/${encodeURIComponent(route.id)}`)}
-        >
-          {(data, refresh) => (
-            <Card>
-              <Txt large translateText>
-                Satın Alma Sonucu
-              </Txt>
-              <Txt>
-                {data.status === 'succeeded'
-                  ? 'Satın alma tamamlandı.'
-                  : data.status === 'failed'
-                    ? 'Ödeme tamamlanamadı.'
-                    : 'Ödeme doğrulaması bekleniyor.'}
-              </Txt>
-              <Button secondary title="Yenile" onPress={refresh} />
-            </Card>
-          )}
-        </Query>
-      );
+      return <PurchaseOutcome key={route.id} id={route.id} />;
     default:
       return (
         <Card>
@@ -348,5 +327,55 @@ export function MemberMenu() {
       </Card>
       <Button secondary disabled={busy} title="Çıkış yap" onPress={() => void run(logout)} />
     </ScrollView>
+  );
+}
+
+function PurchaseOutcome({ id }: { id: string }) {
+  const { navigate } = useApp();
+  const [count, retry] = React.useState(0);
+  const [status, set] = React.useState('');
+  React.useEffect(() => {
+    let live = true,
+      tries = 0,
+      timer: ReturnType<typeof setTimeout> | undefined;
+    async function check() {
+      try {
+        const result = await api<{ status: string }>(`/api/v1/purchases/${encodeURIComponent(id)}`);
+        if (!live) return;
+        set(result.status);
+        if (['pending', 'created'].includes(result.status) && ++tries < 5)
+          timer = setTimeout(() => void check(), 5000);
+      } catch {
+        if (live) set('error');
+      }
+    }
+    void check();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [count, id]);
+  return (
+    <Card>
+      <Txt large>Satın Alma Sonucu</Txt>
+      <Txt>
+        {!status
+          ? 'Kontrol ediliyor…'
+          : status === 'error'
+            ? 'Bağlantı kurulamadı. Ödemen reddedilmiş olmayabilir.'
+            : status === 'succeeded'
+              ? 'Satın alma tamamlandı.'
+              : ['failed', 'expired', 'cancelled'].includes(status)
+                ? 'Ödeme tamamlanamadı.'
+                : 'Ödeme doğrulaması bekleniyor. Tekrar ödeme yapmayın.'}
+      </Txt>
+      <Button title="Durumu yenile" onPress={() => retry((n) => n + 1)} />
+      <Button
+        secondary
+        title="Premium geçmişi"
+        onPress={() => navigate({ name: 'premiumHistory' })}
+      />
+      <Button secondary title="Destek iste" onPress={() => navigate({ name: 'support' })} />
+    </Card>
   );
 }

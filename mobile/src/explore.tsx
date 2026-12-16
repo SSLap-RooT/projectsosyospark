@@ -30,6 +30,15 @@ const categories = {
 export function NativeExplore({ navigate }: { navigate: Navigate }) {
   const c = useTheme();
   const [category, setCategory] = useState<CityDiscoverCategory>('all');
+  const [cursor, setCursor] = useState('');
+  const [history, setHistory] = useState<string[]>([]);
+  const [when, filter] = useState('');
+  const choose = (value: CityDiscoverCategory, period = '') => {
+    setCategory(value);
+    filter(period);
+    setCursor('');
+    setHistory([]);
+  };
   const preview = category === 'all';
   const section = (key: CityDiscoverCategory, title: string) => (
     <View style={s.section}>
@@ -42,7 +51,7 @@ export function NativeExplore({ navigate }: { navigate: Navigate }) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${title}: Tümünü Gör`}
-          onPress={() => setCategory(key)}
+          onPress={() => choose(key)}
           style={{ minHeight: 44, justifyContent: 'center' }}
         >
           <Text style={{ color: c.link, fontFamily: 'PlusJakartaSans', fontSize: 12 }}>
@@ -55,8 +64,8 @@ export function NativeExplore({ navigate }: { navigate: Navigate }) {
   return (
     <View style={{ flex: 1 }}>
       <DataResource
-        key={category}
-        path={`/api/v1/discover/city?category=${category}&limit=12`}
+        key={category + when + cursor}
+        path={`/api/v1/discover/city?category=${category}&limit=12${when ? '&when=' + when : ''}${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`}
         parse={cityDiscoverResponseSchema.parse}
       >
         {(data, refresh) => (
@@ -81,7 +90,7 @@ export function NativeExplore({ navigate }: { navigate: Navigate }) {
                   key={key}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: category === key }}
-                  onPress={() => setCategory(key as CityDiscoverCategory)}
+                  onPress={() => choose(key as CityDiscoverCategory)}
                   style={[
                     s.category,
                     { backgroundColor: category === key ? c.border : 'transparent' },
@@ -130,6 +139,24 @@ export function NativeExplore({ navigate }: { navigate: Navigate }) {
                   ))
                 )}
               </>
+            ) : null}
+            {preview || category === 'events' ? (
+              <ScrollView horizontal>
+                {Object.entries({
+                  '': 'Hepsi',
+                  today: 'Bugün',
+                  weekend: 'Hafta sonu',
+                  available: 'Yer var',
+                  active: 'Şu anda devam edenler',
+                }).map(([key, title]) => (
+                  <Button
+                    key={key}
+                    secondary={preview || key !== when}
+                    title={title}
+                    onPress={() => choose('events', key)}
+                  />
+                ))}
+              </ScrollView>
             ) : null}
             {preview || category === 'events' ? (
               <>
@@ -211,6 +238,25 @@ export function NativeExplore({ navigate }: { navigate: Navigate }) {
                   </Card>
                 ) : null}
               </>
+            ) : null}
+            {cursor ? (
+              <Button
+                title="Önceki sayfa"
+                secondary
+                onPress={() => {
+                  setCursor(history[history.length - 1] ?? '');
+                  setHistory(history.slice(0, -1));
+                }}
+              />
+            ) : null}
+            {data.nextCursor ? (
+              <Button
+                title="Sonraki sayfa"
+                onPress={() => {
+                  setHistory([...history, cursor]);
+                  setCursor(data.nextCursor ?? '');
+                }}
+              />
             ) : null}
           </>
         )}
@@ -331,6 +377,7 @@ export function NativeEventCard({
         <View style={[s.date, { backgroundColor: c.card }]}>
           <Txt>
             {new Date(event.startsAt).toLocaleDateString('tr-TR', {
+              timeZone: 'Europe/Istanbul',
               day: 'numeric',
               month: 'short',
             })}
@@ -341,6 +388,7 @@ export function NativeEventCard({
         <DiscoverTitle>{event.title}</DiscoverTitle>
         <Txt muted>
           {new Date(event.startsAt).toLocaleTimeString('tr-TR', {
+            timeZone: 'Europe/Istanbul',
             hour: '2-digit',
             minute: '2-digit',
           })}{' '}

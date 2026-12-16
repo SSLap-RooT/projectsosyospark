@@ -66,7 +66,10 @@ export class AdsController {
     @Res({ passthrough: true }) res: Response,
   ) {
     setNoStore(res);
-    return adCampaignsResponseSchema.parse({ campaigns: await this.ads.mine(auth.user.id) });
+    return adCampaignsResponseSchema.parse({
+      totals: await this.ads.totals(auth.user.id),
+      campaigns: await this.ads.mine(auth.user.id),
+    });
   }
 
   @Get('placement/rail')

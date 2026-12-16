@@ -60,7 +60,8 @@ export function ShowcaseItemPage({
                   archived: 'Arşiv',
                   removed: 'Kaldırıldı',
                 }[item.status]
-              }
+              }{' '}
+              · Son güncelleme {new Date(item.updatedAt).toLocaleString('tr-TR')}
             </Txt>
             <View style={styles.row}>
               <Avatar uri={item.owner.avatarUrl} name={item.owner.displayName} />

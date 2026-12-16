@@ -1,4 +1,5 @@
 'use client';
+import { useContinuation } from '../use-continuation';
 
 import { notificationsResponseSchema, type Notification } from '@sosyospark/contracts';
 import Link from 'next/link';
@@ -29,6 +30,7 @@ import {
 } from '../../components/ui';
 import {
   authPath,
+  ticketPath,
   campaignPath,
   eventPath,
   eventManagePath,
@@ -138,6 +140,8 @@ function targetFor(item: Notification, locale: Locale, homeHref: string): string
     case 'group_membership':
       return authPath(locale, 'myGroups');
     case 'event_update': {
+      if (item.metadata.action === 'event.promoted' && typeof item.metadata.ticketId === 'string')
+        return ticketPath(locale, item.metadata.ticketId);
       if (item.metadata.action === 'event.completed' && item.metadata.canPost === true) {
         return `${homeHref}#event-composer`;
       }
@@ -308,6 +312,23 @@ function notificationClause(item: Notification, locale: Locale, messages: Messag
     return messages.notificationCenter.types[item.type] ?? item.messageKey;
   }
   const action = item.metadata.action;
+  if (action === 'event.followed')
+    return 'Takip ettiğin yeni plan · ' + String(item.metadata.eventTitle ?? '');
+  if (action === 'event.promoted')
+    return [
+      locale === 'tr'
+        ? 'Sıran geldi, yerin ayrıldı'
+        : locale === 'de'
+          ? 'Dein Platz ist frei'
+          : 'Your spot is confirmed',
+      item.metadata.eventTitle,
+      typeof item.metadata.startsAt === 'string'
+        ? new Date(item.metadata.startsAt).toLocaleString(locale, { timeZone: 'Europe/Istanbul' })
+        : '',
+      item.metadata.venue,
+    ]
+      .filter((v) => typeof v === 'string' && v)
+      .join(' · ');
   if (action === 'event.cancelled') {
     return locale === 'tr'
       ? 'Katılacağını belirttiğin etkinlik iptal edildi.'
@@ -402,17 +423,37 @@ export function NotificationsPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function load() {
+  const paging = useContinuation(locale);
+  async function load(nextPage?: string) {
+    const request = paging.start(nextPage);
     setError(null);
     try {
-      const response = await fetch('/api/v1/notifications?limit=30', {
-        credentials: 'include',
-        cache: 'no-store',
-        headers: { Accept: 'application/json' },
-      });
+      const response = await fetch(
+        '/api/v1/notifications?limit=30' +
+          (nextPage ? '&cursor=' + encodeURIComponent(nextPage) : ''),
+        {
+          credentials: 'include',
+          cache: 'no-store',
+          headers: { Accept: 'application/json' },
+        },
+      );
       if (!response.ok) throw new Error('load');
-      setItems(notificationsResponseSchema.parse(await response.json()).notifications);
+      const result = notificationsResponseSchema.parse(await response.json());
+      if (!request.active()) return;
+      request.done(result.nextCursor);
+      setItems((old) =>
+        nextPage
+          ? [
+              ...new Map(
+                [...(old ?? []), ...result.notifications].map((v) => [v.publicId, v]),
+              ).values(),
+            ]
+          : result.notifications,
+      );
     } catch {
+      if (!request.active()) return;
+      request.fail();
+      if (nextPage) return;
       setItems([]);
       setError(messages.shell.errorBody);
     }
@@ -447,6 +488,7 @@ export function NotificationsPage({
     }
   }
 
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const unread = (items ?? []).filter((item) => !item.readAt).length;
 
   return (
@@ -463,12 +505,33 @@ export function NotificationsPage({
               onClick={() => void readAll()}
             >
               <IconCheck size={16} />
-              {messages.shell.markAllRead}
+              {messages.shell.markAllRead} {locale === 'tr' ? '(eski bildirimler dahil)' : ''}
             </button>
           ) : null
         }
       />
 
+      <button
+        type="button"
+        className="ss-button"
+        aria-pressed={unreadOnly}
+        onClick={() => setUnreadOnly(!unreadOnly)}
+      >
+        {locale === 'tr'
+          ? 'Sadece okunmamışlar'
+          : locale === 'de'
+            ? 'Nur ungelesene'
+            : 'Unread only'}
+      </button>
+      {unreadOnly && !unread && items ? (
+        <p role="status">
+          {locale === 'tr'
+            ? 'Yüklenenlerde okunmamış bildirim yok.'
+            : locale === 'de'
+              ? 'Keine ungelesenen Einträge.'
+              : 'No unread items loaded.'}
+        </p>
+      ) : null}
       {error && (items ?? []).length === 0 ? (
         <ErrorBlock
           title={messages.shell.errorTitle}
@@ -490,19 +553,22 @@ export function NotificationsPage({
       ) : items.length > 0 ? (
         <Panel>
           <ul className="ss-rows">
-            {items.map((item) => (
-              <NotificationItem
-                key={item.publicId}
-                item={item}
-                locale={locale}
-                messages={messages}
-                homeHref={homeHref}
-                onMarkRead={(publicId) => void markRead(publicId)}
-              />
-            ))}
+            {items
+              .filter((i) => !unreadOnly || !i.readAt)
+              .map((item) => (
+                <NotificationItem
+                  key={item.publicId}
+                  item={item}
+                  locale={locale}
+                  messages={messages}
+                  homeHref={homeHref}
+                  onMarkRead={(publicId) => void markRead(publicId)}
+                />
+              ))}
           </ul>
         </Panel>
       ) : null}
+      {paging.more(load)}
     </PageContainer>
   );
 }

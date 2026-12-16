@@ -333,6 +333,7 @@ const COPY: Record<Locale, Copy> = {
 
 function formatDate(value: string, locale: Locale): string {
   return new Date(value).toLocaleDateString(locale === 'tr' ? 'tr-TR' : locale, {
+    timeZone: 'Europe/Istanbul',
     day: 'numeric',
     month: 'long',
     year: 'numeric',
@@ -341,6 +342,7 @@ function formatDate(value: string, locale: Locale): string {
 
 function formatDateTime(value: string, locale: Locale): string {
   return new Date(value).toLocaleString(locale === 'tr' ? 'tr-TR' : locale, {
+    timeZone: 'Europe/Istanbul',
     day: 'numeric',
     month: 'long',
     year: 'numeric',
@@ -390,6 +392,23 @@ export function PublicEventPreviewPage({
   preview: PublicEventPreview;
 }) {
   const t = COPY[locale];
+  const now = Date.now();
+  const closed =
+    preview.status !== 'published' ||
+    Date.parse(preview.registrationDeadline) < now ||
+    (preview.eventType === 'scheduled'
+      ? Date.parse(preview.startsAt) <= now
+      : Date.parse(preview.startsAt) > now);
+  const lang = locale === 'tr' ? 0 : locale === 'en' ? 1 : 2;
+  const attendance = {
+    self_present: t.attendanceSelf,
+    event_code: ['Etkinlik kodu', 'Event code', 'Veranstaltungscode'][lang],
+    organizer: ['Organizatör onayı', 'Organizer confirmation', 'Bestätigung durch Veranstalter'][
+      lang
+    ],
+    ticket: ['Kişisel bilet', 'Personal ticket', 'Persönliches Ticket'][lang],
+  }[preview.attendanceMode ?? 'organizer'];
+  const method = preview.attendanceMode ? attendance : '—';
   const ended = preview.status === 'completed' || Date.parse(preview.endsAt) <= Date.now();
   const filled = Math.min(
     100,
@@ -413,7 +432,7 @@ export function PublicEventPreviewPage({
                 {eventCategoryDisplay(locale, preview.categorySlug, preview.categoryNameKey)}
               </span>
               <span className="ss-tag">{t.free}</span>
-              <span className="ss-tag ss-tag--brand">{t.attendanceSelf}</span>
+              <span className="ss-tag ss-tag--brand">{method}</span>
             </div>
             <h1 className="event-hero__title">{preview.title}</h1>
             <div className="event-hero__meta">
@@ -439,9 +458,17 @@ export function PublicEventPreviewPage({
             <div className="event-hero__actions">
               {ended ? (
                 <span className="ss-tag">{t.pastEvent}</span>
+              ) : closed ? (
+                <span className="ss-tag">
+                  {['Kayıt kapandı', 'Registration closed', 'Anmeldung geschlossen'][lang]}
+                </span>
               ) : (
                 <>
-                  <GuestButton>{t.join}</GuestButton>
+                  <GuestButton>
+                    {preview.remainingCapacity === 0
+                      ? ['Yedek sıraya gir', 'Join waitlist', 'Zur Warteliste'][lang]
+                      : t.join}
+                  </GuestButton>
                   <GuestLink>{t.tickets}</GuestLink>
                 </>
               )}
@@ -467,7 +494,13 @@ export function PublicEventPreviewPage({
             ) : null}
 
             <Panel title={t.posts}>
-              <p className="ss-muted-text">{t.postsEmpty}</p>
+              <GuestLink>
+                {locale === 'tr'
+                  ? 'Gönderileri görmek için giriş yap'
+                  : locale === 'en'
+                    ? 'Sign in to see posts'
+                    : 'Anmelden, um Beiträge zu sehen'}
+              </GuestLink>
             </Panel>
           </div>
 
@@ -478,7 +511,7 @@ export function PublicEventPreviewPage({
                   [t.capacity, `${preview.confirmedCount} / ${preview.capacity}`],
                   [t.deadline, formatDateTime(preview.registrationDeadline, locale)],
                   [t.fee, t.free],
-                  [t.attendance, t.attendanceSelf],
+                  [t.attendance, method],
                 ]}
               />
               <div className="capacity" style={{ marginTop: '0.75rem' }}>
@@ -590,7 +623,13 @@ export function PublicGroupPreviewPage({
           <div className="profile-timeline">
             <p className="ss-note">{t.joinNote}</p>
             <Panel title={t.posts}>
-              <p className="ss-muted-text">{t.postsEmpty}</p>
+              <GuestLink>
+                {locale === 'tr'
+                  ? 'Gönderileri görmek için giriş yap'
+                  : locale === 'en'
+                    ? 'Sign in to see posts'
+                    : 'Anmelden, um Beiträge zu sehen'}
+              </GuestLink>
             </Panel>
           </div>
         </div>
@@ -1057,7 +1096,13 @@ export function PublicProfilePreviewPage({
           <div className="profile-timeline">
             {children ?? (
               <Panel title={t.posts}>
-                <p className="ss-muted-text">{t.postsEmpty}</p>
+                <GuestLink>
+                  {locale === 'tr'
+                    ? 'Gönderileri görmek için giriş yap'
+                    : locale === 'en'
+                      ? 'Sign in to see posts'
+                      : 'Anmelden, um Beiträge zu sehen'}
+                </GuestLink>
               </Panel>
             )}
           </div>
@@ -1139,7 +1184,13 @@ export function PublicPostPreviewPage({
         </article>
 
         <Panel title={t.comments}>
-          <p className="ss-muted-text">{t.postsEmpty}</p>
+          <GuestLink>
+            {locale === 'tr'
+              ? 'Gönderileri görmek için giriş yap'
+              : locale === 'en'
+                ? 'Sign in to see posts'
+                : 'Anmelden, um Beiträge zu sehen'}
+          </GuestLink>
         </Panel>
       </div>
     </GuestActionProvider>

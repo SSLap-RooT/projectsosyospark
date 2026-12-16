@@ -161,6 +161,17 @@ export function AdminSecurity() {
           <p role="status">Kayıtlar yükleniyor…</p>
         ) : (
           <>
+            <h2>Seçili sürenin tamamı · uygulama</h2>
+            <p>
+              Liste filtreleri özeti değiştirmez. Site ve uygulama aynı isteği kaydetmiş olabilir.
+              Sayıları toplamayın.
+            </p>
+            {report.events.length >= 2000 ? (
+              <p role="status">
+                Kayıt sınırına ulaşıldı. En eski uygulama kaydı{' '}
+                {when(Math.min(...report.events.map((e) => e.at)))}. Önceki olaylar eksik olabilir.
+              </p>
+            ) : null}
             <div className="adm-sec-stats">
               {[
                 ['Başarısız giriş ve kod denemesi', failed.length],
@@ -228,7 +239,7 @@ export function AdminSecurity() {
               saldırı kanıtı değildir. Kaynak numaraları aynı ağdan gelen istekleri bu listede
               gruplar ve günlük değişir.
             </p>
-            <strong>{selected.length} kayıt bulundu</strong>
+            <strong>Filtreye uyanlar · {selected.length} kayıt bulundu</strong>
             <ul className="adm-sec-list">
               {selected.slice(0, count).map((e, i) => (
                 <li key={i}>

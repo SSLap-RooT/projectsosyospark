@@ -55,12 +55,12 @@ describe('category interest onboarding', () => {
     expect(mocks.save.mock.calls[0]![0]).not.toContain(interest(0).publicId);
   });
 
-  it('skips all optional selections without removing mandatory interests', async () => {
+  it('preserves prior optional choices when finishing early', async () => {
     mocks.load.mockResolvedValue([interest(0, true), { ...interest(1), selected: true }]);
     render(<InterestSurveyPage locale="tr" required />);
     await screen.findByRole('checkbox', { name: 'Alan 1' });
-    fireEvent.click(screen.getByRole('button', { name: 'Tümünü geç' }));
-    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith([]));
+    fireEvent.click(screen.getByRole('button', { name: 'Seçtiklerimle bitir' }));
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith([interest(1).publicId]));
   });
 
   it('offers a retry after loading fails and permits an empty catalog', async () => {

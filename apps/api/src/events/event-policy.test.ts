@@ -207,6 +207,21 @@ describe('participant cancellation', () => {
   });
 });
 
+it('lets people leave a live instant event only before verification and end', () => {
+  const event = {
+    ...base,
+    eventType: 'instant' as const,
+    startsAt: '2026-08-13T11:59:00.000Z',
+    endsAt: '2026-08-13T12:30:00.000Z',
+  };
+  for (const participationStatus of ['waitlisted', 'confirmed'] as const) {
+    expect(canCancelOwnParticipation({ event, participationStatus, now })).toBe(true);
+    expect(
+      canCancelOwnParticipation({ event, participationStatus, now: new Date(event.endsAt) }),
+    ).toBe(false);
+  }
+  expect(canCancelOwnParticipation({ event, participationStatus: 'checked_in', now })).toBe(false);
+});
 describe('self-present attendance window', () => {
   const live = {
     ...base,

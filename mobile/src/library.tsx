@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View } from 'react-native';
+import { planInvitation, shareablePlan } from '@sosyospark/contracts';
+import { View, Share } from 'react-native';
 import {
   organizationsResponseSchema,
   promoCampaignsResponseSchema,
@@ -109,18 +110,24 @@ export function CampaignsPage({ onOpen }: { onOpen: Navigate }) {
 export function CampaignCodesPage({ onOpen }: { onOpen: Navigate }) {
   return (
     <DataResource path="/api/v1/campaigns/mine" parse={promoParticipationsResponseSchema.parse}>
-      {({ participations }) => (
+      {({ participations }, refresh) => (
         <>
           <Txt large translateText>
             Kampanya kodlarım
           </Txt>
+          <Button secondary title="Kullanım durumunu yenile" onPress={() => refresh()} />
           {participations.map((p) => (
             <Card key={p.publicId}>
               <Txt large>{p.campaignTitle}</Txt>
               <Txt muted>{p.organizationName}</Txt>
               <Txt>{p.benefitText}</Txt>
-              <Txt large>{p.code}</Txt>
-              <QrCode value={p.code} />
+              {p.status === 'issued' ? (
+                <>
+                  <Txt large>{p.code}</Txt>
+                  <QrCode value={p.code} />
+                </>
+              ) : null}
+              {p.redeemedAt ? <Txt muted>Kullanım · {date(p.redeemedAt)}</Txt> : null}
               <Txt muted>
                 {p.status === 'redeemed'
                   ? 'Kullanıldı'
@@ -159,6 +166,7 @@ function destination(item: SavedItem): Route | null {
   return null;
 }
 export function SavedPage({ onOpen }: { onOpen: Navigate }) {
+  const [plans, pick] = useState<string[]>([]);
   const [type, setType] = useState('');
   const { busy, run } = useAction();
   return (
@@ -179,9 +187,18 @@ export function SavedPage({ onOpen }: { onOpen: Navigate }) {
           <Txt large translateText>
             Kaydedilenler
           </Txt>
+          {plans.length ? (
+            <Button
+              title={`Hangisine gidelim? · ${plans.length}/3`}
+              onPress={() => void Share.share({ message: planInvitation(API_ORIGIN, plans) })}
+            />
+          ) : null}
           <Tabs
             value={type}
-            onChange={setType}
+            onChange={(x) => {
+              pick([]);
+              setType(x);
+            }}
             items={[
               { id: '', label: 'Tümü' },
               { id: 'post', label: 'Gönderiler' },
@@ -199,7 +216,24 @@ export function SavedPage({ onOpen }: { onOpen: Navigate }) {
           {item.post ? (
             <NativePostCard post={item.post} refresh={refresh} />
           ) : item.event ? (
-            <NativeEventCard event={item.event} navigate={onOpen} refresh={refresh} />
+            <>
+              <NativeEventCard event={item.event} navigate={onOpen} refresh={refresh} />
+              {shareablePlan(item.event) ? (
+                <Button
+                  secondary
+                  title={plans.includes(item.event.slug) ? 'Plandan çıkar' : 'Arkadaşla plana ekle'}
+                  disabled={!plans.includes(item.event.slug) && plans.length >= 3}
+                  onPress={() => {
+                    const slug = item.event!.slug;
+                    pick((prev) =>
+                      prev.includes(slug)
+                        ? prev.filter((s) => s !== slug)
+                        : [...prev, slug].slice(0, 3),
+                    );
+                  }}
+                />
+              ) : null}
+            </>
           ) : item.group ? (
             <NativeGroupCard group={item.group} navigate={onOpen} refresh={refresh} />
           ) : item.organization ? (

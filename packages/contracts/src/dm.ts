@@ -24,6 +24,7 @@ export const dmMessagesQuerySchema = z.object({
 });
 
 export const dmConversationsQuerySchema = z.object({
+  q: z.string().trim().max(80).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
   cursor: z.string().min(1).max(512).optional(),
 });

@@ -335,11 +335,19 @@ export class AuctionsService {
     }
   }
 
-  async listBusiness(scope: ViewerScope, input: { limit: number; cursor?: string | undefined }) {
+  async listBusiness(
+    scope: ViewerScope,
+    input: { openOnly?: string | undefined; limit: number; cursor?: string | undefined },
+  ) {
     await this.assertBusinessAuctionAccess(scope.userId);
+    const open = this.database
+      .sql`ea.mode='sealed_hosting_bid' and ea.status='open' and ea.approval_status='approved' and e.status='published' and ea.opens_at<=now() and ea.closes_at>now() and ea.province_id=${scope.provinceId} and (ea.scope='province' or ea.district_id=${scope.districtId})`;
+    const [summary] = await this.database.sql<
+      { total: number }[]
+    >`select count(*)::int as total from event_auctions ea join events e on e.id=ea.event_id where ${open}`;
     const rows = await this.database.sql<AuctionRow[]>`
       ${this.auctionSelect()}
-      where ea.mode = 'sealed_hosting_bid'
+      where (${input.openOnly === '1'}=false or (${open})) and ea.mode = 'sealed_hosting_bid'
         and (
           (ea.status in ('open','closed','winner_selected','payment_pending','awarded','payment_defaulted')
             and ea.approval_status = 'approved' and e.status = 'published')
@@ -354,11 +362,12 @@ export class AuctionsService {
         )
         and ea.province_id = ${scope.provinceId}
         and (ea.scope = 'province' or ea.district_id = ${scope.districtId})
-        and (${input.cursor ?? null}::uuid is null or ea.public_id < ${input.cursor ?? null}::uuid)
+        and (${input.cursor ?? null}::uuid is null or (ea.created_at,ea.public_id)<(select created_at,public_id from event_auctions where public_id=${input.cursor ?? null}::uuid))
       order by ea.created_at desc, ea.public_id desc
       limit ${input.limit}
     `;
     return {
+      openCount: summary?.total ?? 0,
       auctions: await Promise.all(rows.map((row) => this.toBusinessAuction(row, scope))),
       nextCursor: next(rows, input.limit),
     };

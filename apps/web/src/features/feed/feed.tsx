@@ -1,4 +1,5 @@
 'use client';
+import { TodayPlan } from './today-plan';
 
 import { useBenefits } from '../premium/benefits-context';
 import { WeeklyStrip } from '../neighborhoods/weekly';
@@ -313,7 +314,11 @@ export function FeedExperience({
 
   const location = user.location;
   const scopeLabel = location ? `${location.provinceName} · ${location.districtName}` : '';
-  const mobileSlots = premium.adFree ? [] : fillRailAdSlots(railAds);
+  const mobileSlots = premium.adFree
+    ? []
+    : fillRailAdSlots(railAds).filter(
+        (slot) => slot.kind === 'ad' || organicFeedItems(items).length > 0,
+      );
 
   return (
     <div className="feed">
@@ -327,6 +332,7 @@ export function FeedExperience({
         ) : null}
       </div>
 
+      <TodayPlan locale={locale} />
       <StoryStrip
         messages={messages}
         locale={locale}

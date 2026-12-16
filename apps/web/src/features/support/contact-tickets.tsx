@@ -278,6 +278,16 @@ function TicketConversation({
                   </button>
                 ) : null}
               </div>
+              {!admin && locale === 'tr' ? (
+                <p>
+                  Destek talebi ·{' '}
+                  {thread.ticket.resolved
+                    ? 'İşlem tamamlandı.'
+                    : thread.replies[thread.replies.length - 1]?.fromAdmin
+                      ? 'Destek ekibi yanıtladı. Gerekiyorsa ek bilgi gönder.'
+                      : 'Destek ekibinin yanıtı bekleniyor.'}
+                </p>
+              ) : null}
               <ol className={styles.thread}>
                 <li>
                   <strong>{thread.ticket.requesterName || c.member}</strong>

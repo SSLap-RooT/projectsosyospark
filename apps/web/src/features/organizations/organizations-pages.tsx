@@ -2480,6 +2480,23 @@ export function OrganizationManagePage({
             {t.mine}
           </Link>
           <h1 className="ss-head__title">{item.legalName}</h1>
+          {item.status !== 'active' && show('documents') ? (
+            <a href="#required-document">
+              Gerekli belge ·{' '}
+              {item.type === 'business'
+                ? t.documentTypes.tax_certificate
+                : t.documentTypes.official_authorization}{' '}
+              ·{' '}
+              {documents.some(
+                (doc) =>
+                  doc.documentType ===
+                    (item.type === 'business' ? 'tax_certificate' : 'official_authorization') &&
+                  ['pending', 'accepted'].includes(doc.status),
+              )
+                ? 'Yüklendi, inceleme durumunu kontrol et'
+                : 'Belgeyi yükle'}
+            </a>
+          ) : null}
           <p className="ss-head__lead">{t.types[item.type] ?? item.type}</p>
         </div>
         <div className="ss-head__actions">
@@ -2938,6 +2955,7 @@ export function OrganizationManagePage({
 
       {show('documents') ? (
         <Panel>
+          <span id="required-document" />
           <PanelHead title={t.documents} />
           {documents.length > 0 ? (
             <ul className="ss-rows">
@@ -2954,6 +2972,7 @@ export function OrganizationManagePage({
                     </div>
                     <div className="ss-row__aside">
                       <StatusBadge status={doc.status} messages={messages} />
+                      {doc.rejectionReason ? <p>{doc.rejectionReason}</p> : null}
                     </div>
                   </div>
                 </li>

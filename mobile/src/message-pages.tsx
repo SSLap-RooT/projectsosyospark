@@ -46,26 +46,35 @@ function MessageTabs({ current }: { current: string }) {
   );
 }
 export function NativeMessagesPage() {
+  const [name, change] = useState(''),
+    [search, find] = useState('');
   const { navigate } = useApp();
   return (
     <Pages
-      identity="message-inbox"
+      identity={'message-inbox/' + search}
       load={async (cursor) => {
         const result = await api(
-          `/api/v1/conversations?limit=30${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
+          `/api/v1/conversations?limit=30&q=${encodeURIComponent(search)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`,
           {},
           dmConversationsResponseSchema.parse,
         );
         return { items: result.conversations, nextCursor: result.nextCursor };
       }}
       itemKey={(c) => c.publicId}
-      empty="Henüz bir sohbetin yok."
+      empty={search ? 'Eşleşen sohbet bulunamadı.' : 'Henüz bir sohbetin yok.'}
       header={
         <>
           <Txt large translateText>
             Mesajlar
           </Txt>
           <MessageTabs current="messages" />
+          <Field
+            label="Tüm konuşmalarda kişi ara"
+            value={name}
+            onChangeText={change}
+            maxLength={80}
+          />
+          <Button secondary title="Ara" onPress={() => find(name.trim())} />
         </>
       }
       render={(conversation) => (
@@ -73,7 +82,10 @@ export function NativeMessagesPage() {
           <View style={styles.row}>
             <Avatar uri={conversation.peer.avatar.avatarUrl} name={conversation.peer.displayName} />
             <View>
-              <Txt>{conversation.peer.displayName}</Txt>
+              <Txt>
+                {conversation.peer.displayName} ·{' '}
+                {conversation.context?.type === 'event' ? 'Etkinlik' : 'Özel'}
+              </Txt>
               <Txt muted>{conversation.lastMessagePreview}</Txt>
             </View>
           </View>

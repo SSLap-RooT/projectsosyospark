@@ -249,6 +249,7 @@ export function CampaignCodeRedeemer() {
       </Txt>
       <QrScanner
         onScan={(value) => {
+          if (busy) return;
           setCode(value.trim().toUpperCase());
           setLookup(null);
           setUsed(false);
@@ -256,6 +257,7 @@ export function CampaignCodeRedeemer() {
       />
       <Field
         label="Kampanya kodu"
+        editable={!busy}
         value={code}
         onChangeText={(v) => {
           setCode(v.toUpperCase());
@@ -278,15 +280,34 @@ export function CampaignCodeRedeemer() {
         <>
           <Txt>{lookup.participation.campaignTitle}</Txt>
           <Txt>{lookup.participation.benefitText}</Txt>
-          <Txt>{statusLabel(lookup.participation.status)}</Txt>
+          <Txt>
+            {lookup.participation.status === 'issued'
+              ? 'Geçerli · Henüz kullanılmadı'
+              : statusLabel(lookup.participation.status)}
+          </Txt>
+          <Txt>
+            {lookup.participation.organizationName} ·{' '}
+            {lookup.participation.redeemedAt
+              ? new Date(lookup.participation.redeemedAt).toLocaleString('tr-TR')
+              : ''}
+          </Txt>
           {!used && lookup.participation.status === 'issued' ? (
             <Button
               title="Kullanımı onayla"
               disabled={busy}
               onPress={() =>
                 void run(async () => {
-                  await campaigns.redeemCampaignCode(code.trim());
+                  try {
+                    await campaigns.redeemCampaignCode(code.trim());
+                  } catch (error) {
+                    const latest = await campaigns.lookupCampaignCode(code.trim());
+                    setLookup(latest);
+                    if (latest.participation.status !== 'redeemed') throw error;
+                    return;
+                  }
                   setUsed(true);
+                  setLookup(null);
+                  setLookup(await campaigns.lookupCampaignCode(code.trim()));
                 })
               }
             />

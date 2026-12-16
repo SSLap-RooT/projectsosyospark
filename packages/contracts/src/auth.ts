@@ -97,7 +97,11 @@ export const phoneNumberSchema = z
   })
   .pipe(z.string().regex(/^\+[1-9]\d{7,14}$/, 'PHONE_INVALID'));
 
+export const invitationSchema = z
+  .string()
+  .regex(/^\/(etkinlikler|gruplar)\/[a-z0-9][a-z0-9-]{0,159}$/);
 export const registerRequestSchema = z.object({
+  invitation: invitationSchema.optional(),
   email: z.string().trim().email().max(320),
   phone: phoneNumberSchema,
   password: passwordSchema,

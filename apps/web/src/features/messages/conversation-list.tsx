@@ -22,6 +22,13 @@ export function ConversationList({
   const [items, setItems] = useState<DmConversation[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [search, find] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      find(query.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [query]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const request = useRef(0);
@@ -30,11 +37,13 @@ export function ConversationList({
     const generation = ++request.current;
     setError(false);
     try {
-      let page = await fetchConversationPage();
+      let page = search
+        ? await fetchConversationPage(undefined, search)
+        : await fetchConversationPage();
       const result = [...page.conversations];
       // Refresh loaded pages too, not just the first 30 conversations.
       while (page.nextCursor && result.length < count.current) {
-        page = await fetchConversationPage(page.nextCursor);
+        page = await fetchConversationPage(page.nextCursor, search || undefined);
         if (generation !== request.current) return;
         result.push(...page.conversations);
       }
@@ -48,9 +57,13 @@ export function ConversationList({
     } finally {
       if (generation === request.current) setLoading(false);
     }
-  }, []);
+  }, [search]);
 
   useEffect(() => {
+    count.current = 0;
+    setCursor(null);
+    setItems([]);
+    setLoading(true);
     const cancelLoad = () => {
       request.current++;
     };
@@ -87,7 +100,7 @@ export function ConversationList({
     setLoading(true);
     setError(false);
     try {
-      const page = await fetchConversationPage(cursor);
+      const page = await fetchConversationPage(cursor, search || undefined);
       if (generation !== request.current) return;
       setItems((current) => {
         const next = [
@@ -115,6 +128,7 @@ export function ConversationList({
       <div className="messenger-list__search">
         <input
           type="search"
+          maxLength={80}
           aria-label={t.search}
           placeholder={t.search}
           value={query}
@@ -165,6 +179,7 @@ export function ConversationList({
                 <span className="messenger-row__main">
                   <span className="messenger-row__top">
                     <strong>{item.peer.displayName}</strong>
+                    <small>{item.context?.type === 'event' ? 'Etkinlik' : 'Özel'}</small>
                     {item.lastMessageAt ? (
                       <time dateTime={item.lastMessageAt}>
                         {formatRelative(item.lastMessageAt, locale)}

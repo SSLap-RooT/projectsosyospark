@@ -274,6 +274,13 @@ export const moderationAppealsResponseSchema = z.object({
 export const moderationAppealResponseSchema = z.object({ appeal: moderationAppealSchema });
 
 export const adminDashboardResponseSchema = z.object({
+  queue: z
+    .object({
+      area: z.string(),
+      eventAt: z.string().datetime().nullable(),
+      hours: z.record(z.string(), z.number().nullable()),
+    })
+    .optional(),
   management: z
     .object({
       groupsNeedingInterestReview: z.number().int().nonnegative(),

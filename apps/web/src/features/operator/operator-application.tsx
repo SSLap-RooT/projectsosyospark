@@ -123,12 +123,16 @@ export function OperatorApplicationPage({
     ((profile.viewerRole === 'owner' || profile.viewerRole === 'admin') &&
       item.status === 'pending_approval');
   const requiredType = item.type === 'business' ? 'tax_certificate' : 'official_authorization';
-  const ready =
-    Boolean(profile.logoUrl) &&
-    documents.some(
-      (doc) => doc.documentType === requiredType && ['pending', 'accepted'].includes(doc.status),
-    );
+  const documentReady = documents.some(
+    (doc) => doc.documentType === requiredType && ['pending', 'accepted'].includes(doc.status),
+  );
 
+  const ready = Boolean(profile.logoUrl) && documentReady;
+  const progress =
+    Number(!identityDirty) +
+    Number(Boolean(profile.logoUrl)) +
+    Number(documentReady) +
+    Number(item.status === 'pending_approval');
   async function saveIdentity(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!profile) return;
@@ -212,6 +216,24 @@ export function OperatorApplicationPage({
         </div>
         <StatusBadge status={item.status} messages={messages} />
       </header>
+      {locale === 'tr' && (canEdit || item.status === 'pending_approval') ? (
+        <p>
+          <strong>{progress}/4 adım tamamlandı</strong> ·{' '}
+          {item.status === 'pending_approval' ? (
+            'İncelemede'
+          ) : identityDirty ? (
+            <a href="#application-details">Değişiklikleri kaydet</a>
+          ) : !profile.logoUrl ? (
+            <a href="#application-logo">Logonu yükle</a>
+          ) : !documentReady ? (
+            <a href="#application-document">{t[requiredType]} yükle</a>
+          ) : profile.viewerRole === 'owner' ? (
+            <a href="#application-review">Başvurunu incelemeye gönder</a>
+          ) : (
+            'Hesap sahibinin göndermesi bekleniyor'
+          )}
+        </p>
+      ) : null}
       {item.status === 'changes_requested' || item.status === 'rejected' ? (
         <Note>
           {item.status === 'rejected' ? t.rejected : t.changes}
@@ -221,6 +243,7 @@ export function OperatorApplicationPage({
       {error ? <InlineAlert>{error}</InlineAlert> : null}
       {notice ? <InlineAlert tone="success">{notice}</InlineAlert> : null}
       <Panel>
+        <span id="application-details" />
         <PanelHead title={`1. ${t.identity}`} />
         <PanelBody>
           <form
@@ -321,6 +344,7 @@ export function OperatorApplicationPage({
         </PanelBody>
       </Panel>
       <Panel>
+        <span id="application-logo" />
         <PanelHead title={`2. ${t.logo}`} description={t.logoHelp} />
         <PanelBody>
           <div className="operator-application__logo">
@@ -361,6 +385,7 @@ export function OperatorApplicationPage({
         </PanelBody>
       </Panel>
       <Panel>
+        <span id="application-document" />
         <PanelHead
           title={`3. ${t.documents}`}
           description={item.type === 'business' ? t.requiredBusiness : t.requiredInstitution}
@@ -448,6 +473,7 @@ export function OperatorApplicationPage({
       </Panel>
       {canEdit && profile.viewerRole === 'owner' ? (
         <Panel>
+          <span id="application-review" />
           <PanelHead title={`4. ${t.review}`} description={t.ready} />
           <PanelBody>
             {!ready ? <p className="ss-form__note">{t.missing}</p> : null}
