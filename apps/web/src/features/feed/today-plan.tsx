@@ -11,19 +11,24 @@ import { fetchCityDiscover } from '../discover/discover-api';
 import type { Locale } from '../locale';
 export function TodayPlan({ locale }: { locale: Locale }) {
   const [news, headline] = useState<PublicNewsCard | null>(null);
+  const [failed, fail] = useState(false);
+  const [attempt, retry] = useState(0);
   const [expanded, toggle] = useState(false);
   const [data, set] = useState<CityDiscoverResponse | null>(null);
   useEffect(() => {
     let active = true;
+    fail(false);
     void fetchCityDiscover('events', 1, { when: 'plan' })
       .then((d) => {
         if (active) set(d);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) fail(true);
+      });
     return () => {
       active = false;
     };
-  }, []);
+  }, [attempt]);
   useEffect(() => {
     if (!expanded || !data?.provinceSlug) return;
     let live = true;
@@ -44,7 +49,20 @@ export function TodayPlan({ locale }: { locale: Locale }) {
       live = false;
     };
   }, [expanded, data]);
-  if (!data) return null;
+  if (!data)
+    return failed ? (
+      <button
+        type="button"
+        className="ss-button ss-button--secondary"
+        onClick={() => retry(attempt + 1)}
+      >
+        {locale === 'en'
+          ? 'Retry today’s plan'
+          : locale === 'de'
+            ? 'Tagesplan erneut laden'
+            : 'Bugünkü planı yeniden yükle'}
+      </button>
+    ) : null;
   const plan = data.events[0],
     position = plan?.viewerParticipation?.waitlistPosition;
   const invitation = data.invitation;
@@ -105,13 +123,18 @@ export function TodayPlan({ locale }: { locale: Locale }) {
         ) : null}
         <p>
           <a href={authPath(locale, 'publicNews')}>Yerel haberler</a> ·{' '}
-          <a href={authPath(locale, 'followingOrganizations')}>Takip ettiğim kuruluşlar</a> ·{' '}
-          <a href={authPath(locale, 'pharmacies')}>Nöbetçi eczaneler</a>
+          <a href={authPath(locale, 'followingOrganizations')}>Takip ettiğim kuruluşlar</a>
         </p>
-        <small>
-          Kaynak · Eczane Adresi. Gitmeden önce eczaneyi arayın. Kaynak ve güncelleme saatini
-          listede kontrol edin.
-        </small>
+        <details open>
+          <summary>Eczane bilgisi</summary>
+          <p>
+            <a href={authPath(locale, 'pharmacies')}>Nöbetçi eczaneler</a>
+          </p>
+          <small>
+            Kaynak · Eczane Adresi. Gitmeden önce eczaneyi arayın. Kaynak ve güncelleme saatini
+            listede kontrol edin.
+          </small>
+        </details>
       </details>
     </section>
   );

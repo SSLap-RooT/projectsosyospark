@@ -614,9 +614,22 @@ function AppShell() {
   const [returnPath, remember] = useState('');
   const [routes, setRoutes] = useState<Route[]>([{ name: 'feed' }]),
     [revision, setRevision] = useState(0);
+  const [draftAtRisk, markDraft] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false),
     [composeBusy, setComposeBusy] = useState(false);
   const theme = useTheme();
+  const protectDraft = (leave: () => void) => {
+    if (composeBusy) return;
+    if (!draftAtRisk) {
+      leave();
+      return;
+    }
+    Alert.alert('Taslağı kapat', 'Metnin silinecek. Yazmaya devam etmek ister misin?', [
+      { text: 'Yazmaya devam et', style: 'cancel' },
+      { text: 'Sil ve çık', style: 'destructive', onPress: leave },
+    ]);
+  };
+  const closeComposer = () => protectDraft(() => setComposeOpen(false));
   const memberId = user?.accountKind === 'member' ? user.id : undefined;
   const currentBenefits = user?.premium;
   useEffect(() => {
@@ -853,9 +866,7 @@ function AppShell() {
                 navigationBarTranslucent
                 transparent
                 animationType="slide"
-                onRequestClose={() => {
-                  if (!composeBusy) setComposeOpen(false);
-                }}
+                onRequestClose={closeComposer}
               >
                 <SafeAreaProvider initialMetrics={initialWindowMetrics}>
                   <SafeFrame style={{ backgroundColor: 'rgba(0,0,0,.5)' }}>
@@ -874,13 +885,15 @@ function AppShell() {
                           accessibilityRole="button"
                           accessibilityLabel="Paylaşım penceresini kapat"
                           disabled={composeBusy}
-                          onPress={() => setComposeOpen(false)}
+                          onPress={closeComposer}
                           style={{ flex: 1 }}
                         />
                         {composeOpen ? (
                           <NativeShareSheet
                             busy={composeBusy}
-                            onClose={() => setComposeOpen(false)}
+                            onClose={closeComposer}
+                            markDraft={markDraft}
+                            protectDraft={protectDraft}
                             onSaved={() => {
                               setComposeOpen(false);
                               setRevision((value) => value + 1);

@@ -43,8 +43,15 @@ export class ManualAdsController {
   async report(
     @CurrentAuth() auth: { user: { id: string } },
     @Param('profileId', ParseUUIDPipe) profileId: string,
+    @Query('period') period?: string,
   ) {
-    return advertiserReportSchema.parse(await this.ads.report(auth.user.id, profileId));
+    return advertiserReportSchema.parse(
+      await this.ads.report(
+        auth.user.id,
+        profileId,
+        period === 'active' || period === 'scheduled' ? period : undefined,
+      ),
+    );
   }
 
   @Post(':publicId/delivery')

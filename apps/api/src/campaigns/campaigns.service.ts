@@ -55,6 +55,7 @@ type CampaignRow = {
   viewer_joined: boolean;
   participant_count: string | number | null;
   redeemed_count: string | number | null;
+  expired_count?: string | number | null;
 };
 
 type ParticipationRow = {
@@ -256,15 +257,23 @@ export class CampaignsService {
     return { participation: participationDto(row) };
   }
 
-  async manageList(userId: string, organizationPublicId: string) {
+  async manageList(
+    userId: string,
+    organizationPublicId: string,
+    profile?: string,
+    activeOnly = false,
+  ) {
     await this.refreshStates();
-    const membership = await this.requireMembership(userId, organizationPublicId);
+    const membership = await this.requireMembership(userId, organizationPublicId, profile);
     if (!['owner', 'admin', 'staff'].includes(membership.role)) {
       throwCampaign('CAMPAIGN_FORBIDDEN', 'Not allowed', 403);
     }
     const rows = await this.database.sql<CampaignRow[]>`
       ${this.database.sql.unsafe(CAMPAIGN_SELECT)}
       where o.public_id = ${organizationPublicId}
+      and (${profile ?? null}::uuid is null or op.public_id=${profile ?? null})
+      and exists (select 1 from organization_memberships m where m.organization_id=o.id and m.user_id=${userId} and m.status='active' and (m.profile_id is null or m.profile_id=op.id) and m.role in ('owner','admin','staff'))
+      and (not ${activeOnly}::boolean or (pc.status='active' and pc.starts_at<=now() and pc.ends_at>now()))
       order by pc.created_at desc
       limit 100
     `;
@@ -274,7 +283,10 @@ export class CampaignsService {
         (
           await this.database.sql<
             { total: number }[]
-          >`select count(*)::int as total from promo_campaigns pc join organizations o on o.id=pc.organization_id where o.public_id=${organizationPublicId} and pc.status='active' and pc.starts_at<=now() and pc.ends_at>now()`
+          >`select count(*)::int as total from promo_campaigns pc join organizations o on o.id=pc.organization_id join organization_profiles op on op.id=pc.organization_profile_id
+          where o.public_id=${organizationPublicId} and (${profile ?? null}::uuid is null or op.public_id=${profile ?? null})
+          and exists (select 1 from organization_memberships m where m.organization_id=o.id and m.user_id=${userId} and m.status='active' and (m.profile_id is null or m.profile_id=op.id) and m.role in ('owner','admin','staff'))
+          and pc.status='active' and pc.starts_at<=now() and pc.ends_at>now()`
         )[0]?.total ?? 0,
       campaigns: rows.map((row) => campaignDto(row, userId, includeCounts)),
       nextCursor: null,
@@ -771,7 +783,7 @@ export class CampaignsService {
     return row;
   }
 
-  private async requireMembership(userId: string, organizationPublicId: string) {
+  private async requireMembership(userId: string, organizationPublicId: string, profile?: string) {
     const row = (
       await this.database.sql<{ role: string; organization_id: string }[]>`
         select om.role, o.id as organization_id
@@ -779,6 +791,8 @@ export class CampaignsService {
         join organization_memberships om on om.organization_id = o.id
           and om.user_id = ${userId} and om.status = 'active'
         where o.public_id = ${organizationPublicId}
+        and (${profile ?? null}::uuid is null or om.profile_id is null or om.profile_id=(select id from organization_profiles where public_id=${profile ?? null} and organization_id=o.id))
+        order by (om.role in ('owner','admin')) desc
         limit 1
       `
     )[0];
@@ -928,7 +942,8 @@ const CAMPAIGN_SELECT = `
     pc.starts_at, pc.ends_at, pc.approved_at, pc.status, pc.rejection_reason, pc.revision, pc.created_at,
     false as viewer_joined,
     (select count(*) from promo_campaign_participations p where p.campaign_id = pc.id) as participant_count,
-    (select count(*) from promo_campaign_participations p where p.campaign_id = pc.id and p.status = 'redeemed') as redeemed_count
+    (select count(*) from promo_campaign_participations p where p.campaign_id = pc.id and p.status = 'redeemed') as redeemed_count,
+    (select count(*) from promo_campaign_participations p where p.campaign_id = pc.id and p.status = 'expired') as expired_count
   from promo_campaigns pc
   join organization_profiles op on op.id = pc.organization_profile_id
   join organizations o on o.id = pc.organization_id
@@ -977,6 +992,7 @@ function campaignDto(
       ? {
           participantCount: Number(row.participant_count ?? 0),
           redeemedCount: Number(row.redeemed_count ?? 0),
+          expiredCount: Number(row.expired_count ?? 0),
           rejectionReason: row.rejection_reason,
         }
       : {}),

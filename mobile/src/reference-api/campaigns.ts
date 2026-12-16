@@ -70,10 +70,16 @@ export async function fetchParticipation(publicId: string) {
   ).participation;
 }
 
-export async function fetchManagedCampaigns(organizationPublicId: string) {
-  return promoCampaignsResponseSchema.parse(
-    await json(`/api/v1/campaigns/manage?organizationPublicId=${organizationPublicId}`),
-  ).campaigns;
+export async function fetchManagedCampaigns(
+  organizationPublicId: string,
+  profile?: string,
+  activeOnly = false,
+) {
+  const query = new URLSearchParams({ organizationPublicId });
+  if (profile) query.set('profile', profile);
+  if (activeOnly) query.set('active', '1');
+  return promoCampaignsResponseSchema.parse(await json(`/api/v1/campaigns/manage?${query}`))
+    .campaigns;
 }
 
 export async function createCampaign(input: CreatePromoCampaign) {

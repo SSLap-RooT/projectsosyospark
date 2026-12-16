@@ -346,6 +346,21 @@ describe('API campaigns and system messages', () => {
         from organizations o join organization_profiles op on op.organization_id = o.id where o.public_id = ${org.publicId}
       `;
     }
+    const managed = await owner.agent.get('/api/v1/campaigns/manage').query({
+      organizationPublicId: org.publicId,
+      profile: org.profiles[0]!.publicId,
+      active: '1',
+    });
+    expect(managed.status).toBe(200);
+    expect(managed.body.activeCount).toBe(1);
+    expect(managed.body.campaigns).toMatchObject([{ publicId: identifiers[6], expiredCount: 0 }]);
+    expect(
+      (
+        await member.agent
+          .get('/api/v1/campaigns/manage')
+          .query({ organizationPublicId: org.publicId, profile: org.profiles[0]!.publicId })
+      ).status,
+    ).toBe(403);
     const query = { period: 'past', limit: 2, organizationSlug: org.profiles[0]!.slug };
     const first = await member.agent.get('/api/v1/campaigns').query(query);
     expect(first.status).toBe(200);

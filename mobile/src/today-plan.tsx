@@ -5,6 +5,7 @@ import {
   cityDiscoverResponseSchema,
   type CityDiscoverResponse,
 } from '@sosyospark/contracts';
+import { useLocale } from './locale';
 import { useApp } from './app-context';
 import { planSettingsSchema, type PlanPreference, type PlanUpdate } from '@sosyospark/contracts';
 import { SelectField } from './forms';
@@ -12,11 +13,18 @@ import { Button, Card, Txt, Field, useAction } from './ui';
 import { api } from './runtime';
 export function TodayPlan() {
   const { navigate } = useApp();
+  const { locale } = useLocale();
+  const [newsOpen, showNews] = useState(true);
+  const [announcementOpen, showAnnouncement] = useState(true);
+  const [pharmacyOpen, showPharmacy] = useState(true);
+  const [attempt, retry] = useState(0);
+  const [failed, fail] = useState(false);
   const [data, set] = useState<CityDiscoverResponse | null>(null);
   const [news, headline] = useState<PublicNewsCard | null>(null);
   const [show, expand] = useState(false);
   useEffect(() => {
     let active = true;
+    fail(false);
     void api(
       '/api/v1/discover/city?category=events&limit=1&when=plan',
       {},
@@ -25,11 +33,13 @@ export function TodayPlan() {
       .then((d) => {
         if (active) set(d);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) fail(true);
+      });
     return () => {
       active = false;
     };
-  }, []);
+  }, [attempt]);
   useEffect(() => {
     if (!show || !data?.provinceSlug) return;
     let live = true;
@@ -50,7 +60,20 @@ export function TodayPlan() {
       live = false;
     };
   }, [data, show]);
-  if (!data) return null;
+  if (!data)
+    return failed ? (
+      <Button
+        secondary
+        title={
+          locale === 'en'
+            ? 'Retry today’s plan'
+            : locale === 'de'
+              ? 'Tagesplan erneut laden'
+              : 'Bugünkü planı yeniden yükle'
+        }
+        onPress={() => retry(attempt + 1)}
+      />
+    ) : null;
   const plan = data.events[0],
     position = plan?.viewerParticipation?.waitlistPosition;
   const invitation = data.invitation;
@@ -99,7 +122,12 @@ export function TodayPlan() {
       />
       {show ? (
         <>
-          {news ? (
+          <Button
+            secondary
+            title={(newsOpen ? '− ' : '+ ') + 'Yerel haberler'}
+            onPress={() => showNews(!newsOpen)}
+          />
+          {newsOpen && news ? (
             <>
               <Txt muted>
                 Haber · {news.sourceName} · {new Date(news.publishedAt).toLocaleString('tr-TR')}
@@ -114,7 +142,15 @@ export function TodayPlan() {
               />
             </>
           ) : null}
-          {data.announcement ? (
+          {newsOpen ? (
+            <Button secondary title="Tüm haberler" onPress={() => navigate({ name: 'news' })} />
+          ) : null}
+          <Button
+            secondary
+            title={(announcementOpen ? '− ' : '+ ') + 'Kurum duyuruları'}
+            onPress={() => showAnnouncement(!announcementOpen)}
+          />
+          {announcementOpen && data.announcement ? (
             <>
               <Txt muted>
                 Kurum duyurusu · {data.announcement.organization} ·{' '}
@@ -127,21 +163,31 @@ export function TodayPlan() {
               />
             </>
           ) : null}
-          <Button secondary title="Yerel haberler" onPress={() => navigate({ name: 'news' })} />
+          {announcementOpen ? (
+            <Button
+              secondary
+              title="Kuruluşlar"
+              onPress={() => navigate({ name: 'organizations' })}
+            />
+          ) : null}
           <Button
             secondary
-            title="Kuruluşlar"
-            onPress={() => navigate({ name: 'organizations' })}
+            title={(pharmacyOpen ? '− ' : '+ ') + 'Eczane bilgisi'}
+            onPress={() => showPharmacy(!pharmacyOpen)}
           />
-          <Button
-            secondary
-            title="Nöbetçi eczaneler"
-            onPress={() => navigate({ name: 'pharmacies' })}
-          />
-          <Txt muted>
-            Kaynak · Eczane Adresi. Gitmeden önce eczaneyi arayın. Kaynak ve güncelleme saatini
-            listede kontrol edin.
-          </Txt>
+          {pharmacyOpen ? (
+            <>
+              <Button
+                secondary
+                title="Nöbetçi eczaneler"
+                onPress={() => navigate({ name: 'pharmacies' })}
+              />
+              <Txt muted>
+                Kaynak · Eczane Adresi. Gitmeden önce eczaneyi arayın. Kaynak ve güncelleme saatini
+                listede kontrol edin.
+              </Txt>
+            </>
+          ) : null}
         </>
       ) : null}
     </Card>

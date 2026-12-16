@@ -61,6 +61,7 @@ export const promoCampaignSchema = z.object({
   status: promoCampaignStatusSchema,
   viewerJoined: z.boolean(),
   participantCount: z.number().int().nonnegative().optional(),
+  expiredCount: z.number().int().nonnegative().optional(),
   redeemedCount: z.number().int().nonnegative().optional(),
   rejectionReason: z.string().nullable().optional(),
   createdAt: z.string().datetime(),

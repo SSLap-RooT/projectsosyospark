@@ -32,7 +32,7 @@ export function CampaignManager({
   return (
     <Query
       identity={`managed-campaigns/${organizationId}/${profileId}`}
-      load={() => campaigns.fetchManagedCampaigns(organizationId)}
+      load={() => campaigns.fetchManagedCampaigns(organizationId, profileId)}
     >
       {(items, refresh) => (
         <>
@@ -62,9 +62,12 @@ export function CampaignManager({
                   {statusLabel(item.status)} · {dateTime(item.endsAt)}
                 </Txt>
                 <Txt>{item.rejectionReason}</Txt>
-                <Txt>
-                  Katılan: {item.participantCount ?? 0} · Kullanılan: {item.redeemedCount ?? 0}
-                </Txt>
+                {item.participantCount != null ? (
+                  <Txt>
+                    Alınan kod · {item.participantCount} · Kullanılan · {item.redeemedCount ?? 0} ·
+                    Süresi dolan · {item.expiredCount ?? '—'}
+                  </Txt>
+                ) : null}
                 {['draft', 'rejected', 'changes_requested'].includes(item.status) ? (
                   <>
                     <Button

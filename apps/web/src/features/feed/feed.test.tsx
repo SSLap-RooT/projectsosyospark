@@ -205,29 +205,36 @@ describe('FeedExperience interactions', () => {
     vi.mocked(fetchBusinessTagOptions).mockResolvedValue([]);
   });
 
-  it('removes both empty ad slots when ad-free access becomes effective', async () => {
-    vi.mocked(fetchFeed).mockResolvedValue({ posts: [], nextCursor: null });
-    vi.mocked(fetchRailAds).mockClear();
-    const frame = (adFree: boolean) => (
-      <ComposeProvider messages={messages} locale="en" user={user}>
-        <FeedExperience
-          locale="en"
-          messages={messages}
-          user={{ ...user, premium: { ...user.premium, isPremium: true, adFree } }}
-        />
-      </ComposeProvider>
-    );
-    const view = renderBase(frame(true));
-    await waitFor(() => expect(fetchFeed).toHaveBeenCalled());
-    expect(fetchRailAds).not.toHaveBeenCalled();
-    expect(view.container.querySelectorAll('.ad-slot-preview')).toHaveLength(0);
-    view.rerender(frame(false));
-    await waitFor(() =>
-      expect(view.container.querySelectorAll('.ad-slot-preview')).toHaveLength(2),
-    );
-    view.rerender(frame(true));
-    expect(view.container.querySelectorAll('.ad-slot-preview')).toHaveLength(0);
-  });
+  it.each([true, false])(
+    'preserves real ad requests and hides empty previews on an empty feed (has post %s)',
+    async (hasPost) => {
+      vi.mocked(fetchFeed).mockResolvedValue({
+        posts: hasPost ? [post({})] : [],
+        nextCursor: null,
+      });
+      vi.mocked(fetchRailAds).mockClear();
+      const frame = (adFree: boolean) => (
+        <ComposeProvider messages={messages} locale="en" user={user}>
+          <FeedExperience
+            locale="en"
+            messages={messages}
+            user={{ ...user, premium: { ...user.premium, isPremium: true, adFree } }}
+          />
+        </ComposeProvider>
+      );
+      const view = renderBase(frame(true));
+      await waitFor(() => expect(fetchFeed).toHaveBeenCalled());
+      expect(fetchRailAds).not.toHaveBeenCalled();
+      expect(view.container.querySelectorAll('.ad-slot-preview')).toHaveLength(0);
+      view.rerender(frame(false));
+      await waitFor(() => expect(fetchRailAds).toHaveBeenCalled());
+      await waitFor(() =>
+        expect(view.container.querySelectorAll('.ad-slot-preview')).toHaveLength(hasPost ? 2 : 0),
+      );
+      view.rerender(frame(true));
+      expect(view.container.querySelectorAll('.ad-slot-preview')).toHaveLength(0);
+    },
+  );
 
   it('requires confirmation before opening a friends post to signed-in members', async () => {
     const current = post({ visibility: 'friends', viewerCanDelete: true });

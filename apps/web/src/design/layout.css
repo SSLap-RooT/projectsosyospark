@@ -973,6 +973,23 @@
 
 /* ------------------------------------------------------------------ search */
 
+.app-search__results {
+  margin: auto;
+  width: min(52rem, 100%);
+  max-height: 92dvh;
+  border: 1px solid var(--ss-color-border-subtle);
+  border-radius: var(--ss-radius-lg);
+  padding: 1rem;
+  color: inherit;
+  background: var(--ss-color-bg-surface);
+  overflow-wrap: anywhere;
+}
+.app-search__results::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+.app-search__results .app-search__list {
+  max-height: 68dvh;
+}
 .app-search__panel {
   position: absolute;
   top: calc(100% + 0.375rem);

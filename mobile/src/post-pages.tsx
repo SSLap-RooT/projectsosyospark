@@ -785,6 +785,7 @@ function CommentCard({
 }
 
 type ComposerProps = {
+  markDraft?: (changed: boolean) => void;
   embedded?: boolean;
   eventId?: string;
   interestId?: string;
@@ -808,6 +809,7 @@ export function NativePostComposer(props: ComposerProps) {
   );
 }
 export function SelectedPostComposer({
+  markDraft,
   eligibility,
   eventId,
   interestId,
@@ -855,6 +857,10 @@ export function SelectedPostComposer({
     (!!selectedEvent && selectedEvent.remainingPosts > 0) ||
     (!!selectedInterest && eligibility!.interestPostsToday < eligibility!.interestPostsDailyLimit);
   const limit = Math.min(4, user.premium.postMediaLimit);
+  useEffect(() => {
+    markDraft?.(body.trim().length >= 40);
+    return () => markDraft?.(false);
+  }, [body, markDraft]);
   useEffect(() => {
     setComposeBusy(busy);
     return () => setComposeBusy(false);

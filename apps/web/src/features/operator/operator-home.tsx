@@ -104,7 +104,9 @@ export function OperatorHome({
     if (!org || !active || kind !== 'business') return;
     let cancelled = false;
     void Promise.all([
-      purchaseJson(`/api/v1/campaigns/manage?organizationPublicId=${org.publicId}`)
+      purchaseJson(
+        `/api/v1/campaigns/manage?organizationPublicId=${org.publicId}&profile=${org.profilePublicId}`,
+      )
         .then((x) => promoCampaignsResponseSchema.parse(x))
         .catch(() => null),
       purchaseJson('/api/v1/ads/mine')
@@ -168,16 +170,31 @@ export function OperatorHome({
             <button onClick={() => retry((n) => n + 1)}>Bazı bilgiler alınamadı · Yenile</button>
           ) : null}
           <Link
-            href={operatorSectionPath(locale, kind, 'campaigns')}
+            href={operatorSectionPath(locale, kind, 'campaigns') + '?active=1'}
             className="operator-home__stat"
           >
             <strong>{stats.activeCampaigns ?? '—'}</strong>
             <span>{t.campaigns}</span>
           </Link>
-          <Link href={operatorSectionPath(locale, kind, 'ads')} className="operator-home__stat">
+          <Link
+            href={operatorSectionPath(locale, kind, 'ads') + '?period=active'}
+            className="operator-home__stat"
+          >
             <strong>{stats.activeAds ?? '—'}</strong>
             <span>{t.ads}</span>
-            <span>Planlanan · {stats.scheduled ?? '—'}</span>
+          </Link>
+          <Link
+            href={operatorSectionPath(locale, kind, 'ads') + '?period=scheduled'}
+            className="operator-home__stat"
+          >
+            <strong>{stats.scheduled ?? '—'}</strong>
+            <span>
+              {locale === 'tr'
+                ? 'Planlanan reklam'
+                : locale === 'de'
+                  ? 'Geplante Anzeigen'
+                  : 'Scheduled ads'}
+            </span>
           </Link>
           <Link href={operatorSectionPath(locale, kind, 'wallet')} className="operator-home__stat">
             <strong>{stats.availableCredits ?? '—'}</strong>

@@ -33,6 +33,8 @@ import { LocationsService } from '../locations/locations.service.js';
 import { CampaignsService } from './campaigns.service.js';
 
 const manageQuerySchema = z.object({
+  profile: z.string().uuid().optional(),
+  active: z.literal('1').optional(),
   organizationPublicId: z.string().uuid(),
 });
 
@@ -79,7 +81,12 @@ export class CampaignsController {
     setNoStore(res);
     const parsed = manageQuerySchema.parse(query);
     return promoCampaignsResponseSchema.parse(
-      await this.campaigns.manageList(auth.user.id, parsed.organizationPublicId),
+      await this.campaigns.manageList(
+        auth.user.id,
+        parsed.organizationPublicId,
+        parsed.profile,
+        parsed.active === '1',
+      ),
     );
   }
 

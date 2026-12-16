@@ -569,7 +569,7 @@ function OperatorStats() {
       load={async () => {
         const [campaigns, ads, announcements, auctions, rights] = await Promise.all([
           api(
-            `/api/v1/campaigns/manage?organizationPublicId=${org.publicId}`,
+            `/api/v1/campaigns/manage?organizationPublicId=${org.publicId}&profile=${org.profilePublicId}`,
             {},
             promoCampaignsResponseSchema.parse,
           ).catch(() => null),

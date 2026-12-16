@@ -129,7 +129,7 @@ export class SecurityEvents {
     });
     let host = null;
     try {
-      const { at, sshDenied, sshOk, alerts, edge } = JSON.parse(
+      const { at, sshDenied, sshOk, alerts, edge, storage } = JSON.parse(
         await readFile('/run/sosyospark-monitor/summary.json', 'utf8'),
       );
       if (
@@ -139,7 +139,28 @@ export class SecurityEvents {
         Array.isArray(alerts) &&
         alerts.every((x) => typeof x === 'string')
       )
-        host = { at, sshDenied, sshOk, alerts, edge };
+        host = {
+          at,
+          sshDenied,
+          sshOk,
+          alerts,
+          edge,
+          storage:
+            storage && Number.isSafeInteger(storage.freeBytes) && storage.freeBytes >= 0
+              ? {
+                  freeBytes: storage.freeBytes,
+                  changeBytes: Number.isSafeInteger(storage.changeBytes)
+                    ? storage.changeBytes
+                    : null,
+                  archiveAt:
+                    Number.isSafeInteger(storage.archiveAt) &&
+                    storage.archiveAt > 0 &&
+                    storage.archiveAt <= at
+                      ? storage.archiveAt
+                      : null,
+                }
+              : null,
+        };
     } catch {
       /* Optional on development and disaster recovery hosts. */
     }

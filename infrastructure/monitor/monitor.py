@@ -27,6 +27,33 @@ def disk(usage):
     pct=usage.free*100/usage.total
     level=2 if left<=8 or pct<=10 else 1 if left<9 or pct<=20 else 0
     return level,f'Diskte {left:.1f} GiB boş alan var. Yedekleme için 8 GiB sınırını koruyun.'.replace('.',',',1)
+def storage_summary(now, usage, backups, history):
+    # Sample at most once per hour. Growth is the change in used blocks.
+    samples=[]
+    try:
+        saved=json.loads(history.read_bytes())
+        samples=[[ts,used] for ts,used in saved if type(ts)==int and type(used)==int
+                 and used>=0 and 0<=now-ts<=25*3600]
+    except (OSError, ValueError, TypeError):
+        pass
+    if not samples or now-samples[-1][0]>=3600:
+        samples.append([now,usage.used])
+        put(history,samples[-26:])
+    previous=min(samples,key=lambda pair:abs(now-86400-pair[0]))
+    delta=usage.used-previous[1] if abs(now-86400-previous[0])<=3600 else None
+    archives=[]
+    for item in backups.glob('daily-*.dump'):
+        if not re.fullmatch(r'daily-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{12}\.dump',item.name):
+            continue
+        try:
+            st=item.lstat()
+        except FileNotFoundError:
+            continue
+        if (stat.S_ISREG(st.st_mode) and st.st_nlink==1 and st.st_size>0 and st.st_uid==0
+                and stat.S_IMODE(st.st_mode)==0o600 and 0<st.st_mtime<=now):
+            archives.append(int(st.st_mtime))
+    return dict(freeBytes=usage.free,changeBytes=delta,archiveAt=max(archives,default=None))
+
 def check(now):
     issues={}
     level,msg=disk(shutil.disk_usage(BASE))
@@ -128,7 +155,11 @@ def main(mode):
         if mode=='test':lines=['İzleme sistemi kuruldu. Bu bir deneme iletisidir.']+lines
         try:counters=event_summary()
         except Exception:counters={}
-        put(REPORT/'summary.json',dict(at=now,**counters,alerts=[x['message'] for x in state.values()]),True)
+        try:
+            storage=storage_summary(now,shutil.disk_usage(BASE),BASE/'backups',ROOT/'usage.json')
+        except Exception:
+            storage=None
+        put(REPORT/'summary.json',dict(at=now,storage=storage,**counters,alerts=[x['message'] for x in state.values()]),True)
         if lines:
             send(lines,now,mode=='test')
             print('E-posta sağlayıcı tarafından kabul edildi.')

@@ -62,7 +62,7 @@ export class ManualAdsService {
     };
   }
 
-  async report(userId: string, profilePublicId: string) {
+  async report(userId: string, profilePublicId: string, period?: 'active' | 'scheduled') {
     const sql = this.database.sql;
     type ReportRow = Omit<
       AdvertiserReportRow,
@@ -91,7 +91,11 @@ export class ManualAdsService {
         union all
         select public_id, title, 'legacy', impressions, clicks, status::text, starts_at, ends_at
         from ad_campaigns where organization_profile_id in (select id from permitted)
-      ) reports order by "trackingStartedAt" desc, "publicId" desc limit 100`;
+      ) reports
+      where ${period ?? null}::text is null
+       or (${period ?? null}::text='active' and status='active' and (source='manual' or ("trackingStartedAt"<=now() and "endsAt">now())))
+       or (${period ?? null}::text='scheduled' and "endsAt">now() and (status='scheduled' or (status='active' and "trackingStartedAt">now())))
+      order by "trackingStartedAt" desc, "publicId" desc limit 100`;
     return {
       generatedAt: new Date().toISOString(),
       ads: rows.map((row) => ({

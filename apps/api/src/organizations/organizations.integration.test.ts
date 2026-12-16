@@ -1718,6 +1718,14 @@ describe('API organizations integration technical acceptance', () => {
       { publicId: ad!.public_id, impressions: 1, clicks: 1, trackingStartedAt: expect.any(String) },
     ]);
     expect((await viewer.agent.get(path)).body.ads).toEqual([]);
+    expect((await owner.agent.get('/api/v1/ads/mine')).body.totals).toContainEqual({
+      profile: profileId,
+      active: 1,
+      scheduled: 0,
+    });
+    expect((await owner.agent.get(path + '?period=active')).body.ads).toHaveLength(1);
+    expect((await owner.agent.get(path + '?period=scheduled')).body.ads).toEqual([]);
+    expect((await viewer.agent.get(path + '?period=active')).body.ads).toEqual([]);
   });
 
   it('lets out-of-area owners and admins manage posts and images while preserving public scope and membership boundaries', async () => {

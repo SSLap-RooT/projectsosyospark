@@ -17,10 +17,14 @@ import { IconCalendar, IconChevronRight, IconClose, IconEdit, IconMegaphone } fr
 /** Native bottom sheet with the same choose → interest/event → editor flow as web. */
 export function NativeShareSheet({
   onClose,
+  markDraft,
+  protectDraft,
   onSaved,
   busy,
 }: {
   onClose: () => void;
+  markDraft: (changed: boolean) => void;
+  protectDraft: (leave: () => void) => void;
   onSaved: () => void;
   busy: boolean;
 }) {
@@ -95,7 +99,12 @@ export function NativeShareSheet({
         {stage === 'choose' && !event && !interest ? (
           <Text style={[s.title, { color: c.text }]}>{m.feed.composeTitle}</Text>
         ) : (
-          <Pressable accessibilityRole="button" disabled={busy} onPress={back} style={s.back}>
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy}
+            onPress={() => protectDraft(back)}
+            style={s.back}
+          >
             <Txt>{event ? m.feed.composeBack : interest ? 'İlgi alanını değiştir' : 'Geri'}</Txt>
           </Pressable>
         )}
@@ -143,6 +152,7 @@ export function NativeShareSheet({
           <SelectedPostComposer
             key={event?.publicId ?? interest!}
             eligibility={eligibility}
+            markDraft={markDraft}
             fixedTarget
             eventId={event?.publicId}
             interestId={interest ?? undefined}

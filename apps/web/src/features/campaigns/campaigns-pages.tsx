@@ -1106,6 +1106,7 @@ export function OrganizationCampaignsPage({
   embedded?: boolean;
   profilePublicId?: string;
 }) {
+  const [liveOnly, setLiveOnly] = useState(false);
   const Heading = embedded ? 'h2' : 'h1';
   const t = copy[locale];
   const messages = getMessages(locale);
@@ -1144,7 +1145,9 @@ export function OrganizationCampaignsPage({
           districtName: profile.district.name,
         });
       }
-      const managed = await fetchManagedCampaigns(publicId);
+      const liveOnly = new URLSearchParams(window.location.search).get('active') === '1';
+      setLiveOnly(liveOnly);
+      const managed = await fetchManagedCampaigns(publicId, profilePublicId, liveOnly);
       setCampaigns(
         profilePublicId
           ? managed.filter((campaign) => campaign.organizationProfilePublicId === profilePublicId)
@@ -1267,7 +1270,24 @@ export function OrganizationCampaignsPage({
               {messages.shell.myOrganizations}
             </Link>
           ) : null}
-          <Heading className="ss-head__title">{t.manage}</Heading>
+          <Heading className="ss-head__title">
+            {liveOnly
+              ? locale === 'tr'
+                ? 'Aktif kampanyalar'
+                : locale === 'de'
+                  ? 'Aktive Kampagnen'
+                  : 'Active campaigns'
+              : t.manage}
+          </Heading>
+          {liveOnly ? (
+            <a href={window.location.pathname}>
+              {locale === 'tr'
+                ? 'Tüm kampanyalar'
+                : locale === 'de'
+                  ? 'Alle Kampagnen'
+                  : 'All campaigns'}
+            </a>
+          ) : null}
           <p className="ss-head__lead">{t.createLead}</p>
         </div>
         <Link
@@ -1458,7 +1478,7 @@ export function OrganizationCampaignsPage({
                     <span className="ss-row__meta">
                       {campaign.benefitText}
                       {campaign.participantCount != null
-                        ? ` · ${t.participants}: ${campaign.participantCount} · ${t.redeemed}: ${campaign.redeemedCount ?? 0}`
+                        ? ` · ${t.participants}: ${campaign.participantCount} · ${t.redeemed}: ${campaign.redeemedCount ?? 0} · ${locale === 'tr' ? 'Süresi dolan' : locale === 'de' ? 'Abgelaufen' : 'Expired'} ${campaign.expiredCount ?? '—'}`
                         : ''}
                     </span>
                   </div>
