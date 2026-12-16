@@ -1,4 +1,4 @@
-import { PlanPreferences } from './today-plan';
+import { PlanPreferences } from './plan-preferences';
 import { attendanceStep, calendarFile } from '@sosyospark/contracts';
 import { registerPush } from './notifications';
 import React, { useEffect, useState } from 'react';

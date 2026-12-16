@@ -1,5 +1,4 @@
 'use client';
-import { TodayPlan } from './today-plan';
 
 import { useBenefits } from '../premium/benefits-context';
 import { WeeklyStrip } from '../neighborhoods/weekly';
@@ -332,7 +331,6 @@ export function FeedExperience({
         ) : null}
       </div>
 
-      <TodayPlan locale={locale} />
       <StoryStrip
         messages={messages}
         locale={locale}

@@ -1,4 +1,5 @@
 import { premiumEntitlementSummarySchema } from '@sosyospark/contracts';
+import { PlanPreferences } from './src/plan-preferences';
 import { fetchPremiumStatus } from './src/reference-api/premium';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
@@ -298,6 +299,7 @@ const preferenceNames: Record<keyof NotificationPreferences, string> = {
   moderationUpdate: 'Moderasyon bildirimleri',
 };
 function Settings() {
+  const { user } = useApp();
   const { busy, run } = useAction();
   const labels = useFeatureCopy('settings').labels;
   return (
@@ -329,6 +331,7 @@ function Settings() {
               <Txt>{label}</Txt>
             </View>
           ))}
+          {user.accountKind === 'member' ? <PlanPreferences /> : null}
           <Button
             title="Telefon bildirimlerini etkinleştir"
             disabled={busy}

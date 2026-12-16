@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EligibleEvent, Post, PostComment, SessionUser } from '@sosyospark/contracts';
 import { getMessages } from '../locale';
+import { fetchCityDiscover } from '../discover/discover-api';
 import { fetchRailAds } from '../ads/ads-placement-api';
 import { FeedExperience } from './feed';
 import { ComposeProvider } from './compose-sheet';
@@ -49,6 +50,8 @@ vi.mock('./feed-api', () => ({
   fetchStory: vi.fn(),
   votePoll: vi.fn(),
 }));
+
+vi.mock('../discover/discover-api', () => ({ fetchCityDiscover: vi.fn() }));
 
 vi.mock('../ads/ads-placement-api', () => ({
   fetchRailAds: vi.fn().mockResolvedValue([]),
@@ -235,6 +238,18 @@ describe('FeedExperience interactions', () => {
       expect(view.container.querySelectorAll('.ad-slot-preview')).toHaveLength(0);
     },
   );
+
+  it('loads the feed without requesting a daily plan', async () => {
+    vi.mocked(fetchFeed).mockResolvedValue({ posts: [], nextCursor: null });
+    vi.mocked(fetchCityDiscover).mockClear();
+    render(<FeedExperience locale="en" messages={messages} user={user} />);
+    await waitFor(() => expect(fetchFeed).toHaveBeenCalled());
+    expect(fetchCityDiscover).not.toHaveBeenCalledWith(
+      'events',
+      expect.anything(),
+      expect.objectContaining({ when: 'plan' }),
+    );
+  });
 
   it('requires confirmation before opening a friends post to signed-in members', async () => {
     const current = post({ visibility: 'friends', viewerCanDelete: true });
