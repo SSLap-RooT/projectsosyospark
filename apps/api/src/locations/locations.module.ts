@@ -23,6 +23,6 @@ import { DiscoveryLocationService } from './discovery-location.service.js';
     LocationPolicyService,
     DiscoveryLocationService,
   ],
-  exports: [LocationsService, LocationPolicyService],
+  exports: [LocationsService, LocationPolicyService, DiscoveryLocationService],
 })
 export class LocationsModule {}

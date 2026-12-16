@@ -1,3 +1,4 @@
+import { useApp } from './app-context';
 import { KeyboardScrollView as ScrollView } from './keyboard-focus';
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
@@ -337,6 +338,7 @@ export function AppearanceSettings({
 }
 
 export function LocationSettings({ user }: { user: SessionUser }) {
+  const { navigate } = useApp();
   const [provinces, setProvinces] = useState<Province[]>([]),
     [districts, setDistricts] = useState<District[]>([]),
     [provinceId, setProvince] = useState(user.location?.provinceId ?? ''),
@@ -393,6 +395,11 @@ export function LocationSettings({ user }: { user: SessionUser }) {
         <Txt large translateText>
           Konum ayarları
         </Txt>
+        <Button
+          secondary
+          title="Canlı Harita ve konum paylaşımı"
+          onPress={() => navigate({ name: 'mapSettings' })}
+        />
         <Txt muted>
           {user.location
             ? `${user.location.provinceName} / ${user.location.districtName}`

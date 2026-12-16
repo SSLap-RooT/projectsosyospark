@@ -49,6 +49,7 @@ export function createApiClient(options: {
       throw new Error('Invalid API path');
     const session = await options.getSession();
     const headers: Record<string, string> = { Accept: 'application/json', Origin: origin.origin };
+    if (url.pathname.startsWith('/api/v1/mobile/map')) headers['X-SosyoSpark-Native'] = '1';
     if (session) {
       if (
         !/^(?:__Host-)?sosyospark_session$/.test(session.cookieName) ||

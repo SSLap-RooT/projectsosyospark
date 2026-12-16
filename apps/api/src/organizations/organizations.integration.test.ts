@@ -1,6 +1,6 @@
 import { registerMember } from '../auth/test-register-member.js';
 import { registerOperator } from '../auth/test-register-operator.js';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
 import request from 'supertest';
@@ -2088,5 +2088,85 @@ describe('API organizations integration technical acceptance', () => {
           .send(payload)
       ).status,
     ).toBe(404);
+  });
+  it('limits live map pins, revocation and sharing to the authorized session and audience', async () => {
+    vi.stubEnv('MOBILE_API_ENABLED', 'true');
+    try {
+      const admin = await signedInAt('mapadmin'),
+        owner = await signedInAt('mapowner'),
+        friend = await signedInAt('mapviewer');
+      await makePlatformRole({ userId: admin.userId, role: 'super_admin' });
+      const org = await createActiveOrganization(owner, admin);
+      const profile = org.profiles[0]!.publicId;
+      const base = '/api/v1/mobile/map';
+      const get = (u: SignedInUser, path = '') =>
+        u.agent.get(base + path).set('X-SosyoSpark-Native', '1');
+      const post = (u: SignedInUser, path: string, v: object) =>
+        u.agent
+          .post(base + path)
+          .set('Origin', ORIGIN)
+          .set('X-SosyoSpark-Native', '1')
+          .send(v);
+      await owner.agent.get(base).expect(404);
+      await get(owner, '/venue/' + profile).expect(200);
+      const pin = {
+        profile,
+        latitude: 36.884,
+        longitude: 30.72,
+        category: 'cafe',
+        confirmed: true,
+      };
+      await post(friend, '/venue', pin).expect(403);
+      await post(owner, '/venue', { ...pin, latitude: 40 }).expect(400);
+      await post(owner, '/venue', pin).expect(201);
+      const member = await signedInAt('mapmember');
+      await post(owner, '/settings', {}).expect(403);
+      await created.db
+        .sql`insert into friendships(user_low_id,user_high_id) values(least(${member.userId}::uuid,${friend.userId}::uuid),greatest(${member.userId}::uuid,${friend.userId}::uuid))`;
+      const consent = {
+        showFriends: true,
+        share: 'hour',
+        count: true,
+        background: false,
+        excluded: [],
+        available: 'coffee',
+        consent: true,
+      };
+      const saved = await post(member, '/settings', consent).expect(201);
+      const sample = {
+        latitude: pin.latitude,
+        longitude: pin.longitude,
+        accuracy: 11,
+        speed: 0,
+        mocked: false,
+        at: Date.now(),
+        revision: saved.body.revision,
+      };
+      await post(member, '/sample', sample).expect(201, { active: true });
+      const map = await get(friend).expect(200);
+      expect(map.body.places).toContainEqual(expect.objectContaining({ profile, band: null }));
+      expect(map.body.friends).toHaveLength(1);
+      expect(map.body.friends[0].point.latitude).not.toBe(pin.latitude);
+      expect((await get(admin)).body.friends).toHaveLength(0);
+      const hidden = await post(member, '/settings', {
+        ...consent,
+        excluded: [friend.userId],
+      }).expect(201);
+      await post(member, '/sample', { ...sample, revision: hidden.body.revision }).expect(201, {
+        active: true,
+      });
+      expect((await get(friend)).body.friends).toHaveLength(0);
+      await post(member, '/settings', {
+        ...consent,
+        share: 'off',
+        count: false,
+        available: null,
+      }).expect(201);
+      await post(member, '/sample', sample).expect(201, { active: false });
+      await post(owner, '/venue', { profile, remove: true }).expect(201);
+      expect((await get(friend)).body.places).toHaveLength(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

@@ -232,8 +232,8 @@ export function SystemMessagePage({ id }: { id: string }) {
   );
 }
 
-export function NativeConversationPage({ id }: { id: string }) {
-  const [body, setBody] = useState(''),
+export function NativeConversationPage({ id, draft }: { id: string; draft?: string }) {
+  const [body, setBody] = useState(draft ?? ''),
     [report, setReport] = useState<string | null>(null);
   const { busy, run } = useAction(),
     { navigate } = useApp();
