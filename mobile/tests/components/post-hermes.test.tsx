@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import type { Post } from '@sosyospark/contracts';
 import { AppState, Text } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { NativePostCard } from '../../src/post-pages';
+import { NativeFeed, NativePostCard } from '../../src/post-pages';
 import { LiveThread } from '../../src/live-thread';
 import { api } from '../../src/runtime';
 import * as saved from '../../src/reference-api/saved';
@@ -21,6 +21,7 @@ jest.mock('../../src/media', () => ({
   chooseMedia: jest.fn(),
   uploadMedia: jest.fn(),
 }));
+jest.mock('../../src/weekly-questions', () => ({ NativeWeeklyStrip: () => null }));
 jest.mock('../../src/stories', () => ({ StoryStrip: () => null }));
 jest.mock('../../src/safety-pages', () => ({ ReportForm: () => null }));
 jest.mock('../../src/reference-api/saved', () => ({
@@ -111,6 +112,25 @@ beforeAll(() =>
 afterAll(() => {
   if (original) Object.defineProperty(Array.prototype, 'toSorted', original);
   else Reflect.deleteProperty(Array.prototype, 'toSorted');
+});
+
+test('the feed header keeps neighborhood navigation without loading a daily plan', async () => {
+  jest.mocked(api).mockClear().mockResolvedValueOnce({ posts: [], nextCursor: null });
+  const user = {
+    id: 'viewer',
+    accountKind: 'member',
+    premium: { adFree: true, dailyStoryLimit: 2 },
+  };
+  await render(
+    <ThemeProvider>
+      <AppContext.Provider value={{ user, navigate, revision: 0 } as unknown as AppContextValue}>
+        <NativeFeed />
+      </AppContext.Provider>
+    </ThemeProvider>,
+  );
+  await waitFor(() => expect(screen.getByText('Mahallem')).toBeOnTheScreen());
+  expect(jest.mocked(api).mock.calls.map(([path]) => path)).toContain('/api/v1/feed?limit=20');
+  expect(jest.mocked(api).mock.calls.some(([path]) => path.includes('when=plan'))).toBe(false);
 });
 
 test('the first feed post renders on a runtime without Array.toSorted', async () => {

@@ -16,7 +16,7 @@
     "apps/web/src/features/groups/group-chat-room.tsx": "65d82584ddfb94beee1bd831e8737dfc5849616147ea1b53093a7ad30085be97",
     "apps/web/src/features/events/event-form-fields.tsx": "544887dfca57b2b7aa98a08d2dc82096369fc5c60e1b347518549a832cd38743",
     "apps/web/src/features/organizations/business-facilities.ts": "90735125abe1ad92ffa11d518336abe5950a504eb17de0f18dc5f76c2a161acf",
-    "apps/web/src/features/settings/settings-pages.tsx": "53e834237f19ee30fdf7a7db3d1bac18189b815b5492d5f7ca9ab7cc5b700f26",
+    "apps/web/src/features/settings/settings-pages.tsx": "78e7fdc26ef3b2aa3dde5c8865a6dbc583477ed8bdfc516b22152b7f2ae58bb5",
     "apps/web/src/features/operator/business-handle-field.tsx": "0bd837eaba892d4c56252137cea6324fa0c39c6f35cf3e8232bf82650d7c67ce",
     "apps/web/src/features/operator/operator-frame.tsx": "d9f45998ab0cf69a123fae8a1b5779a4ab9f953ccf84957b3ce80be5f9b3583d",
     "apps/web/src/features/operator/operator-home.tsx": "ff3175ad05b4d074030594534e22410e453da1f3d4f993fe68d46b55503f6628",

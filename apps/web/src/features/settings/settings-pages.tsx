@@ -1,6 +1,7 @@
 'use client';
 
 import { AccountClosure } from './account-closure';
+import { PlanPreferences } from '../discover/plan-preferences';
 import { NeighborhoodSettings } from '../neighborhoods/preferences';
 import type { NotificationPreferences, SessionUser, UserLocation } from '@sosyospark/contracts';
 import Link from 'next/link';
@@ -465,6 +466,13 @@ export function NotificationSettingsPage({
           </ul>
         )}
       </Panel>
+      {chrome === 'member' ? (
+        <Panel>
+          <PanelBody>
+            <PlanPreferences />
+          </PanelBody>
+        </Panel>
+      ) : null}
     </SettingsSurface>
   );
 }

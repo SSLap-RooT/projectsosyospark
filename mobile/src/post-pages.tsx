@@ -1,4 +1,3 @@
-import { TodayPlan } from './today-plan';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AppState,
@@ -1246,7 +1245,6 @@ export function NativeFeed() {
       empty="Henüz bir paylaşım yok. Etkinlikleri keşfetmeye başlayabilirsin."
       header={
         <>
-          <TodayPlan />
           <StoryStrip key={user.premium.dailyStoryLimit} viewerUserId={user.id} />
           <NativeWeeklyStrip />
           <Button secondary title="Mahallem" onPress={() => navigate({ name: 'neighborhood' })} />

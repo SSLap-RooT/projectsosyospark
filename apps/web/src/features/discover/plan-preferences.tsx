@@ -36,7 +36,7 @@ export function PlanPreferences({ series }: { series?: string }) {
         if (e.currentTarget.open && !prefs && !busy) void request();
       }}
     >
-      <summary>{series ? 'Bir sonrakini haber ver' : 'İlçemde açılınca haber ver'}</summary>
+      <summary>{series ? 'Bir sonrakini haber ver' : 'İlçe etkinliği bildirimleri'}</summary>
       {prefs ? (
         <fieldset disabled={busy}>
           {prefs.series ? (
