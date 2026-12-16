@@ -111,7 +111,7 @@ export const catalogs = {
       composeInterestBack: 'İlgi alanını değiştir',
       composeInterestPlaceholder: 'Bu ilgi alanıyla ilgili ne paylaşmak istiyorsun?',
       composeRemainingPosts: '{remaining} / {max} paylaşım hakkın kaldı',
-      composeRemainingInterestPosts: '{remaining} / {max} günlük hakkın kaldı',
+      composeRemainingInterestPosts: '{remaining} / {max} günlük hakkın kaldı · 03.00’te yenilenir',
       composeRemainingFeed: '{remaining} / {max} Ana Akış hakkın kaldı',
       composeShowInFeed: 'Ana Akışta da göster',
       composeFeedQuotaUsed: 'Bu etkinlik için 2 Ana Akış paylaşım hakkını kullandın.',
@@ -570,7 +570,8 @@ export const catalogs = {
       locationTitle: 'Konum seçimi',
       locationLead: 'Neredesiniz?',
       welcomeTitle: 'SosyoSpark’a hoş geldiniz',
-      privacyNote: 'Konum seçimi yalnızca yerel akışı kişiselleştirmek için kullanılacak.',
+      privacyNote:
+        'Hesap konumu yerel içerik ve etkinliklere erişimini belirler. Değişiklik için 30 gün bekleme ve yönetici onayı gerekir. Keşif tercihin hesap konumunu değiştirmez.',
       localFeedTitle: 'Yerel akış',
       localFeedBody: 'İl ve ilçe seçiminiz çevrenizdeki paylaşımları öne çıkarır.',
       nearbyTitle: 'Yakındaki fırsatlar',
@@ -996,7 +997,8 @@ export const catalogs = {
       composeInterestBack: 'Change interest',
       composeInterestPlaceholder: 'What would you like to share about this interest?',
       composeRemainingPosts: '{remaining} / {max} posts left',
-      composeRemainingInterestPosts: '{remaining} / {max} interest posts left',
+      composeRemainingInterestPosts:
+        '{remaining} / {max} interest posts left · resets at 03:00 Türkiye time',
       composeRemainingFeed: '{remaining} / {max} Home Feed posts left',
       composeShowInFeed: 'Also show in Home Feed',
       composeFeedQuotaUsed: 'You have used both Home Feed posts for this event.',
@@ -1454,7 +1456,8 @@ export const catalogs = {
       locationTitle: 'Choose location',
       locationLead: 'Where are you?',
       welcomeTitle: 'Welcome to SosyoSpark',
-      privacyNote: 'Location selection will only be used to personalize your local feed.',
+      privacyNote:
+        'Location determines access to local content and events. Changes require a 30-day wait and administrator approval.',
       localFeedTitle: 'Local feed',
       localFeedBody: 'Your province and district help surface nearby conversations.',
       nearbyTitle: 'Nearby opportunities',
@@ -1877,7 +1880,8 @@ export const catalogs = {
       composeInterestBack: 'Interesse ändern',
       composeInterestPlaceholder: 'Was möchtest du zu diesem Interesse teilen?',
       composeRemainingPosts: '{remaining} / {max} Beiträge übrig',
-      composeRemainingInterestPosts: '{remaining} / {max} Interessen-Beiträge übrig',
+      composeRemainingInterestPosts:
+        '{remaining} / {max} Interessen-Beiträge übrig · täglich ab 03:00 Uhr türkischer Zeit',
       composeRemainingFeed: '{remaining} / {max} Startseiten-Beiträge übrig',
       composeShowInFeed: 'Auch im Startseiten-Feed zeigen',
       composeFeedQuotaUsed: 'Du hast beide Startseiten-Beiträge für diese Veranstaltung genutzt.',
@@ -2343,7 +2347,8 @@ export const catalogs = {
       locationTitle: 'Standort wählen',
       locationLead: 'Wo befinden Sie sich?',
       welcomeTitle: 'Willkommen bei SosyoSpark',
-      privacyNote: 'Die Standortauswahl wird nur zur Personalisierung Ihres lokalen Feeds genutzt.',
+      privacyNote:
+        'Der Standort bestimmt lokale Inhalte und Veranstaltungen. Änderungen erfordern 30 Tage Wartezeit und eine Freigabe durch die Verwaltung.',
       localFeedTitle: 'Lokaler Feed',
       localFeedBody: 'Provinz und Bezirk heben Gespräche in Ihrer Nähe hervor.',
       nearbyTitle: 'Angebote in der Nähe',
