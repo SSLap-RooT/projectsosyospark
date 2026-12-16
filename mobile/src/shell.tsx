@@ -17,7 +17,7 @@ import {
   IconPlusCircle,
   IconSearch,
   IconSun,
-  IconUser,
+  IconMapPin,
 } from './icons';
 import { useTheme, useThemeControl } from './ui';
 import { webCopy } from './web-copy';
@@ -33,6 +33,7 @@ export type ShellDestination =
   | 'compose'
   | 'events'
   | 'profile'
+  | 'map'
   | 'menu'
   | 'notifications'
   | 'messages'
@@ -116,8 +117,8 @@ export function NativeShell({
         ? 'explore'
         : active === 'events' || active === 'event'
           ? 'events'
-          : ['profile', 'settings', 'notifications'].includes(active)
-            ? 'profile'
+          : ['map', 'mapSettings'].includes(active)
+            ? 'map'
             : active === 'compose'
               ? 'compose'
               : '';
@@ -126,7 +127,7 @@ export function NativeShell({
     { name: 'explore', Icon: IconCompass, title: webCopy[locale].mobileNav.explore },
     { name: 'compose', Icon: IconPlusCircle, title: `+ ${webCopy[locale].mobileNav.create}` },
     { name: 'events', Icon: IconCalendar, title: webCopy[locale].mobileNav.events },
-    { name: 'profile', Icon: IconUser, title: webCopy[locale].mobileNav.profile },
+    { name: 'map', Icon: IconMapPin, title: locale === 'tr' ? 'Harita' : 'Map' },
   ] as const;
   const iconButton = (label: string, content: React.ReactNode, action: () => void) => (
     <Pressable

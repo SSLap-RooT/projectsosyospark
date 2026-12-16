@@ -1,0 +1,399 @@
+import React, { useState } from 'react';
+import { Alert, Linking, Pressable, Switch, Text, View } from 'react-native';
+import {
+  mapSettingsSchema,
+  mapCategories,
+  mapActivities,
+  mapVenueEditorSchema,
+  type MapPoint,
+  type MapConsent,
+  type MapSettings,
+  type MapVenueEditor,
+} from '@sosyospark/contracts';
+import { api } from './runtime';
+import { Query } from './screen-kit';
+import { Button, Card, Field, Txt, useTheme, styles, useAction } from './ui';
+import { Canvas } from './map-canvas';
+import { permission, updateTracking } from './map-tracking';
+import { ApiError } from './api-client';
+export const categories = {
+  cafe: 'Kafe',
+  food: 'Yemek',
+  sport: 'Spor',
+  culture: 'Kültür',
+  games: 'Oyun',
+  outdoor: 'Açık hava',
+  other: 'Diğer',
+};
+export const activities = {
+  coffee: 'Kahve',
+  walk: 'Yürüyüş',
+  game: 'Oyun',
+  food: 'Yemek',
+  talk: 'Sohbet',
+  event: 'Etkinlik',
+};
+export function Chip({
+  label,
+  active,
+  press,
+}: {
+  label: string;
+  active?: boolean;
+  press: () => void;
+}) {
+  const c = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!active }}
+      onPress={press}
+      style={({ pressed }) => ({
+        minHeight: 44,
+        paddingHorizontal: 12,
+        justifyContent: 'center',
+        opacity: pressed ? 0.7 : 1,
+        borderRadius: 24,
+        borderWidth: 1,
+        backgroundColor: active ? c.accent : c.card,
+        borderColor: active ? c.accent : c.border,
+      })}
+    >
+      <Text
+        style={{
+          fontSize: 13,
+          color: active ? c.onAccent : c.text,
+          fontFamily: 'PlusJakartaSans',
+          fontWeight: '600',
+        }}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+function Toggle({
+  title,
+  on,
+  change,
+}: {
+  title: string;
+  on: boolean;
+  change: (v: boolean) => void;
+}) {
+  const c = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 8 }}>
+      <View style={{ flex: 1 }}>
+        <Txt>{title}</Txt>
+      </View>
+      <Switch
+        accessibilityLabel={title}
+        trackColor={{ true: c.accent }}
+        value={on}
+        onValueChange={change}
+      />
+    </View>
+  );
+}
+const periods = { off: 'Kapalı', hour: '1 saat', today: 'Bugün', always: 'Ben kapatana kadar' };
+function initial(p: MapSettings): MapConsent {
+  return {
+    consent: true,
+    showFriends: p.showFriends,
+    count: p.count,
+    excluded: p.excluded,
+    background: p.background,
+    available: p.available,
+    share: !p.shareUntil
+      ? 'off'
+      : p.shareUntil > 1e13
+        ? 'always'
+        : p.shareUntil - Date.now() <= 3600000
+          ? 'hour'
+          : 'today',
+  };
+}
+export function MapSettingsPage() {
+  return (
+    <Query
+      identity="map-settings"
+      load={() => api('/api/v1/mobile/map/settings', {}, mapSettingsSchema.parse)}
+    >
+      {(p, refresh) => <Preferences p={p} refresh={refresh} />}
+    </Query>
+  );
+}
+function Preferences({ p, refresh }: { p: MapSettings; refresh: () => void }) {
+  const [v, set] = useState(() => initial(p)),
+    [search, filter] = useState(''),
+    [limit, more] = useState(20);
+  const { busy, run } = useAction();
+  const change = (fields: Partial<MapConsent>) => set((previous) => ({ ...previous, ...fields }));
+  const sharing = v.share !== 'off',
+    active = sharing || v.count;
+  const friends = p.friends.filter((f) =>
+    (f.name + ' ' + f.username).toLocaleLowerCase('tr').includes(search.toLocaleLowerCase('tr')),
+  );
+  const save = (next: MapConsent) =>
+    run(async () => {
+      const started = next.share !== 'off' || next.count;
+      if (started && !(await permission(next.background))) {
+        Alert.alert(
+          'Konum izni gerekli',
+          'Seçtiğin izin verilmedi. Mevcut ayarlar değişmedi. İzinleri cihaz ayarlarından düzenleyebilirsin.',
+          [{ text: 'Kapat' }, { text: 'Ayarları aç', onPress: () => void Linking.openSettings() }],
+        );
+        return;
+      }
+      try {
+        const saved = await updateTracking(next);
+        set(initial(saved));
+        refresh();
+        Alert.alert(
+          'Canlı Harita',
+          started
+            ? 'Konum tercihlerin güncellendi.'
+            : 'Hayalet modu açık. Kendi konumun paylaşılmıyor ve sayıma katılmıyorsun.',
+        );
+      } catch {
+        Alert.alert(
+          'Tercihler doğrulanamadı',
+          'Bu cihazda güncelleme durduruldu. Bağlantını kontrol edip yeniden kaydet. Önceki konum en geç 185 saniyede kaybolur.',
+        );
+      }
+    });
+  return (
+    <>
+      <Txt large>Canlı Harita</Txt>
+      <Txt muted>
+        Harita zemini OpenFreeMap üzerinden yüklenir. Görüntülediğin bölgeye ilişkin harita
+        istekleri bu sağlayıcıya gider.
+      </Txt>
+      <Card>
+        <Txt muted>
+          {p.otherDevice
+            ? 'Başka bir cihazdaki paylaşımı buradan durdurabilir veya bu cihaza taşıyabilirsin.'
+            : p.revision
+              ? 'Konum iznin kayıtlı. Paylaşım ve sayım güncel ölçümlere bağlıdır.'
+              : 'Hayalet modu açık • Konumun gizli.'}
+        </Txt>
+        <Button
+          title="Hayalet modunu aç · İkisini de durdur"
+          disabled={busy}
+          onPress={() =>
+            void save({ ...v, share: 'off', count: false, background: false, available: null })
+          }
+        />
+        <Toggle
+          title="Arkadaşlarımı haritada göster"
+          on={v.showFriends}
+          change={(showFriends) => change({ showFriends })}
+        />
+        <Txt muted>Bu seçenek yalnızca gördüklerini değiştirir.</Txt>
+      </Card>
+      <Card>
+        <Txt large>Konumumu paylaş</Txt>
+        <Txt>
+          Yaklaşık konumun ve varsa müsaitliğin, aşağıda hariç tuttukların dışında mevcut ve yeni
+          arkadaşlarına görünür.
+        </Txt>
+        <View style={styles.row}>
+          {(Object.keys(periods) as MapConsent['share'][]).map((share) => (
+            <Chip
+              key={share}
+              label={periods[share]}
+              active={v.share === share}
+              press={() => change({ share, ...(share === 'off' ? { available: null } : {}) })}
+            />
+          ))}
+        </View>
+        {sharing ? (
+          <>
+            <Txt muted>
+              Süre kaydettiğinde başlar. “Bugün” Türkiye saatiyle gece yarısında sona erer.
+            </Txt>
+            <Txt>Bir saatliğine müsaitim</Txt>
+            <View style={styles.row}>
+              {mapActivities.map((a) => (
+                <Chip
+                  key={a}
+                  label={activities[a]}
+                  active={v.available === a}
+                  press={() => change({ available: v.available === a ? null : a })}
+                />
+              ))}
+            </View>
+            <Txt>Konumumu gizlediklerim ({v.excluded.length})</Txt>
+            <Field label="Arkadaş ara" value={search} onChangeText={filter} />
+            {friends.slice(0, limit).map((f) => (
+              <Toggle
+                key={f.id}
+                title={'@' + f.username + ' • Gizle'}
+                on={v.excluded.includes(f.id)}
+                change={(on) =>
+                  change({
+                    excluded: on ? [...v.excluded, f.id] : v.excluded.filter((id) => id !== f.id),
+                  })
+                }
+              />
+            ))}
+            {friends.length > limit ? (
+              <Button secondary title="Daha fazla göster" onPress={() => more(limit + 20)} />
+            ) : null}
+          </>
+        ) : null}
+      </Card>
+      <Card>
+        <Toggle
+          title="Anonim işletme sayımına katıl"
+          on={v.count}
+          change={(count) => change({ count })}
+        />
+        <Txt muted>
+          En az 10 dakika aynı yerde kaldığında sayıma katılırsın. İşletmede isim listesi
+          paylaşılmaz. Beş kişinin altında sayı gösterilmez.
+        </Txt>
+        {active ? (
+          <Toggle
+            title="Ekran kilitliyken de güncelle"
+            on={v.background}
+            change={(background) => change({ background })}
+          />
+        ) : null}
+        <Txt muted>
+          SosyoSpark{' '}
+          {v.count
+            ? 'anonim sayım için hassas konumunu'
+            : 'arkadaş paylaşımı için yaklaşık konumunu'}{' '}
+          {active && v.background
+            ? 'uygulama arka plandayken ve ekran kilitliyken de'
+            : 'yalnızca uygulama açıkken'}{' '}
+          alır ve sunucuya iletir. Ham koordinatlar kaydedilmez. Güncel yaklaşık konum veya işletme
+          eşleşmesi en geç 185 saniyede geçersiz olur. Anonim yoğunluk aralıkları 28 gün saklanır.
+          Arka plan kullanımı pili etkileyebilir.
+        </Txt>
+        <Button
+          disabled={busy}
+          title={active ? 'Onayla ve kaydet' : 'Tercihleri kaydet'}
+          onPress={() =>
+            active
+              ? Alert.alert(
+                  'Konum kullanımına izin ver',
+                  [
+                    sharing
+                      ? 'Yaklaşık konumun arkadaşlarınla paylaşılacak (' + periods[v.share] + ').'
+                      : 'Arkadaşların konumunu göremeyecek.',
+                    v.count ? 'Anonim sayıma katılacaksın.' : '',
+                    v.background
+                      ? 'SosyoSpark, uygulama arka plandayken veya ekran kilitliyken de konum verilerini toplar. Cihaz ayarlarından her zaman erişime izin ver.'
+                      : 'Yalnızca ön planda güncellenir.',
+                    p.otherDevice ? 'Önceki cihazda paylaşım sona erer.' : '',
+                  ]
+                    .filter(Boolean)
+                    .join('\n'),
+                  [
+                    { text: 'Vazgeç', style: 'cancel' },
+                    { text: 'İzin ver', onPress: () => void save(v) },
+                  ],
+                )
+              : void save({ ...v, background: false })
+          }
+        />
+      </Card>
+    </>
+  );
+}
+export function clock(m: number | null) {
+  return m === null
+    ? ''
+    : String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+}
+export function MapPinPage({ profile }: { profile: string }) {
+  return (
+    <Query
+      identity={'map-venue/' + profile}
+      load={() => api('/api/v1/mobile/map/venue/' + profile, {}, mapVenueEditorSchema.parse)}
+    >
+      {(v, refresh) => <Editor value={v} refresh={refresh} />}
+    </Query>
+  );
+}
+function Editor({ value, refresh }: { value: MapVenueEditor; refresh: () => void }) {
+  const [pin, place] = useState<MapPoint | null>(value.pin),
+    [category, choose] = useState(value.pin?.category ?? 'other');
+  const { busy, run } = useAction();
+  function confirm(remove: boolean) {
+    Alert.alert(
+      remove ? 'İşareti kaldır' : 'İşletme konumunu doğrula',
+      remove
+        ? 'İşaret ve geçmiş yoğun saatler kaldırılacak.'
+        : 'Bu noktanın müşteriye açık işletme girişi olduğunu ve üyelerle paylaşılmasını onaylıyor musun?',
+      [
+        { text: 'Vazgeç', style: 'cancel' },
+        {
+          text: remove ? 'Kaldır' : 'Doğrula',
+          onPress: () =>
+            void run(async () => {
+              try {
+                await api('/api/v1/mobile/map/venue', {
+                  method: 'POST',
+                  body: remove
+                    ? { profile: value.profile, remove: true }
+                    : {
+                        profile: value.profile,
+                        latitude: pin?.latitude,
+                        longitude: pin?.longitude,
+                        confirmed: true,
+                        category,
+                      },
+                });
+                if (remove) place(null);
+                refresh();
+                Alert.alert(remove ? 'İşaret kaldırıldı' : 'Konum doğrulandı');
+              } catch (error) {
+                if (error instanceof ApiError && error.status === 400)
+                  Alert.alert(
+                    'Noktayı kontrol et',
+                    'İşaret işletmenin kayıtlı olduğu il ve ilçe sınırlarında olmalı.',
+                  );
+                else throw error;
+              }
+            }),
+        },
+      ],
+    );
+  }
+  return (
+    <>
+      <Txt large>{value.name}</Txt>
+      <Txt>{value.address ?? 'Müşteri girişi'}</Txt>
+      <Txt muted>Haritada müşteriye açık girişe dokun. Ev adresi veya özel alan işaretleme.</Txt>
+      <View style={{ height: 345 }}>
+        <Canvas
+          center={value.pin ?? value.center}
+          zoom={value.pin ? 16 : 12}
+          pick={place}
+          dots={pin ? [{ id: 'pin', kind: 'place', point: pin, label: value.name }] : []}
+        />
+      </View>
+      <Card>
+        <Txt>İşletme türü</Txt>
+        <View style={styles.row}>
+          {mapCategories.map((k) => (
+            <Chip key={k} label={categories[k]} active={category === k} press={() => choose(k)} />
+          ))}
+        </View>
+        <Txt muted>Çalışma saatleri işletme profilindeki haftalık takvimden gelir.</Txt>
+        <Button
+          title="İşareti doğrula ve yayınla"
+          disabled={busy || !pin}
+          onPress={() => confirm(false)}
+        />
+        {value.pin ? (
+          <Button secondary title="İşareti kaldır" disabled={busy} onPress={() => confirm(true)} />
+        ) : null}
+      </Card>
+    </>
+  );
+}

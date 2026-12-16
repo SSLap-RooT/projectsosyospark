@@ -450,10 +450,12 @@ export function MyEventsPage() {
 }
 
 export function EventEditorPage({
+  venue,
   slug,
   repeat,
   question,
 }: {
+  venue?: import('./routes').MapInvitation;
   question?: string | undefined;
   slug?: string;
   repeat?: string | undefined;
@@ -470,6 +472,7 @@ export function EventEditorPage({
     >
       {(data) => (
         <EventForm
+          venue={venue}
           question={question}
           template={data.template}
           event={data.event}
@@ -481,12 +484,14 @@ export function EventEditorPage({
   );
 }
 function EventForm({
+  venue,
   question,
   template,
   event,
   categories,
   groups,
 }: {
+  venue?: import('./routes').MapInvitation;
   question?: string | undefined;
   template?: SparkEvent | null;
   event: SparkEvent | null;
@@ -524,6 +529,13 @@ function EventForm({
         publicParticipantList: false,
         durationMinutes: '60',
       };
+  if (!event && venue)
+    Object.assign(initial, {
+      eventType: 'instant',
+      venueName: venue.name,
+      addressText: venue.address,
+      mapsUrl: venue.url,
+    });
   if (!event && question) {
     initial.title = question;
     initial.description = 'Haftanın sorusundan doğan buluşma · ' + question;

@@ -14,6 +14,20 @@ interface Boundary {
 export class DiscoveryLocationService {
   constructor(@Inject(LocationsRepository) private readonly locations: LocationsRepository) {}
 
+  center(province: string, district: string) {
+    const region = (provinces as Boundary[]).find((b) => normalize(b.name) === normalize(province));
+    if (!region) return null;
+    const middle = ({ box: [west = 0, south = 0, east = 0, north = 0] }: Boundary) => ({
+      longitude: (west + east) / 2,
+      latitude: (south + north) / 2,
+    });
+    const match = (districts as Boundary[]).find((b) => {
+      if (normalize(b.name) !== normalize(district)) return false;
+      const p = middle(b);
+      return contains(region, p.longitude, p.latitude);
+    });
+    return middle(match ?? region);
+  }
   async resolve(latitude: number, longitude: number) {
     const provinceBoundary = (provinces as Boundary[]).find((boundary) =>
       contains(boundary, longitude, latitude),

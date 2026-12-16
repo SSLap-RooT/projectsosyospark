@@ -14,8 +14,10 @@
     "aab": "bash scripts/build-aab.sh"
   },
   "dependencies": {
+    "@maplibre/maplibre-react-native": "11.5.2",
     "@react-native-community/datetimepicker": "9.2.1",
     "@sosyospark/contracts": "file:../packages/contracts",
+    "@types/geojson": "7946.0.16",
     "expo": "58.1.2",
     "expo-build-properties": "58.0.12",
     "expo-camera": "58.0.14",
@@ -31,6 +33,7 @@
     "expo-sharing": "58.0.24",
     "expo-status-bar": "58.0.6",
     "expo-system-ui": "58.0.7",
+    "expo-task-manager": "~58.0.15",
     "expo-video": "58.0.14",
     "expo-web-browser": "58.1.0",
     "qrcode-generator": "2.0.4",

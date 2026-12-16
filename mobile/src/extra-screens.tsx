@@ -50,7 +50,9 @@ export function ExtraScreen({
     case 'myEvents':
       return <MyEventsPage />;
     case 'eventCreate':
-      return <EventEditorPage question={route.question} repeat={route.repeat} />;
+      return (
+        <EventEditorPage venue={route.venue} question={route.question} repeat={route.repeat} />
+      );
     case 'eventManage':
       return <EventManagePage slug={route.slug} />;
     case 'eventCheckIn':
@@ -270,6 +272,7 @@ export function MemberMenu() {
         { title: 'Güvenlik', route: { name: 'security' } },
         { title: 'Bildirimler', route: { name: 'settings' } },
         { title: 'Görünüm', route: { name: 'appearance' } },
+        { title: 'Canlı Harita ve konum paylaşımı', route: { name: 'mapSettings' } },
         { title: 'Konum', route: { name: 'locationSettings' } },
         { title: 'Mahallem', route: { name: 'neighborhood' } },
         { title: 'Dil', route: { name: 'language' } },

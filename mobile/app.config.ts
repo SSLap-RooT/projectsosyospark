@@ -34,13 +34,13 @@ const config: ExpoConfig = {
       'android.permission.READ_MEDIA_AUDIO',
       'android.permission.READ_CONTACTS',
       'android.permission.READ_PHONE_STATE',
-      'android.permission.ACCESS_BACKGROUND_LOCATION',
       'android.permission.READ_EXTERNAL_STORAGE',
       'android.permission.WRITE_EXTERNAL_STORAGE',
     ],
   },
   ios: { bundleIdentifier: 'com.sosyospark.app', supportsTablet: true },
   plugins: [
+    '@maplibre/maplibre-react-native',
     [
       'expo-build-properties',
       {
@@ -64,9 +64,13 @@ const config: ExpoConfig = {
     [
       'expo-location',
       {
-        locationWhenInUsePermission: 'Yakınındaki etkinlikler için şehir ve ilçeni belirle.',
-        isAndroidBackgroundLocationEnabled: false,
-        isAndroidForegroundServiceEnabled: false,
+        locationWhenInUsePermission:
+          'Yakınındaki yerleri bul ve seçersen arkadaşlarına yaklaşık konumunu göster veya anonim yoğunluğa katıl.',
+        locationAlwaysAndWhenInUsePermission:
+          'İzin verdiğin arkadaş paylaşımını veya anonim işletme sayımını ekran kilitliyken de güncelle.',
+        isIosBackgroundLocationEnabled: true,
+        isAndroidBackgroundLocationEnabled: true,
+        isAndroidForegroundServiceEnabled: true,
       },
     ],
     ['expo-secure-store', { configureAndroidBackup: true }],

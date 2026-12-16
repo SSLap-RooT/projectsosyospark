@@ -460,6 +460,14 @@ export function OrganizationManagePage({
                 <Card>
                   {profile ? (
                     <>
+                      {organization.type === 'business' &&
+                      profile.status === 'active' &&
+                      ['owner', 'admin'].includes(profile.viewerRole ?? '') ? (
+                        <Button
+                          title="Canlı Harita • İşletme konumu"
+                          onPress={() => navigate({ name: 'mapPin', profile: profile.publicId })}
+                        />
+                      ) : null}
                       <Avatar uri={profile.logoUrl} name={profile.displayName} size={72} />
                       {profile.coverUrl ? (
                         <RemoteImage uri={profile.coverUrl} style={styles.image} />

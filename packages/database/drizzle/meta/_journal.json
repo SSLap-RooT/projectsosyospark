@@ -771,6 +771,13 @@
       "when": 1797415200000,
       "tag": "0110_local_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1797458400000,
+      "tag": "0111_mobile_live_map",
+      "breakpoints": true
     }
   ]
 }

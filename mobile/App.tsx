@@ -85,6 +85,7 @@ import { NativeRealtime } from './src/realtime';
 import { GroupsPage } from './src/group-pages';
 import { NativeShareSheet } from './src/share-sheet';
 import { PublicPassportPage } from './src/public-pages';
+import { LiveMapPage, MapSettingsPage, MapPinPage } from './src/live-map';
 import { NativeShell } from './src/shell';
 import { IconClose } from './src/icons';
 import { endNativeSession } from './src/session-actions';
@@ -476,6 +477,12 @@ function CampaignDetail({ id }: { id: string }) {
 function Screen({ route }: { route: Route }) {
   const { user: viewer, updateUser, navigate, revision } = useApp();
   switch (route.name) {
+    case 'map':
+      return <LiveMapPage />;
+    case 'mapSettings':
+      return <MapSettingsPage />;
+    case 'mapPin':
+      return <MapPinPage profile={route.profile} />;
     case 'organizations':
       return <OrganizationsPage onOpen={navigate} />;
     case 'businesses':
@@ -537,7 +544,7 @@ function Screen({ route }: { route: Route }) {
     case 'messages':
       return <Messages />;
     case 'conversation':
-      return <Conversation id={route.id} />;
+      return <Conversation id={route.id} draft={route.draft} />;
     case 'notifications':
       return <NotificationList />;
     case 'post':

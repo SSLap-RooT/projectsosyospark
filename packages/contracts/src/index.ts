@@ -1,3 +1,4 @@
+export * from './live-map.js';
 export * from './account-closure.js';
 export * from './partial.js';
 export * from './platform-support.js';

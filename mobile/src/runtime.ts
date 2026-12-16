@@ -32,7 +32,21 @@ export async function getSession(): Promise<StoredSession | null> {
 export async function saveSession(session: StoredSession): Promise<void> {
   await SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(session));
 }
+export async function allowLockedMapUpdates(enabled: boolean) {
+  const session = await getSession();
+  if (session)
+    await SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(session), {
+      keychainAccessible: enabled
+        ? SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY
+        : SecureStore.WHEN_UNLOCKED,
+    });
+}
+let onClear: () => Promise<void> = async () => {};
+export const onMapSessionEnd = (callback: () => Promise<void>) => {
+  onClear = callback;
+};
 export async function clearSession(): Promise<void> {
+  await onClear().catch(() => {});
   await SecureStore.deleteItemAsync(SESSION_KEY);
 }
 export async function installationId(): Promise<string> {

@@ -278,7 +278,15 @@ function OperatorHome() {
     <ScrollView contentContainerStyle={styles.page}>
       <Txt large>{org.displayName}</Txt>
       <Txt muted>{statusLabel(org.status)}</Txt>
-      {user.accountKind === 'business' ? <OperatorStats /> : null}
+      {user.accountKind === 'business' ? (
+        <>
+          <Button
+            title="Canlı Harita • İşletme konumu"
+            onPress={() => navigate({ name: 'mapPin', profile: org.profilePublicId })}
+          />
+          <OperatorStats />
+        </>
+      ) : null}
       {(user.accountKind === 'business' ? businessSections : institutionSections)
         .filter((section) => section !== 'home')
         .map((section) => (

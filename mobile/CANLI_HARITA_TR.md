@@ -1,0 +1,24 @@
+# Canlı Harita
+
+## Yayın sırası
+
+1. Başarılı ana dal CI çalışmasından sonra sunucu sürümünü mevcut dağıtım aracıyla yayınla. Araç 0111 geçişiyle işletme işaretleri, tercihler ve saatlik yoğunluk aralıkları için üç yeni tablo ekler. Eski uygulama mevcut API'yi kullanmayı sürdürür.
+2. Aynı sürüme ait [Windows paketinden](RELEASE_WINDOWS.md) yeni Android derlemesi al. MapLibre, Expo konum görevi ve izinler derlemeye dahildir. Anahtar gerekmez. Web ekranı eklenmedi.
+3. Mağaza yayını öncesi gizlilik bildirimini, veri güvenliği formunu, [arka plan konumu](https://support.google.com/googleplay/android-developer/answer/9799150?hl=tr) ve [ön plan hizmeti](https://support.google.com/googleplay/android-developer/answer/13392821?hl=tr) beyanlarını uygulamayla tutarlı hale getir. İnceleme için uygulama içindeki açıklamayı, izin adımlarını, kilit ekranındaki işlevi ve kapatma yolunu gösteren cihaz kaydını hazırla. Mağaza kararı ayrıca verilir.
+4. Önce kapalı testte dene. iOS için ayrıca imzalı derleme, cihaz testi ve mağaza incelemesi gerekir.
+
+## Nasıl kullanılır?
+
+- Alt çubuktaki Harita ile açılır. Profiline üstteki fotoğraftan ulaşabilirsin. Harita zemini [OpenFreeMap](https://openfreemap.org/quick_start/) üzerinden gelir. Sağlayıcı, görüntülenen bölgenin harita isteklerini ve bağlantı IP adresini alır. Yol tarifi seçilirse işletmenin yayınladığı nokta Google Haritalar'a iletilir.
+- İşletme yetkilisi panelde **Canlı Harita • İşletme konumu** bölümünde müşteriye açık girişi işaretler. Kayıtlı il ve ilçe sınırlarına uyan nokta onaylanınca görünür. Adres metni otomatik olarak işarete dönüşmez. Açık yerler filtresi profilindeki haftalık saatleri kullanır. Noktayı taşımak veya kaldırmak eski yoğun saatleri siler.
+- **Bugün** yerel etkinlikleri ilgi eşleşmesine göre öne çıkarır. Noktası bilinmeyenler listede kalır. **Yakınımda** kayıtlı ilçedeki işletmeleri gösterir. Pusula konumu bir kez okur ve mesafeyi telefonda hesaplar. **Hareketli** yalnızca yeterli güncel ölçümü olan yerleri gösterir.
+- **Ayarlar → Konum → Canlı Harita ve konum paylaşımı** bölümünde arkadaşları görme başlangıçta açık. Kendi konumunu paylaşma, sayıma katılma ve kilit ekranında güncelleme ayrı ayrı kapalı başlar. Hayalet modu paylaşımı ve sayımı durdurur. Bir üyede tek oturum paylaşabilir.
+- Paylaşım izni yaklaşık konumu mevcut ve yeni arkadaşlara açar. Gizlemek istediğin kişileri seç. Müsaitlik bir saat veya paylaşım bitimine kadar görünür. Arkadaşlar listesinden kişileri seç, kendi konumunu bul, ortak buluşma yeri önerilerini aç. Davet mesajları taslak olarak açılır. Her birini kendin gönderirsin.
+
+## Fiziksel cihazda kontrol
+
+- İzni reddet, haritayı ve listeyi kontrol et. Açık ve koyu temayı, küçük ekranı, dokunma hedeflerini ve sürüklemeyi dene.
+- İki arkadaş hesabıyla süreli paylaşımı aç. İstisnayı, engellemeyi, arkadaşlıktan çıkmayı, oturum kapatmayı ve hayalet modunu dene. Diğer cihazda yenile. Konum eski ölçümlerle tekrar görünmemeli.
+- Arka planı ayrıca aç. Android'de sürekli bildirimi kontrol et. Uygulamayı arka plana alıp ekranı 12 dakika kilitle. Yaklaşık konumun güncellendiğini ikinci telefondan kontrol et. İşletim sistemi, pil ayarları veya zayıf GPS ölçümleri geciktirebilir. Uygulamayı zorla durdurmak güncellemeleri kesebilir.
+- Test ortamında tek doğrulanmış işletmede beş izinli üyeyle dene. On dakika dolmadan sayı oluşmamalı. Hız, doğruluk, ölçüm aralığı ve yakın başka işletmeler belirsizlik oluşturursa kişi sayılmaz. Kalabalık aralıkları 5+, 10+, 20+, 50+ biçimindedir. İşletme katılımcı listesi yoktur. Son 28 günde aynı saat için en az üç gün veri oluşunca yoğun saatler hesaplanır.
+- Sunucu tek API sürecinin geçici belleğini kullanır. Yeniden başlatınca canlı konumlar silinir ve 10 dakika baştan sayılır. Ölçümler 185 saniyede geçersiz olur. Birden fazla API sürecine geçmeden önce ortak, süreli durum deposu gerekir. Sayım tahminidir, fiziksel katılım kanıtı olarak kullanılamaz.

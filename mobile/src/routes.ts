@@ -1,3 +1,4 @@
+export type MapInvitation = { name: string; address: string; url: string };
 export type Route =
   | { name: 'friends'; incoming?: boolean; requestId?: string; requesterName?: string }
   | {
@@ -16,6 +17,8 @@ export type Route =
         | 'editProfile'
         | 'security'
         | 'appearance'
+        | 'map'
+        | 'mapSettings'
         | 'locationSettings'
         | 'organizations'
         | 'businesses'
@@ -71,11 +74,12 @@ export type Route =
   | { name: 'showcaseStore'; username: string }
   | { name: 'showcaseItem' | 'showcaseConversation'; id: string }
   | { name: 'post'; id: string }
-  | { name: 'eventCreate'; repeat?: string; question?: string }
+  | { name: 'mapPin'; profile: string }
+  | { name: 'eventCreate'; venue?: MapInvitation; repeat?: string; question?: string }
   | { name: 'event'; slug: string }
   | { name: 'group'; slug: string }
   | { name: 'profile'; username: string }
-  | { name: 'conversation'; id: string }
+  | { name: 'conversation'; draft?: string; id: string }
   | { name: 'groupChat'; group: string; channel: string }
   | { name: 'organization'; slug: string }
   | { name: 'campaign'; id: string }
