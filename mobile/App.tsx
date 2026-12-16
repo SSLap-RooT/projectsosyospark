@@ -66,7 +66,7 @@ import { api, clearSession, getSession, onSessionExpired, API_ORIGIN } from './s
 import { ApiError, errorMessage } from './src/api-client';
 import { registerPush, unregisterPush } from './src/notifications';
 import { publishLiveEvent } from './src/live-updates';
-import { requestFirstLoginPermissions } from './src/first-login-permissions';
+
 import { pushRoute } from './src/push-route';
 import { AuthEntry } from './src/auth-entry';
 import { DataResource } from './src/data';
@@ -611,11 +611,25 @@ function AppShell() {
   const [user, setUser] = useState<SessionUser | null>(null),
     [booting, setBooting] = useState(true),
     [bootError, setBootError] = useState<unknown>(null);
+  const [returnPath, remember] = useState('');
   const [routes, setRoutes] = useState<Route[]>([{ name: 'feed' }]),
     [revision, setRevision] = useState(0);
+  const [draftAtRisk, markDraft] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false),
     [composeBusy, setComposeBusy] = useState(false);
   const theme = useTheme();
+  const protectDraft = (leave: () => void) => {
+    if (composeBusy) return;
+    if (!draftAtRisk) {
+      leave();
+      return;
+    }
+    Alert.alert('Taslağı kapat', 'Metnin silinecek. Yazmaya devam etmek ister misin?', [
+      { text: 'Yazmaya devam et', style: 'cancel' },
+      { text: 'Sil ve çık', style: 'destructive', onPress: leave },
+    ]);
+  };
+  const closeComposer = () => protectDraft(() => setComposeOpen(false));
   const memberId = user?.accountKind === 'member' ? user.id : undefined;
   const currentBenefits = user?.premium;
   useEffect(() => {
@@ -693,9 +707,7 @@ function AppShell() {
   }, [routes.length]);
   useEffect(() => {
     if (!user) return;
-    void requestFirstLoginPermissions()
-      .then(() => registerPush(false))
-      .catch(() => {});
+    void registerPush(false).catch(() => {});
     const token = Notifications.addPushTokenListener(() => {
       void registerPush(false).catch(() => {});
     });
@@ -723,21 +735,37 @@ function AppShell() {
     };
   }, [user?.id, navigate]);
   useEffect(() => {
+    if (booting) return;
+    let live = true;
     const open = (url: string) => {
       const next = routeFromWebUrl(url);
+      if (
+        !user &&
+        (next?.name === 'event' || next?.name === 'group') &&
+        /^[a-z0-9][a-z0-9-]{0,159}$/.test(next.slug)
+      ) {
+        remember((next.name === 'event' ? '/etkinlikler/' : '/gruplar/') + next.slug);
+        return;
+      }
       if (next && (user || next.name === 'passportShare')) navigate(next);
     };
     const listener = Linking.addEventListener('url', (event) => open(event.url));
     void Linking.getInitialURL().then((url) => {
-      if (!url || initialLink.current === url) return;
+      if (!live || !url || initialLink.current === url) return;
       const next = routeFromWebUrl(url);
-      if (next && (user || next.name === 'passportShare')) {
+      if (
+        next &&
+        (user || next.name === 'passportShare' || next.name === 'event' || next.name === 'group')
+      ) {
         initialLink.current = url;
-        navigate(next);
+        open(url);
       }
     });
-    return () => listener.remove();
-  }, [user?.id, navigate]);
+    return () => {
+      live = false;
+      listener.remove();
+    };
+  }, [booting, user?.id, navigate]);
   const logout = async () => {
     await endNativeSession({
       unregisterDevice: unregisterPush,
@@ -745,6 +773,7 @@ function AppShell() {
       clearLocalSession: clearSession,
     });
     setUser(null);
+    remember('');
     setComposeOpen(false);
     setRoutes([{ name: 'feed' }]);
   };
@@ -777,7 +806,18 @@ function AppShell() {
               <PublicPassportPage id={route.id} />
             </View>
           ) : !user ? (
-            <AuthEntry onLogin={setUser} />
+            <AuthEntry
+              returnPath={returnPath}
+              onLogin={(account, invite) => {
+                setUser(account);
+                remember('');
+                if (invite && account.accountKind === 'member') {
+                  const route = routeFromWebUrl(invite);
+                  if (route?.name === 'event' || route?.name === 'group')
+                    setRoutes([{ name: 'feed' }, route]);
+                }
+              }}
+            />
           ) : user.accountKind === 'member' && !user.hasLocation ? (
             <LocationOnboarding onComplete={setUser} />
           ) : user.accountKind === 'member' &&
@@ -826,9 +866,7 @@ function AppShell() {
                 navigationBarTranslucent
                 transparent
                 animationType="slide"
-                onRequestClose={() => {
-                  if (!composeBusy) setComposeOpen(false);
-                }}
+                onRequestClose={closeComposer}
               >
                 <SafeAreaProvider initialMetrics={initialWindowMetrics}>
                   <SafeFrame style={{ backgroundColor: 'rgba(0,0,0,.5)' }}>
@@ -847,13 +885,15 @@ function AppShell() {
                           accessibilityRole="button"
                           accessibilityLabel="Paylaşım penceresini kapat"
                           disabled={composeBusy}
-                          onPress={() => setComposeOpen(false)}
+                          onPress={closeComposer}
                           style={{ flex: 1 }}
                         />
                         {composeOpen ? (
                           <NativeShareSheet
                             busy={composeBusy}
-                            onClose={() => setComposeOpen(false)}
+                            onClose={closeComposer}
+                            markDraft={markDraft}
+                            protectDraft={protectDraft}
                             onSaved={() => {
                               setComposeOpen(false);
                               setRevision((value) => value + 1);

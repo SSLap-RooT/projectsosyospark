@@ -59,7 +59,11 @@ export function RegisterForm({ locale, messages }: RegisterFormProps) {
     setGeneralError(null);
 
     const nextFields: Record<string, string> = {};
+    const returnPath = new URLSearchParams(window.location.search).get('returnUrl');
     const input = {
+      ...(returnPath && /^\/(etkinlikler|gruplar)\/[a-z0-9][a-z0-9-]{0,159}$/.test(returnPath)
+        ? { invitation: returnPath }
+        : {}),
       email,
       phone,
       password,
@@ -183,7 +187,12 @@ export function RegisterForm({ locale, messages }: RegisterFormProps) {
         <Input
           name="phone"
           label={phoneCopy[locale].label}
-          hint={phoneCopy[locale].hint}
+          hint={
+            phoneCopy[locale].hint +
+            (locale === 'tr'
+              ? ' Kayıttan sonra e-postanı doğrula ve ilçeni seç. İlgi seçimlerini daha sonra tamamlayabilirsin.'
+              : '')
+          }
           type="tel"
           inputMode="tel"
           autoComplete="tel"

@@ -70,7 +70,12 @@ export const adDeliveryResponseSchema = z.object({ ok: z.literal(true) });
 
 export const adPricingResponseSchema = z.object({ pricing: z.array(adPricingRuleSchema) });
 export const adCampaignResponseSchema = z.object({ campaign: adCampaignSchema });
-export const adCampaignsResponseSchema = z.object({ campaigns: z.array(adCampaignSchema) });
+export const adCampaignsResponseSchema = z.object({
+  totals: z
+    .array(z.object({ profile: z.string().uuid(), active: z.number(), scheduled: z.number() }))
+    .optional(),
+  campaigns: z.array(adCampaignSchema),
+});
 
 export const createAdCampaignSchema = z
   .object({

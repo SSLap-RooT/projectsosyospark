@@ -54,7 +54,7 @@ export class MessagingController {
     setNoStore(res);
     const input = dmConversationsQuerySchema.parse(query);
     return dmConversationsResponseSchema.parse(
-      await this.messaging.list(auth.user.id, input.limit, input.cursor),
+      await this.messaging.list(auth.user.id, input.limit, input.cursor, input.q),
     );
   }
 

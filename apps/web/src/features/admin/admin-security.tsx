@@ -18,6 +18,7 @@ type Report = {
     sshOk: number;
     sshDenied: number;
     alerts: string[];
+    storage?: { freeBytes: number; changeBytes: number | null; archiveAt: number | null } | null;
     edge?: {
       partial: boolean;
       counts: Record<string, number>;
@@ -161,6 +162,17 @@ export function AdminSecurity() {
           <p role="status">Kayıtlar yükleniyor…</p>
         ) : (
           <>
+            <h2>Seçili sürenin tamamı · uygulama</h2>
+            <p>
+              Liste filtreleri özeti değiştirmez. Site ve uygulama aynı isteği kaydetmiş olabilir.
+              Sayıları toplamayın.
+            </p>
+            {report.events.length >= 2000 ? (
+              <p role="status">
+                Kayıt sınırına ulaşıldı. En eski uygulama kaydı{' '}
+                {when(Math.min(...report.events.map((e) => e.at)))}. Önceki olaylar eksik olabilir.
+              </p>
+            ) : null}
             <div className="adm-sec-stats">
               {[
                 ['Başarısız giriş ve kod denemesi', failed.length],
@@ -182,6 +194,49 @@ export function AdminSecurity() {
                     Son bir saatte {host.sshOk} başarılı uzak bağlantı, {host.sshDenied} reddedilen
                     veya geçersiz bağlantı kaydı. Son kontrol {when(host.at * 1000)}.
                   </p>
+                  {host.storage ? (
+                    <>
+                      <p>
+                        Boş alan ·{' '}
+                        {(host.storage.freeBytes / 2 ** 30).toLocaleString('tr-TR', {
+                          maximumFractionDigits: 2,
+                        })}{' '}
+                        GiB.{' '}
+                        {host.storage.changeBytes === null ? (
+                          'Günlük değişim için ilk 24 saatlik ölçüm bekleniyor.'
+                        ) : (
+                          <>
+                            Yaklaşık 24 saatte kullanılan alan{' '}
+                            {Math.abs(host.storage.changeBytes / 2 ** 20).toLocaleString('tr-TR', {
+                              maximumFractionDigits: 1,
+                            })}{' '}
+                            MiB{' '}
+                            {host.storage.changeBytes < 0
+                              ? 'azaldı'
+                              : host.storage.changeBytes > 0
+                                ? 'arttı'
+                                : 'değişti'}
+                            .
+                          </>
+                        )}
+                      </p>
+                      <p>
+                        {host.storage.archiveAt ? (
+                          <>
+                            Son günlük veritabanı arşivi · {when(host.storage.archiveAt * 1000)} ·{' '}
+                            {Math.floor((host.at - host.storage.archiveAt) / 3600)} saat önce.
+                            Yedekleme sırasında arşiv dizini kontrol edildi. Geri yükleme ayrıca
+                            sınanmalı.
+                          </>
+                        ) : (
+                          'Günlük veritabanı arşivinin zamanı doğrulanamadı.'
+                        )}
+                      </p>
+                    </>
+                  ) : (
+                    <p>Disk ve yedek ayrıntıları izleyiciden henüz alınamadı.</p>
+                  )}
+                  <p>Bilgisayardaki şifreli tam yedeğin durumu sunucudan doğrulanamaz.</p>
                   {host.edge ? (
                     <details>
                       <summary>
@@ -228,7 +283,7 @@ export function AdminSecurity() {
               saldırı kanıtı değildir. Kaynak numaraları aynı ağdan gelen istekleri bu listede
               gruplar ve günlük değişir.
             </p>
-            <strong>{selected.length} kayıt bulundu</strong>
+            <strong>Filtreye uyanlar · {selected.length} kayıt bulundu</strong>
             <ul className="adm-sec-list">
               {selected.slice(0, count).map((e, i) => (
                 <li key={i}>

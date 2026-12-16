@@ -116,10 +116,12 @@ export async function fetchRecommendations(surface: RecommendationSurface, limit
 
 export async function hideRecommendation(
   item: Pick<RecommendationItem, 'entityType' | 'publicId'>,
+  reason?: string,
 ) {
   const body = hideRecommendationRequestSchema.parse({
     entityType: item.entityType,
     entityPublicId: item.publicId,
+    ...(reason ? { reason } : {}),
   });
   await json('/api/v1/recommendations/hide', { method: 'POST', body: JSON.stringify(body) });
 }

@@ -4,6 +4,7 @@ import {
   createDatabaseClient,
   deactivateExpiredBoosts,
   dispatchEventReminders,
+  dispatchPlanAlerts,
   dispatchEventCompletions,
   dispatchCampaignPublications,
 } from '@sosyospark/database';
@@ -103,6 +104,7 @@ async function bootstrap(): Promise<void> {
       dispatchCampaignPublications(database.sql),
       archiveExpiredStories(database.sql),
       deactivateExpiredBoosts(database.sql),
+      dispatchPlanAlerts(database.sql),
     ])
       .then(([, , reminders, completions, publications, archivedStories, expiredBoosts]) => {
         if (

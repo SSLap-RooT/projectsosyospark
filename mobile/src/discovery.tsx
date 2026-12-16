@@ -9,11 +9,11 @@ import {
   discoveryLocationResponseSchema,
   districtsResponseSchema,
   provincesResponseSchema,
-  eventResponseSchema,
+  publicEventPreviewResponseSchema,
   type AuthDiscoveryResponse,
   type Province,
   type District,
-  type Event as SparkEvent,
+  type PublicEventPreview as SparkEvent,
 } from '@sosyospark/contracts';
 import { api } from './runtime';
 import { RemoteImage } from './remote-media';
@@ -23,7 +23,7 @@ import { useTheme, useThemeControl } from './ui';
 import { webCopy } from './web-copy';
 
 const PREFERENCE = 'ss-auth-discovery-location-v1';
-export function AuthDiscovery() {
+export function AuthDiscovery({ onInvite }: { onInvite?: (slug: string) => void }) {
   const c = useTheme(),
     { dark } = useThemeControl(),
     t = webCopy.tr.entry;
@@ -310,12 +310,20 @@ export function AuthDiscovery() {
           <Text style={[s.small, { color: c.muted }]}>{t.expanded}</Text>
         ) : null}
       </View>
-      <GuestEvent slug={slug} onClose={() => setSlug(null)} />
+      <GuestEvent onInvite={onInvite} slug={slug} onClose={() => setSlug(null)} />
     </View>
   );
 }
 
-function GuestEvent({ slug, onClose }: { slug: string | null; onClose: () => void }) {
+function GuestEvent({
+  slug,
+  onClose,
+  onInvite,
+}: {
+  onInvite?: ((slug: string) => void) | undefined;
+  slug: string | null;
+  onClose: () => void;
+}) {
   const c = useTheme();
   const [event, setEvent] = useState<SparkEvent | null>(null),
     [failed, setFailed] = useState(false);
@@ -325,9 +333,9 @@ function GuestEvent({ slug, onClose }: { slug: string | null; onClose: () => voi
     if (!slug) return;
     const controller = new AbortController();
     void api(
-      `/api/v1/events/${encodeURIComponent(slug)}`,
+      `/api/v1/public/events/${encodeURIComponent(slug)}`,
       { signal: controller.signal },
-      eventResponseSchema.parse,
+      publicEventPreviewResponseSchema.parse,
     )
       .then((data) => {
         if (!controller.signal.aborted) setEvent(data.event);
@@ -363,9 +371,35 @@ function GuestEvent({ slug, onClose }: { slug: string | null; onClose: () => voi
               {new Date(event.startsAt).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' })}
             </Text>
             <Text style={[f.text, { color: c.text }]}>{event.description}</Text>
-            <Pressable onPress={onClose} style={f.iconButton}>
-              <Text style={[f.text, { color: c.link }]}>Katılmak için giriş yap</Text>
-            </Pressable>
+            <Text style={[f.text, { color: c.text }]}>
+              {event.confirmedCount} / {event.capacity} ·{' '}
+              {event.attendanceMode
+                ? {
+                    organizer: 'Organizatör onayı',
+                    event_code: 'Etkinlik kodu',
+                    ticket: 'Bilet',
+                    self_present: 'Kendin işaretle',
+                  }[event.attendanceMode]
+                : '—'}
+            </Text>
+            {event.status !== 'published' || Date.parse(event.endsAt) <= Date.now() ? (
+              <Text style={[f.text, { color: c.text }]}>Etkinlik sona erdi</Text>
+            ) : Date.parse(event.registrationDeadline) < Date.now() ||
+              (event.eventType === 'scheduled' && Date.parse(event.startsAt) <= Date.now()) ? (
+              <Text style={[f.text, { color: c.text }]}>Kayıt kapandı</Text>
+            ) : (
+              <Pressable
+                onPress={() => {
+                  onInvite?.(event.slug);
+                  onClose();
+                }}
+                style={f.iconButton}
+              >
+                <Text style={[f.text, { color: c.link }]}>
+                  {event.remainingCapacity ? 'Katılmak' : 'Yedek sıraya girmek'} için giriş yap
+                </Text>
+              </Pressable>
+            )}
           </>
         ) : failed ? (
           <Text style={[f.text, { color: c.text }]}>Etkinlik yüklenemedi. Lütfen tekrar dene.</Text>

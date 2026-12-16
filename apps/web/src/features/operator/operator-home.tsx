@@ -4,9 +4,9 @@ import type { OrganizationStatus, SessionUser } from '@sosyospark/contracts';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Note, StatusTag } from '../../components/ui';
-import { fetchMyAds } from '../ads/ads-api';
+import { adCampaignsResponseSchema } from '@sosyospark/contracts';
 import { fetchAuctions } from '../auctions/auctions-api';
-import { fetchManagedCampaigns } from '../campaigns/campaigns-api';
+import { promoCampaignsResponseSchema } from '@sosyospark/contracts';
 import { purchaseJson } from '../finance/direct-purchases';
 import type { Locale } from '../locale';
 import { fetchManagedAnnouncements } from '../organizations/organizations-api';
@@ -75,10 +75,11 @@ const copy = {
 } as const;
 
 type HomeStats = {
-  activeCampaigns: number;
-  activeAds: number;
-  announcements: number;
-  openAuctions: number;
+  scheduled: number | null;
+  activeCampaigns: number | null;
+  activeAds: number | null;
+  announcements: number | null;
+  openAuctions: number | null;
   availableCredits: number | null;
   reservedCredits: number | null;
 };
@@ -96,30 +97,36 @@ export function OperatorHome({
   const org = user.managedOrganization;
   const status = org?.status ?? 'draft';
   const active = status === 'active';
+  const [attempt, retry] = useState(0);
   const [stats, setStats] = useState<HomeStats | null>(null);
 
   useEffect(() => {
     if (!org || !active || kind !== 'business') return;
     let cancelled = false;
     void Promise.all([
-      fetchManagedCampaigns(org.publicId).catch(() => []),
-      fetchMyAds().catch(() => []),
-      fetchManagedAnnouncements(org.publicId).catch(() => []),
-      fetchAuctions({ limit: 20 }).catch(() => ({ auctions: [] })),
+      purchaseJson(
+        `/api/v1/campaigns/manage?organizationPublicId=${org.publicId}&profile=${org.profilePublicId}`,
+      )
+        .then((x) => promoCampaignsResponseSchema.parse(x))
+        .catch(() => null),
+      purchaseJson('/api/v1/ads/mine')
+        .then((x) =>
+          adCampaignsResponseSchema.parse(x).totals?.find((v) => v.profile === org.profilePublicId),
+        )
+        .catch(() => null),
+      fetchManagedAnnouncements(org.publicId).catch(() => null),
+      fetchAuctions({ limit: 20 }).catch(() => null),
       purchaseJson(`/api/v1/organizations/${org.profilePublicId}/participation-rights`).catch(
         () => null,
       ),
     ]).then(([campaigns, ads, announcements, auctions, rights]) => {
       if (cancelled) return;
       setStats({
-        activeCampaigns: campaigns.filter((item) => item.status === 'active').length,
-        activeAds: ads.filter(
-          (item) =>
-            item.organizationProfilePublicId === org.profilePublicId &&
-            (item.status === 'active' || item.status === 'scheduled'),
-        ).length,
-        announcements: announcements.filter((item) => item.status === 'published').length,
-        openAuctions: auctions.auctions.length,
+        activeCampaigns: campaigns?.activeCount ?? null,
+        activeAds: ads?.active ?? null,
+        scheduled: ads?.scheduled ?? null,
+        announcements: announcements?.filter((item) => item.status === 'published').length ?? null,
+        openAuctions: auctions?.openCount ?? null,
         availableCredits: rights?.account.availableCredits ?? null,
         reservedCredits: rights?.account.reservedCredits ?? null,
       });
@@ -127,7 +134,7 @@ export function OperatorHome({
     return () => {
       cancelled = true;
     };
-  }, [active, kind, org]);
+  }, [attempt, active, kind, org]);
 
   return (
     <div className="ss-page">
@@ -157,28 +164,53 @@ export function OperatorHome({
         <Note>{t.none}</Note>
       )}
 
-      {kind === 'business' && stats ? (
+      {kind === 'business' && active && stats ? (
         <div className="operator-home__stats">
-          <div className="operator-home__stat">
-            <strong>{stats.activeCampaigns}</strong>
+          {Object.values(stats).includes(null) ? (
+            <button onClick={() => retry((n) => n + 1)}>Bazı bilgiler alınamadı · Yenile</button>
+          ) : null}
+          <Link
+            href={operatorSectionPath(locale, kind, 'campaigns') + '?active=1'}
+            className="operator-home__stat"
+          >
+            <strong>{stats.activeCampaigns ?? '—'}</strong>
             <span>{t.campaigns}</span>
-          </div>
-          <div className="operator-home__stat">
-            <strong>{stats.activeAds}</strong>
+          </Link>
+          <Link
+            href={operatorSectionPath(locale, kind, 'ads') + '?period=active'}
+            className="operator-home__stat"
+          >
+            <strong>{stats.activeAds ?? '—'}</strong>
             <span>{t.ads}</span>
-          </div>
-          <div className="operator-home__stat">
+          </Link>
+          <Link
+            href={operatorSectionPath(locale, kind, 'ads') + '?period=scheduled'}
+            className="operator-home__stat"
+          >
+            <strong>{stats.scheduled ?? '—'}</strong>
+            <span>
+              {locale === 'tr'
+                ? 'Planlanan reklam'
+                : locale === 'de'
+                  ? 'Geplante Anzeigen'
+                  : 'Scheduled ads'}
+            </span>
+          </Link>
+          <Link href={operatorSectionPath(locale, kind, 'wallet')} className="operator-home__stat">
             <strong>{stats.availableCredits ?? '—'}</strong>
             <span>{t.wallet}</span>
             <span>
               Kullanılabilir: {stats.availableCredits ?? '—'} · Blokede:{' '}
               {stats.reservedCredits ?? '—'}
             </span>
-          </div>
-          <div className="operator-home__stat">
-            <strong>{stats.openAuctions}</strong>
+          </Link>
+          <Link
+            href={operatorSectionPath(locale, kind, 'auctions') + '?open=1'}
+            className="operator-home__stat"
+          >
+            <strong>{stats.openAuctions ?? '—'}</strong>
             <span>{t.auctions}</span>
-          </div>
+          </Link>
         </div>
       ) : null}
 
@@ -217,12 +249,12 @@ export function OperatorHome({
 function sectionHint(locale: Locale, section: OperatorSection, stats: HomeStats | null): string {
   void locale;
   if (!stats) return '';
-  if (section === 'campaigns') return String(stats.activeCampaigns);
-  if (section === 'ads') return String(stats.activeAds);
-  if (section === 'announcements') return String(stats.announcements);
-  if (section === 'auctions') return String(stats.openAuctions);
+  if (section === 'campaigns') return String(stats.activeCampaigns ?? '—');
+  if (section === 'ads') return String(stats.activeAds ?? '—');
+  if (section === 'announcements') return String(stats.announcements ?? '—');
+  if (section === 'auctions') return String(stats.openAuctions ?? '—');
   if (section === 'wallet' && stats.availableCredits != null) {
-    return `${stats.availableCredits} Hak`;
+    return `${stats.availableCredits ?? '—'} Hak`;
   }
   return '';
 }

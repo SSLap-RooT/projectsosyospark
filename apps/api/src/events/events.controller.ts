@@ -168,6 +168,7 @@ export class EventsController {
     const scope = await this.locations.buildViewerScopeFromSession(auth.user);
     return eventsResponseSchema.parse(
       await this.events.calendarAgenda(scope, {
+        ...(input.cursor ? { cursor: input.cursor } : {}),
         from: input.from,
         to: input.to,
         limit: input.limit,

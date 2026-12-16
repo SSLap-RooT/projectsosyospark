@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import {
+  cityDiscoverResponseSchema,
   type UserSummary,
   type SurveyQuestion,
   submitSurveyAnswersRequestSchema,
@@ -102,9 +103,54 @@ export function NativeFriendsPage({
           <>
             {header}
             <Card>
-              <Field label="Kişi ara" value={term} onChangeText={setTerm} />
+              <Field
+                label="Kişi, etkinlik, grup veya işletme"
+                value={term}
+                onChangeText={setTerm}
+              />
               <Button title="Ara" onPress={() => setQuery(term.trim())} />
             </Card>
+            {query.length >= 2
+              ? (['events', 'groups', 'businesses'] as const).map((category) => (
+                  <Query
+                    key={category}
+                    identity={query + category}
+                    load={() =>
+                      api(
+                        `/api/v1/discover/city?category=${category}&q=${encodeURIComponent(query.slice(0, 80))}`,
+                        {},
+                        cityDiscoverResponseSchema.parse,
+                      )
+                    }
+                  >
+                    {(data) => (
+                      <>
+                        {data.events.map((x) => (
+                          <Button
+                            key={x.slug}
+                            title={'Etkinlik · ' + x.title}
+                            onPress={() => navigate({ name: 'event', slug: x.slug })}
+                          />
+                        ))}
+                        {data.groups.map((x) => (
+                          <Button
+                            key={x.slug}
+                            title={'Grup · ' + x.name}
+                            onPress={() => navigate({ name: 'group', slug: x.slug })}
+                          />
+                        ))}
+                        {data.businesses.map((x) => (
+                          <Button
+                            key={x.slug}
+                            title={'İşletme · ' + x.displayName}
+                            onPress={() => navigate({ name: 'organization', slug: x.slug })}
+                          />
+                        ))}
+                      </>
+                    )}
+                  </Query>
+                ))
+              : null}
             {people.map((person) => (
               <Card key={person.userId}>
                 <Avatar uri={person.avatarUrl} name={person.displayName} />

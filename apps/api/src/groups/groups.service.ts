@@ -127,9 +127,16 @@ export class GroupsService {
     cursor?: string,
     category?: string,
     recommended?: boolean,
+    q?: string,
   ) {
-    const listParams: { limit: number; cursor?: string; category?: string; recommended?: boolean } =
-      { limit: limit + 1 };
+    const listParams: {
+      limit: number;
+      cursor?: string;
+      category?: string;
+      recommended?: boolean;
+      q?: string;
+    } = { limit: limit + 1 };
+    if (q) listParams.q = q;
     if (cursor) listParams.cursor = cursor;
     if (category) listParams.category = category;
     if (recommended) listParams.recommended = true;

@@ -45,6 +45,7 @@ const eligibility = {
     },
   ],
 };
+const markDraft = jest.fn();
 const navigate = jest.fn(),
   saved = jest.fn(),
   close = jest.fn();
@@ -59,7 +60,13 @@ const provider = () => (
         } as unknown as AppContextValue
       }
     >
-      <NativeShareSheet busy={false} onClose={close} onSaved={saved} />
+      <NativeShareSheet
+        markDraft={markDraft}
+        protectDraft={(leave) => leave()}
+        busy={false}
+        onClose={close}
+        onSaved={saved}
+      />
     </AppContext.Provider>
   </ThemeProvider>
 );
@@ -108,7 +115,13 @@ test('event selection binds the correct event and keeps the feed opt in separate
   );
   await fireEvent.press(screen.getByRole('button', { name: 'Etkinlik paylaşımı' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Konser' }));
+  await fireEvent.changeText(
+    screen.getByLabelText('Paylaşımın'),
+    'Uzun bir taslağı yanlışlıkla silmeden önce onay istemeliyiz.',
+  );
+  expect(markDraft).toHaveBeenLastCalledWith(true);
   await fireEvent.changeText(screen.getByLabelText('Paylaşımın'), 'Konserden bir anı');
+  expect(markDraft).toHaveBeenLastCalledWith(false);
   await fireEvent.press(screen.getByRole('button', { name: 'Paylaş' }));
   await waitFor(() => expect(saved).toHaveBeenCalled());
   const create = jest.mocked(api).mock.calls.find(([path]) => path === '/api/v1/posts')!;

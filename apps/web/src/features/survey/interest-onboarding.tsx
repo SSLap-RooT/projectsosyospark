@@ -228,10 +228,30 @@ export function InterestSurveyPage({ locale }: { locale: Locale; required: boole
               <button
                 type="button"
                 className={styles.skipAll}
-                onClick={() => void finish(new Set())}
+                onClick={() => void finish(selected)}
               >
-                {t.skipAll}
+                {selected.size
+                  ? locale === 'tr'
+                    ? 'Seçtiklerimle bitir'
+                    : locale === 'en'
+                      ? 'Finish with my choices'
+                      : 'Auswahl übernehmen'
+                  : t.skipAll}
               </button>
+              {selected.size > 0 ? (
+                <button
+                  disabled={busy}
+                  type="button"
+                  className="ss-button"
+                  onClick={() => setSelected(new Set())}
+                >
+                  {locale === 'tr'
+                    ? 'Seçimleri temizle'
+                    : locale === 'en'
+                      ? 'Clear choices'
+                      : 'Auswahl löschen'}
+                </button>
+              ) : null}
             </fieldset>
           )}
         </PanelBody>

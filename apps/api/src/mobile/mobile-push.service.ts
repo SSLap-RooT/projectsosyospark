@@ -77,12 +77,14 @@ export class MobilePushService implements OnModuleInit, OnModuleDestroy {
         case when n.type = 'friend_request_received' then 'Yeni bir arkadaşlık isteğin var.'
           when n.type = 'post_commented' then 'Gönderine yorum yapıldı.'
           when n.type = 'system_message' then 'Yeni bir yönetici duyurun var.'
-          when n.type::text in ('event_update', 'event_reminder') then 'Etkinliğinle ilgili yeni bir bildirim var.'
+          when n.type='event_update' and n.metadata_json->>'action'='event.promoted' then 'Sıran geldi, yerin ayrıldı. Biletini aç.'
+ when n.type::text in ('event_update', 'event_reminder') then 'Etkinliğinle ilgili yeni bir bildirim var.'
           else 'Yeni bir bildirimin var.' end,
         case when n.type='friend_request_received' then jsonb_strip_nulls(jsonb_build_object(
         'kind','friend_request','notificationId',n.public_id::text,
         'requestId',coalesce(n.metadata_json->>'requestId',split_part(n.dedupe_key,':',2))))
-        else jsonb_build_object('kind','notification','notificationId',n.public_id::text) end
+        when n.type in ('event_update','event_reminder') then jsonb_strip_nulls(jsonb_build_object('kind','event','slug',coalesce(n.metadata_json->>'eventSlug',n.metadata_json#>>'{event,slug}'),'ticketId',n.metadata_json->>'ticketId','notificationId',n.public_id::text))
+ else jsonb_build_object('kind','notification','notificationId',n.public_id::text) end
       from notifications n join mobile_push_devices d on d.user_id = n.recipient_user_id
       join sessions s on s.id = d.session_id join users u on u.id = d.user_id
       where n.read_at is null and n.created_at >= d.created_at and n.created_at > now() - interval '1 day'

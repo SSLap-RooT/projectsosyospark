@@ -62,6 +62,16 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
   // formu ilgilendirir ve kullanıcıya farklı mesajla gösterilir.
   const [loadError, setLoadError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [preview, showPreview] = useState('');
+  useEffect(() => {
+    if (!file) {
+      showPreview('');
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    showPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
   const [fileKey, setFileKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const refresh = useCallback(async () => {
@@ -408,6 +418,32 @@ export function AdminAdsPage({ locale = 'tr' }: { locale?: Locale }) {
                 />
               </label>
               <UploadGuidance kind="ad" locale={locale} />
+              <article className="ss-card" style={{ maxWidth: 540, overflowWrap: 'anywhere' }}>
+                <small>Sponsorlu · Önizleme</small>
+                {preview ? (
+                  <img src={preview} alt="" style={{ width: '100%', height: 'auto' }} />
+                ) : null}
+                <h3>{input.title}</h3>
+                <p>{input.body}</p>
+                <p>
+                  Hedef ·{' '}
+                  {input.targetScope === 'custom'
+                    ? provinces
+                        .filter((p) => input.targetProvinces.includes(p.id))
+                        .map((p) => p.name)
+                        .join(', ')
+                    : [
+                        provinces.find((p) => p.id === input.provinceId)?.name,
+                        districts.find((d) => d.id === input.districtId)?.name,
+                      ]
+                        .filter(Boolean)
+                        .join(' / ') || t.businessRegion}
+                </p>
+                <small>
+                  Elle yönetilen reklamı yayın sonunda kapatın. Tıklamalar gerçekleşmiş ziyaret
+                  sayılmaz.
+                </small>
+              </article>
               <label className={styles.check}>
                 <input
                   type="checkbox"

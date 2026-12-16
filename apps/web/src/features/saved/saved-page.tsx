@@ -1,4 +1,6 @@
 'use client';
+import { shareablePlan, planInvitation } from '@sosyospark/contracts';
+import { useContinuation } from '../use-continuation';
 
 import type { SavedEntityType, SavedItem } from '@sosyospark/contracts';
 import { useEffect, useState } from 'react';
@@ -34,18 +36,36 @@ export function SavedPage({ locale, messages }: { locale: Locale; messages: Mess
   const [items, setItems] = useState<SavedItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function load(next = tab) {
+  const paging = useContinuation(locale);
+  const [plans, pick] = useState<string[]>([]);
+  const [share, setShare] = useState('');
+  async function load(nextPage?: string) {
+    const request = paging.start(nextPage);
+    if (!nextPage) {
+      pick([]);
+      setShare('');
+    }
+    if (!nextPage) setItems(null);
     setError(null);
     try {
-      const result = await fetchSavedItems(next === 'all' ? undefined : next);
-      setItems(result.items);
+      const result = await fetchSavedItems(tab === 'all' ? undefined : tab, nextPage);
+      if (!request.active()) return;
+      request.done(result.nextCursor);
+      setItems((old) =>
+        nextPage
+          ? [...new Map([...(old ?? []), ...result.items].map((v) => [v.publicId, v])).values()]
+          : result.items,
+      );
     } catch {
+      if (!request.active()) return;
+      request.fail();
+      if (nextPage) return;
       setError(t.error);
     }
   }
 
   useEffect(() => {
-    void load(tab);
+    void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
 
@@ -80,6 +100,48 @@ export function SavedPage({ locale, messages }: { locale: Locale; messages: Mess
       {items && items.length === 0 ? <EmptyBlock title={t.empty} /> : null}
       {items && items.length > 0 ? (
         <div className="saved-stack">
+          {items.some((x) => x.event && shareablePlan(x.event)) ? (
+            <details className="ss-card">
+              <summary>Arkadaşınla plan yap · {plans.length}/3</summary>
+              {items.map(({ event: e }) =>
+                e && shareablePlan(e) ? (
+                  <p key={e.publicId}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={plans.includes(e.slug)}
+                        disabled={!plans.includes(e.slug) && plans.length >= 3}
+                        onChange={() => {
+                          setShare('');
+                          pick((prev) =>
+                            prev.includes(e.slug)
+                              ? prev.filter((s) => s !== e.slug)
+                              : [...prev, e.slug].slice(0, 3),
+                          );
+                        }}
+                      />
+                      {e.title}
+                    </label>
+                  </p>
+                ) : null,
+              )}
+              <button
+                type="button"
+                disabled={!plans.length}
+                className="ss-button"
+                onClick={() => {
+                  const value = planInvitation(window.location.origin, plans);
+                  setShare(value);
+                  if (navigator.share) void navigator.share({ text: value }).catch(() => {});
+                }}
+              >
+                Hangisine gidelim?
+              </button>
+              {share ? (
+                <textarea aria-label="Paylaşım bağlantıları" readOnly value={share} />
+              ) : null}
+            </details>
+          ) : null}
           {items.map((item) => (
             <SavedItemView
               key={`${item.entityType}:${item.publicId}`}
@@ -90,6 +152,7 @@ export function SavedPage({ locale, messages }: { locale: Locale; messages: Mess
           ))}
         </div>
       ) : null}
+      {paging.more(load)}
     </PageContainer>
   );
 }

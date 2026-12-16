@@ -1,4 +1,5 @@
 'use client';
+import { useContinuation } from '../use-continuation';
 
 import { FilterSelect } from '../../components/filter-select';
 import { GroupInterestFields, readGroupInterests } from './group-interest-fields';
@@ -141,13 +142,28 @@ export function GroupsListPage({ locale, messages }: { locale: Locale; messages:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [category]);
 
-  async function load() {
+  const paging = useContinuation(locale);
+  async function load(nextPage?: string) {
+    const request = paging.start(nextPage);
     setError(null);
-    setGroups(null);
+    if (!nextPage) setGroups(null);
     try {
-      const result = await fetchGroups(category ? { category, limit: 20 } : { limit: 20 });
-      setGroups(result.groups);
+      const result = await fetchGroups({
+        ...(category ? { category } : {}),
+        limit: 20,
+        ...(nextPage ? { cursor: nextPage } : {}),
+      });
+      if (!request.active()) return;
+      request.done(result.nextCursor);
+      setGroups((old) =>
+        nextPage
+          ? [...new Map([...(old ?? []), ...result.groups].map((v) => [v.publicId, v])).values()]
+          : result.groups,
+      );
     } catch {
+      if (!request.active()) return;
+      request.fail();
+      if (nextPage) return;
       setGroups([]);
       setError(t.error);
     }
@@ -209,6 +225,7 @@ export function GroupsListPage({ locale, messages }: { locale: Locale; messages:
       ) : (
         <GroupGrid groups={groups} locale={locale} messages={messages} />
       )}
+      {paging.more(load)}
     </div>
   );
 }
@@ -223,12 +240,23 @@ export function MyGroupsPage({ locale, messages }: { locale: Locale; messages: M
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function load() {
+  const paging = useContinuation(locale);
+  async function load(nextPage?: string) {
+    const request = paging.start(nextPage);
     setError(null);
     try {
-      const result = await fetchMyGroups({ limit: 30 });
-      setGroups(result.groups);
+      const result = await fetchMyGroups({ limit: 30, ...(nextPage ? { cursor: nextPage } : {}) });
+      if (!request.active()) return;
+      request.done(result.nextCursor);
+      setGroups((old) =>
+        nextPage
+          ? [...new Map([...(old ?? []), ...result.groups].map((v) => [v.publicId, v])).values()]
+          : result.groups,
+      );
     } catch {
+      if (!request.active()) return;
+      request.fail();
+      if (nextPage) return;
       setGroups([]);
       setError(t.loadError);
     }
@@ -265,6 +293,7 @@ export function MyGroupsPage({ locale, messages }: { locale: Locale; messages: M
       ) : (
         <GroupGrid groups={groups} locale={locale} messages={messages} />
       )}
+      {paging.more(load)}
     </div>
   );
 }
@@ -666,9 +695,24 @@ export function GroupDetailPage({
         {error ? <InlineAlert>{error}</InlineAlert> : null}
       </section>
 
+      {group.status === 'active' &&
+      group.viewerCanManage &&
+      Date.now() - Date.parse(group.createdAt) < 7 * 86400000 ? (
+        <Panel padded>
+          <h2>İlk hafta</h2>
+          <p>
+            Üyelerini karşıla ve kuralları paylaş. İlk anketle uygun günü seç. Ardından grubun adına
+            bir buluşma planla.
+          </p>
+          <a href={authPath(locale, 'createEvent')}>Buluşma planla</a>
+        </Panel>
+      ) : null}
       {tab === 'about' ? (
         <Panel padded>
           <p className="detail__text">{group.description}</p>
+          <button type="button" className="ss-button" onClick={() => setTab('events')}>
+            Grubun etkinliklerine bak
+          </button>
         </Panel>
       ) : null}
 

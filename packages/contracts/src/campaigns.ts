@@ -61,6 +61,7 @@ export const promoCampaignSchema = z.object({
   status: promoCampaignStatusSchema,
   viewerJoined: z.boolean(),
   participantCount: z.number().int().nonnegative().optional(),
+  expiredCount: z.number().int().nonnegative().optional(),
   redeemedCount: z.number().int().nonnegative().optional(),
   rejectionReason: z.string().nullable().optional(),
   createdAt: z.string().datetime(),
@@ -168,6 +169,7 @@ export const publicCampaignPreviewResponseSchema = z.object({
 });
 export type PublicCampaignPreview = z.infer<typeof publicCampaignPreviewSchema>;
 export const promoCampaignsResponseSchema = z.object({
+  activeCount: z.number().int().optional(),
   campaigns: z.array(promoCampaignSchema),
   nextCursor: z.string().uuid().nullable(),
 });

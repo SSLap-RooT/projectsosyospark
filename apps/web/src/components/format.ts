@@ -27,6 +27,7 @@ export function formatDate(iso: string | null | undefined, locale: Locale = 'tr'
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '—';
   return new Intl.DateTimeFormat(intlLocale[locale], {
+    timeZone: 'Europe/Istanbul',
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -38,6 +39,7 @@ export function formatDateTime(iso: string | null | undefined, locale: Locale = 
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '—';
   return new Intl.DateTimeFormat(intlLocale[locale], {
+    timeZone: 'Europe/Istanbul',
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -51,6 +53,7 @@ export function formatTime(iso: string | null | undefined, locale: Locale = 'tr'
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '—';
   return new Intl.DateTimeFormat(intlLocale[locale], {
+    timeZone: 'Europe/Istanbul',
     hour: '2-digit',
     minute: '2-digit',
   }).format(date);
@@ -65,8 +68,14 @@ export function formatDayChip(
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return { day: '--', month: '' };
   return {
-    day: new Intl.DateTimeFormat(intlLocale[locale], { day: '2-digit' }).format(date),
-    month: new Intl.DateTimeFormat(intlLocale[locale], { month: 'short' }).format(date),
+    day: new Intl.DateTimeFormat(intlLocale[locale], {
+      timeZone: 'Europe/Istanbul',
+      day: '2-digit',
+    }).format(date),
+    month: new Intl.DateTimeFormat(intlLocale[locale], {
+      timeZone: 'Europe/Istanbul',
+      month: 'short',
+    }).format(date),
   };
 }
 

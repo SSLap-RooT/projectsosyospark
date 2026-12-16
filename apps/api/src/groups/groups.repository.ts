@@ -128,7 +128,13 @@ export class GroupsRepository {
 
   async listVisible(
     scope: ViewerScope,
-    params: { limit: number; cursor?: string; category?: string; recommended?: boolean },
+    params: {
+      limit: number;
+      cursor?: string;
+      category?: string;
+      recommended?: boolean;
+      q?: string;
+    },
   ) {
     return this.database.sql<GroupRow[]>`
       ${this.baseSelect(scope.userId)}
@@ -144,7 +150,8 @@ export class GroupsRepository {
             and viewer_matches_group_interests(${scope.userId}, candidate.id)
         ))
         and (${params.category ?? null}::text is null or coalesce(ic.slug, gc.slug) = ${params.category ?? null})
-        and (${params.cursor ?? null}::uuid is null or g.public_id < ${params.cursor ?? null}::uuid)
+        and (${params.cursor ?? null}::uuid is null or (g.created_at,g.public_id) < (select created_at,public_id from groups where public_id=${params.cursor ?? null}::uuid))
+ and (${params.q ?? null}::text is null or strpos(lower(translate(g.name,'İI','iı')),lower(translate(${params.q ?? null}::text,'İI','iı'))) > 0)
       order by g.created_at desc, g.public_id desc
       limit ${params.limit}
     `;
@@ -171,7 +178,7 @@ export class GroupsRepository {
           or (gm.status = 'active' and g.status = 'active')
           or (gm.status = 'active' and gm.role in ('owner', 'admin'))
         )
-        and (${cursor ?? null}::uuid is null or g.public_id < ${cursor ?? null}::uuid)
+        and (${cursor ?? null}::uuid is null or (g.created_at,g.public_id)<(select created_at,public_id from groups where public_id=${cursor ?? null}::uuid))
       order by g.created_at desc, g.public_id desc
       limit ${limit}
     `;

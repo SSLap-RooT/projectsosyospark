@@ -67,9 +67,13 @@ export function AdminEmailGate({ children }: { children: ReactNode }) {
         setMessage(
           res.status === 401
             ? 'Oturum süreniz doldu. Yeniden giriş yapın.'
-            : res.status >= 500
-              ? 'Doğrulama hizmetine ulaşılamıyor. Lütfen yeniden deneyin.'
-              : 'Kod yanlış veya süresi doldu. Son gelen kodu kontrol edin.',
+            : res.status === 429
+              ? 'Çok fazla deneme yaptınız. Lütfen bekleyin.'
+              : action === 'send'
+                ? 'Kod gönderilemedi. Hesabınızın e-posta doğrulamasını kontrol edin ve yeniden deneyin.'
+                : res.status >= 500
+                  ? 'Doğrulama hizmetine ulaşılamıyor. Lütfen yeniden deneyin.'
+                  : 'Kod yanlış veya süresi doldu. Son gelen kodu kontrol edin.',
         );
         return;
       }
@@ -110,24 +114,28 @@ export function AdminEmailGate({ children }: { children: ReactNode }) {
               if (!busy && code.length === 6) void request('confirm');
             }}
           >
-            <label htmlFor="panel-code">Doğrulama kodu</label>
-            <input
-              id="panel-code"
-              className="ss-input"
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              autoComplete="one-time-code"
-              inputMode="numeric"
-              maxLength={6}
-              required
-            />
-            <button
-              type="submit"
-              className="ss-button ss-button--primary"
-              disabled={busy || code.length !== 6}
-            >
-              Doğrula ve devam et
-            </button>
+            {state === 'sent' ? (
+              <>
+                <label htmlFor="panel-code">Doğrulama kodu</label>
+                <input
+                  id="panel-code"
+                  className="ss-input"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  autoComplete="one-time-code"
+                  inputMode="numeric"
+                  maxLength={6}
+                  required
+                />
+                <button
+                  type="submit"
+                  className="ss-button ss-button--primary"
+                  disabled={busy || code.length !== 6}
+                >
+                  Doğrula ve devam et
+                </button>
+              </>
+            ) : null}
             <button
               type="button"
               className="ss-button ss-button--ghost"

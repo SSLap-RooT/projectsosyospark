@@ -668,6 +668,22 @@ export function PostComposer({
           <span className="ss-sr-only">{messages.feed.addEmoji}</span>
         </button>
 
+        {showAudience ? (
+          <div>
+            <small>
+              {visibility === 'friends'
+                ? 'Arkadaş görünürlüğü seçili.'
+                : scope === 'province'
+                  ? 'İl akışında görünebilir.'
+                  : 'İlçe akışında görünebilir.'}
+              {selectedFriends.length ? ' Etiketlediğin kişiler bildirim alabilir.' : ''}
+            </small>
+            <details>
+              <summary>Önizle</summary>
+              <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{body}</p>
+            </details>
+          </div>
+        ) : null}
         <div className="composer__pills">
           {showAudience ? (
             <>

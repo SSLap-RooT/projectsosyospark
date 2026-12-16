@@ -109,8 +109,8 @@ export class RecommendationsService {
 
   async hide(scope: ViewerScope, input: HideRecommendationRequest) {
     await this.database.sql`
-      insert into recommendation_feedback (user_id, entity_type, entity_public_id)
-      values (${scope.userId}, ${input.entityType}, ${input.entityPublicId})
+      insert into recommendation_feedback (user_id, entity_type, entity_public_id,reason)
+      values (${scope.userId}, ${input.entityType}, ${input.entityPublicId},${input.reason ?? null})
       on conflict (user_id, entity_type, entity_public_id) do nothing
     `;
     return { ok: true as const };
@@ -167,6 +167,9 @@ export class RecommendationsService {
         and (e.scope = 'province' or (e.scope = 'district' and e.district_id = ${scope.districtId}))
         and e.starts_at > now()
         and not exists (select 1 from recommendation_feedback feedback where feedback.user_id = ${scope.userId} and feedback.entity_type = 'event' and feedback.entity_public_id = e.public_id)
+and not exists (select 1 from member_plan_preferences prefs where prefs.user_id=${scope.userId}
+ and ((prefs.weekday<>0 and prefs.weekday<>extract(isodow from e.starts_at at time zone 'Europe/Istanbul'))
+ or (prefs.period<>'all' and prefs.period<>case when extract(hour from e.starts_at at time zone 'Europe/Istanbul')<12 then 'morning' when extract(hour from e.starts_at at time zone 'Europe/Istanbul')<18 then 'afternoon' else 'evening' end)))
       order by interest_match desc, e.starts_at asc
       limit 40
     `;

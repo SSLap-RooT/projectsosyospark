@@ -54,6 +54,12 @@ export class ModerationService {
     await this.expireSanctions();
     const [summary] = await this.database.sql<
       {
+        earliest_event: Date | string | null;
+        age_groups: number | null;
+        age_events: number | null;
+        age_organizations: number | null;
+        age_appeals: number | null;
+        age_reports: number | null;
         total_users: number;
         active_users: number;
         pending_organizations: number;
@@ -78,6 +84,12 @@ export class ModerationService {
       }[]
     >`
       select
+        (select floor(extract(epoch from now()-min(g.submitted_at))/3600)::int from groups g where g.status = 'pending_approval' and ${this.scopeWhere(scope, 'g')}) as age_groups,
+        (select floor(extract(epoch from now()-min(e.submitted_at))/3600)::int from events e where e.status = 'pending_approval' and ${this.scopeWhere(scope, 'e')}) as age_events,
+        (select min(e.starts_at) from events e where e.status = 'pending_approval' and ${this.scopeWhere(scope, 'e')}) as earliest_event,
+        (select floor(extract(epoch from now()-min(op.submitted_at))/3600)::int from organization_profiles op where op.status = 'pending_approval' and ${this.scopeWhere(scope, 'op')}) as age_organizations,
+        (select floor(extract(epoch from now()-min(ma.created_at))/3600)::int from moderation_appeals ma join moderation_sanctions ms on ms.id = ma.sanction_id where ma.status = 'pending' and ${this.sanctionScopeWhere(scope, 'ms')}) as age_appeals,
+        (select floor(extract(epoch from now()-min(mr.created_at))/3600)::int from moderation_reports mr where mr.status in ('open', 'reviewing') and ${this.reportScopeWhere(scope, 'mr')}) as age_reports,
         (select count(*)::int from users u left join user_locations ul on ul.user_id = u.id and ul.is_active = true where ${this.scopeWhere(scope, 'ul')}) as total_users,
         (select count(*)::int from users u left join user_locations ul on ul.user_id = u.id and ul.is_active = true where u.status = 'active' and ${this.scopeWhere(scope, 'ul')}) as active_users,
         (select count(*)::int from organization_profiles op where op.status = 'pending_approval' and ${this.scopeWhere(scope, 'op')}) as pending_organizations,
@@ -104,6 +116,22 @@ export class ModerationService {
     `;
     const recentAudit = await this.auditEvents(scope, { limit: 8 });
     return {
+      queue: {
+        area:
+          scope.platformRole === 'super_admin'
+            ? 'Tüm bölgeler'
+            : scope.platformRole === 'province_admin'
+              ? 'Yetkili il'
+              : 'Yetkili ilçe',
+        eventAt: summary?.earliest_event ? new Date(summary.earliest_event).toISOString() : null,
+        hours: {
+          groups: summary?.age_groups ?? null,
+          events: summary?.age_events ?? null,
+          organizations: summary?.age_organizations ?? null,
+          appeals: summary?.age_appeals ?? null,
+          reports: summary?.age_reports ?? null,
+        },
+      },
       management: {
         groupsNeedingInterestReview: summary?.group_interest_review ?? 0,
         activeProvinceAssignments: summary?.province_assignments ?? 0,

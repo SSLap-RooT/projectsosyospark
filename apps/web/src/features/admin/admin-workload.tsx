@@ -59,11 +59,26 @@ export function AdminWorkload({
   return (
     <div className="ss-stack">
       <Panel>
-        <PanelHead title={text.title} description={text.lead} />
+        <PanelHead
+          title={locale === 'tr' ? 'Bugün işlem bekleyenler' : text.title}
+          description={
+            locale === 'tr'
+              ? 'En eski talebin bulunduğu liste önce gösterilir. Karar için ilgili listeyi açın.'
+              : text.lead
+          }
+        />
         <PanelBody>
+          {!tasks.some((task) => task.count > 0) ? (
+            <p>Bu kategorilerde bekleyen işlem yok.</p>
+          ) : null}
           <div className="adm-workload-grid">
             {tasks
-              .sort((left, right) => right.count - left.count)
+              .filter((task) => task.count > 0)
+              .sort(
+                (left, right) =>
+                  (data.queue?.hours[right.key] ?? 0) - (data.queue?.hours[left.key] ?? 0) ||
+                  right.count - left.count,
+              )
               .map((task) => (
                 <Link
                   key={task.key}
@@ -72,6 +87,18 @@ export function AdminWorkload({
                 >
                   <strong>{task.count}</strong>
                   <span>{labels.nav[task.key]}</span>
+                  {data.queue && locale === 'tr' ? (
+                    <small>
+                      {data.queue.area} · En eski talep {data.queue.hours[task.key] ?? 0} saattir
+                      bekliyor
+                      {task.key === 'events' && data.queue.eventAt
+                        ? ' · İlk etkinlik ' +
+                          new Date(data.queue.eventAt).toLocaleString('tr-TR', {
+                            timeZone: 'Europe/Istanbul',
+                          })
+                        : ''}
+                    </small>
+                  ) : null}
                   <span aria-hidden="true">→</span>
                 </Link>
               ))}
@@ -91,6 +118,9 @@ export function AdminWorkload({
         <Panel>
           <PanelHead title={text.assignments} />
           <PanelBody>
+            {!tasks.some((task) => task.count > 0) ? (
+              <p>Bu kategorilerde bekleyen işlem yok.</p>
+            ) : null}
             <div className="adm-workload-grid">
               <Link
                 className="adm-workload-card"

@@ -29,7 +29,6 @@ export type Route =
         | 'interests'
         | 'ownProfile'
         | 'myEvents'
-        | 'eventCreate'
         | 'tickets'
         | 'myGroups'
         | 'groupCreate'
@@ -72,6 +71,7 @@ export type Route =
   | { name: 'showcaseStore'; username: string }
   | { name: 'showcaseItem' | 'showcaseConversation'; id: string }
   | { name: 'post'; id: string }
+  | { name: 'eventCreate'; repeat?: string; question?: string }
   | { name: 'event'; slug: string }
   | { name: 'group'; slug: string }
   | { name: 'profile'; username: string }

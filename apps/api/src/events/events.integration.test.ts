@@ -2,7 +2,7 @@ import { registerMember } from '../auth/test-register-member.js';
 import { groupInterestFixture } from '../groups/test-group-interests.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
-import { seedTurkiyeLocations } from '@sosyospark/database';
+import { seedTurkiyeLocations, dispatchPlanAlerts } from '@sosyospark/database';
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
@@ -630,6 +630,36 @@ describe('API events integration technical acceptance', () => {
     ).toBe(true);
   });
 
+  it('keeps local watches opt-in, matches the requested district and sends once', async () => {
+    const owner = await signedInAt('planown');
+    const subscriber = await signedInAt('planwatch');
+    const admin = await signedInAt('planadmin');
+    await makePlatformRole({ userId: admin.userId, role: 'super_admin' });
+    const path = '/api/v1/discover/preferences';
+    const watch = { topic: RUN_ID, weekday: 0, period: 'all', notify: true };
+    expect((await subscriber.agent.get(path)).body.notify).toBe(false);
+    const updated = await subscriber.agent.post(path).set('Origin', ORIGIN).send(watch);
+    expect(updated.body).toMatchObject(watch);
+    const event = await createPublishedEvent(owner, admin);
+    const page = await subscriber.agent
+      .get('/api/v1/discover/city')
+      .query({ category: 'events', q: RUN_ID, when: 'available', limit: 30 });
+    expect(page.status).toBe(200);
+    expect(page.body.events).toContainEqual(expect.objectContaining({ publicId: event.publicId }));
+    await dispatchPlanAlerts(created.db.sql);
+    await dispatchPlanAlerts(created.db.sql);
+    const result = await created.db
+      .sql`select recipient_user_id from notifications where entity_public_id=${event.publicId} and metadata_json->>'action'='event.followed'`;
+    expect(result).toEqual([{ recipient_user_id: subscriber.userId }]);
+    expect(
+      (
+        await subscriber.agent
+          .post(path)
+          .set('Origin', ORIGIN)
+          .send({ ...watch, notify: false })
+      ).body.notify,
+    ).toBe(false);
+  });
   it('05. promotes FIFO waitlist safely on cancellation and rejects self-cancel endpoint', async () => {
     // Guard lifecycle ownership before creating concurrent fixture chains. An
     // unbound server lets the first Supertest request close everyone's listener.
@@ -685,6 +715,11 @@ describe('API events integration technical acceptance', () => {
       const after = await activeParticipations(event.publicId);
       const promoted = after.find((row) => row.username === firstWaitlisted.username)!;
       expect(promoted.status).toBe('confirmed');
+      const alerts = await created.db
+        .sql`select n.metadata_json->>'ticketId' as ticket from notifications n join user_profiles up on up.user_id=n.recipient_user_id where n.entity_public_id=${event.publicId} and up.username=${firstWaitlisted.username} and n.metadata_json->>'action'='event.promoted'`;
+      expect(alerts).toHaveLength(1);
+      expect(alerts[0]?.ticket).toMatch(/^[a-f0-9-]{36}$/);
+
       expect(promoted.ticket_count).toBe(1);
       const dbCounts = await counts(event.publicId);
       expect(dbCounts.confirmed_count).toBe(1);

@@ -77,7 +77,8 @@ export function GuestActionProvider({
     [locale, returnPath],
   );
   const registerHref = useMemo(
-    () => `${authPath(locale, 'register')}?returnUrl=${encodeURIComponent(returnPath)}`,
+    () =>
+      `${authPath(locale, /^\/(etkinlikler|gruplar)\//.test(returnPath) ? 'registerMember' : 'register')}?returnUrl=${encodeURIComponent(returnPath)}`,
     [locale, returnPath],
   );
 
@@ -96,7 +97,9 @@ export function GuestActionProvider({
             {copy.login}
           </Link>
           <Link className="ss-button ss-button--secondary" href={registerHref}>
-            {copy.register}
+            {locale === 'tr' && /^\/(etkinlikler|gruplar)\//.test(returnPath)
+              ? 'Üye olarak devam et'
+              : copy.register}
           </Link>
         </div>
       </Dialog>

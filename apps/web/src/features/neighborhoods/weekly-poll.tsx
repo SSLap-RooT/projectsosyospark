@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { WeeklyQuestion } from '@sosyospark/contracts';
 import { PageHeader, Panel, PanelBody, PanelHead } from '../../components/ui';
+import { authPath } from '../auth/routes';
 import { PollView } from '../feed/post-card';
 import { getMessages, type Locale } from '../locale';
 import { GuestActionProvider, useGuestAction } from '../public/guest-login-dialog';
@@ -42,6 +43,14 @@ export function WeeklyPoll({
     <Panel>
       <PanelHead title={weeklyHeading(locale)} description={'SosyoSpark · ' + q.district} />
       <PanelBody className={styles.platformPoll ?? ''}>
+        {q.totalVotes >= 3 ? (
+          <p>
+            <a href={authPath(locale, 'createEvent') + '?question=' + encodeURIComponent(q.id)}>
+              Bu talepten buluşma taslağı oluştur
+            </a>{' '}
+            · Oylar kayıt sayılmaz.
+          </p>
+        ) : null}
         <PollView
           messages={getMessages(locale)}
           showResults

@@ -106,6 +106,16 @@ export function LocationOnboarding({ onComplete }: { onComplete: (user: SessionU
           disabled={busy || !provinceId}
           onChange={setDistrict}
         />
+        {districtId ? (
+          <Txt large>
+            {provinces.find((p) => p.id === provinceId)?.name} ·{' '}
+            {districts.find((d) => d.id === districtId)?.name}
+          </Txt>
+        ) : null}
+        <Txt muted>
+          Hesap konumu, yerel içerik ve katılabileceğin etkinlikleri belirler. Değişiklik için 30
+          gün bekleme ve yönetici onayı gerekir. Keşif tercihin ayrı tutulur.
+        </Txt>
         <Button
           title={busy ? 'Kaydediliyor…' : 'Devam et'}
           disabled={busy || !provinceId || !districtId}
@@ -287,9 +297,17 @@ export function InterestOnboarding({ onComplete }: { onComplete: (user: SessionU
             <Button
               secondary
               disabled={busy}
-              title="Tümünü geç"
-              onPress={() => void finish(new Set())}
+              title={selected.size ? 'Seçtiklerimle bitir' : 'Tümünü geç'}
+              onPress={() => void finish(selected)}
             />
+            {selected.size > 0 ? (
+              <Button
+                disabled={busy}
+                secondary
+                title="Seçimleri temizle"
+                onPress={() => setSelected(new Set())}
+              />
+            ) : null}
           </>
         )}
       </Card>

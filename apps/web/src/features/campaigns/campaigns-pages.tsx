@@ -1013,6 +1013,12 @@ export function CampaignDetailPage({ locale, publicId }: { locale: Locale; publi
                     ? t.expired
                     : t.unused}
               </StatusTag>
+              {participation.redeemedAt ? (
+                <span>
+                  {participation.organizationName} ·{' '}
+                  {new Date(participation.redeemedAt).toLocaleString(locale)}
+                </span>
+              ) : null}
               <Link className="ss-button ss-button--link" href={authPath(locale, 'campaignCodes')}>
                 {t.myCodes}
               </Link>
@@ -1100,6 +1106,7 @@ export function OrganizationCampaignsPage({
   embedded?: boolean;
   profilePublicId?: string;
 }) {
+  const [liveOnly, setLiveOnly] = useState(false);
   const Heading = embedded ? 'h2' : 'h1';
   const t = copy[locale];
   const messages = getMessages(locale);
@@ -1138,7 +1145,9 @@ export function OrganizationCampaignsPage({
           districtName: profile.district.name,
         });
       }
-      const managed = await fetchManagedCampaigns(publicId);
+      const liveOnly = new URLSearchParams(window.location.search).get('active') === '1';
+      setLiveOnly(liveOnly);
+      const managed = await fetchManagedCampaigns(publicId, profilePublicId, liveOnly);
       setCampaigns(
         profilePublicId
           ? managed.filter((campaign) => campaign.organizationProfilePublicId === profilePublicId)
@@ -1261,7 +1270,24 @@ export function OrganizationCampaignsPage({
               {messages.shell.myOrganizations}
             </Link>
           ) : null}
-          <Heading className="ss-head__title">{t.manage}</Heading>
+          <Heading className="ss-head__title">
+            {liveOnly
+              ? locale === 'tr'
+                ? 'Aktif kampanyalar'
+                : locale === 'de'
+                  ? 'Aktive Kampagnen'
+                  : 'Active campaigns'
+              : t.manage}
+          </Heading>
+          {liveOnly ? (
+            <a href={window.location.pathname}>
+              {locale === 'tr'
+                ? 'Tüm kampanyalar'
+                : locale === 'de'
+                  ? 'Alle Kampagnen'
+                  : 'All campaigns'}
+            </a>
+          ) : null}
           <p className="ss-head__lead">{t.createLead}</p>
         </div>
         <Link
@@ -1452,7 +1478,7 @@ export function OrganizationCampaignsPage({
                     <span className="ss-row__meta">
                       {campaign.benefitText}
                       {campaign.participantCount != null
-                        ? ` · ${t.participants}: ${campaign.participantCount} · ${t.redeemed}: ${campaign.redeemedCount ?? 0}`
+                        ? ` · ${t.participants}: ${campaign.participantCount} · ${t.redeemed}: ${campaign.redeemedCount ?? 0} · ${locale === 'tr' ? 'Süresi dolan' : locale === 'de' ? 'Abgelaufen' : 'Expired'} ${campaign.expiredCount ?? '—'}`
                         : ''}
                     </span>
                   </div>
@@ -1583,7 +1609,15 @@ export function CampaignRedemptionPage({ locale, publicId }: { locale: Locale; p
     setBusy(true);
     setError(null);
     try {
-      await redeemCampaignCode(code);
+      try {
+        await redeemCampaignCode(code);
+      } catch (error) {
+        const latest = await lookupCampaignCode(code);
+        setResult(latest);
+        if (latest.participation.status !== 'redeemed') throw error;
+        return;
+      }
+      setResult(null);
       setResult(await lookupCampaignCode(code));
     } catch (caught) {
       const codeName = caught instanceof Error ? caught.message : 'CAMPAIGN_REQUEST_FAILED';
@@ -1618,7 +1652,11 @@ export function CampaignRedemptionPage({ locale, publicId }: { locale: Locale; p
               {t.code}
               <input
                 value={code}
-                onChange={(event) => setCode(event.target.value.toUpperCase())}
+                disabled={busy}
+                onChange={(event) => {
+                  setResult(null);
+                  setCode(event.target.value.toUpperCase());
+                }}
                 placeholder="SPK-8F4K2Q"
                 required
               />
@@ -1634,12 +1672,18 @@ export function CampaignRedemptionPage({ locale, publicId }: { locale: Locale; p
                   {result.participation.status === 'redeemed'
                     ? t.used
                     : result.participation.status === 'issued'
-                      ? t.validCode
+                      ? locale === 'tr'
+                        ? 'Geçerli · Henüz kullanılmadı'
+                        : t.validCode
                       : t.expired}
                 </strong>
               </p>
               <p>
-                {t.manage}: {result.participation.campaignTitle}
+                {t.manage}: {result.participation.campaignTitle} ·{' '}
+                {result.participation.organizationName}{' '}
+                {result.participation.redeemedAt
+                  ? new Date(result.participation.redeemedAt).toLocaleString(locale)
+                  : null}
               </p>
               {result.participation.benefitText ? (
                 <p>
@@ -1900,12 +1944,32 @@ export function CampaignCodesPage({ locale }: { locale: Locale }) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    void fetchMyParticipations()
-      .then(setItems)
-      .catch(() => {
-        setError(t.error);
-        setItems([]);
-      });
+    let live = true,
+      seq = 0;
+    function refresh() {
+      const id = ++seq;
+      void fetchMyParticipations()
+        .then((items) => {
+          if (live && id === seq) {
+            setItems(items);
+            setError(null);
+          }
+        })
+        .catch(() => {
+          if (live && id === seq) {
+            setError(t.error);
+            setItems((old) => old ?? []);
+          }
+        });
+    }
+    refresh();
+    window.addEventListener('focus', refresh);
+    window.addEventListener('online', refresh);
+    return () => {
+      live = false;
+      window.removeEventListener('online', refresh);
+      window.removeEventListener('focus', refresh);
+    };
   }, [t.error]);
 
   const filtered = (items ?? []).filter((item) => {
@@ -1980,6 +2044,9 @@ export function CampaignCodesPage({ locale }: { locale: Locale }) {
                     ? t.expired
                     : t.unused}
               </StatusTag>
+              {item.redeemedAt ? (
+                <time>{new Date(item.redeemedAt).toLocaleString(locale)}</time>
+              ) : null}
             </article>
           ))}
         </div>

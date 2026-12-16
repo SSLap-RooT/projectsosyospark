@@ -32,7 +32,7 @@ export function CampaignManager({
   return (
     <Query
       identity={`managed-campaigns/${organizationId}/${profileId}`}
-      load={() => campaigns.fetchManagedCampaigns(organizationId)}
+      load={() => campaigns.fetchManagedCampaigns(organizationId, profileId)}
     >
       {(items, refresh) => (
         <>
@@ -62,9 +62,12 @@ export function CampaignManager({
                   {statusLabel(item.status)} · {dateTime(item.endsAt)}
                 </Txt>
                 <Txt>{item.rejectionReason}</Txt>
-                <Txt>
-                  Katılan: {item.participantCount ?? 0} · Kullanılan: {item.redeemedCount ?? 0}
-                </Txt>
+                {item.participantCount != null ? (
+                  <Txt>
+                    Alınan kod · {item.participantCount} · Kullanılan · {item.redeemedCount ?? 0} ·
+                    Süresi dolan · {item.expiredCount ?? '—'}
+                  </Txt>
+                ) : null}
                 {['draft', 'rejected', 'changes_requested'].includes(item.status) ? (
                   <>
                     <Button
@@ -249,6 +252,7 @@ export function CampaignCodeRedeemer() {
       </Txt>
       <QrScanner
         onScan={(value) => {
+          if (busy) return;
           setCode(value.trim().toUpperCase());
           setLookup(null);
           setUsed(false);
@@ -256,6 +260,7 @@ export function CampaignCodeRedeemer() {
       />
       <Field
         label="Kampanya kodu"
+        editable={!busy}
         value={code}
         onChangeText={(v) => {
           setCode(v.toUpperCase());
@@ -278,15 +283,34 @@ export function CampaignCodeRedeemer() {
         <>
           <Txt>{lookup.participation.campaignTitle}</Txt>
           <Txt>{lookup.participation.benefitText}</Txt>
-          <Txt>{statusLabel(lookup.participation.status)}</Txt>
+          <Txt>
+            {lookup.participation.status === 'issued'
+              ? 'Geçerli · Henüz kullanılmadı'
+              : statusLabel(lookup.participation.status)}
+          </Txt>
+          <Txt>
+            {lookup.participation.organizationName} ·{' '}
+            {lookup.participation.redeemedAt
+              ? new Date(lookup.participation.redeemedAt).toLocaleString('tr-TR')
+              : ''}
+          </Txt>
           {!used && lookup.participation.status === 'issued' ? (
             <Button
               title="Kullanımı onayla"
               disabled={busy}
               onPress={() =>
                 void run(async () => {
-                  await campaigns.redeemCampaignCode(code.trim());
+                  try {
+                    await campaigns.redeemCampaignCode(code.trim());
+                  } catch (error) {
+                    const latest = await campaigns.lookupCampaignCode(code.trim());
+                    setLookup(latest);
+                    if (latest.participation.status !== 'redeemed') throw error;
+                    return;
+                  }
                   setUsed(true);
+                  setLookup(null);
+                  setLookup(await campaigns.lookupCampaignCode(code.trim()));
                 })
               }
             />

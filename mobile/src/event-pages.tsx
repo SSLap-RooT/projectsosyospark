@@ -1,3 +1,6 @@
+import { PlanPreferences } from './today-plan';
+import { attendanceStep, calendarFile } from '@sosyospark/contracts';
+import { registerPush } from './notifications';
 import React, { useEffect, useState } from 'react';
 import { Linking, ScrollView, Share, View } from 'react-native';
 import {
@@ -97,6 +100,7 @@ export function NativeEventPage({ slug }: { slug: string }) {
   const { navigate, user } = useApp(),
     { busy, run } = useAction(),
     t = useFeatureCopy('events');
+  const [notice, notify] = useState('');
   const [tab, setTab] = useState('about'),
     [report, setReport] = useState(false);
   return (
@@ -116,10 +120,89 @@ export function NativeEventPage({ slug }: { slug: string }) {
               />
               <Button secondary title="Bildir" onPress={() => setReport(!report)} />
             </View>
+            {event.status === 'completed' ? (
+              <>
+                <Txt large>Etkinlik sonrası</Txt>
+                <PlanPreferences series={slug} />
+                {event.viewerAttendance?.verifiedAt ? (
+                  <Button
+                    secondary
+                    title="Etkinliği ve varsa mekânı değerlendir"
+                    onPress={() => setTab('reviews')}
+                  />
+                ) : null}
+                {event.viewerCanManageParticipants ? (
+                  <Button
+                    title="Yeni tarihe kopyala"
+                    onPress={() => navigate({ name: 'eventCreate', repeat: slug })}
+                  />
+                ) : (
+                  <Button
+                    title="Sonraki planı keşfet"
+                    onPress={() => navigate({ name: 'explore' })}
+                  />
+                )}
+              </>
+            ) : null}
+            {attendanceStep(event) ? (
+              <>
+                <Txt>{attendanceStep(event)}</Txt>
+                {event.status === 'published' && Date.parse(event.endsAt) > Date.now() ? (
+                  <>
+                    <Button
+                      secondary
+                      title="Telefon bildirimlerini aç"
+                      onPress={() =>
+                        void run(async () => {
+                          notify(
+                            (await registerPush(true))
+                              ? 'Telefon bildirimlerin açık. Hatırlatma tercihlerini ayarlardan yönetebilirsin.'
+                              : 'Uygulama içi bildirimlerin açık kalır.',
+                          );
+                        })
+                      }
+                    />
+                    {notice ? <Txt>{notice}</Txt> : null}
+                    <Button
+                      secondary
+                      title="Takvime ekle"
+                      onPress={() =>
+                        void run(async () => {
+                          const [{ File, Paths }, sharing] = await Promise.all([
+                            import('expo-file-system'),
+                            import('expo-sharing'),
+                          ]);
+                          if (!(await sharing.isAvailableAsync())) {
+                            notify('Bu cihazda takvim dosyası paylaşılamıyor.');
+                            return;
+                          }
+                          const file = new File(Paths.cache, `plan-${Date.now()}.ics`);
+                          try {
+                            await file.create();
+                            await file.write(calendarFile(event));
+                            await sharing.shareAsync(file.uri, {
+                              mimeType: 'text/calendar',
+                              UTI: 'com.apple.ical.ics',
+                            });
+                          } finally {
+                            if (file.exists) await file.delete();
+                          }
+                        })
+                      }
+                    />
+                    <Txt muted>Saat değişirse veya etkinlik iptal edilirse takvimini güncelle.</Txt>
+                  </>
+                ) : null}
+              </>
+            ) : null}
             {event.viewerCanCancelParticipation && event.viewerParticipation ? (
               <Button
                 secondary
-                title={t.cancelParticipation}
+                title={
+                  event.viewerParticipation.status === 'waitlisted'
+                    ? 'Yedek sıradan ayrıl'
+                    : 'Gelemeyeceğim'
+                }
                 disabled={busy}
                 onPress={() =>
                   void run(async () => {
@@ -366,25 +449,46 @@ export function MyEventsPage() {
   );
 }
 
-export function EventEditorPage({ slug }: { slug?: string }) {
+export function EventEditorPage({
+  slug,
+  repeat,
+  question,
+}: {
+  question?: string | undefined;
+  slug?: string;
+  repeat?: string | undefined;
+}) {
   return (
     <Query
       identity={`event-editor/${slug ?? 'new'}`}
       load={async () => ({
         categories: await events.fetchEventCategories(),
         groups: await events.fetchEventOrganizerGroups(),
+        template: repeat ? await events.fetchEvent(repeat) : null,
         event: slug ? await events.fetchEvent(slug) : null,
       })}
     >
-      {(data) => <EventForm event={data.event} categories={data.categories} groups={data.groups} />}
+      {(data) => (
+        <EventForm
+          question={question}
+          template={data.template}
+          event={data.event}
+          categories={data.categories}
+          groups={data.groups}
+        />
+      )}
     </Query>
   );
 }
 function EventForm({
+  question,
+  template,
   event,
   categories,
   groups,
 }: {
+  question?: string | undefined;
+  template?: SparkEvent | null;
   event: SparkEvent | null;
   categories: Awaited<ReturnType<typeof events.fetchEventCategories>>;
   groups: Awaited<ReturnType<typeof events.fetchEventOrganizerGroups>>;
@@ -420,6 +524,15 @@ function EventForm({
         publicParticipantList: false,
         durationMinutes: '60',
       };
+  if (!event && question) {
+    initial.title = question;
+    initial.description = 'Haftanın sorusundan doğan buluşma · ' + question;
+  }
+  if (!event && template?.status === 'completed' && template.viewerCanManageParticipants) {
+    initial.title = template.title;
+    initial.description = template.description;
+    initial.categorySlug = template.category.slug;
+  }
   initial.memberDay = event ? eventLocalDay(new Date(event.startsAt)) : days[0];
   initial.memberTime = event
     ? new Intl.DateTimeFormat('en-GB', {
@@ -579,7 +692,12 @@ function EventForm({
     { name: 'addressText', label: 'Adres', kind: 'textarea', maxLength: 500 },
     { name: 'mapsUrl', label: 'Harita bağlantısı', kind: 'url' },
     { name: 'agendaText', label: 'Etkinlik programı', kind: 'textarea', maxLength: 4000 },
-    { name: 'participantNotes', label: 'Katılımcı notları', kind: 'textarea', maxLength: 2000 },
+    {
+      name: 'participantNotes',
+      label: 'İlk kez veya tek gelenler, buluşma işareti, gerekli eşyalar ve erişilebilirlik',
+      kind: 'textarea',
+      maxLength: 2000,
+    },
     { name: 'contactName', label: 'İletişim kişisi' },
     { name: 'contactPhone', label: 'Telefon', kind: 'phone' },
     { name: 'contactEmail', label: 'E-posta', kind: 'email' },
@@ -869,7 +987,7 @@ export function TicketsPage() {
       render={(ticket) => (
         <Card>
           <Txt large>{ticket.eventTitle}</Txt>
-          <Txt muted>{new Date(ticket.startsAt).toLocaleString(dateLocale())}</Txt>
+          <Txt muted>{dateTime(ticket.startsAt)}</Txt>
           <Txt>{ticket.venueName}</Txt>
           <Txt muted>
             {ticket.revokedAt ? 'İptal edildi' : ticket.usedAt ? 'Kullanıldı' : 'Kullanılabilir'}
@@ -892,7 +1010,7 @@ export function TicketPage({ id }: { id: string }) {
         <Card>
           <Txt large>{ticket.eventTitle}</Txt>
           <Txt>{ticket.venueName}</Txt>
-          <Txt muted>{new Date(ticket.startsAt).toLocaleString(dateLocale())}</Txt>
+          <Txt muted>{dateTime(ticket.startsAt)}</Txt>
           {ticket.revokedAt || ticket.usedAt ? (
             <Txt>{ticket.revokedAt ? 'Bilet iptal edildi.' : 'Bilet kullanıldı.'}</Txt>
           ) : (

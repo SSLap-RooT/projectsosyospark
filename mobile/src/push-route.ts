@@ -1,4 +1,6 @@
 export type PushRoute =
+  | { name: 'event'; slug: string }
+  | { name: 'ticket'; id: string }
   | { name: 'friends'; incoming: true; requestId?: string }
   | { name: 'notifications' }
   | { name: 'conversation'; id: string }
@@ -8,6 +10,12 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const slug = /^[a-z0-9][a-z0-9-]{0,159}$/;
 export function pushRoute(data?: Record<string, unknown> | null): PushRoute {
   if (data == null) return { name: 'notifications' };
+  if (data.kind === 'event') {
+    if (typeof data.ticketId === 'string' && uuid.test(data.ticketId))
+      return { name: 'ticket', id: data.ticketId };
+    if (typeof data.slug === 'string' && slug.test(data.slug))
+      return { name: 'event', slug: data.slug };
+  }
   if (data.kind === 'friend_request')
     return {
       name: 'friends',

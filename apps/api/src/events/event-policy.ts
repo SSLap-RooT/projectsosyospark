@@ -220,13 +220,16 @@ export function canSendEventChatMessage(params: {
 }
 
 export function canCancelOwnParticipation(params: {
-  event: Pick<EventPolicyResource, 'status' | 'startsAt'>;
+  event: Pick<EventPolicyResource, 'status' | 'startsAt'> &
+    Partial<Pick<EventPolicyResource, 'endsAt' | 'eventType'>>;
   participationStatus: EventParticipationStatus | null | undefined;
   now: Date;
 }): boolean {
   return (
     params.event.status === 'published' &&
-    asDate(params.event.startsAt) > params.now &&
+    (params.event.eventType === 'instant'
+      ? !!params.event.endsAt && asDate(params.event.endsAt) > params.now
+      : asDate(params.event.startsAt) > params.now) &&
     (params.participationStatus === 'confirmed' || params.participationStatus === 'waitlisted')
   );
 }

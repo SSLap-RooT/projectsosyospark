@@ -148,16 +148,23 @@ export function AdReport({ profileId, locale }: { profileId: string; locale: Loc
   const [report, setReport] = useState<AdvertiserReport | null>(null);
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [period, filter] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
     setReport(null);
     setError(false);
-    void fetch(`/api/v1/manual-ads/report/${encodeURIComponent(profileId)}`, {
-      credentials: 'include',
-      cache: 'no-store',
-      signal: controller.signal,
-    })
+    const selected = new URLSearchParams(window.location.search).get('period');
+    const period = selected === 'active' || selected === 'scheduled' ? selected : '';
+    filter(period);
+    void fetch(
+      `/api/v1/manual-ads/report/${encodeURIComponent(profileId)}${period ? '?period=' + period : ''}`,
+      {
+        credentials: 'include',
+        cache: 'no-store',
+        signal: controller.signal,
+      },
+    )
       .then(async (response) => {
         if (!response.ok) throw new Error('Report unavailable');
         const result = advertiserReportSchema.parse(await response.json());
@@ -180,7 +187,19 @@ export function AdReport({ profileId, locale }: { profileId: string; locale: Loc
   return (
     <Panel>
       <PanelHead
-        title={t.title}
+        title={
+          period
+            ? t.title +
+              ' · ' +
+              (period === 'active'
+                ? t.active
+                : locale === 'tr'
+                  ? 'Planlanan'
+                  : locale === 'de'
+                    ? 'Geplant'
+                    : 'Scheduled')
+            : t.title
+        }
         description={t.description}
         actions={
           <>
@@ -204,6 +223,11 @@ export function AdReport({ profileId, locale }: { profileId: string; locale: Loc
         }
       />
       <PanelBody>
+        {period ? (
+          <a href={window.location.pathname}>
+            {locale === 'tr' ? 'Tüm reklamlar' : locale === 'de' ? 'Alle Anzeigen' : 'All ads'}
+          </a>
+        ) : null}
         {error ? <p role="alert">{t.error}</p> : !report ? <RowSkeleton count={2} /> : null}
         {report?.ads.length === 0 ? <p>{t.empty}</p> : null}
         {report?.ads.length && totals ? (

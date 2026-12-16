@@ -500,7 +500,7 @@ describe('EventsListPage past calendar agenda', () => {
         items: [past],
       });
       vi.mocked(fetchCalendarAgenda).mockImplementation(async ({ from }) => ({
-        events: new Date(from).getDate() === 16 ? [past] : [],
+        events: from === '2026-09-15T21:00:00.000Z' ? [past] : [],
         nextCursor: null,
       }));
       vi.mocked(fetchEvents).mockResolvedValue({ events: [], nextCursor: null });
@@ -516,8 +516,8 @@ describe('EventsListPage past calendar agenda', () => {
       expect(fetchEvents).not.toHaveBeenCalled();
       expect(fetchCalendarAgenda).toHaveBeenLastCalledWith({
         limit: 50,
-        from: new Date(2026, 8, 16).toISOString(),
-        to: new Date(2026, 8, 17).toISOString(),
+        from: '2026-09-15T21:00:00.000Z',
+        to: '2026-09-16T21:00:00.000Z',
       });
     },
   );

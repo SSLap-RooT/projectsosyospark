@@ -176,7 +176,7 @@ export {
   seedTurkiyeLocations,
   type SeedLocationsResult,
 } from './seed-locations.js';
-export { dispatchEventReminders } from './event-reminders.js';
+export { dispatchEventReminders, dispatchPlanAlerts } from './event-reminders.js';
 export {
   dispatchEventCompletions,
   notifyEventCancellation,
