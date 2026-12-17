@@ -95,18 +95,16 @@ test('visibility defaults do not grant personal sharing and ghost mode revokes b
 });
 
 test('the confirmation shows both purposes before permission and cancellation leaves preferences untouched', async () => {
-  jest
-    .mocked(api)
-    .mockResolvedValue({
-      showFriends: true,
-      count: false,
-      excluded: [],
-      friends: [],
-      available: null,
-      shareUntil: null,
-      background: false,
-      revision: null,
-    });
+  jest.mocked(api).mockResolvedValue({
+    showFriends: true,
+    count: false,
+    excluded: [],
+    friends: [],
+    available: null,
+    shareUntil: null,
+    background: false,
+    revision: null,
+  });
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   try {
     await render(provider(<MapSettingsPage />));
