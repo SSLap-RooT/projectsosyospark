@@ -2,7 +2,7 @@ import { requestFirstLoginPermissions } from '../../src/first-login-permissions'
 import * as Notifications from 'expo-notifications';
 import * as Location from 'expo-location';
 import * as Store from 'expo-secure-store';
-import { Platform } from 'react-native';
+import { Alert, Platform } from 'react-native';
 beforeAll(() => {
   jest.replaceProperty(Platform, 'OS', 'android');
 });
@@ -38,6 +38,12 @@ beforeEach(() => {
 });
 it('asks notification then foreground location once, including when permission is denied', async () => {
   const order: string[] = [];
+  jest.spyOn(Alert, 'alert').mockImplementation((_title, body, actions) => {
+    expect(body).toContain('uygulama arka plandayken');
+    expect(Location.requestForegroundPermissionsAsync).not.toHaveBeenCalled();
+    order.push('disclosure');
+    actions?.find((b) => b.text === 'Devam et')?.onPress?.();
+  });
   jest.mocked(Notifications.requestPermissionsAsync).mockImplementation(async () => {
     order.push('notification');
     return {} as never;
@@ -48,7 +54,7 @@ it('asks notification then foreground location once, including when permission i
   });
   await Promise.all([requestFirstLoginPermissions(), requestFirstLoginPermissions()]);
   await requestFirstLoginPermissions();
-  expect(order).toEqual(['notification', 'location']);
+  expect(order).toEqual(['notification', 'disclosure', 'location']);
   expect(Location.getCurrentPositionAsync).not.toHaveBeenCalled();
 });
 it('does not re-prompt a permanently denied permission and continues when notifications fail', async () => {

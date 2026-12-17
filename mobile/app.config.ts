@@ -67,7 +67,7 @@ const config: ExpoConfig = {
         locationWhenInUsePermission:
           'Yakınındaki yerleri bul ve seçersen arkadaşlarına yaklaşık konumunu göster veya anonim yoğunluğa katıl.',
         locationAlwaysAndWhenInUsePermission:
-          'İzin verdiğin arkadaş paylaşımını veya anonim işletme sayımını ekran kilitliyken de güncelle.',
+          'SosyoSpark, izin verdiğin özellikler için arka planda da konum toplar. Arkadaş paylaşımı yaklaşık konumunu, anonim işletme sayımı hassas konumunu kullanır.',
         isIosBackgroundLocationEnabled: true,
         isAndroidBackgroundLocationEnabled: true,
         isAndroidForegroundServiceEnabled: true,

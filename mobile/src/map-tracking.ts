@@ -138,7 +138,8 @@ export async function updateTracking(v: MapConsent): Promise<MapSettings> {
           showsBackgroundLocationIndicator: true,
           foregroundService: {
             notificationTitle: 'SosyoSpark • Canlı Harita',
-            notificationBody: 'Konum kullanılıyor. Ayarlarım üzerinden hayalet modunu açabilirsin.',
+            notificationBody:
+              'Konum kullanılıyor. Canlı Harita ayarlarından Hayalet modunu açabilirsin.',
             notificationColor: '#50B5FF',
             killServiceOnDestroy: true,
           },
