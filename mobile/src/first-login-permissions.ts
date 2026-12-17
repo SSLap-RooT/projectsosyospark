@@ -22,7 +22,6 @@ export function requestFirstLoginPermissions() {
       await Notifications.setNotificationChannelAsync('activity', {
         name: 'Arkadaşlık, duyuru ve etkinlikler',
         importance: Notifications.AndroidImportance.HIGH,
-        sound: 'default',
       });
       const permission = await Notifications.getPermissionsAsync();
       if (!permission.granted && permission.canAskAgain)

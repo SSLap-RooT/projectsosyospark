@@ -2,14 +2,6 @@
   "schemaVersion": 1,
   "mobileImpact": "native-change",
   "distribution": "store-update",
-  "reason": "Native uygulamada Canlı Harita, konum paylaşımı ve tek seferlik konum izinlerinin açıklamaları yenilendi. Mevcut API ve sunucu davranışı korunuyor. İstemci güncellemesi yeni mağaza derlemesi gerektiriyor.",
-  "reviewedPaths": [
-    "mobile/app.config.ts",
-    "mobile/src/discovery.tsx",
-    "mobile/src/first-login-permissions.ts",
-    "mobile/src/live-map.tsx",
-    "mobile/src/location-disclosure.ts",
-    "mobile/src/map-controls.tsx",
-    "mobile/src/map-tracking.ts"
-  ]
+  "reason": "Android bildirim kanallarında sistemin varsayılan sesi kullanılır. Expo özel dosya aramaz. FCM sunucu sözleşmesi ve kanal kimlikleri korunur. Yeni mobil derleme gerekir.",
+  "reviewedPaths": ["mobile/src/first-login-permissions.ts", "mobile/src/notifications.ts"]
 }
