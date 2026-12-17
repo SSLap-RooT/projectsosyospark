@@ -97,8 +97,24 @@ async function identity(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText('Yasal ad'), 'Ada Kahve');
   await user.type(screen.getByLabelText(/İşletme kullanıcı adı/), 'ada-kahve');
   await user.type(screen.getByLabelText('Görünen ad'), 'Ada Kahve');
+  const coordinates = screen.getByRole('textbox', { name: 'Google Haritalar koordinatları' });
+  const confirm = screen.getByRole('checkbox', { name: /Müşteri girişini doğruluyorum/ });
+  expect(confirm).toBeDisabled();
+  fireEvent.change(coordinates, { target: { value: '36.883, 30.720' } });
+  await user.click(confirm);
+  fireEvent.change(coordinates, { target: { value: '36.884, 30.720' } });
+  expect(confirm).not.toBeChecked();
+  await user.click(screen.getByRole('button', { name: 'Devam' }));
+  await screen.findByText('Google Haritalar koordinatlarını girip müşteri girişini doğrulayın.');
+  expect(api.createOrganization).not.toHaveBeenCalled();
+  await user.click(confirm);
   await user.click(screen.getByRole('button', { name: 'Devam' }));
   await screen.findByRole('heading', { name: 'Adres' });
+  expect(api.createOrganization).toHaveBeenCalledWith(
+    expect.objectContaining({
+      mapLocation: { latitude: 36.884, longitude: 30.72, confirmed: true },
+    }),
+  );
 }
 
 describe('resumable business application', () => {
