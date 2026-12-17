@@ -1,3 +1,4 @@
+import { businessPointSchema } from './live-map.js';
 import { businessHandleSchema } from './username.js';
 import { z } from 'zod';
 import { partialObject } from './partial.js';
@@ -70,6 +71,7 @@ const publicContactSchema = z.object({
 export const createOrganizationRequestSchema = z
   .object({
     type: organizationTypeSchema,
+    mapLocation: businessPointSchema.optional(),
     businessHandle: businessHandleSchema.optional(),
     legalName: z.string().trim().min(2).max(ORGANIZATION_NAME_MAX_LENGTH),
     registrationNumber: z.string().trim().min(2).max(80).optional(),
@@ -80,7 +82,11 @@ export const createOrganizationRequestSchema = z
     districtId: z.string().uuid(),
     ...publicContactSchema.shape,
   })
-  .strict();
+  .strict()
+  .refine((v) => (v.type === 'business') === !!v.mapLocation, {
+    path: ['mapLocation'],
+    message: 'MAP_LOCATION_REQUIRED',
+  });
 
 export const updateOrganizationRequestSchema = z
   .object({
@@ -90,7 +96,7 @@ export const updateOrganizationRequestSchema = z
   })
   .strict();
 
-export const createOrganizationProfileRequestSchema = z
+const profileFields = z
   .object({
     displayName: z.string().trim().min(2).max(ORGANIZATION_NAME_MAX_LENGTH),
     description: z.string().trim().max(ORGANIZATION_DESCRIPTION_MAX_LENGTH).optional(),
@@ -100,9 +106,10 @@ export const createOrganizationProfileRequestSchema = z
   })
   .strict();
 
-export const updateOrganizationProfileRequestSchema = partialObject(
-  createOrganizationProfileRequestSchema,
-)
+export const createOrganizationProfileRequestSchema = profileFields.extend({
+  mapLocation: businessPointSchema.optional(),
+});
+export const updateOrganizationProfileRequestSchema = partialObject(profileFields)
   .extend({
     businessHandle: businessHandleSchema.optional(),
     description: z.string().trim().max(ORGANIZATION_DESCRIPTION_MAX_LENGTH).nullable().optional(),

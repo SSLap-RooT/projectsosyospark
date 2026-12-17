@@ -1,3 +1,4 @@
+import { BusinessCoordinates, type ConfirmedPoint } from './business-coordinates';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -63,6 +64,7 @@ export function AuthEntry({
   const [selectedPath, setInvite] = useState('');
   const invite = selectedPath || returnPath;
   const { locale } = useLocale();
+  const [mapLocation, setMapLocation] = useState<ConfirmedPoint | null>(null);
   const handleCopy = useFeatureCopy('businessHandle');
   const t = webCopy[locale].entry,
     m = webCopy[locale].auth;
@@ -325,6 +327,10 @@ export function AuthEntry({
           setFields({ businessHandle: handleCopy[issue] });
           return;
         }
+        if (kind === 'business' && !mapLocation) {
+          setError('Google Haritalar koordinatlarını girip müşteri girişini doğrula.');
+          return;
+        }
         const common = {
           ...(kind === 'member' && invite ? { invitation: invite } : {}),
           email: values.email.trim(),
@@ -353,7 +359,9 @@ export function AuthEntry({
             : {
                 ...common,
                 legalName: values.legalName,
-                ...(kind === 'business' ? { businessHandle: values.businessHandle } : {}),
+                ...(kind === 'business'
+                  ? { businessHandle: values.businessHandle, mapLocation }
+                  : {}),
                 addressText: values.addressText,
                 provinceId,
                 districtId,
@@ -586,6 +594,7 @@ export function AuthEntry({
                   key={option.value}
                   accessibilityRole="button"
                   onPress={() => {
+                    setMapLocation(null);
                     setKind(option.value as Kind);
                     setMode('register');
                     setStep(1);
@@ -661,6 +670,9 @@ export function AuthEntry({
                     />
                   ) : null}
                   {input('addressText', 'Adres', { autoCapitalize: 'sentences' })}
+                  {kind === 'business' ? (
+                    <BusinessCoordinates disabled={busy} onChange={setMapLocation} />
+                  ) : null}
                   <SelectField
                     label="İl"
                     value={provinceId}
@@ -784,7 +796,10 @@ export function AuthEntry({
                 {mode === 'register' && kind === 'member' && step === 2 ? (
                   <Pressable
                     disabled={busy}
-                    onPress={() => setStep(1)}
+                    onPress={() => {
+                      setMapLocation(null);
+                      setStep(1);
+                    }}
                     style={[
                       a.submit,
                       { backgroundColor: c.bg, borderColor: c.border, borderWidth: 1 },

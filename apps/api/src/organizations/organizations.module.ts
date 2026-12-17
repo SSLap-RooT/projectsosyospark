@@ -1,3 +1,8 @@
+import { BusinessLocationService } from './business-location.service.js';
+import {
+  BusinessLocationController,
+  BusinessLocationReviewController,
+} from './business-location.controller.js';
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
 import { LocationsModule } from '../locations/locations.module.js';
@@ -28,6 +33,8 @@ import { PublicBusinessCatalogController } from './public-business-catalog.contr
     NotificationsModule,
   ],
   controllers: [
+    BusinessLocationController,
+    BusinessLocationReviewController,
     PublicBusinessCatalogController,
     OrganizationsController,
     OrganizationInvitationsController,
@@ -35,12 +42,13 @@ import { PublicBusinessCatalogController } from './public-business-catalog.contr
     AdminOrganizationDocumentsController,
   ],
   providers: [
+    BusinessLocationService,
     OrganizationsRepository,
     OrganizationsService,
     AnnouncementsService,
     BusinessProfileService,
     BoostsService,
   ],
-  exports: [OrganizationsRepository, OrganizationsService],
+  exports: [BusinessLocationService, OrganizationsRepository, OrganizationsService],
 })
 export class OrganizationsModule {}

@@ -486,6 +486,7 @@ describe('API Phase 15 admin moderation integration', () => {
       .set('Origin', ORIGIN)
       .send({
         type: 'business',
+        mapLocation: { latitude: 36.884, longitude: 30.72, confirmed: true },
         legalName: `Phase 15 Org ${RUN_ID} ${orgCounter} Legal`,
         registrationNumber: `P15-${RUN_ID}-${orgCounter}`,
         taxNumber: `99${orgCounter}001`,

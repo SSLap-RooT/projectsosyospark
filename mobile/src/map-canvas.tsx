@@ -89,6 +89,7 @@ export function Canvas({
           return (
             <libre.Marker
               key={d.id}
+              anchor={d.kind === 'me' ? 'center' : 'bottom'}
               lngLat={coords(d.point)}
               onPress={() => {
                 if (cluster && scale < 16)
@@ -108,20 +109,29 @@ export function Canvas({
                   minHeight: 44,
                   paddingHorizontal: 4,
                   borderRadius: 24,
-                  borderColor: friend ? c.accent : c.card,
+                  borderColor: d.kind === 'me' ? 'transparent' : friend ? c.accent : c.card,
                   borderWidth: 3,
                   alignItems: 'center',
                   justifyContent: 'center',
                   flexDirection: 'row',
-                  backgroundColor: friend || d.kind === 'me' ? c.card : c.accent,
-                  elevation: 4,
+                  backgroundColor:
+                    d.kind === 'me' ? 'rgba(26,126,255,0.19)' : friend ? c.card : c.accent,
+                  elevation: d.kind === 'me' ? 0 : 4,
                 }}
               >
                 {friend && !cluster ? (
                   <Avatar uri={d.avatar ?? null} name={d.label} size={30} />
                 ) : d.kind === 'me' ? (
                   <View
-                    style={{ width: 18, height: 18, borderRadius: 10, backgroundColor: c.link }}
+                    style={{
+                      width: 21,
+                      height: 21,
+                      borderRadius: 11,
+                      borderWidth: 3,
+                      borderColor: '#fff',
+                      backgroundColor: '#1477f8',
+                      elevation: 3,
+                    }}
                   />
                 ) : (
                   <Icon size={20} color={color} />

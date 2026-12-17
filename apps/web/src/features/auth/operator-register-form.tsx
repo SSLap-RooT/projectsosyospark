@@ -1,5 +1,6 @@
 'use client';
 
+import { CoordinateField, type BusinessPoint } from '../operator/business-location';
 import { BusinessHandleField, businessHandleCopy } from '../operator/business-handle-field';
 import {
   businessHandleIssue,
@@ -99,6 +100,7 @@ export function OperatorRegisterForm({
   const t = copy[locale];
   const [handle, setHandle] = useState('');
   const [legalName, setLegalName] = useState('');
+  const [mapLocation, setMapLocation] = useState<BusinessPoint | null>(null);
   const [addressText, setAddressText] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -165,6 +167,8 @@ export function OperatorRegisterForm({
     if (loading) return;
 
     const nextFields: Record<string, string> = {};
+    if (kind === 'business' && !mapLocation)
+      nextFields.mapLocation = 'Google Haritalar koordinatlarını girip konumu doğrulayın.';
     const issue = kind === 'business' ? businessHandleIssue(handle) : null;
     if (issue) nextFields.businessHandle = businessHandleCopy[locale][issue];
     const passwordError = getPasswordValidationErrors(password)[0];
@@ -184,12 +188,11 @@ export function OperatorRegisterForm({
     setGeneralError(null);
 
     try {
-      const submit = kind === 'business' ? registerBusiness : registerInstitution;
-      await submit({
+      const common = {
         email: email.trim(),
         password,
         legalName: legalName.trim(),
-        ...(kind === 'business' ? { businessHandle: handle } : {}),
+
         addressText: addressText.trim(),
         phone: parsedPhone.success ? parsedPhone.data : phone,
         provinceId,
@@ -198,7 +201,11 @@ export function OperatorRegisterForm({
         privacyAccepted: true,
         locale,
         ...(captchaToken ? { captchaToken } : {}),
-      });
+      } as const;
+      if (kind === 'business') {
+        if (!mapLocation) return;
+        await registerBusiness({ ...common, businessHandle: handle, mapLocation });
+      } else await registerInstitution(common);
       const pendingUrl = new URL(authPath(locale, 'emailVerification'), window.location.origin);
       pendingUrl.searchParams.set('email', email.trim());
       router.replace(`${pendingUrl.pathname}${pendingUrl.search}`);
@@ -268,6 +275,22 @@ export function OperatorRegisterForm({
         disabled={loading}
       />
 
+      {kind === 'business' ? (
+        <>
+          <CoordinateField
+            disabled={loading}
+            onChange={(p) => {
+              setMapLocation(p);
+              setFieldErrors((old) => ({ ...old, mapLocation: '' }));
+            }}
+          />
+          {fieldErrors.mapLocation ? (
+            <span role="alert">
+              Koordinatları ve seçtiğiniz ilçe ile eşleştiğini kontrol edip konumu doğrulayın.
+            </span>
+          ) : null}
+        </>
+      ) : null}
       <LocationCombobox
         label={t.province}
         options={provinceOptions}

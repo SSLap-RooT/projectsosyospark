@@ -1,6 +1,8 @@
 'use client';
 
 import {
+  businessQueueSchema,
+  businessReviewSchema,
   adminGroupsQuerySchema,
   adminEventsQuerySchema,
   adminGroupUpdateSchema,
@@ -139,6 +141,18 @@ function url(path: string, query?: Record<string, string | number | boolean | un
   return target;
 }
 
+export async function pendingBusinessLocations() {
+  return businessQueueSchema.parse(await json('/api/v1/admin/business-locations'));
+}
+export async function reviewBusinessLocation(
+  id: string,
+  input: ReturnType<typeof businessReviewSchema.parse>,
+) {
+  return json('/api/v1/admin/business-locations/' + id, {
+    method: 'POST',
+    body: JSON.stringify(businessReviewSchema.parse(input)),
+  });
+}
 export async function fetchAdminDashboard() {
   return adminDashboardResponseSchema.parse(await json('/api/v1/admin/dashboard'));
 }

@@ -1,24 +1,15 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  type OnModuleDestroy,
-} from '@nestjs/common';
+import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
 import {
   mapSettingsSchema,
   liveMapSchema,
-  mapVenueEditorSchema,
   type MapConsent,
   type MapSample,
   type MapSettings,
   type MapPlace,
   type MapFriend,
-  type MapVenueInput,
   type MapEvent,
-  type MapVenueEditor,
 } from '@sosyospark/contracts';
-import type { DatabaseClient, TransactionSql } from '@sosyospark/database';
+import type { DatabaseClient } from '@sosyospark/database';
 import { DATABASE_CLIENT } from '../tokens.js';
 import { LocationsService } from '../locations/locations.service.js';
 import { DiscoveryLocationService } from '../locations/discovery-location.service.js';
@@ -34,14 +25,6 @@ import {
 } from './map-presence.js';
 type Person = MapSettings['friends'][number];
 type Area = { province: string; district: string };
-type Business = Area & {
-  id: string;
-  name: string;
-  address: string | null;
-  provinceId: string;
-  districtId: string;
-  pin: MapVenueEditor['pin'];
-};
 type Preference = Omit<MapSettings, 'friends' | 'otherDevice'> & { session: string | null };
 @Injectable()
 export class LiveMapService implements OnModuleDestroy {
@@ -251,50 +234,5 @@ export class LiveMapService implements OnModuleDestroy {
         return { ...e, profile: venue?.profile ?? null, point: venue ?? eventPoint(e.url) };
       }),
     });
-  }
-  private async managed(sql: TransactionSql, id: string, profile: string) {
-    const [row] = await sql<
-      Business[]
-    >`select op.id,op.display_name name,op.address_text address,op.province_id "provinceId",op.district_id "districtId",p.name province,d.name district,
- case when v.profile_id is not null then json_build_object('longitude',v.longitude,'latitude',v.latitude,'category',v.category) end pin
- from organization_profiles op join organizations o on o.id=op.organization_id join provinces p on p.id=op.province_id join districts d on d.id=op.district_id
- join organization_memberships om on om.organization_id=o.id and (om.profile_id is null or om.profile_id=op.id)
- left join mobile_map_venues v on v.profile_id=op.id
- where op.public_id=${profile} and o.status='active' and op.status='active' and o.type='business'
- and om.user_id=${id} and om.status='active' and om.role in ('owner','admin') for update of op,om,o`;
-    if (!row) throw new ForbiddenException();
-    return row;
-  }
-  async venue(id: string, profile: string) {
-    const r = await this.db.sql.begin((tx) => this.managed(tx, id, profile));
-    return mapVenueEditorSchema.parse({
-      ...r,
-      profile,
-      center: this.geo.center(r.province, r.district),
-    });
-  }
-  async confirm(id: string, v: MapVenueInput) {
-    const point = 'remove' in v ? null : await this.geo.resolve(v.latitude, v.longitude);
-    await this.db.sql.begin(async (tx) => {
-      const r = await this.managed(tx, id, v.profile);
-      if (
-        !('remove' in v) &&
-        (point?.province?.id !== r.provinceId || point.district?.id !== r.districtId)
-      )
-        throw new BadRequestException({ code: 'MAP_DISTRICT' });
-      if (
-        !('remove' in v) &&
-        r.pin &&
-        v.latitude === r.pin.latitude &&
-        v.longitude === r.pin.longitude
-      ) {
-        await tx`update mobile_map_venues set category=${v.category} where profile_id=${r.id}`;
-        return;
-      }
-      await tx`delete from mobile_map_venues where profile_id=${r.id}`;
-      if (!('remove' in v))
-        await tx`insert into mobile_map_venues(profile_id,latitude,longitude,category) values(${r.id},${v.latitude},${v.longitude},${v.category})`;
-    });
-    return { ok: true };
   }
 }

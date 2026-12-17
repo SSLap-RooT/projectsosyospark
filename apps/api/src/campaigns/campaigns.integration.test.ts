@@ -131,6 +131,7 @@ describe('API campaigns and system messages', () => {
       .set('Origin', ORIGIN)
       .send({
         type: 'business',
+        mapLocation: { latitude: 36.884, longitude: 30.72, confirmed: true },
         legalName: `${displayName} Legal`,
         registrationNumber: `REG-C-${RUN_ID}-${orgCounter}`,
         taxNumber: `88${orgCounter}00`,

@@ -210,3 +210,31 @@ it('only offers rejection for an expired pending event', async () => {
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   expect(String(network.mock.calls[1]![0])).toBe(`/api/v1/admin/events/${publicId}/reject`);
 });
+
+it('shows the submitted public pin and requires an explanation to reject a move', async () => {
+  const user = userEvent.setup();
+  network.mockResolvedValueOnce(response({ organizations: [], nextCursor: null }));
+  render(<OrganizationQueue locale="tr" type="business" />);
+  network.mockResolvedValueOnce(
+    response([
+      {
+        id: nextId,
+        name: 'Ada Kahve',
+        district: 'Kadıköy',
+        province: 'İstanbul',
+        address: 'Sahil',
+        current: { latitude: 40.99, longitude: 29.03, category: 'cafe' },
+        proposed: { latitude: 40.98, longitude: 29.04, category: 'cafe' },
+        requestedAt: now.toISOString(),
+      },
+    ]),
+  );
+  await user.selectOptions(screen.getByLabelText('Kuruluş durumu'), 'locations');
+  expect(await screen.findByText(/40.98, 29.04/)).toBeTruthy();
+  expect(screen.getByText(/40.99, 29.03/)).toBeTruthy();
+  expect((screen.getByRole('button', { name: 'Reddet' }) as HTMLButtonElement).disabled).toBe(true);
+  await user.type(screen.getByLabelText(/Ret gerekçesi/), 'Yanlış bina');
+  expect((screen.getByRole('button', { name: 'Reddet' }) as HTMLButtonElement).disabled).toBe(
+    false,
+  );
+});

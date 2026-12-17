@@ -26,6 +26,7 @@ import { RateLimitService } from '../auth/rate-limit.service.js';
 import { CurrentAuth, SessionGuard, type AuthenticatedRequest } from '../auth/session.guard.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
 import { MobileEnabledGuard } from './mobile.controller.js';
+import { BusinessLocationService } from '../organizations/business-location.service.js';
 import { LiveMapService } from './map.service.js';
 type Auth = NonNullable<AuthenticatedRequest['auth']>;
 @Injectable()
@@ -50,7 +51,10 @@ export class NativeMapGuard {
 @Controller('mobile/map')
 @UseGuards(MobileEnabledGuard, SessionGuard, OriginGuard, NativeMapGuard)
 export class MapController {
-  constructor(@Inject(LiveMapService) private service: LiveMapService) {}
+  constructor(
+    @Inject(BusinessLocationService) private venues: BusinessLocationService,
+    @Inject(LiveMapService) private service: LiveMapService,
+  ) {}
   @Get()
   @UseGuards(MemberAccountGuard)
   read(@CurrentAuth() a: Auth) {
@@ -73,13 +77,13 @@ export class MapController {
   }
   @Get('venue/:profile')
   venue(@CurrentAuth() a: Auth, @Param('profile', new ParseUUIDPipe()) profile: string) {
-    return this.service.venue(a.user.id, profile);
+    return this.venues.venue(a.user.id, profile);
   }
   @Post('venue')
   confirm(
     @CurrentAuth() a: Auth,
     @Body(new ZodValidationPipe(mapVenueInputSchema)) v: MapVenueInput,
   ) {
-    return this.service.confirm(a.user.id, v);
+    return this.venues.confirm(a.user.id, v);
   }
 }

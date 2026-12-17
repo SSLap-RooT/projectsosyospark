@@ -1,3 +1,4 @@
+import { matchesBusinessDistrict } from '../locations/discovery-location.service.js';
 import { PROFILE_IMAGE_MAX_BYTES } from '@sosyospark/contracts';
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { StreamableFile } from '@nestjs/common';
@@ -20,6 +21,7 @@ import { isReservedUsername } from '@sosyospark/contracts';
 import {
   authAccounts,
   districts,
+  provinces,
   emailVerificationTokens,
   organizationMemberships,
   organizationProfiles,
@@ -246,6 +248,7 @@ export class AuthService {
     return this.registerOperatorAccount({
       accountKind: 'business',
       businessHandle: input.businessHandle,
+      mapLocation: input.mapLocation,
       email: input.email,
       password: input.password,
       legalName: input.legalName,
@@ -283,6 +286,7 @@ export class AuthService {
   private async registerOperatorAccount(params: {
     accountKind: Extract<AccountKind, 'business' | 'institution'>;
     businessHandle?: string | undefined;
+    mapLocation?: RegisterBusinessRequest['mapLocation'];
     email: string;
     password: string;
     legalName: string;
@@ -335,8 +339,9 @@ export class AuthService {
     try {
       const userId = await this.database.db.transaction(async (tx) => {
         const districtRows = await tx
-          .select({ id: districts.id })
+          .select({ id: districts.id, district: districts.name, province: provinces.name })
           .from(districts)
+          .innerJoin(provinces, eq(districts.provinceId, provinces.id))
           .where(
             and(eq(districts.id, params.districtId), eq(districts.provinceId, params.provinceId)),
           )
@@ -455,6 +460,23 @@ export class AuthService {
           })
           .returning({ id: organizationProfiles.id });
 
+        if (orgType === 'business') {
+          const point = params.mapLocation;
+          if (
+            !point ||
+            !matchesBusinessDistrict(point, districtRows[0].province, districtRows[0].district)
+          )
+            throw new AuthHttpException(
+              'VALIDATION_FAILED',
+              HttpStatus.BAD_REQUEST,
+              'Validation failed',
+              { mapLocation: ['MAP_DISTRICT'] },
+            );
+          if (!profile) throw new Error('profile insert failed');
+          await tx.execute(
+            sql`insert into mobile_map_venues(profile_id,latitude,longitude,category) values(${profile.id},${point.latitude},${point.longitude},'other')`,
+          );
+        }
         await tx.insert(organizationMemberships).values({
           organizationId: organization.id,
           profileId: null,

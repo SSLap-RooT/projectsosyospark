@@ -25,6 +25,7 @@ import {
 } from '../../components/ui';
 import { eventPath, groupPath, organizationPath, publicUserPath } from '../auth/routes';
 import { getMessages, type Locale } from '../locale';
+import { BusinessLocationQueue } from './business-location-queue';
 import { approvalsCopy } from './admin-approvals-copy';
 import { copy } from './admin-copy';
 import { adminErrorDescriber, adminErrorText } from './admin-error';
@@ -312,7 +313,9 @@ export function OrganizationQueue({
 }) {
   const c = approvalsCopy[locale];
   const t = copy[locale];
-  const [status, setStatus] = useState<'pending_approval' | 'active'>('pending_approval');
+  const [status, setStatus] = useState<'pending_approval' | 'active' | 'locations'>(
+    'pending_approval',
+  );
   return (
     <>
       <AdminFilterBar
@@ -324,17 +327,25 @@ export function OrganizationQueue({
             options: [
               { value: 'pending_approval', label: t.pendingSection },
               { value: 'active', label: c.activeOrganizations },
+              ...(type !== 'institution'
+                ? [{ value: 'locations', label: 'İşletme konum talepleri' }]
+                : []),
             ],
-            onChange: (value) => setStatus(value === 'active' ? 'active' : 'pending_approval'),
+            onChange: (value) =>
+              setStatus(value === 'active' || value === 'locations' ? value : 'pending_approval'),
           },
         ]}
       />
-      <OrganizationStatusQueue
-        key={`${type ?? 'all'}:${status}`}
-        locale={locale}
-        status={status}
-        {...(type ? { type } : {})}
-      />
+      {status === 'locations' ? (
+        <BusinessLocationQueue />
+      ) : (
+        <OrganizationStatusQueue
+          key={`${type ?? 'all'}:${status}`}
+          locale={locale}
+          status={status}
+          {...(type ? { type } : {})}
+        />
+      )}
     </>
   );
 }

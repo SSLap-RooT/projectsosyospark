@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { IconBell, IconGlobe, IconLock, IconSun, IconUser } from '../../components/icons';
 import { Panel, PanelBody } from '../../components/ui';
 import { ChangePasswordForm } from '../auth/change-password-form';
+import { BusinessLocation } from './business-location';
 import { OperatorAccountForm } from './operator-account-form';
 import type { Locale, Messages } from '../locale';
 import { LanguageSettingsPage, NotificationSettingsPage } from '../settings/settings-pages';
@@ -141,6 +142,14 @@ export function OperatorSettingsPage({
         <Panel>
           <PanelBody>
             <OperatorAccountForm locale={locale} user={user} />
+            {user.managedOrganization?.type === 'business' &&
+            user.managedOrganization.status === 'active' &&
+            ['owner', 'admin'].includes(user.managedOrganization.viewerRole ?? '') ? (
+              <BusinessLocation
+                key={user.managedOrganization.profilePublicId}
+                profile={user.managedOrganization.profilePublicId}
+              />
+            ) : null}
           </PanelBody>
         </Panel>
       ) : null}

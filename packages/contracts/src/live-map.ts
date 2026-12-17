@@ -20,6 +20,38 @@ const venue = mapPointSchema.extend({
   category: z.enum(mapCategories),
 });
 const uuid = z.string().uuid();
+export const businessPointSchema = z
+  .object({
+    latitude: z.number().min(35).max(43),
+    longitude: z.number().min(25).max(46),
+    confirmed: z.literal(true),
+  })
+  .strict();
+export function parseBusinessCoordinates(value: string): MapPoint | null {
+  if (value.length > 80 || !/^\s*\d{2}(?:\.\d+)?\s*,\s*\d{2}(?:\.\d+)?\s*$/.test(value))
+    return null;
+  const [latitude, longitude] = value.split(',').map(Number);
+  const parsed = businessPointSchema.safeParse({ latitude, longitude, confirmed: true });
+  return parsed.success
+    ? { latitude: parsed.data.latitude, longitude: parsed.data.longitude }
+    : null;
+}
+export const businessReviewSchema = z.discriminatedUnion('decision', [
+  z.object({ decision: z.literal('approved') }).strict(),
+  z.object({ decision: z.literal('rejected'), reason: z.string().trim().min(3).max(400) }).strict(),
+]);
+export const businessQueueSchema = z.array(
+  z.object({
+    id: uuid,
+    name: z.string(),
+    address: z.string().nullable(),
+    province: z.string(),
+    district: z.string(),
+    current: venue.nullable(),
+    proposed: venue.nullable(),
+    requestedAt: z.string(),
+  }),
+);
 export const mapVenueInputSchema = z.union([
   venue.extend({ profile: uuid, confirmed: z.literal(true) }).strict(),
   z.object({ profile: uuid, remove: z.literal(true) }).strict(),
@@ -30,6 +62,15 @@ export const mapVenueEditorSchema = z.object({
   address: z.string().nullable(),
   center: mapPointSchema.nullable(),
   pin: venue.nullable(),
+  change: z
+    .object({
+      status: z.enum(['pending', 'rejected']),
+      proposed: venue.nullable(),
+      reason: z.string().nullable(),
+    })
+    .nullable()
+    .optional(),
+  reviewed: z.boolean().optional(),
 });
 const friend = z.object({
   id: uuid,

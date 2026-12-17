@@ -1,3 +1,4 @@
+import { businessPointSchema } from './live-map.js';
 import { usernameSchema, businessHandleSchema } from './username.js';
 export * from './username.js';
 import { z } from 'zod';
@@ -118,6 +119,7 @@ export const registerRequestSchema = z.object({
 });
 
 export const registerBusinessRequestSchema = z.object({
+  mapLocation: businessPointSchema,
   // Older Android releases omit the field and still get an auto-generated handle.
   businessHandle: businessHandleSchema.optional(),
   email: z.string().trim().email().max(320),

@@ -5,7 +5,7 @@
     "apps/web/src/features/finance/finance-pages.tsx": "782d17531f54479a04dd3a1aad6040b041e775bbf321180d72599b20613126d5",
     "apps/web/src/features/auctions/auction-shared.ts": "225efef66343c7dc95060be7785df341bfba2c4d98eb07a9aaff60067a46956f",
     "apps/web/src/features/event-hosting/event-hosting-pages.tsx": "6df403dcef40f367837348c6cbbdbd26aeb810f62568f30d838c989bafbbc4ff",
-    "apps/web/src/features/organizations/organizations-pages.tsx": "011300974c6afe0e7a8d4406160940a0d05256daff2c7eb054e5e1f48911d95b",
+    "apps/web/src/features/organizations/organizations-pages.tsx": "0ad820e37e027a40752715578da130dee547601a12f3a23c7b06bb0be08b7226",
     "apps/web/src/features/premium/premium-pages.tsx": "fa7c2d193e72edc1b400be5e305bd7e365cfc2120c749b692d8de21c59b8f170",
     "apps/web/src/features/moderation/safety-pages.tsx": "4f9c263222615c59510cabec63c70fbb66d86107c24531324cecc117a53318aa",
     "apps/web/src/features/governance/governance-pages.tsx": "f650586b6fad49c71de170d856d101fdd063343707f5ec32650318b32d3429de",
