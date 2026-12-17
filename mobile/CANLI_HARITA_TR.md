@@ -15,6 +15,12 @@
 - **Ayarlar → Konum → Canlı Harita ve konum paylaşımı** bölümünde arkadaşları görme başlangıçta açık. Kendi konumunu paylaşma, sayıma katılma ve kilit ekranında güncelleme ayrı ayrı kapalı başlar. Hayalet modu paylaşımı ve sayımı durdurur. Bir üyede tek oturum paylaşabilir.
 - Paylaşım izni yaklaşık konumu mevcut ve yeni arkadaşlara açar. Gizlemek istediğin kişileri seç. Müsaitlik bir saat veya paylaşım bitimine kadar görünür. Arkadaşlar listesinden kişileri seç, kendi konumunu bul, ortak buluşma yeri önerilerini aç. Davet mesajları taslak olarak açılır. Her birini kendin gönderirsin.
 
+## Konum izni açıklaması
+
+- Canlı Harita ilk açıldığında, ayarlara girmeden iki konum kullanımını da görebilirsin. **Haritaya geç** düğmesiyle izin vermeden devam edebilirsin. **Konum tercihlerini düzenle** düğmesi yalnızca tercih ekranını açar.
+- Pusula mesafeleri cihazda hesaplar. Giriş ekranında il ve ilçe bulma işlemi ise tek konum ölçümünü sunucuya iletir. Bu işlemler arkadaş paylaşımını veya anonim sayımı açmaz.
+- Paylaşımı veya sayımı etkinleştirirken iki kullanım amacı, arka plan seçimi ve seçtiğin paylaşım süresi açıklanır. **Vazgeç** mevcut tercihlerini değiştirmez. **İzin ver** ile cihazın izin adımlarına geçersin.
+
 ## Fiziksel cihazda kontrol
 
 - İzni reddet, haritayı ve listeyi kontrol et. Açık ve koyu temayı, küçük ekranı, dokunma hedeflerini ve sürüklemeyi dene.

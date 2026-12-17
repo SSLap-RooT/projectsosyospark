@@ -1,6 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import * as Location from 'expo-location';
+import * as SecureStore from 'expo-secure-store';
+import {
+  locationTitle,
+  mapPurposes,
+  backgroundUse,
+  mapControl,
+  requestForegroundUse,
+} from './location-disclosure';
 import {
   dmConversationResponseSchema,
   liveMapSchema,
@@ -47,6 +55,44 @@ function distance(a: MapPoint | null, b: MapPoint | null) {
   );
 }
 export function LiveMapPage() {
+  const { user, navigate } = useApp();
+  const key = 'sosyospark.map.notice.v1.' + user.id;
+  const [seen, setSeen] = useState<boolean | null>(null);
+  useEffect(() => {
+    let mounted = true;
+    void SecureStore.getItemAsync(key).then(
+      (value) => {
+        if (mounted) setSeen(value === 'seen');
+      },
+      () => {
+        if (mounted) setSeen(false);
+      },
+    );
+    return () => {
+      mounted = false;
+    };
+  }, [key]);
+  const dismiss = (settings: boolean) => {
+    // Acknowledging the explanation grants no location permission.
+    void SecureStore.setItemAsync(key, 'seen').catch(() => {});
+    setSeen(true);
+    if (settings) navigate({ name: 'mapSettings' });
+  };
+  if (seen === null) return <ActivityIndicator accessibilityLabel="Canlı Harita yükleniyor" />;
+  if (!seen)
+    return (
+      <ScrollView contentContainerStyle={styles.page}>
+        <Card>
+          <Txt large>{locationTitle}</Txt>
+          <Txt>Canlı Harita’yı konum izni vermeden gezebilirsin.</Txt>
+          <Txt>{mapPurposes}</Txt>
+          <Txt>{backgroundUse}</Txt>
+          <Txt muted>{mapControl}</Txt>
+          <Button title="Haritaya geç" onPress={() => dismiss(false)} />
+          <Button secondary title="Konum tercihlerini düzenle" onPress={() => dismiss(true)} />
+        </Card>
+      </ScrollView>
+    );
   return (
     <Query
       embedded
@@ -139,7 +185,9 @@ function MapView({ data, refresh }: { data: LiveMap; refresh: () => void }) {
   }
   function position() {
     void run(async () => {
-      if (!(await Location.requestForegroundPermissionsAsync()).granted)
+      const access = await requestForegroundUse('compass');
+      if (access === 'cancelled') return;
+      if (access === 'denied')
         return Alert.alert(
           'Konum kapalı',
           'İlçendeki yerleri konum izni vermeden de inceleyebilirsin.',

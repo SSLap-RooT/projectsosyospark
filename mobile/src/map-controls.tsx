@@ -14,6 +14,13 @@ import { api } from './runtime';
 import { Query } from './screen-kit';
 import { Button, Card, Field, Txt, useTheme, styles, useAction } from './ui';
 import { Canvas } from './map-canvas';
+import {
+  locationTitle,
+  periods,
+  trackingNotice,
+  mapPurposes,
+  backgroundUse,
+} from './location-disclosure';
 import { permission, updateTracking } from './map-tracking';
 import { ApiError } from './api-client';
 export const categories = {
@@ -96,7 +103,6 @@ function Toggle({
     </View>
   );
 }
-const periods = { off: 'Kapalı', hour: '1 saat', today: 'Bugün', always: 'Ben kapatana kadar' };
 function initial(p: MapSettings): MapConsent {
   return {
     consent: true,
@@ -261,42 +267,23 @@ function Preferences({ p, refresh }: { p: MapSettings; refresh: () => void }) {
             change={(background) => change({ background })}
           />
         ) : null}
+        <Txt large>{locationTitle}</Txt>
+        <Txt>{mapPurposes}</Txt>
+        <Txt>{backgroundUse}</Txt>
         <Txt muted>
-          SosyoSpark{' '}
-          {v.count
-            ? 'anonim sayım için hassas konumunu'
-            : 'arkadaş paylaşımı için yaklaşık konumunu'}{' '}
-          {active && v.background
-            ? 'uygulama arka plandayken ve ekran kilitliyken de'
-            : 'yalnızca uygulama açıkken'}{' '}
-          alır ve sunucuya iletir. Ham koordinatlar kaydedilmez. Güncel yaklaşık konum veya işletme
+          Ham koordinatlar kaydedilmez. Son güncellemeden sonra yaklaşık konum veya işletme
           eşleşmesi en geç 185 saniyede geçersiz olur. Anonim yoğunluk aralıkları 28 gün saklanır.
-          Arka plan kullanımı pili etkileyebilir.
+          Arka planda konum kullanımı pil tüketimini artırabilir.
         </Txt>
         <Button
           disabled={busy}
           title={active ? 'Onayla ve kaydet' : 'Tercihleri kaydet'}
           onPress={() =>
             active
-              ? Alert.alert(
-                  'Konum kullanımına izin ver',
-                  [
-                    sharing
-                      ? 'Yaklaşık konumun arkadaşlarınla paylaşılacak (' + periods[v.share] + ').'
-                      : 'Arkadaşların konumunu göremeyecek.',
-                    v.count ? 'Anonim sayıma katılacaksın.' : '',
-                    v.background
-                      ? 'SosyoSpark, uygulama arka plandayken veya ekran kilitliyken de konum verilerini toplar. Cihaz ayarlarından her zaman erişime izin ver.'
-                      : 'Yalnızca ön planda güncellenir.',
-                    p.otherDevice ? 'Önceki cihazda paylaşım sona erer.' : '',
-                  ]
-                    .filter(Boolean)
-                    .join('\n'),
-                  [
-                    { text: 'Vazgeç', style: 'cancel' },
-                    { text: 'İzin ver', onPress: () => void save(v) },
-                  ],
-                )
+              ? Alert.alert(locationTitle, trackingNotice(v, p.otherDevice), [
+                  { text: 'Vazgeç', style: 'cancel' },
+                  { text: 'İzin ver', onPress: () => void save(v) },
+                ])
               : void save({ ...v, background: false })
           }
         />

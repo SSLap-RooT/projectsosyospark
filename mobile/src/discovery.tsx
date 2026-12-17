@@ -1,6 +1,7 @@
 import { KeyboardScrollView as ScrollView } from './keyboard-focus';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { requestForegroundUse } from './location-disclosure';
 import * as Location from 'expo-location';
 import * as SecureStore from 'expo-secure-store';
 import {
@@ -135,9 +136,10 @@ export function AuthDiscovery({ onInvite }: { onInvite?: (slug: string) => void 
     setLocating(true);
     setLocationMessage('');
     try {
-      const permission = await Location.requestForegroundPermissionsAsync();
+      const permission = await requestForegroundUse('discovery');
       if (generation !== selectionGeneration.current) return;
-      if (!permission.granted) {
+      if (permission === 'cancelled') return;
+      if (permission === 'denied') {
         setLocationMessage(t.locationDenied);
         return;
       }

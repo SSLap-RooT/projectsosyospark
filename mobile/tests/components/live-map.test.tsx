@@ -1,4 +1,6 @@
 import React from 'react';
+import { Alert } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { AppContext, type AppContextValue } from '../../src/app-context';
 import { ThemeProvider } from '../../src/ui';
@@ -8,7 +10,10 @@ import { permission, updateTracking } from '../../src/map-tracking';
 jest.mock('../../src/map-canvas', () => ({ Canvas: () => null }));
 jest.mock('../../src/map-tracking', () => ({ permission: jest.fn(), updateTracking: jest.fn() }));
 jest.mock('../../src/runtime', () => ({ api: jest.fn() }));
-jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(async () => null) }));
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn(async () => null),
+  setItemAsync: jest.fn(async () => undefined),
+}));
 const navigate = jest.fn();
 const provider = (node: React.ReactNode) => (
   <ThemeProvider>
@@ -41,6 +46,12 @@ test('native venue actions preserve public coordinates and never request sharing
     showFriends: true,
   });
   await render(provider(<LiveMapPage />));
+  expect(await screen.findByText('Konum bilgilerinin kullanımı')).toBeTruthy();
+  expect(screen.getByText(/uygulama arka plandayken/)).toBeTruthy();
+  expect(screen.getByText(/Anonim işletme sayımı için hassas konumun/)).toBeTruthy();
+  expect(api).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByText('Haritaya geç'));
+  expect(SecureStore.setItemAsync).toHaveBeenCalledWith('sosyospark.map.notice.v1.member', 'seen');
   await fireEvent.press(await screen.findByText('Hareketli'));
   await fireEvent.press(screen.getByText('Liste · 1'));
   expect(screen.getByText(/5\+ üye/)).toBeTruthy();
@@ -81,4 +92,35 @@ test('visibility defaults do not grant personal sharing and ghost mode revokes b
     }),
   );
   expect(permission).not.toHaveBeenCalled();
+});
+
+test('the confirmation shows both purposes before permission and cancellation leaves preferences untouched', async () => {
+  jest.mocked(api).mockResolvedValue({
+    showFriends: true,
+    count: false,
+    excluded: [],
+    friends: [],
+    available: null,
+    shareUntil: null,
+    background: false,
+    revision: null,
+  });
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  try {
+    await render(provider(<MapSettingsPage />));
+    await fireEvent.press(await screen.findByText('1 saat'));
+    await fireEvent(screen.getByLabelText('Ekran kilitliyken de güncelle'), 'valueChange', true);
+    await fireEvent.press(screen.getByText('Onayla ve kaydet'));
+    const [title, body, actions] = alert.mock.calls[0];
+    expect(title).toBe('Konum bilgilerinin kullanımı');
+    expect(body).toContain('Arkadaş paylaşımı · 1 saat');
+    expect(body).toContain('Anonim işletme sayımı · Kapalı');
+    expect(body).toContain('Arka planda konum · Açık');
+    expect(body).toContain('arka plandayken');
+    expect(actions?.find((a) => a.text === 'Vazgeç')?.style).toBe('cancel');
+    expect(permission).not.toHaveBeenCalled();
+    expect(updateTracking).not.toHaveBeenCalled();
+  } finally {
+    alert.mockRestore();
+  }
 });

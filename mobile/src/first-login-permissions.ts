@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import * as Location from 'expo-location';
+import { requestForegroundUse } from './location-disclosure';
 import * as SecureStore from 'expo-secure-store';
 
 let pending: Promise<void> | null = null;
@@ -29,9 +29,7 @@ export function requestFirstLoginPermissions() {
         await Notifications.requestPermissionsAsync();
     });
     await once('sosyospark.permissions.location.v1', async () => {
-      const permission = await Location.getForegroundPermissionsAsync();
-      if (!permission.granted && permission.canAskAgain)
-        await Location.requestForegroundPermissionsAsync();
+      await requestForegroundUse('login');
     });
   })().finally(() => {
     pending = null;
