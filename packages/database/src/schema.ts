@@ -355,6 +355,7 @@ export const eventVerificationSourceEnum = pgEnum('event_verification_source', [
   'event_code',
   'organizer',
   'ticket_scan',
+  'gps',
 ]);
 
 export const eventAttendanceModeEnum = pgEnum('event_attendance_mode', [
@@ -1654,6 +1655,12 @@ export const events = pgTable(
     contactEmail: varchar('contact_email', { length: 320 }),
     contactUrl: varchar('contact_url', { length: 500 }),
     publicParticipantList: boolean('public_participant_list').notNull().default(false),
+    gpsAttendance: jsonb('gps_attendance').$type<{
+      latitude: number;
+      longitude: number;
+      radius: 50 | 100 | 250;
+      mode: 'gps' | 'gps_qr';
+    }>(),
     attendanceMode: eventAttendanceModeEnum('attendance_mode').notNull().default('self_present'),
     rejectionReason: varchar('rejection_reason', { length: 1000 }),
     coverKey: varchar('cover_key', { length: 512 }),

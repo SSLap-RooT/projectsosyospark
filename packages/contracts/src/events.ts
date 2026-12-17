@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { eventGpsSchema } from './event-gps.js';
 import { partialObject } from './partial.js';
 
 export const EVENT_TITLE_MAX_LENGTH = 160;
@@ -72,6 +73,7 @@ export const eventVerificationSourceSchema = z.enum([
   'event_code',
   'organizer',
   'ticket_scan',
+  'gps',
 ]);
 
 export const viewerAttendanceSchema = z.object({
@@ -205,6 +207,7 @@ export const eventSchema = z.object({
   contactUrl: z.string().nullable(),
   publicParticipantList: z.boolean(),
   coverUrl: z.string().nullable().default(null),
+  gpsAttendance: eventGpsSchema.nullable().optional(),
   attendanceMode: eventAttendanceModeSchema.default('self_present'),
   attendanceWindowOpen: z.boolean().default(false),
   viewerCanMarkPresent: z.boolean().default(false),
@@ -404,6 +407,7 @@ const eventRequestBaseSchema = z.object({
   contactEmail: z.string().trim().email().max(320).nullable().optional(),
   contactUrl: z.string().url().max(500).nullable().optional(),
   publicParticipantList: z.boolean().default(false),
+  gpsAttendance: eventGpsSchema.nullable().optional(),
   attendanceMode: eventAttendanceModeSchema.optional(),
 });
 
@@ -417,6 +421,15 @@ function refineEventRequest(
   },
   ctx: z.RefinementCtx,
 ) {
+  if (
+    value.gpsAttendance &&
+    (value.hostingMode !== 'direct_venue' || value.attendanceMode !== 'event_code')
+  )
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['gpsAttendance'],
+      message: 'GPS_DIRECT_VENUE_REQUIRED',
+    });
   if (value.eventType === 'instant' && value.capacity > SMALL_EVENT_MAX_CAPACITY) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,

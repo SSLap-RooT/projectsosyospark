@@ -224,7 +224,7 @@ export class ReviewsRepository {
       select e.slug, e.title, r.public_id as "reviewPublicId" from events e
       join event_participations p on p.event_id = e.id and p.user_id = ${scope.userId} and p.status in ('confirmed', 'checked_in')
       join event_check_ins ci on ci.participation_id = p.id and ci.event_id = e.id
-        and ci.attendance_level = 'verified' and ci.verification_source in ('event_qr', 'event_code', 'organizer', 'ticket_scan')
+        and ci.attendance_level = 'verified' and ci.verification_source in ('event_qr', 'event_code', 'organizer', 'ticket_scan','gps')
       join event_host_assignments ha on ha.event_id = e.id
         and ((ci.official_host_assignment_id is not null and ha.id = ci.official_host_assignment_id)
           or (ci.official_host_assignment_id is null and ha.status = 'active' and ha.assigned_at <= ci.checked_in_at))

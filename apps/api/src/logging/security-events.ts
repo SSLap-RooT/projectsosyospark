@@ -44,7 +44,8 @@ export function classify(path: string, status: number, agent: string) {
           ? 'account'
           : 'site';
   let kind: string;
-  if (status === 429) kind = 'rate';
+  if (status === 422 && url.endsWith('/gps-attendance')) kind = 'mockLocation';
+  else if (status === 429) kind = 'rate';
   else if (status >= 500) kind = 'server';
   else if (login && status >= 400) kind = 'login';
   else if (otp && url.endsWith('/confirm')) kind = status >= 400 ? 'invalid' : 'verified';

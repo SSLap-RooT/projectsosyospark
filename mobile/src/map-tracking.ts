@@ -1,3 +1,5 @@
+import type { Event as SparkEvent } from '@sosyospark/contracts';
+import { enableGps, gpsGrant, sampleGps, stopGps, lastGpsAt } from './event-tracking';
 import { AppState, Platform } from 'react-native';
 import * as Location from 'expo-location';
 import * as Tasks from 'expo-task-manager';
@@ -26,12 +28,69 @@ async function current(): Promise<Grant | null> {
   const value = await SecureStore.getItemAsync(key);
   return value ? JSON.parse(value) : null;
 }
-export async function stopTracking() {
-  await SecureStore.deleteItemAsync(key);
+async function ensureService() {
+  if (await Location.hasStartedLocationUpdatesAsync(task)) return;
+  await Location.startLocationUpdatesAsync(task, {
+    accuracy: Location.Accuracy.High,
+    distanceInterval: 0,
+    timeInterval: 60000,
+    pausesUpdatesAutomatically: false,
+    showsBackgroundLocationIndicator: true,
+    foregroundService: {
+      notificationTitle: 'SosyoSpark • Konum',
+      notificationBody:
+        'Açtığın konum özellikleri etkin. Harita ayarlarından veya etkinlikten durdurabilirsin.',
+      notificationColor: '#50B5FF',
+      killServiceOnDestroy: true,
+    },
+  });
+}
+async function releaseService() {
+  if ((await current())?.background || (await gpsGrant())?.background) return;
   if (await Location.hasStartedLocationUpdatesAsync(task))
     await Location.stopLocationUpdatesAsync(task);
 }
-onMapSessionEnd(stopTracking);
+export async function stopEventTracking(message?: string) {
+  try {
+    await stopGps(message);
+  } finally {
+    await releaseService();
+  }
+}
+export async function startEventTracking(event: SparkEvent, background: boolean) {
+  const session = await binding();
+  if (!session || !(await permission(background))) throw new ApiError('GPS_PERMISSION', 403);
+  if ((await gpsGrant())?.slug) await stopEventTracking();
+  if (session !== (await binding())) throw new ApiError('UNAUTHORIZED', 401);
+  await enableGps(event, session, background);
+  try {
+    if (session !== (await binding())) throw new ApiError('UNAUTHORIZED', 401);
+    if (background) await ensureService();
+    void runGps(background).catch(() => {});
+  } catch (error) {
+    await stopEventTracking();
+    throw error;
+  }
+}
+async function runGps(background: boolean, fix?: Location.LocationObject) {
+  if (!(await gpsGrant())) return;
+  try {
+    await sampleGps(background, binding, fix);
+  } finally {
+    if (background) await releaseService();
+  }
+}
+export async function stopTracking() {
+  await SecureStore.deleteItemAsync(key);
+  await releaseService();
+}
+onMapSessionEnd(async () => {
+  try {
+    await stopGps('', false);
+  } finally {
+    await stopTracking();
+  }
+});
 let last = 0;
 let busy = false;
 async function send(background: boolean, location?: Location.LocationObject) {
@@ -40,7 +99,7 @@ async function send(background: boolean, location?: Location.LocationObject) {
   try {
     const grant = await current();
     if (!grant) {
-      if (background) await stopTracking();
+      if (background) await releaseService();
       return;
     }
     if (grant.background !== background) return;
@@ -89,14 +148,31 @@ async function send(background: boolean, location?: Location.LocationObject) {
 }
 Tasks.defineTask<{ locations: Location.LocationObject[] }>(task, async ({ data, error }) => {
   const fix = data?.locations?.[data.locations.length - 1];
-  if (!error && fix) await send(true, fix);
+  if (!error && fix) await Promise.allSettled([send(true, fix), runGps(true, fix)]);
+  else {
+    const grant = await gpsGrant();
+    if (grant?.background && Date.now() >= grant.until) await stopEventTracking();
+  }
 });
 let timer: ReturnType<typeof setInterval> | undefined;
 function resume() {
   if (timer) clearInterval(timer);
   if (AppState.currentState === 'active') {
-    void send(false);
-    timer = setInterval(() => void send(false), 60000);
+    const tick = () => {
+      void send(false);
+      void runGps(false).catch(() => {});
+      void gpsGrant()
+        .then((grant) => {
+          if (
+            grant?.background &&
+            (grant.until <= Date.now() || Date.now() - lastGpsAt(grant) >= 75000)
+          )
+            return runGps(true);
+        })
+        .catch(() => {});
+    };
+    tick();
+    timer = setInterval(tick, 60000);
   }
 }
 AppState.addEventListener('change', resume);
@@ -130,20 +206,7 @@ export async function updateTracking(v: MapConsent): Promise<MapSettings> {
       });
       last = 0;
       if (p.background) {
-        await Location.startLocationUpdatesAsync(task, {
-          accuracy: Location.Accuracy.High,
-          distanceInterval: 0,
-          timeInterval: 60000,
-          pausesUpdatesAutomatically: false,
-          showsBackgroundLocationIndicator: true,
-          foregroundService: {
-            notificationTitle: 'SosyoSpark • Canlı Harita',
-            notificationBody:
-              'Konum kullanılıyor. Canlı Harita ayarlarından Hayalet modunu açabilirsin.',
-            notificationColor: '#50B5FF',
-            killServiceOnDestroy: true,
-          },
-        });
+        await ensureService();
       } else void send(false);
     }
     return p;

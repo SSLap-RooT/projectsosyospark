@@ -31,7 +31,7 @@ export function reviewEligibility(context: ReviewContext, now: Date) {
     !context.participationId ||
     !['confirmed', 'checked_in'].includes(context.participationStatus ?? '') ||
     context.attendanceLevel !== 'verified' ||
-    !['event_qr', 'event_code', 'organizer', 'ticket_scan'].includes(
+    !['event_qr', 'event_code', 'organizer', 'ticket_scan', 'gps'].includes(
       context.verificationSource ?? '',
     )
   )

@@ -4,6 +4,10 @@ export function attendanceStep(event: Event) {
   const status = event.viewerParticipation?.status;
   if (!status || !['confirmed', 'checked_in'].includes(status)) return null;
   if (event.viewerAttendance?.verifiedAt || status === 'checked_in') return 'Katılımın doğrulandı.';
+  if (event.gpsAttendance && Date.parse(event.endsAt) > Date.now())
+    return event.gpsAttendance.mode === 'gps_qr'
+      ? 'Android uygulamasında 10 dakika GPS doğrulaması yapıp etkinlik QR kodunu okut.'
+      : 'Android uygulamasında GPS doğrulamasını başlat. Alternatif olarak etkinlik kodu veya düzenleyen onayı kullanabilirsin.';
   if (event.viewerAttendance?.selfPresentAt)
     return 'Geldiğini bildirdin. Bu bildirim tek başına doğrulama sağlamaz.';
   if (Date.parse(event.endsAt) <= Date.now()) return 'Etkinlik sona erdi. Katılımın doğrulanmadı.';

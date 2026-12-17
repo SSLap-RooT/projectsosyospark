@@ -1,5 +1,5 @@
 import { registerMember } from '../auth/test-register-member.js';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadApiEnv } from '@sosyospark/config';
 import { seedTurkiyeLocations } from '@sosyospark/database';
 import request from 'supertest';
@@ -119,11 +119,15 @@ describe('API natural attendance', () => {
     `;
   }
 
-  async function createPublishedEvent(owner: SignedInUser, admin: SignedInUser) {
+  async function createPublishedEvent(
+    owner: SignedInUser,
+    admin: SignedInUser,
+    extra: Record<string, unknown> = {},
+  ) {
     const createdEvent = await owner.agent
       .post('/api/v1/events')
       .set('Origin', ORIGIN)
-      .send(eventBody());
+      .send(eventBody(extra));
     expect(createdEvent.status).toBe(201);
     const event = createdEvent.body.event as EventSummary;
     const submit = await owner.agent
@@ -243,6 +247,99 @@ describe('API natural attendance', () => {
       .set('Origin', ORIGIN);
     expect(cancelled.status).toBe(404);
   });
+
+  it.each(['gps', 'gps_qr'])(
+    'checks dwell, consent and second proof for %s',
+    async (mode) => {
+      vi.stubEnv('MOBILE_API_ENABLED', 'true');
+      try {
+        const owner = await signedInAt('gpso'),
+          admin = await signedInAt('gpsa'),
+          member = await signedInAt('gpsm');
+        await makeSuperAdmin(admin.userId);
+        const config = { latitude: 36.884, longitude: 30.72, radius: 50, mode };
+        const e = await createPublishedEvent(owner, admin, {
+          gpsAttendance: config,
+          attendanceMode: 'event_code',
+        });
+        const base = '/api/v1/events/' + e.slug;
+        const send = (body: object) =>
+          member.agent
+            .post(base + '/gps-attendance')
+            .set('Origin', ORIGIN)
+            .set('X-SosyoSpark-Native', '1')
+            .send(body);
+        const start = { action: 'start', consent: true, config };
+        await send({ ...start, consent: false }).expect(400);
+        const registered = await join(member, e.slug);
+        expect(registered.gpsAttendance).toMatchObject(config);
+        await send(start).expect(409);
+        await setWindow(e.publicId, -10, 50);
+        const verify = (code: string) =>
+          member.agent
+            .post(base + '/verify-code')
+            .set('Origin', ORIGIN)
+            .send({ code });
+        let qr = '',
+          manual = '';
+        if (mode === 'gps_qr') {
+          const opened = await owner.agent
+            .post(base + '/attendance-code')
+            .set('Origin', ORIGIN)
+            .expect(201);
+          qr = opened.body.qrPayload;
+          manual = opened.body.code;
+          await verify(qr).expect(403);
+          const id = registered.viewerParticipation.publicId;
+          await owner.agent
+            .post(base + '/participants/' + id + '/confirm-attendance')
+            .set('Origin', ORIGIN)
+            .expect(403);
+        }
+        const progress = await send(start).expect(201);
+        const revision = progress.body.revision;
+        const time = Date.now();
+        const spy = vi.spyOn(Date, 'now');
+        try {
+          for (let step = 0; step <= 6; step++) {
+            const at = time + step * 100000;
+            spy.mockReturnValue(at);
+            const update = await send({
+              action: 'sample',
+              revision,
+              at,
+              latitude: config.latitude,
+              longitude: config.longitude,
+              accuracy: 12,
+              mocked: false,
+              speed: 0,
+            }).expect(201);
+            expect(update.body.seconds).toBe(step * 100);
+            expect(update.body.state).toBe(
+              step < 6 ? 'waiting' : mode === 'gps' ? 'verified' : 'qr',
+            );
+            expect(update.body).not.toHaveProperty('latitude');
+          }
+          if (mode === 'gps_qr') {
+            expect(await attendanceRows(e.publicId)).toHaveLength(0);
+            await verify(manual).expect(403);
+            await verify(qr).expect(201);
+          }
+        } finally {
+          spy.mockRestore();
+        }
+        const rows = await attendanceRows(e.publicId);
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({
+          attendance_level: 'verified',
+          verification_source: mode === 'gps' ? 'gps' : 'event_qr',
+        });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+    60000,
+  );
 
   it('upgrades self-present to verified with a shared code and stays idempotent', async () => {
     const owner = await signedInAt('own3');

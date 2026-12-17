@@ -1,3 +1,6 @@
+import { loadMobileEnv } from '@sosyospark/config';
+import { gpsProgressSchema, gpsRequestSchema } from '@sosyospark/contracts';
+import { RateLimitService } from '../auth/rate-limit.service.js';
 import {
   Body,
   Controller,
@@ -65,6 +68,7 @@ import { EventsService } from './events.service.js';
 @Controller('events')
 export class EventsController {
   constructor(
+    @Inject(RateLimitService) private readonly limits: RateLimitService,
     @Inject(EventsService) private readonly events: EventsService,
     @Inject(LocationsService) private readonly locations: LocationsService,
     @Inject(PostsService) private readonly posts: PostsService,
@@ -420,6 +424,28 @@ export class EventsController {
     return eventPresentResponseSchema.parse(await this.events.markPresent(scope, slug));
   }
 
+  @Post(':slug/gps-attendance')
+  @UseGuards(OriginGuard, SessionGuard, MemberAccountGuard)
+  async gps(
+    @Param('slug') slug: string,
+    @Req() req: Request,
+    @CurrentAuth() auth: { sessionId: string; user: { id: string } },
+    @Res({ passthrough: true }) res: Response,
+    @Body(new ZodValidationPipe(gpsRequestSchema)) body: unknown,
+  ) {
+    setNoStore(res);
+    if (
+      !loadMobileEnv().MOBILE_API_ENABLED ||
+      req.headers['sec-fetch-site'] ||
+      req.headers['x-sosyospark-native'] !== '1'
+    )
+      throw new HttpException({ code: 'EVENT_NOT_FOUND' }, 404);
+    const request = gpsRequestSchema.parse(body);
+    await this.limits.assertUserAction(auth.user.id, 'event.gps.' + request.action, 10, 60);
+    const scope = await this.locations.buildViewerScope(auth.user.id);
+    return gpsProgressSchema.parse(await this.events.gps(scope, slug, auth.sessionId, request));
+  }
+
   @Post(':slug/attendance-code')
   @UseGuards(OriginGuard, SessionGuard)
   async startAttendanceCode(
@@ -439,14 +465,14 @@ export class EventsController {
   async verifyAttendanceCode(
     @Param('slug') slug: string,
     @Body(new ZodValidationPipe(eventAttendanceCodeRequestSchema)) body: unknown,
-    @CurrentAuth() auth: { user: { id: string } },
+    @CurrentAuth() auth: { sessionId: string; user: { id: string } },
     @Res({ passthrough: true }) res: Response,
   ) {
     setNoStore(res);
     const scope = await this.locations.buildViewerScope(auth.user.id);
     const input = eventAttendanceCodeRequestSchema.parse(body);
     return eventPresentResponseSchema.parse(
-      await this.events.verifyAttendanceCode(scope, slug, input.code),
+      await this.events.verifyAttendanceCode(scope, slug, input.code, auth.sessionId),
     );
   }
 
