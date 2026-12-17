@@ -87,6 +87,48 @@ def http(url, expected=(200,), *, startup_timeout=None, retry_http_status=True):
         raise ActivationFailure('Unexpected HTTP status')
 
 
+# One GET is safe to repeat after a transport failure. Never retry HTTP errors,
+# certificate failures or invalid reports. Timings are cumulative from curl start.
+PUBLIC_TIMES = ('dns_ms', 'connect_ms', 'tls_ms', 'first_byte_ms', 'total_ms')
+PUBLIC_TRANSIENT = frozenset({6, 7, 28, 52, 56})
+
+
+def public_https(event=None):
+    report = ('%{http_code} %{time_namelookup} %{time_connect} %{time_appconnect} '
+              '%{time_starttransfer} %{time_total}')
+    args = ['/usr/bin/curl', '--disable', '--silent', '--max-time', '10',
+            '--proto', '=https', '--proto-redir', '=https', '--max-redirs', '4',
+            '-L', '-o', '/dev/null', '-w', report, 'https://sosyospark.com/']
+    for attempt in range(1, 4):
+        try:
+            result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                    stdin=subprocess.DEVNULL, timeout=12)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise diagnostics.from_exception(error) from None
+        fields = result.stdout.split()
+        if (len(fields) != 6 or not re.fullmatch(rb'[0-5][0-9]{2}', fields[0]) or
+                not all(re.fullmatch(rb'[0-9]{1,3}\.[0-9]{1,6}', value) for value in fields[1:])):
+            if result.returncode:
+                raise diagnostics.Failure('COMMAND_FAILED', result.returncode)
+            raise diagnostics.Failure('INVALID_REPORT')
+        status = int(fields[0])
+        timings = {key: round(float(value) * 1000) for key, value in zip(PUBLIC_TIMES, fields[1:])}
+        retry = attempt < 3 and result.returncode in PUBLIC_TRANSIENT and status in (0, 200)
+        passed = result.returncode == 0 and status == 200
+        if event is not None:
+            event('public_https_attempt', 'RUNNING' if retry else 'PASS' if passed else 'FAIL',
+                  attempt=attempt, exit_code=result.returncode, http_status=status, **timings)
+        if passed:
+            return
+        if retry:
+            time.sleep(attempt)
+            continue
+        if result.returncode:
+            reason = 'TIMEOUT' if result.returncode == 28 else 'COMMAND_FAILED'
+            raise diagnostics.Failure(reason, result.returncode)
+        raise ActivationFailure('Unexpected HTTP status')
+
+
 WORKER_STARTUP_TIMEOUT = 45
 WORKER_STARTUP_INTERVAL = 1
 # Readiness kanıtı invocation kapsamında sunucu tarafında filtrelenir; `-n` kuyruğu
@@ -356,7 +398,7 @@ class Production:
                 raise ValueError('Bootstrap override already exists; manual review required')
             health(kind, expected)
         run(['systemctl', 'is-active', '--quiet', 'nginx'])
-        http('https://sosyospark.com/')
+        public_https(getattr(self, 'event', None))
         if self.baseline:
             if os.path.lexists(BASE / 'current') or os.path.lexists(BASE / 'previous'):
                 raise ValueError('Bootstrap requires absent current/previous')
@@ -450,7 +492,7 @@ class Production:
 
     def public(self):
         run(['systemctl', 'is-active', '--quiet', 'nginx'])
-        http('https://sosyospark.com/')
+        public_https(getattr(self, 'event', None))
 
 
 def workflow(ops, backup_fn=backup):

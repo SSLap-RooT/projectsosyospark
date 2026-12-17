@@ -46,7 +46,12 @@ def runner_compatible(app):
 
 
 def resources_and_build_lock():
-    resources.check()
+    try:
+        resources.check()
+    except resources.LoadBusy:
+        raise
+    except RuntimeError:
+        raise diagnostics.Failure('RESOURCE_NOT_READY') from None
     if shutil.disk_usage('/opt/sosyospark').free < 8 * 1024**3:
         raise diagnostics.Failure('RESOURCE_NOT_READY')
     import fcntl
@@ -125,7 +130,16 @@ def check(app, event):
                      ('offline_dependencies', lambda: offline_dependencies(app))):
         event(name, 'START')
         try:
-            fn()
+            if name == 'host_resources':
+                # This second probe follows browser startup and may see a brief CPU spike.
+                # Use the same bounded load-only wait as the earlier resource gate.
+                try:
+                    resources.wait_for_load(fn, on_wait=lambda: event('host_resources', 'RUNNING',
+                                            load1=os.getloadavg()[0], cpus=os.cpu_count()))
+                except resources.LoadBusy:
+                    raise diagnostics.Failure('RESOURCE_NOT_READY') from None
+            else:
+                fn()
         except Exception as error:
             failure = error if isinstance(error, diagnostics.Failure) else diagnostics.from_exception(error)
             event(name, 'FAIL', reason_code=failure.reason_code, exit_code=failure.exit_code)

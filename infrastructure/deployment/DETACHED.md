@@ -179,6 +179,16 @@ the orchestrator's production-gate.json/successful.json after migration; before
 that, the retained timestamped dump can be inspected by an operator.
 Use the final deployment PASS event, not launcher exit zero, to identify success.
 
+The public HTTPS check requires a verified HTTPS connection and a final HTTP
+200 response. It makes at most three GET attempts, allowing 10 seconds per
+transfer and waiting one then two seconds between transient transport failures.
+Certificate errors, invalid probe reports and unexpected HTTP statuses stop the
+check immediately. Each public_https_attempt records only the attempt number,
+exit code, status and cumulative DNS, connection, TLS, first byte and total
+times in milliseconds. A zero timing may indicate a stage that was never reached.
+The second host resource probe also uses the existing 180-second CPU load wait.
+Memory, disk, cgroup and build lock requirements still apply.
+
 Safe tests:
 
 ```bash

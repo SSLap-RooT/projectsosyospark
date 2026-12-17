@@ -59,3 +59,30 @@ class HostPreflightTests(unittest.TestCase):
         with patch.object(host.bootstrap, 'protected'), patch.object(Path, 'read_bytes', side_effect=[b'old', b'new']):
             with self.assertRaisesRegex(diagnostics.Failure, 'CONTROL_PLANE_INCOMPATIBLE'):
                 host.launcher_compatible(Path('/fixture'))
+
+    def test_second_gate_waits_for_temporary_load_only(self):
+        log = io.StringIO()
+        with patch.object(host.resources, 'check', side_effect=[host.resources.LoadBusy(), 4096]) as check, \
+                patch.object(host.resources.time, 'sleep') as sleep, \
+                patch.object(host.shutil, 'disk_usage', return_value=Mock(free=16 * 1024**3)), \
+                patch.object(host, 'launcher_compatible'), patch.object(host, 'runner_compatible'), \
+                patch.object(host, 'offline_dependencies'):
+            host.check(Path('/fixture'), detached.Events(log))
+        self.assertEqual(check.call_count, 2)
+        sleep.assert_called_once_with(15)
+        self.assertIn('"status": "RUNNING"', log.getvalue())
+
+    def test_exhausted_load_budget_blocks_before_offline_install(self):
+        with patch.object(host.resources, 'check', side_effect=host.resources.LoadBusy()), \
+                patch.object(host.resources.time, 'monotonic', side_effect=[0, 181]), \
+                patch.object(host, 'offline_dependencies') as install, \
+                self.assertRaisesRegex(diagnostics.Failure, 'RESOURCE_NOT_READY'):
+            host.check(Path('/fixture'), Mock())
+        install.assert_not_called()
+
+    def test_insufficient_memory_never_waits(self):
+        with patch.object(host.resources, 'check', side_effect=RuntimeError('memory')), \
+                patch.object(host.resources.time, 'sleep') as sleep, \
+                self.assertRaisesRegex(diagnostics.Failure, 'RESOURCE_NOT_READY'):
+            host.check(Path('/fixture'), Mock())
+        sleep.assert_not_called()

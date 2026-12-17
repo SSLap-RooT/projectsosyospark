@@ -89,6 +89,8 @@ class Events:
                 'validation_reason': WEB_VALIDATION_REASONS,
                 'last_validation_reason': WEB_VALIDATION_REASONS}
         if any(not ((k in allowed and type(v) in (int, float)) or
+                    (k == 'attempt' and type(v) is int and 1 <= v <= 3) or
+                    (k in deploy.PUBLIC_TIMES and type(v) is int and 0 <= v <= 1000000) or
                     (k == 'http_status' and type(v) is int and 0 <= v <= 599) or
                     (k == 'exit_code' and type(v) is int and -255 <= v <= 255) or
                     (k in safe and isinstance(v, str) and v in safe[k]))
