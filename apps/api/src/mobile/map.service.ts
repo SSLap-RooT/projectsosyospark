@@ -58,7 +58,7 @@ export class LiveMapService implements OnModuleDestroy {
     const [r] = await this.db.sql<
       Preference[]
     >`select show_friends "showFriends",session_id as session,revision,excluded,
- case when share_until>now() then (extract(epoch from share_until)*1000)::float8 end "shareUntil",count_opt_in as count,background,
+ case when share_until>now() then (extract(epoch from share_until)*1000)::float8 end "shareUntil",(count_opt_in and exact_count) as count,(show_venue_name and count_opt_in and exact_count) "showName",background,
  case when available_until>now() and share_until>now() then available end available,
  case when available_until>now() and share_until>now() then (extract(epoch from least(available_until,share_until))*1000)::float8 end "availableUntil"
  from mobile_map_preferences where user_id=${id}`;
@@ -87,15 +87,16 @@ export class LiveMapService implements OnModuleDestroy {
     });
   }
   async save(id: string, session: string, v: MapConsent) {
-    const active = v.share !== 'off' || v.count;
+    const count = v.count && v.countVersion === 2;
+    const active = v.share !== 'off' || count;
     const excluded = [...new Set(v.excluded)];
     await this.db
-      .sql`insert into mobile_map_preferences(user_id,session_id,show_friends,share_until,count_opt_in,background,excluded,available,available_until)
+      .sql`insert into mobile_map_preferences(user_id,session_id,show_friends,share_until,count_opt_in,exact_count,show_venue_name,background,excluded,available,available_until)
  values(${id},${active ? session : null},${v.showFriends},case ${v.share}::text
  when 'hour' then now()+interval '1 hour' when 'today' then (date_trunc('day',now() at time zone 'Europe/Istanbul')+interval '1 day') at time zone 'Europe/Istanbul'
- when 'always' then '9999-01-01'::timestamptz end,${v.count},${active && v.background},${excluded}::uuid[],${v.available},case when ${!!v.available} then now()+interval '1 hour' end)
+ when 'always' then '9999-01-01'::timestamptz end,${count},${count},${count && !!v.showName},${active && v.background},${excluded}::uuid[],${v.available},case when ${!!v.available} then now()+interval '1 hour' end)
  on conflict(user_id) do update set session_id=excluded.session_id, revision=gen_random_uuid(),show_friends=excluded.show_friends,share_until=excluded.share_until,
- count_opt_in=excluded.count_opt_in,background=excluded.background,excluded=excluded.excluded,available=excluded.available,available_until=excluded.available_until,changed_at=now()`;
+ count_opt_in=excluded.count_opt_in,exact_count=excluded.exact_count,show_venue_name=excluded.show_venue_name,background=excluded.background,excluded=excluded.excluded,available=excluded.available,available_until=excluded.available_until,changed_at=now()`;
     this.live.delete(id);
     return this.settings(id, session);
   }
@@ -135,22 +136,39 @@ export class LiveMapService implements OnModuleDestroy {
     }
     return { active: true };
   }
-  private async counts(now: number) {
+  private async counts(
+    now: number,
+    viewer: string | null = null,
+    names = new Map<string, string[]>(),
+  ) {
     this.prune();
     const totals = new Map<string, number>();
     const ids = [...this.live.keys()].filter((id) => this.live.get(id)?.visit);
     if (!ids.length) return totals;
     const rows = await this.db.sql<
-      { id: string; revision: string }[]
-    >`select p.user_id id,p.revision from mobile_map_preferences p
+      { id: string; revision: string; venue: string; name: string | null }[]
+    >`select p.user_id id,p.revision,op.id as venue,case when p.show_venue_name and ${viewer}::uuid is not null
+ and not (${viewer}::uuid=any(p.excluded)) and not exists (
+ select 1 from user_blocks b where (b.blocker_user_id=${viewer} and b.blocked_user_id=p.user_id)
+ or (b.blocked_user_id=${viewer} and b.blocker_user_id=p.user_id))
+ then concat_ws(' ',up.first_name,case when not up.hide_last_name then up.last_name end) end as name
+ from mobile_map_preferences p
+ join user_profiles up on up.user_id=p.user_id
+ join user_locations ul on ul.user_id=p.user_id and ul.is_active
+ join unnest(${ids}::uuid[],${ids.map((id) => this.live.get(id)!.visit!.id)}::uuid[]) as visits(uid,vid) on visits.uid=p.user_id join organization_profiles op on op.id=visits.vid and op.province_id=ul.province_id and op.district_id=ul.district_id
  join users u on u.id=p.user_id and u.status='active'
  join sessions s on s.id=p.session_id and s.user_id=p.user_id and s.revoked_at is null and least(s.expires_at,s.absolute_expires_at)>now()
- where p.user_id=any(${ids}::uuid[]) and p.count_opt_in`;
+ where p.user_id=any(${ids}::uuid[]) and p.count_opt_in and p.exact_count`;
     for (const row of rows) {
       const current = this.live.get(row.id);
       const visit = current?.revision === row.revision && qualified(current, now);
-      if (visit) {
+      if (visit && visit.id === row.venue) {
         const key = visit.id + '|' + visit.version;
+        if (row.name) {
+          const list = names.get(key) ?? [];
+          list.push(row.name);
+          names.set(key, list);
+        }
         totals.set(key, (totals.get(key) ?? 0) + 1);
       }
     }
@@ -196,13 +214,14 @@ export class LiveMapService implements OnModuleDestroy {
     const scope = await this.locations.buildViewerScope(id);
     const { showFriends } = await this.preference(id);
     const at = Date.now();
+    const names = new Map<string, string[]>();
     const [[area], places, events, totals, friends] = await Promise.all([
       this.db.sql<
         Area[]
       >`select p.name province,d.name district from districts d join provinces p on p.id=d.province_id where d.id=${scope.districtId}`,
       this.db.sql<
         (MapPlace & { id: string; version: string })[]
-      >`select op.id,v.confirmed_at::text version,op.public_id profile,op.display_name as name,op.slug,op.address_text address,d.name district,v.latitude,v.longitude,v.category,op.opening_hours "openingHours",
+      >`select op.id,v.confirmed_at::text version,op.public_id profile,op.display_name as name,op.slug,op.address_text address,d.name district,v.latitude,v.longitude,v.category,op.map_icon icon,op.opening_hours "openingHours",
  exists(select 1 from saved_items where user_id=${id} and entity_type='organization' and entity_public_id=op.public_id) saved,
  coalesce((select json_agg(json_build_object('id',c.public_id,'title',c.title,'benefit',c.benefit_text) order by c.ends_at) from promo_campaigns c
  where c.organization_profile_id=op.id and c.status='active' and c.starts_at<=now() and c.ends_at>now() and c.province_id=${scope.provinceId} and (c.district_id is null or c.district_id=${scope.districtId})),'[]') campaigns,
@@ -219,7 +238,7 @@ export class LiveMapService implements OnModuleDestroy {
  and e.ends_at>now() and e.starts_at<((date_trunc('day',now() at time zone 'Europe/Istanbul')+interval '1 day') at time zone 'Europe/Istanbul')
  and not exists(select 1 from user_blocks where (blocker_user_id=${id} and blocked_user_id=e.organizer_user_id) or (blocked_user_id=${id} and blocker_user_id=e.organizer_user_id))
  order by recommended desc, e.starts_at`,
-      this.counts(at),
+      this.counts(at, id, names),
       showFriends ? this.shared(id, at) : [],
     ]);
     const byId = new Map(places.map((p) => [p.profile, p]));
@@ -228,7 +247,16 @@ export class LiveMapService implements OnModuleDestroy {
       showFriends,
       center: area ? this.geo.center(area.province, area.district) : null,
       friends,
-      places: places.map((p) => ({ ...p, band: band(totals.get(p.id + '|' + p.version) ?? 0) })),
+      places: places.map((p) => {
+        const key = p.id + '|' + p.version;
+        const memberCount = totals.get(key) ?? 0;
+        return {
+          ...p,
+          memberCount,
+          band: band(memberCount),
+          names: (names.get(key) ?? []).sort((a, b) => a.localeCompare(b, 'tr')),
+        };
+      }),
       events: events.map((e) => {
         const venue = e.profile ? byId.get(e.profile) : null;
         return { ...e, profile: venue?.profile ?? null, point: venue ?? eventPoint(e.url) };

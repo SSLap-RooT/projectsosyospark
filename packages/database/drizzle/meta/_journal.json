@@ -785,6 +785,20 @@
       "when": 1797462000000,
       "tag": "0112_business_location_reviews",
       "breakpoints": true
+    },
+    {
+      "idx": 112,
+      "version": "7",
+      "when": 1797520000000,
+      "tag": "0113_map_visibility",
+      "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1797520001000,
+      "tag": "0114_security_activity",
+      "breakpoints": true
     }
   ]
 }

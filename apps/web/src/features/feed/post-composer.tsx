@@ -320,6 +320,7 @@ export function PostComposer({
         ...(pollMode ? { poll: { question: trimmed || null, options } } : {}),
       });
       setBody('');
+      setVisibility('same_city');
       setMedia([]);
       setPollMode(false);
       setPollOptions(['', '']);
@@ -672,7 +673,7 @@ export function PostComposer({
           <div>
             <small>
               {visibility === 'friends'
-                ? 'Arkadaş görünürlüğü seçili.'
+                ? 'Akışta ve profilinde yalnızca sen ve arkadaşların görebilir.'
                 : scope === 'province'
                   ? 'İl akışında görünebilir.'
                   : 'İlçe akışında görünebilir.'}
@@ -696,15 +697,25 @@ export function PostComposer({
                 <option value="district">{messages.feed.scopeDistrict}</option>
                 <option value="province">{messages.feed.scopeProvince}</option>
               </select>
-              <select
+              <label
                 className="composer__pill"
-                value={visibility}
-                aria-label={messages.feed.visibilityLabel}
-                onChange={(event) => setVisibility(event.target.value as ComposerVisibility)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  minHeight: 44,
+                  cursor: 'pointer',
+                }}
               >
-                <option value="same_city">{messages.feed.visibilitySameCity}</option>
-                <option value="friends">{messages.feed.visibilityFriends}</option>
-              </select>
+                <input
+                  type="checkbox"
+                  checked={visibility === 'friends'}
+                  disabled={submitting}
+                  onChange={(e) => setVisibility(e.target.checked ? 'friends' : 'same_city')}
+                  style={{ width: 18, height: 18, margin: 0 }}
+                />
+                {messages.feed.visibilityFriends}
+              </label>
             </>
           ) : null}
           <button

@@ -482,7 +482,7 @@ export function OrganizationManagePage({
                       profile.status === 'active' &&
                       ['owner', 'admin'].includes(profile.viewerRole ?? '') ? (
                         <Button
-                          title="Canlı Harita • İşletme konumu"
+                          title="Canlı Harita • İşletme konumu ve ikon"
                           onPress={() => navigate({ name: 'mapPin', profile: profile.publicId })}
                         />
                       ) : null}

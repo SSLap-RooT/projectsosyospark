@@ -41,7 +41,12 @@ const headings = {
   busy: 'Şu anda neresi hareketli?',
 };
 const filters = { open: 'Şimdi açık', saved: 'Kaydettiklerim', offer: 'Kampanyalı' };
-const label = (n: MapPlace['band']) => (n ? n + '+ üye' : 'Yoğunluk bilgisi yok');
+const label = (p: MapPlace) =>
+  p.memberCount !== undefined
+    ? p.memberCount + ' SosyoSpark üyesi'
+    : p.band
+      ? p.band + ' üye veya üzeri'
+      : 'Canlı sayı alınamadı';
 const mapTime = (ms: number) => clock(Math.floor(ms / 60000 + 180) % 1440);
 const maps = (p: MapPoint) =>
   'https://www.google.com/maps/search/?api=1&query=' + p.latitude + ',' + p.longitude;
@@ -56,7 +61,7 @@ function distance(a: MapPoint | null, b: MapPoint | null) {
 }
 export function LiveMapPage() {
   const { user, navigate } = useApp();
-  const key = 'sosyospark.map.notice.v1.' + user.id;
+  const key = 'sosyospark.map.notice.v2.' + user.id;
   const [seen, setSeen] = useState<boolean | null>(null);
   useEffect(() => {
     let mounted = true;
@@ -140,16 +145,22 @@ function MapView({ data, refresh }: { data: LiveMap; refresh: () => void }) {
   const meeting = !!me && group.length > 0 && mode === 'near';
   const rank = (v: MapPlace) => (meeting ? mapMeetScore(v, points) : me ? mapMeters(me, v) : 0);
   const places = data.places
-    .map((p) => (stale ? { ...p, band: null, campaigns: [] } : p))
+    .map((p) =>
+      stale ? { ...p, band: null, memberCount: undefined, names: [], campaigns: [] } : p,
+    )
     .filter((p) =>
       mode === 'busy'
-        ? p.band
+        ? (p.memberCount ?? p.band)
         : (!category || p.category === category) &&
           (!flags.includes('open') || mapOpen(p, now)) &&
           (!flags.includes('saved') || p.saved) &&
           (!flags.includes('offer') || p.campaigns.length),
     )
-    .sort((a, b) => (mode === 'busy' ? (b.band ?? 0) - (a.band ?? 0) : 0) || rank(a) - rank(b));
+    .sort(
+      (a, b) =>
+        (mode === 'busy' ? (b.memberCount ?? b.band ?? 0) - (a.memberCount ?? a.band ?? 0) : 0) ||
+        rank(a) - rank(b),
+    );
   const events = data.events.filter((e) => !instant || e.instant);
   const dots: Dot[] = [];
   if (!friendsOnly) {
@@ -168,9 +179,11 @@ function MapView({ data, refresh }: { data: LiveMap; refresh: () => void }) {
         dots.push({
           id: p.profile,
           point: p,
-          label: p.name,
+          label: p.name + ' · ' + label(p),
+          icon: p.icon,
           kind: 'place',
-          badge: p.band ? p.band + '+' : p.campaigns.length ? '%' : undefined,
+          badge:
+            p.memberCount !== undefined ? String(p.memberCount) : p.band ? p.band + '+' : undefined,
         });
   }
   for (const f of friends)
@@ -429,8 +442,10 @@ function MapView({ data, refresh }: { data: LiveMap; refresh: () => void }) {
                     <Txt large>{p.name}</Txt>
                     <Txt>
                       {distance(me, p)}
-                      {categories[p.category]} · {p.district} · {label(p.band)}
+                      {categories[p.category]} · {p.district}
                     </Txt>
+                    <Txt large>{label(p)}</Txt>
+                    {p.names?.length ? <Txt>Adını paylaşanlar · {p.names.join(' · ')}</Txt> : null}
                     <Txt muted>{p.address}</Txt>
                     {open !== null ? <Txt>{open ? 'Şu anda açık' : 'Şu anda kapalı'}</Txt> : null}
                     {p.hours.length ? (
@@ -567,7 +582,7 @@ function MapView({ data, refresh }: { data: LiveMap; refresh: () => void }) {
             {mode === 'today'
               ? 'Konumu bilinmeyen etkinlikler listede.'
               : mode === 'busy'
-                ? '10 dakika ve üzeri · En az 5 üye · ' + mapTime(data.at)
+                ? '10 dakika ve üzeri · Sayıma katılan üyeler · ' + mapTime(data.at)
                 : 'Doğrulanmış yerler · ' + mapTime(data.at) + ' itibarıyla'}
           </Text>
         </Pressable>

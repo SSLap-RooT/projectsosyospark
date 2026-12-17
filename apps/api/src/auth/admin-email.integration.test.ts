@@ -94,7 +94,50 @@ describe('yönetici doğrulaması', () => {
     await confirm(first, '000000').expect(403);
     const attempts = await Promise.all([confirm(first, code), confirm(first, code)]);
     expect(attempts.map((r) => r.status).sort()).toEqual([201, 403]);
-    await first.get(panel).expect(200);
+    const marker = '203.0.113.116';
+    await first
+      .get(panel + '?secret=do-not-store')
+      .set('X-Real-IP', marker)
+      .set('User-Agent', 'Mozilla/5.0 Chrome/120.1 bot do-not-store')
+      .expect(200);
+    const recorded = await vi.waitFor(
+      async () => {
+        const response = await first.get(panel).expect(200);
+        expect(response.body.failedAt).toBeNull();
+        expect(response.body.events.length).toBeGreaterThan(0);
+        expect(response.body.events[0]).toHaveProperty('kind');
+        const item = response.body.events.find((v: { ip: string }) => v.ip === marker);
+        expect(item).toMatchObject({ actor: { id: uid, username }, ip: marker, bot: true });
+        expect(item.browser).toContain('Chrome/120.1');
+        expect(JSON.stringify(item)).not.toContain('do-not-store');
+        return item;
+      },
+      { timeout: 5000 },
+    );
+    const clean = { confirmed: true, ids: [recorded.id] };
+    await second
+      .post(panel + '/clear')
+      .set('Origin', origin)
+      .send(clean)
+      .expect(403);
+    await first
+      .post(panel + '/clear')
+      .send(clean)
+      .expect(403);
+    await first
+      .post(panel + '/clear')
+      .set('Origin', origin)
+      .send(clean)
+      .expect(201, { removed: 1 });
+    expect((await first.get(panel)).body.events).not.toContainEqual(
+      expect.objectContaining({ id: recorded.id }),
+    );
+    expect(
+      (
+        await api.db
+          .sql`select 1 from admin_audit_events where actor_user_id=${uid} and action='security.activity_cleared'`
+      ).length,
+    ).toBe(1);
     await second.get(panel).expect(403);
     await second
       .post(endpoint + '/send')

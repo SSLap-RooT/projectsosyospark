@@ -1,3 +1,5 @@
+import { LiveMapService } from '../mobile/map.service.js';
+import type { Presence } from '../mobile/map-presence.js';
 import { registerMember } from '../auth/test-register-member.js';
 import { registerOperator } from '../auth/test-register-operator.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -2130,13 +2132,15 @@ describe('API organizations integration technical acceptance', () => {
       const pin = {
         profile,
         latitude: 36.884,
-        longitude: 30.72,
+        longitude: 30.722, // Keep this pin away from the shared organization fixture.
         category: 'cafe',
         confirmed: true,
       };
       await post(friend, '/venue', pin).expect(403);
       await post(owner, '/venue', { ...pin, latitude: 40 }).expect(400);
       await post(owner, '/venue', pin).expect(201);
+      await post(friend, '/venue', { profile, icon: 'cafe' }).expect(403);
+      await post(owner, '/venue', { profile, icon: 'cafe' }).expect(201);
       const member = await signedInAt('mapmember');
       await post(owner, '/settings', {}).expect(403);
       await created.db
@@ -2145,6 +2149,8 @@ describe('API organizations integration technical acceptance', () => {
         showFriends: true,
         share: 'hour',
         count: true,
+        countVersion: 2,
+        showName: true,
         background: false,
         excluded: [],
         available: 'coffee',
@@ -2162,10 +2168,35 @@ describe('API organizations integration technical acceptance', () => {
       };
       await post(member, '/sample', sample).expect(201, { active: true });
       const map = await get(friend).expect(200);
-      expect(map.body.places).toContainEqual(expect.objectContaining({ profile, band: null }));
+      expect(map.body.places).toContainEqual(
+        expect.objectContaining({ profile, band: null, icon: 'cafe', memberCount: 0, names: [] }),
+      );
+      const matureVisit = () => {
+        const live = (created.app.get(LiveMapService) as unknown as { live: Map<string, Presence> })
+          .live;
+        const presence = live.get(member.userId)!;
+        Object.assign(presence.visit!, { samples: 6, since: presence.at - 600001 });
+      };
+      matureVisit();
+      const venueFor = async (viewer: SignedInUser) =>
+        (await get(viewer).expect(200)).body.places.find(
+          (p: { profile: string }) => p.profile === profile,
+        );
+      expect(await venueFor(friend)).toMatchObject({ memberCount: 1, names: [expect.any(String)] });
+      expect(await venueFor(admin)).toMatchObject({ memberCount: 1, names: [expect.any(String)] });
       expect(map.body.friends).toHaveLength(1);
       expect(map.body.friends[0].point.latitude).not.toBe(pin.latitude);
       expect((await get(admin)).body.friends).toHaveLength(0);
+      const anonymous = await post(member, '/settings', { ...consent, showName: false }).expect(
+        201,
+      );
+      await post(member, '/sample', {
+        ...sample,
+        revision: anonymous.body.revision,
+        at: Date.now(),
+      }).expect(201);
+      matureVisit();
+      expect(await venueFor(friend)).toMatchObject({ memberCount: 1, names: [] });
       const hidden = await post(member, '/settings', {
         ...consent,
         excluded: [friend.userId],
@@ -2173,14 +2204,18 @@ describe('API organizations integration technical acceptance', () => {
       await post(member, '/sample', { ...sample, revision: hidden.body.revision }).expect(201, {
         active: true,
       });
+      matureVisit();
+      expect(await venueFor(friend)).toMatchObject({ memberCount: 1, names: [] });
       expect((await get(friend)).body.friends).toHaveLength(0);
       await post(member, '/settings', {
         ...consent,
         share: 'off',
         count: false,
+        showName: false,
         available: null,
       }).expect(201);
       await post(member, '/sample', sample).expect(201, { active: false });
+      expect(await venueFor(friend)).toMatchObject({ memberCount: 0, names: [] });
       await post(owner, '/venue', { profile, remove: true }).expect(201);
       const queue = '/api/v1/admin/business-locations';
       const path = '/api/v1/business-locations';

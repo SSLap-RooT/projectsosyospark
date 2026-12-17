@@ -34,6 +34,8 @@ export class SafeHttpExceptionFilter implements ExceptionFilter {
     }
 
     if (exception instanceof AuthHttpException) {
+      const retry = exception.fieldErrors?.retryAfter?.[0];
+      if (exception.getStatus() === 429 && retry) response.setHeader('Retry-After', retry);
       response.status(exception.getStatus()).json({
         code: exception.errorCode,
         message: exception.message,

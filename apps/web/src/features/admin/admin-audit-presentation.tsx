@@ -197,6 +197,14 @@ export function resourceTitle(target: string, locale: Locale) {
   );
 }
 export function auditActionTitle(action: string, target: string, locale: Locale) {
+  if (
+    locale === 'tr' &&
+    (action === 'security.activity_cleared' ||
+      action === 'POST /api/v1/admin/security-events/clear')
+  )
+    return action === 'security.activity_cleared'
+      ? 'Güvenlik olayları toplu temizlendi'
+      : 'Güvenlik kayıtlarını temizleme isteği';
   const index = localeIndex(locale);
   const parts = action
     .split(/[. /]+/)

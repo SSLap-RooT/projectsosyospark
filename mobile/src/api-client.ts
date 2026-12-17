@@ -10,10 +10,12 @@ export type RequestOptions = {
 export class ApiError extends Error {
   readonly code: string;
   readonly status: number;
-  constructor(code: string, status: number) {
+  readonly retryAfter: number | undefined;
+  constructor(code: string, status: number, retryAfter?: number) {
     super(code);
     this.code = code;
     this.status = status;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -107,7 +109,7 @@ export function createApiClient(options: {
       }
       const error = (await response.json().catch(() => ({}))) as {
         code?: unknown;
-        fieldErrors?: { mapLocation?: unknown };
+        fieldErrors?: { retryAfter?: string[]; mapLocation?: unknown };
       };
       if (
         url.pathname === '/api/v1/auth/register/business' &&
@@ -118,6 +120,7 @@ export function createApiClient(options: {
       throw new ApiError(
         typeof error.code === 'string' ? error.code : 'REQUEST_FAILED',
         response.status,
+        Number(error.fieldErrors?.retryAfter?.[0]) || undefined,
       );
     }
     const json: unknown = response.status === 204 ? null : await response.json();
@@ -146,6 +149,8 @@ export const errorMessage = (error: unknown): string => {
   if (error.code === 'INVALID_CREDENTIALS') return 'E-posta veya şifre hatalı.';
   if (error.code === 'EMAIL_NOT_VERIFIED') return 'Önce e-posta adresini doğrula.';
   if (error.status === 401) return 'Oturumun sona erdi. Lütfen yeniden giriş yap.';
+  if (error.status === 429 && error.retryAfter && error.retryAfter > 0 && error.retryAfter <= 3600)
+    return `Çok sayıda hatalı giriş yapıldı. ${Math.ceil(error.retryAfter / 60)} dakika sonra tekrar dene.`;
   if (error.status === 429) return 'Çok sık işlem yaptın. Biraz sonra tekrar dene.';
   if (error.status === 0) return 'Bağlantı kurulamadı. İnternet bağlantını kontrol et.';
   if (error.status === 403)

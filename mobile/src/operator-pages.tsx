@@ -281,7 +281,7 @@ function OperatorHome() {
       {user.accountKind === 'business' ? (
         <>
           <Button
-            title="Canlı Harita • İşletme konumu"
+            title="Canlı Harita • İşletme konumu ve ikon"
             onPress={() => navigate({ name: 'mapPin', profile: org.profilePublicId })}
           />
           <OperatorStats />
@@ -394,7 +394,7 @@ function OperatorAccountSettings() {
         ['owner', 'admin'].includes(org.viewerRole ?? '') ? (
           <Button
             secondary
-            title="İşletme konumu"
+            title="İşletme konumu ve harita ikonu"
             onPress={() => navigate({ name: 'mapPin', profile: org.profilePublicId })}
           />
         ) : null}

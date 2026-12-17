@@ -52,6 +52,30 @@ export default function Page() {
           muhasebe ve yasal yükümlülükler için kullanılır.
         </li>
       </ul>
+      <h2>Canlı Harita ve isteğe bağlı paylaşım</h2>
+      <p>
+        Haritadaki mavi nokta cihazınızda gösterilir. Arkadaşlara yaklaşık konum paylaşımı ve
+        işletme sayımı ayrı izinlere bağlıdır. Sayım için hassas konum sunucuya iletilir. Aynı
+        işletmede en az 10 dakika kaldığınızda, tek kişi olsanız da tam sayıya dahil olursunuz.
+        Adınız varsayılan olarak gizlidir.
+      </p>
+      <p>
+        Adınızı ayrıca paylaşmayı seçerseniz işletmeyle aynı il ve ilçedeki üyeler, arkadaşınız
+        olmasalar da adınızı ve bulunduğunuz işletmeyi görebilir. Gizledikleriniz ve engellenenler
+        adınızı göremez. Ayrı izin verirseniz uygulama arka plandayken veya ekran kilitliyken de
+        konum güncellenir. Ayarlardan Hayalet modunu açarak paylaşımı ve sayımı durdurabilirsiniz.
+      </p>
+      <p>
+        Canlı eşleşmeler son ölçümden itibaren en geç 185 saniyede geçersiz olur. Geçmiş yoğunluk
+        bilgisi kimlik içermeyen aralıklarla 28 gün saklanır.
+      </p>
+      <h2>Güvenlik olayları</h2>
+      <p>
+        Şüpheli veya yoğun istekler ve giriş denemeleri için IP, tarayıcının bildirdiği ürün ve
+        sürüm, yanıt durumu ve doğrulanmış oturum varsa hesap bilgileri kaydedilir. Ayrıntılı
+        olaylar yalnızca süper yöneticilere açıktır ve 30 gün sonunda otomatik temizlenir. Yönetici
+        işlem geçmişi ayrı tutulur.
+      </p>
       <h2>Ödemeler ve üçüncü taraf sağlayıcılar</h2>
       <p>
         Katılım Hakkı, Premium ve reklam satın alımlarında ödeme sağlayıcısı iyzico kullanılır. Kart

@@ -4,7 +4,7 @@ import type { MapConsent } from '@sosyospark/contracts';
 
 export const locationTitle = 'Konum bilgilerinin kullanımı';
 export const mapPurposes =
-  'İzin verdiğinde harita açıkken mavi noktan ve mesafeler cihazında güncellenir. Bu işlem paylaşımı açmaz.\n\nSosyoSpark, Canlı Harita’da açtığın özelliklere göre konumunu toplar ve sunucusuna gönderir.\n\nArkadaş paylaşımı açıkken yaklaşık konumunu, hariç tuttukların dışında tüm arkadaşların görebilir.\n\nAnonim işletme sayımı için hassas konumun kullanılır. İşletmede üye isimleri gösterilmez.';
+  'İzin verdiğinde harita açıkken mavi noktan ve mesafeler cihazında güncellenir. Bu işlem paylaşımı açmaz.\n\nSosyoSpark, Canlı Harita’da açtığın özelliklere göre konumunu toplar ve sunucusuna gönderir.\n\nArkadaş paylaşımı açıkken yaklaşık konumunu, hariç tuttukların dışında tüm arkadaşların görebilir.\n\nAnonim işletme sayımı için hassas konumun kullanılır. En az 10 dakika kalırsan tek kişi olsan bile tam sayıya dahil olursun. “İşletmede adımı göster” seçeneğini ayrıca onaylarsan, işletmeyle aynı il ve ilçedeki üyeler arkadaşın olmasalar da adını ve bulunduğun işletmeyi görebilir. Gizlediklerin ve engellenenler adını göremez.';
 export const backgroundUse =
   '“Ekran kilitliyken de güncelle” seçeneğine ayrıca izin verirsen SosyoSpark bu özellikler için uygulama arka plandayken veya ekran kilitliyken de konum toplar.';
 export const mapControl =
@@ -31,6 +31,8 @@ export function trackingNotice(v: MapConsent, otherDevice: boolean) {
       periods[v.share] +
       '\nAnonim işletme sayımı · ' +
       (v.count ? 'Açık' : 'Kapalı') +
+      '\nİşletmede adımı göster · ' +
+      (v.count && v.showName ? 'Açık' : 'Kapalı') +
       '\nArka planda konum · ' +
       (enabled && v.background ? 'Açık' : 'Kapalı'),
     otherDevice ? 'Önceki cihazda paylaşım sona erer.' : '',

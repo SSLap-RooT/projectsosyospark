@@ -50,6 +50,16 @@ export function CalendarPage({ locale, messages }: { locale: Locale; messages: M
     const today = eventLocalDay().split('-');
     return { year: Number(today[0]), month: Number(today[1]) - 1 };
   });
+  const [todayKey, setTodayKey] = useState(() => eventLocalDay());
+  useEffect(() => {
+    const refresh = () => setTodayKey(eventLocalDay());
+    const timer = window.setInterval(refresh, 30000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
 
   const from = new Date(Date.UTC(cursor.year, cursor.month, 1, -3)).toISOString();
@@ -204,6 +214,9 @@ export function CalendarPage({ locale, messages }: { locale: Locale; messages: M
                 <button
                   key={key}
                   type="button"
+                  aria-current={todayKey === key ? 'date' : undefined}
+                  aria-pressed={selectedDay === key}
+                  title={todayKey === key ? t.today : undefined}
                   className={`event-cal__day${inMonth ? '' : ' is-muted'}${selectedDay === key ? ' is-active' : ''}${count ? ' has-events' : ''}`}
                   onClick={() => setSelectedDay(selectedDay === key ? null : key)}
                 >

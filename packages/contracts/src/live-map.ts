@@ -14,6 +14,32 @@ export const mapCategories = [
   'outdoor',
   'other',
 ] as const;
+export const mapIcons = [
+  'pin',
+  'cafe',
+  'food',
+  'sport',
+  'culture',
+  'games',
+  'outdoor',
+  'shop',
+  'beauty',
+  'hotel',
+  'music',
+] as const;
+export const mapIconLabels: Record<(typeof mapIcons)[number], string> = {
+  pin: '📍 Varsayılan',
+  cafe: '☕ Kafe',
+  food: '🍽️ Restoran',
+  sport: '⚽ Spor',
+  culture: '🎭 Kültür',
+  games: '🎮 Oyun',
+  outdoor: '🌳 Açık hava',
+  shop: '🛍️ Mağaza',
+  beauty: '✂️ Kuaför',
+  hotel: '🏨 Konaklama',
+  music: '🎵 Müzik',
+};
 export const mapActivities = ['coffee', 'walk', 'game', 'food', 'talk', 'event'] as const;
 const activity = z.enum(mapActivities);
 const venue = mapPointSchema.extend({
@@ -54,9 +80,11 @@ export const businessQueueSchema = z.array(
 );
 export const mapVenueInputSchema = z.union([
   venue.extend({ profile: uuid, confirmed: z.literal(true) }).strict(),
+  z.object({ profile: uuid, icon: z.enum(mapIcons) }).strict(),
   z.object({ profile: uuid, remove: z.literal(true) }).strict(),
 ]);
 export const mapVenueEditorSchema = z.object({
+  icon: z.enum(mapIcons).optional(),
   profile: uuid,
   name: z.string(),
   address: z.string().nullable(),
@@ -82,6 +110,7 @@ export const mapSettingsSchema = z.object({
   showFriends: z.boolean(),
   shareUntil: z.number().nullable(),
   count: z.boolean(),
+  showName: z.boolean().optional(),
   background: z.boolean(),
   excluded: z.array(uuid),
   available: activity.nullable(),
@@ -95,13 +124,16 @@ export const mapConsentSchema = z
     showFriends: z.boolean(),
     share: z.enum(['off', 'hour', 'today', 'always']),
     count: z.boolean(),
+    showName: z.boolean().optional(),
     background: z.boolean(),
     excluded: z.array(uuid).max(5000),
     available: activity.nullable(),
+    countVersion: z.literal(2).optional(),
     consent: z.literal(true),
   })
   .strict()
-  .refine((v) => v.share !== 'off' || !v.available);
+  .refine((v) => v.share !== 'off' || !v.available)
+  .refine((v) => !v.showName || (v.count && v.countVersion === 2));
 export const mapSampleSchema = mapPointSchema
   .extend({
     revision: uuid,
@@ -124,6 +156,9 @@ export const mapEventSchema = z.object({
   profile: uuid.nullable(),
 });
 export const mapPlaceSchema = venue.extend({
+  icon: z.enum(mapIcons).optional(),
+  memberCount: z.number().int().nonnegative().optional(),
+  names: z.array(z.string()).optional(),
   profile: uuid,
   name: z.string(),
   slug: z.string(),

@@ -41,7 +41,7 @@ export class BusinessLocationService {
   private async managed(sql: TransactionSql, id: string, profile: string) {
     const [row] = await sql<
       Omit<Business, 'pin'>[]
-    >`select op.id,op.display_name name,op.address_text address,op.province_id "provinceId",op.district_id "districtId",p.name province,d.name district
+    >`select op.id,op.map_icon icon,op.display_name name,op.address_text address,op.province_id "provinceId",op.district_id "districtId",p.name province,d.name district
  from organization_profiles op join organizations o on o.id=op.organization_id join provinces p on p.id=op.province_id join districts d on d.id=op.district_id
  join organization_memberships om on om.organization_id=o.id and (om.profile_id is null or om.profile_id=op.id)
 
@@ -78,6 +78,10 @@ export class BusinessLocationService {
     await this.moderation.assertMutationAllowed(id, 'organization_actions');
     return this.db.sql.begin(async (tx) => {
       const r = await this.managed(tx, id, v.profile);
+      if ('icon' in v) {
+        await tx`update organization_profiles set map_icon=${v.icon} where id=${r.id}`;
+        return { pending: false };
+      }
       if (r.change?.status === 'pending') throw new ConflictException({ code: 'MAP_PENDING' });
       if ('remove' in v) {
         if (!r.pin) throw new BadRequestException({ code: 'MAP_MISSING' });

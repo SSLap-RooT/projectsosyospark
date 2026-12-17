@@ -361,6 +361,18 @@ describe('API posts integration technical acceptance', () => {
     const friends = await cityPost('Friends only', 'friends');
     expect(await feed(remote)).toContain(friends);
     expect(await feed(stranger)).not.toContain(friends);
+    const profilePath = '/api/v1/posts/profile/' + (await name(owner));
+    const onProfile = async (user: SignedInUser) =>
+      (await user.agent.get(profilePath).expect(200)).body.posts.map(
+        (p: PostResponse) => p.publicId,
+      );
+    expect(await onProfile(local)).toContain(friends);
+    expect(await onProfile(owner)).toContain(friends);
+    await sql`delete from friendships where user_low_id=least(${owner.userId}::uuid,${local.userId}::uuid) and user_high_id=greatest(${owner.userId}::uuid,${local.userId}::uuid)`;
+    expect(await onProfile(local)).not.toContain(friends);
+    expect(await feed(local)).not.toContain(friends);
+    await local.agent.get('/api/v1/posts/' + friends).expect(404);
+    await sql`insert into friendships(user_low_id,user_high_id) values (least(${owner.userId}::uuid,${local.userId}::uuid),greatest(${owner.userId}::uuid,${local.userId}::uuid))`;
     const path = '/api/v1/posts/' + friends;
     await stranger.agent.get(path).expect(404);
     await remote.agent

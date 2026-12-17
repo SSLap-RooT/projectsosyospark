@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { AppState, Pressable, Text, View } from 'react-native';
 import { eventLocalDay, type CalendarFilter } from '@sosyospark/contracts';
 import { Query, Pages, Tabs } from './screen-kit';
 import { fetchCalendar } from './reference-api/calendar';
@@ -17,6 +17,16 @@ export function NativeCalendarPage() {
     const today = eventLocalDay().split('-').map(Number);
     return new Date(today[0]!, today[1]! - 1, 1);
   });
+  const [todayKey, setTodayKey] = useState(() => eventLocalDay());
+  useEffect(() => {
+    const refresh = () => setTodayKey(eventLocalDay());
+    const timer = setInterval(refresh, 30000);
+    const subscription = AppState.addEventListener('change', refresh);
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, []);
   const [selected, setSelected] = useState<number | null>(null);
   const monthKey = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`,
     nextMonth = new Date(month.getFullYear(), month.getMonth() + 1, 1);
@@ -99,11 +109,21 @@ export function NativeCalendarPage() {
               }}
             />
           </View>
+          <Button
+            secondary
+            title="Bugün"
+            onPress={() => {
+              const [year, current, day] = eventLocalDay().split('-').map(Number);
+              setMonth(new Date(year!, current! - 1, 1));
+              setSelected(day!);
+            }}
+          />
           <Card>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
               {Array.from({ length: 42 }, (_, index) => {
                 const day = index - offset + 1,
                   active = day >= 1 && day <= days;
+                const today = active && todayKey === `${monthKey}-${String(day).padStart(2, '0')}`;
                 const count = active
                   ? data.events.filter((event) => {
                       return (
@@ -116,7 +136,9 @@ export function NativeCalendarPage() {
                   <Pressable
                     key={index}
                     accessibilityRole="button"
-                    accessibilityLabel={active ? `${day} · ${count} etkinlik` : ''}
+                    accessibilityLabel={
+                      active ? `${today ? 'Bugün · ' : ''}${day} · ${count} etkinlik` : ''
+                    }
                     accessibilityState={{ disabled: !active, selected: selected === day }}
                     disabled={!active}
                     onPress={() => setSelected(selected === day ? null : day)}
@@ -126,13 +148,23 @@ export function NativeCalendarPage() {
                       alignItems: 'center',
                       justifyContent: 'center',
                       borderRadius: 8,
-                      backgroundColor: selected === day ? c.border : c.card,
+                      borderWidth: selected === day ? 2 : 0,
+                      borderColor: c.link,
+                      backgroundColor: today ? c.accent : selected === day ? c.border : c.card,
                     }}
                   >
-                    <Text style={{ color: c.text, fontFamily: 'PlusJakartaSans' }}>
+                    <Text
+                      style={{
+                        color: today ? c.onAccent : c.text,
+                        fontWeight: today ? 'bold' : 'normal',
+                        fontFamily: 'PlusJakartaSans',
+                      }}
+                    >
                       {active ? day : ''}
                     </Text>
-                    {count ? <Text style={{ color: c.link }}>• {count}</Text> : null}
+                    {count ? (
+                      <Text style={{ color: today ? c.onAccent : c.link }}>• {count}</Text>
+                    ) : null}
                   </Pressable>
                 );
               })}

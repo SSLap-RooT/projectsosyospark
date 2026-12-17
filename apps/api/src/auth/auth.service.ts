@@ -632,95 +632,105 @@ export class AuthService {
   ): Promise<{ token: string; user: SessionUser }> {
     await this.rateLimits.assertLoginIp(context.ip);
     const normalizedEmail = normalizeEmail(input.email);
-    await this.rateLimits.assertLoginAccount(normalizedEmail);
+    const attempt = await this.rateLimits.beginLogin(normalizedEmail);
+    let finished = false;
+    try {
+      await this.rateLimits.assertLoginAccount(normalizedEmail);
 
-    const rows = await this.database.db
-      .select({
-        userId: users.id,
-        status: users.status,
-        accountKind: users.accountKind,
-        emailVerifiedAt: users.emailVerifiedAt,
-        passwordHash: authAccounts.passwordHash,
-      })
-      .from(users)
-      .innerJoin(
-        authAccounts,
-        and(eq(authAccounts.userId, users.id), eq(authAccounts.provider, 'email_password')),
-      )
-      .where(eq(users.normalizedEmail, normalizedEmail))
-      .limit(1);
+      const rows = await this.database.db
+        .select({
+          userId: users.id,
+          status: users.status,
+          accountKind: users.accountKind,
+          emailVerifiedAt: users.emailVerifiedAt,
+          passwordHash: authAccounts.passwordHash,
+        })
+        .from(users)
+        .innerJoin(
+          authAccounts,
+          and(eq(authAccounts.userId, users.id), eq(authAccounts.provider, 'email_password')),
+        )
+        .where(eq(users.normalizedEmail, normalizedEmail))
+        .limit(1);
 
-    const row = rows[0];
-    const dummyHash =
-      '$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
-    const passwordHash = row?.passwordHash ?? dummyHash;
-    const passwordOk = await this.passwords.verifyPassword(passwordHash, input.password);
+      const row = rows[0];
+      const dummyHash =
+        '$argon2id$v=19$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+      const passwordHash = row?.passwordHash ?? dummyHash;
+      const passwordOk = await this.passwords.verifyPassword(passwordHash, input.password);
 
-    if (!row || !row.passwordHash || !passwordOk) {
-      await this.writeSecurityEvent({
-        userId: row?.userId ?? null,
-        eventType: 'auth.login',
-        outcome: 'failure',
-        correlationId: context.correlationId,
-        metadata: { reason: 'invalid_credentials' },
+      if (!row || !row.passwordHash || !passwordOk) {
+        finished = true;
+        await attempt('failure');
+        await this.writeSecurityEvent({
+          userId: row?.userId ?? null,
+          eventType: 'auth.login',
+          outcome: 'failure',
+          correlationId: context.correlationId,
+          metadata: { reason: 'invalid_credentials' },
+        });
+        throw new AuthHttpException(
+          'INVALID_CREDENTIALS',
+          HttpStatus.UNAUTHORIZED,
+          'Invalid credentials',
+        );
+      }
+
+      if (row.status !== 'active') {
+        await this.writeSecurityEvent({
+          userId: row.userId,
+          eventType: 'auth.login',
+          outcome: 'denied',
+          correlationId: context.correlationId,
+          metadata: { reason: 'account_unavailable' },
+        });
+        throw new AuthHttpException(
+          'ACCOUNT_UNAVAILABLE',
+          HttpStatus.FORBIDDEN,
+          'Account unavailable',
+        );
+      }
+
+      if (!row.emailVerifiedAt) {
+        await this.writeSecurityEvent({
+          userId: row.userId,
+          eventType: 'auth.login',
+          outcome: 'denied',
+          correlationId: context.correlationId,
+          metadata: { reason: 'email_not_verified' },
+        });
+        throw new AuthHttpException(
+          'EMAIL_NOT_VERIFIED',
+          HttpStatus.FORBIDDEN,
+          'Email verification required',
+        );
+      }
+
+      finished = true;
+      await attempt('success');
+      const created = await this.sessions.createSession({
+        userId: row.userId,
+        userAgent: context.userAgent,
+        ip: context.ip,
       });
-      throw new AuthHttpException(
-        'INVALID_CREDENTIALS',
-        HttpStatus.UNAUTHORIZED,
-        'Invalid credentials',
-      );
-    }
 
-    if (row.status !== 'active') {
+      await this.database.db
+        .update(users)
+        .set({ lastLoginAt: new Date(), updatedAt: new Date() })
+        .where(eq(users.id, row.userId));
+
       await this.writeSecurityEvent({
         userId: row.userId,
         eventType: 'auth.login',
-        outcome: 'denied',
+        outcome: 'success',
         correlationId: context.correlationId,
-        metadata: { reason: 'account_unavailable' },
+        metadata: {},
       });
-      throw new AuthHttpException(
-        'ACCOUNT_UNAVAILABLE',
-        HttpStatus.FORBIDDEN,
-        'Account unavailable',
-      );
+
+      return { token: created.token, user: created.user };
+    } finally {
+      if (!finished) await attempt('cancel');
     }
-
-    if (!row.emailVerifiedAt) {
-      await this.writeSecurityEvent({
-        userId: row.userId,
-        eventType: 'auth.login',
-        outcome: 'denied',
-        correlationId: context.correlationId,
-        metadata: { reason: 'email_not_verified' },
-      });
-      throw new AuthHttpException(
-        'EMAIL_NOT_VERIFIED',
-        HttpStatus.FORBIDDEN,
-        'Email verification required',
-      );
-    }
-
-    const created = await this.sessions.createSession({
-      userId: row.userId,
-      userAgent: context.userAgent,
-      ip: context.ip,
-    });
-
-    await this.database.db
-      .update(users)
-      .set({ lastLoginAt: new Date(), updatedAt: new Date() })
-      .where(eq(users.id, row.userId));
-
-    await this.writeSecurityEvent({
-      userId: row.userId,
-      eventType: 'auth.login',
-      outcome: 'success',
-      correlationId: context.correlationId,
-      metadata: {},
-    });
-
-    return { token: created.token, user: created.user };
   }
 
   async logout(params: {

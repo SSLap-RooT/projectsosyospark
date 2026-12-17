@@ -32,7 +32,10 @@ test('native venue actions preserve public coordinates and never request sharing
     longitude: 27.13,
     profile: 'pin',
     slug: 'sahil',
-    band: 5,
+    band: null,
+    memberCount: 1,
+    names: ['Ece'],
+    icon: 'cafe',
     hours: [],
     campaigns: [],
     openingHours: null,
@@ -51,10 +54,11 @@ test('native venue actions preserve public coordinates and never request sharing
   expect(screen.getByText(/Anonim işletme sayımı için hassas konumun/)).toBeTruthy();
   expect(api).not.toHaveBeenCalled();
   await fireEvent.press(screen.getByText('Haritaya geç'));
-  expect(SecureStore.setItemAsync).toHaveBeenCalledWith('sosyospark.map.notice.v1.member', 'seen');
+  expect(SecureStore.setItemAsync).toHaveBeenCalledWith('sosyospark.map.notice.v2.member', 'seen');
   await fireEvent.press(await screen.findByText('Hareketli'));
   await fireEvent.press(screen.getByText('Liste · 1'));
-  expect(screen.getByText(/5\+ üye/)).toBeTruthy();
+  expect(screen.getByText('1 SosyoSpark üyesi')).toBeTruthy();
+  expect(screen.getByText(/Adını paylaşanlar · Ece/)).toBeTruthy();
   await fireEvent.press(screen.getByText('Anlık buluşma oluştur'));
   expect(navigate).toHaveBeenCalledWith({
     name: 'eventCreate',
