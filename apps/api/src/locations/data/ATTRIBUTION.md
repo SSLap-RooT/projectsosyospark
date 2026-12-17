@@ -1,8 +1,9 @@
 # Offline discovery location boundaries
 
 Source: geoBoundaries gbOpen, pinned revision `9469f09`, Turkey (2021 boundaries).
-These simplified boundaries are used only to suggest a discovery city/district,
-not for account location verification or geographic access control.
+These simplified boundaries suggest discovery locations and check whether
+a submitted public business pin falls within its registered province and district.
+They do not establish account locations or grant administrative access.
 
 - ADM1: OpenStreetMap / OSM Boundaries, CC BY-SA 2.0, as declared by
   https://www.geoboundaries.org/api/current/gbOpen/TUR/ADM1/
@@ -19,5 +20,5 @@ Regenerate with `node apps/api/scripts/generate-discovery-boundaries.mjs`.
 The generator pins and verifies both upstream SHA-256 checksums.
 
 No visitor coordinates are sent to geoBoundaries, OpenStreetMap or any other
-external service. Exact coordinates are processed transiently by the local API.
+external service. Discovery coordinates are processed transiently by the local API. Confirmed\nbusiness pins and business location review requests are stored separately.
 Unmatched/outdated boundaries fall back to manual province/district selection.

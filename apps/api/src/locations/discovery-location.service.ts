@@ -22,7 +22,7 @@ export class DiscoveryLocationService {
       latitude: (south + north) / 2,
     });
     const match = (districts as Boundary[]).find((b) => {
-      if (normalize(b.name) !== normalize(district)) return false;
+      if (districtName(b.name, province) !== normalize(district)) return false;
       const p = middle(b);
       return contains(region, p.longitude, p.latitude);
     });
@@ -41,7 +41,9 @@ export class DiscoveryLocationService {
       contains(boundary, longitude, latitude),
     );
     const matches = (await this.locations.listDistricts(province.id)).filter((candidate) =>
-      districtBoundaries.some((boundary) => normalize(boundary.name) === normalize(candidate.name)),
+      districtBoundaries.some(
+        (boundary) => districtName(boundary.name, province.name) === normalize(candidate.name),
+      ),
     );
     return { province, district: matches.length === 1 ? (matches[0] ?? null) : null };
   }
@@ -55,6 +57,30 @@ function normalize(value: string): string {
     .replace(/\p{Mark}/gu, '')
     .replace(/ (ili|ilcesi|province|district)$/u, '')
     .trim();
+}
+
+// Only translate labels from the pinned ADM2 dataset. A suffix alone is not
+// sufficient: "Gediz Merkez" belongs to Gediz, not to Kütahya Merkez.
+const districtAliases = new Map([
+  ['ardahan/ardahan', 'merkez'],
+  ['giresun/giresun', 'merkez'],
+  ['canakkale/imbros', 'gokceada'],
+  ['istanbul/prince islands', 'adalar'],
+  ['kirikkale/karakeceli', 'karakecili'],
+  ['kutahya/gediz merkez', 'gediz'],
+]);
+
+function districtName(boundary: string, province: string) {
+  const city = normalize(province);
+  const label = normalize(boundary);
+  if (
+    label === city + ' merkez' ||
+    label === city + ' (merkez)' ||
+    label === city + ' (merkez ilce)' ||
+    label === city + ' merkezi'
+  )
+    return 'merkez';
+  return districtAliases.get(city + '/' + label) ?? label;
 }
 
 export function contains(boundary: Boundary, x: number, y: number): boolean {
@@ -81,9 +107,11 @@ export function matchesBusinessDistrict(
   province: string,
   district: string,
 ) {
-  const within = (boundaries: Boundary[], name: string) =>
-    boundaries.some(
-      (b) => contains(b, point.longitude, point.latitude) && normalize(b.name) === normalize(name),
-    );
-  return within(provinces as Boundary[], province) && within(districts as Boundary[], district);
+  const within = (b: Boundary) => contains(b, point.longitude, point.latitude);
+  return (
+    (provinces as Boundary[]).some((b) => within(b) && normalize(b.name) === normalize(province)) &&
+    (districts as Boundary[]).some(
+      (b) => within(b) && districtName(b.name, province) === normalize(district),
+    )
+  );
 }
