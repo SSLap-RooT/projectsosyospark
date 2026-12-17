@@ -15,15 +15,14 @@ export async function registerPush(askPermission = false): Promise<boolean> {
   if (Platform.OS !== 'android') return false;
   const capabilities = await api<{ push: boolean }>('/api/v1/mobile/capabilities');
   if (!capabilities.push) return false;
+  // Expo treats channel sound strings as resource names. Omit sound for Android's default.
   await Notifications.setNotificationChannelAsync('messages', {
     name: 'Mesajlar',
     importance: Notifications.AndroidImportance.HIGH,
-    sound: 'default',
   });
   await Notifications.setNotificationChannelAsync('activity', {
     name: 'Arkadaşlık, duyuru ve etkinlikler',
     importance: Notifications.AndroidImportance.HIGH,
-    sound: 'default',
   });
   let permission = await Notifications.getPermissionsAsync();
   if (!permission.granted && askPermission && permission.canAskAgain)

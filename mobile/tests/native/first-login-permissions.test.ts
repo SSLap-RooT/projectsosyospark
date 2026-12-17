@@ -55,6 +55,10 @@ it('asks notification then foreground location once, including when permission i
   await Promise.all([requestFirstLoginPermissions(), requestFirstLoginPermissions()]);
   await requestFirstLoginPermissions();
   expect(order).toEqual(['notification', 'disclosure', 'location']);
+  expect(Notifications.setNotificationChannelAsync).toHaveBeenCalledWith('activity', {
+    name: 'Arkadaşlık, duyuru ve etkinlikler',
+    importance: Notifications.AndroidImportance.HIGH,
+  });
   expect(Location.getCurrentPositionAsync).not.toHaveBeenCalled();
 });
 it('does not re-prompt a permanently denied permission and continues when notifications fail', async () => {
