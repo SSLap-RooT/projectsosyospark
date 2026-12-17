@@ -54,6 +54,7 @@ describe('auth contracts', () => {
 
   it('accepts business and institution register payloads without personal owner fields', () => {
     const business = registerBusinessRequestSchema.parse({
+      mapLocation: { latitude: 40.65, longitude: 35.81, confirmed: true },
       email: 'cafe@corelap.com',
       phone: '+905551112233',
       password: 'ValidPass12',

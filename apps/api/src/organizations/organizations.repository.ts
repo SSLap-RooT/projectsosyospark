@@ -1,12 +1,14 @@
-import { HttpException, Inject, Injectable } from '@nestjs/common';
+import { matchesBusinessDistrict } from '../locations/discovery-location.service.js';
+import { BadRequestException, HttpException, Inject, Injectable } from '@nestjs/common';
 import type {
+  MapPoint,
   OrganizationDocumentStatus,
   OrganizationDocumentType,
   OrganizationMembershipRole,
   OrganizationStatus,
   OrganizationType,
 } from '@sosyospark/contracts';
-import type { DatabaseClient } from '@sosyospark/database';
+import type { DatabaseClient, TransactionSql } from '@sosyospark/database';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { DATABASE_CLIENT } from '../tokens.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -245,7 +247,27 @@ export class OrganizationsRepository {
     return rows.length > 0;
   }
 
+  async hasVenue(publicId: string) {
+    const rows = await this.database
+      .sql`select 1 from organization_profiles op join mobile_map_venues v on op.id=v.profile_id where op.public_id=${publicId}`;
+    return rows.length > 0;
+  }
+  private async registerPoint(
+    tx: TransactionSql,
+    profileId: string | undefined,
+    point: MapPoint | undefined,
+  ) {
+    if (!profileId || !point) throw new BadRequestException({ code: 'MAP_LOCATION_REQUIRED' });
+    const [area] = await tx<
+      { province: string; district: string }[]
+    >`select d.name district,p.name province from organization_profiles op join districts d on op.district_id=d.id join provinces p on op.province_id=p.id where op.id=${profileId}`;
+    if (!area || !matchesBusinessDistrict(point, area.province, area.district))
+      throw new BadRequestException({ code: 'MAP_DISTRICT' });
+    await tx`insert into mobile_map_venues(profile_id,latitude,longitude,category) values(${profileId},${point.latitude},${point.longitude},'other')`;
+  }
   async createOrganization(params: {
+    mapLocation: MapPoint | undefined;
+
     reserveHandle: boolean;
     ownerUserId: string;
     type: OrganizationType;
@@ -291,6 +313,8 @@ export class OrganizationsRepository {
         )
         returning id
       `;
+        if (params.type === 'business')
+          await this.registerPoint(sql, profile[0]?.id, params.mapLocation);
         await sql`
         insert into organization_memberships (
           organization_id, profile_id, user_id, role, status, approved_by_user_id,
@@ -539,6 +563,8 @@ export class OrganizationsRepository {
   }
 
   async createProfile(params: {
+    mapLocation: MapPoint | undefined;
+
     organizationPublicId: string;
     actorUserId: string;
     slug: string;
@@ -573,7 +599,7 @@ export class OrganizationsRepository {
         `;
         if (existing[0]) return null;
       }
-      const rows = await sql<{ public_id: string }[]>`
+      const rows = await sql<{ id: string; public_id: string }[]>`
         insert into organization_profiles (
           organization_id, slug, display_name, description, province_id, district_id,
           address_text, public_phone, public_email, website_url, status, created_at, updated_at
@@ -583,8 +609,10 @@ export class OrganizationsRepository {
           ${params.provinceId}, ${params.districtId}, ${params.addressText}, ${params.publicPhone},
           ${params.publicEmail}, ${params.websiteUrl}, 'draft', ${timestamp}, ${timestamp}
         )
-        returning public_id
+        returning id,public_id
       `;
+      if (org[0].type === 'business')
+        await this.registerPoint(sql, rows[0]?.id, params.mapLocation);
       return rows[0]?.public_id ?? null;
     });
   }

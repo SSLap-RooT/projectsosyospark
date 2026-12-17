@@ -1,3 +1,4 @@
+import { locationField } from './business-coordinates';
 import React, { useState } from 'react';
 import { Alert, Linking, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
@@ -280,6 +281,7 @@ export function OrganizationApplyPage() {
         {
           name: 'type',
           label: 'Kuruluş türü',
+          resets: ['mapLocation'],
           kind: 'select',
           options: [
             { id: 'business', name: 'İşletme' },
@@ -309,6 +311,7 @@ export function OrganizationApplyPage() {
         { name: 'taxNumber', label: 'Vergi numarası' },
         { name: 'registrationNumber', label: 'Sicil numarası' },
         ...profileFields,
+        { ...locationField, visible: (v) => v.type === 'business' },
       ]}
       initial={{
         type: 'business',
@@ -318,6 +321,10 @@ export function OrganizationApplyPage() {
       onSubmit={async (values) => {
         const business = text(values, 'type') === 'business';
         const handle = text(values, 'businessHandle');
+        if (business && !values.mapLocation) {
+          Alert.alert('Koordinatları girip müşteri girişini doğrula.');
+          return;
+        }
         const issue = business ? businessHandleIssue(handle) : null;
         if (issue) {
           setHandleError(t[issue]);
@@ -328,7 +335,7 @@ export function OrganizationApplyPage() {
             createOrganizationRequestSchema.parse({
               ...profileInput(values),
               type: text(values, 'type'),
-              ...(business ? { businessHandle: handle } : {}),
+              ...(business ? { businessHandle: handle, mapLocation: values.mapLocation } : {}),
               legalName: text(values, 'legalName'),
               ...(text(values, 'taxNumber') ? { taxNumber: text(values, 'taxNumber') } : {}),
               ...(text(values, 'registrationNumber')
@@ -362,13 +369,21 @@ export function OrganizationProfileEditor({
     <GeoForm
       embedded
       title={profile ? 'Profil bilgileri' : 'Şube ekle'}
-      fields={profileFields}
+      fields={
+        !profile && organization.type === 'business'
+          ? [...profileFields, locationField]
+          : profileFields
+      }
       initial={
         profile
           ? { ...profile, provinceId: profile.province.id, districtId: profile.district.id }
           : {}
       }
       onSubmit={async (values) => {
+        if (!profile && organization.type === 'business' && !values.mapLocation) {
+          Alert.alert('Koordinatları girip müşteri girişini doğrula.');
+          return;
+        }
         if (profile)
           await orgs.updateOrganizationProfile(
             organization.publicId,
@@ -378,7 +393,10 @@ export function OrganizationProfileEditor({
         else
           await orgs.createOrganizationProfile(
             organization.publicId,
-            createOrganizationProfileRequestSchema.parse(profileInput(values)),
+            createOrganizationProfileRequestSchema.parse({
+              ...profileInput(values),
+              mapLocation: values.mapLocation,
+            }),
           );
         onSaved();
       }}

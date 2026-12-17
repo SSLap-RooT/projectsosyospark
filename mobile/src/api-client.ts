@@ -105,7 +105,16 @@ export function createApiClient(options: {
       if (response.status === 404 && url.pathname === '/api/v1/mobile/login') {
         throw new ApiError('MOBILE_API_UNAVAILABLE', response.status);
       }
-      const error = (await response.json().catch(() => ({}))) as { code?: unknown };
+      const error = (await response.json().catch(() => ({}))) as {
+        code?: unknown;
+        fieldErrors?: { mapLocation?: unknown };
+      };
+      if (
+        url.pathname === '/api/v1/auth/register/business' &&
+        Array.isArray(error.fieldErrors?.mapLocation) &&
+        error.fieldErrors.mapLocation.includes('MAP_DISTRICT')
+      )
+        throw new ApiError('MAP_DISTRICT', response.status);
       throw new ApiError(
         typeof error.code === 'string' ? error.code : 'REQUEST_FAILED',
         response.status,
@@ -130,6 +139,8 @@ export const errorMessage = (error: unknown): string => {
     }
     return 'İşlem tamamlanamadı. Lütfen tekrar dene.';
   }
+  if (error.code === 'MAP_DISTRICT')
+    return 'Koordinatlar işletmenin kayıtlı olduğu il ve ilçe sınırlarında olmalı.';
   if (error.code === 'MOBILE_API_UNAVAILABLE')
     return 'Mobil giriş hizmeti şu anda kullanılamıyor. Lütfen daha sonra tekrar dene.';
   if (error.code === 'INVALID_CREDENTIALS') return 'E-posta veya şifre hatalı.';

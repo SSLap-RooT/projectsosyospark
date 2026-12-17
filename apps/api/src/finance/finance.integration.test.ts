@@ -175,6 +175,7 @@ describe('API finance integration technical acceptance', () => {
       .set('Origin', ORIGIN)
       .send({
         type: 'business',
+        mapLocation: { latitude: 36.884, longitude: 30.72, confirmed: true },
         legalName: `Finance Org ${RUN_ID} ${orgCounter} Legal`,
         registrationNumber: `FIN-${RUN_ID}-${orgCounter}`,
         taxNumber: `77${orgCounter}88`,

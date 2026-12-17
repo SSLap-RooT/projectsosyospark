@@ -208,6 +208,14 @@ describe('API auctions integration technical acceptance', () => {
       .set('Origin', ORIGIN)
       .send({
         type: params.type ?? 'business',
+        ...((params.type ?? 'business') === 'business'
+          ? {
+              mapLocation:
+                params.districtId === kepezDistrictId
+                  ? { latitude: 36.94, longitude: 30.71, confirmed: true }
+                  : { latitude: 36.884, longitude: 30.72, confirmed: true },
+            }
+          : {}),
         legalName: `Auction Org ${RUN_ID} ${orgCounter} Legal`,
         registrationNumber: `AUC-${RUN_ID}-${orgCounter}`,
         taxNumber: `88${orgCounter}99`,

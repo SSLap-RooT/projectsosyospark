@@ -1,3 +1,4 @@
+import { OrganizationsModule } from '../organizations/organizations.module.js';
 import { AndroidPolicyController } from './android-policy.controller.js';
 import { MapController, NativeMapGuard } from './map.controller.js';
 import { LiveMapService } from './map.service.js';
@@ -12,7 +13,7 @@ import { MobileStoreController } from './store.controller.js';
 import { MobileStoreService } from './store.service.js';
 
 @Module({
-  imports: [LocationsModule, AuthModule, RealtimeModule, FinanceModule],
+  imports: [OrganizationsModule, LocationsModule, AuthModule, RealtimeModule, FinanceModule],
   controllers: [MapController, MobileController, MobileStoreController, AndroidPolicyController],
   providers: [
     LiveMapService,

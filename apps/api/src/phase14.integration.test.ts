@@ -267,6 +267,7 @@ describe('API Phase 14 premium and ads integration', () => {
       .set('Origin', ORIGIN)
       .send({
         type: 'business',
+        mapLocation: { latitude: 36.884, longitude: 30.72, confirmed: true },
         legalName: `Phase 14 Org ${RUN_ID} ${orgCounter} Legal`,
         registrationNumber: `P14-${RUN_ID}-${orgCounter}`,
         taxNumber: `88${orgCounter}99`,

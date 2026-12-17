@@ -74,3 +74,16 @@ function inRing(ring: number[][], x: number, y: number): boolean {
   }
   return inside;
 }
+
+// Check submitted public pins against the bundled boundaries without disclosing an address.
+export function matchesBusinessDistrict(
+  point: { latitude: number; longitude: number },
+  province: string,
+  district: string,
+) {
+  const within = (boundaries: Boundary[], name: string) =>
+    boundaries.some(
+      (b) => contains(b, point.longitude, point.latitude) && normalize(b.name) === normalize(name),
+    );
+  return within(provinces as Boundary[], province) && within(districts as Boundary[], district);
+}

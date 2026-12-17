@@ -1,3 +1,4 @@
+import { BusinessCoordinates } from './business-coordinates';
 import React, { useState } from 'react';
 import { Alert, Linking, Pressable, Switch, Text, View } from 'react-native';
 import {
@@ -302,19 +303,24 @@ export function MapPinPage({ profile }: { profile: string }) {
       identity={'map-venue/' + profile}
       load={() => api('/api/v1/mobile/map/venue/' + profile, {}, mapVenueEditorSchema.parse)}
     >
-      {(v, refresh) => <Editor value={v} refresh={refresh} />}
+      {(v, refresh) => <Editor key={JSON.stringify(v)} value={v} refresh={refresh} />}
     </Query>
   );
 }
 function Editor({ value, refresh }: { value: MapVenueEditor; refresh: () => void }) {
   const [pin, place] = useState<MapPoint | null>(value.pin),
     [category, choose] = useState(value.pin?.category ?? 'other');
+  const pending = value.change?.status === 'pending';
+  const changed =
+    !!value.reviewed &&
+    (!value.pin || pin?.latitude !== value.pin.latitude || pin?.longitude !== value.pin.longitude);
+  const format = (point: MapPoint | null) => (point ? point.latitude + ', ' + point.longitude : '');
   const { busy, run } = useAction();
   function confirm(remove: boolean) {
     Alert.alert(
       remove ? 'İşareti kaldır' : 'İşletme konumunu doğrula',
       remove
-        ? 'İşaret ve geçmiş yoğun saatler kaldırılacak.'
+        ? 'Yönetici onayından sonra işaret ve geçmiş yoğun saatler kaldırılacak.'
         : 'Bu noktanın müşteriye açık işletme girişi olduğunu ve üyelerle paylaşılmasını onaylıyor musun?',
       [
         { text: 'Vazgeç', style: 'cancel' },
@@ -335,10 +341,17 @@ function Editor({ value, refresh }: { value: MapVenueEditor; refresh: () => void
                         category,
                       },
                 });
-                if (remove) place(null);
+
                 refresh();
-                Alert.alert(remove ? 'İşaret kaldırıldı' : 'Konum doğrulandı');
+                Alert.alert(
+                  remove || changed ? 'Talep yönetici onayına gönderildi' : 'Konum doğrulandı',
+                );
               } catch (error) {
+                if (error instanceof ApiError && error.status === 409) {
+                  refresh();
+                  Alert.alert('Bekleyen bir konum talebin var.');
+                  return;
+                }
                 if (error instanceof ApiError && error.status === 400)
                   Alert.alert(
                     'Noktayı kontrol et',
@@ -355,12 +368,29 @@ function Editor({ value, refresh }: { value: MapVenueEditor; refresh: () => void
     <>
       <Txt large>{value.name}</Txt>
       <Txt>{value.address ?? 'Müşteri girişi'}</Txt>
-      <Txt muted>Haritada müşteriye açık girişe dokun. Ev adresi veya özel alan işaretleme.</Txt>
+      <Txt muted>{value.pin ? 'Yayındaki konum · ' + format(value.pin) : 'Yayında konum yok'}</Txt>
+      {value.change ? (
+        <Txt>
+          {pending
+            ? 'Yönetici onayı bekleniyor. Yayındaki konum değişmedi.'
+            : 'Talep reddedildi. ' + value.change.reason}{' '}
+          {value.change.proposed ? format(value.change.proposed) : 'İşareti kaldır'}
+        </Txt>
+      ) : null}
+      <BusinessCoordinates
+        key={format(value.pin)}
+        initial={format(value.pin)}
+        disabled={busy || pending}
+        onPreview={place}
+      />
+      <Txt muted>
+        İlk doğrulamadan sonra konumu değiştirmek veya kaldırmak için yönetici onayı gerekir.
+      </Txt>
       <View style={{ height: 345 }}>
         <Canvas
           center={value.pin ?? value.center}
           zoom={value.pin ? 16 : 12}
-          pick={place}
+          focus={pin}
           dots={pin ? [{ id: 'pin', kind: 'place', point: pin, label: value.name }] : []}
         />
       </View>
@@ -373,12 +403,17 @@ function Editor({ value, refresh }: { value: MapVenueEditor; refresh: () => void
         </View>
         <Txt muted>Çalışma saatleri işletme profilindeki haftalık takvimden gelir.</Txt>
         <Button
-          title="İşareti doğrula ve yayınla"
-          disabled={busy || !pin}
+          title={changed ? 'Değişikliği onaya gönder' : 'İşareti doğrula ve yayınla'}
+          disabled={busy || pending || !pin}
           onPress={() => confirm(false)}
         />
         {value.pin ? (
-          <Button secondary title="İşareti kaldır" disabled={busy} onPress={() => confirm(true)} />
+          <Button
+            secondary
+            title="Kaldırma talebi gönder"
+            disabled={busy || pending}
+            onPress={() => confirm(true)}
+          />
         ) : null}
       </Card>
     </>

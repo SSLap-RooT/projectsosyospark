@@ -1,6 +1,11 @@
 'use client';
 
 import { businessHandleIssue } from '@sosyospark/contracts';
+import {
+  BusinessLocation,
+  CoordinateField,
+  type BusinessPoint,
+} from '../operator/business-location';
 import { BusinessHandleField, businessHandleCopy } from '../operator/business-handle-field';
 import { BusinessReviewsPanel } from '../reviews/reviews-panel';
 import { reviewsCopy } from '../reviews/reviews-copy';
@@ -1794,6 +1799,7 @@ export function OrganizationApplyPage({ locale }: { locale: Locale }) {
   const [documentSaved, setDocumentSaved] = useState(false);
   const [step, setStep] = useState(0);
   const [handle, setHandle] = useState('');
+  const [mapLocation, setMapLocation] = useState<BusinessPoint | null>(null);
   const [orgType, setOrgType] = useState<OrganizationType>(
     preset === 'business' ||
       preset === 'municipality' ||
@@ -1838,11 +1844,17 @@ export function OrganizationApplyPage({ locale }: { locale: Locale }) {
         setError(businessHandleCopy[locale][issue]);
         return;
       }
+      if (orgType === 'business' && !draftRef.current && !mapLocation) {
+        setError('Google Haritalar koordinatlarını girip müşteri girişini doğrulayın.');
+        return;
+      }
       let organization = draftRef.current;
       if (!organization)
         organization = await createOrganization({
           type: orgType,
-          ...(orgType === 'business' ? { businessHandle: handle } : {}),
+          ...(orgType === 'business'
+            ? { businessHandle: handle, mapLocation: mapLocation ?? undefined }
+            : {}),
           legalName: String(form.get('legalName') ?? ''),
           registrationNumber: String(form.get('registrationNumber') ?? '') || undefined,
           taxNumber: String(form.get('taxNumber') ?? '') || undefined,
@@ -1909,14 +1921,17 @@ export function OrganizationApplyPage({ locale }: { locale: Locale }) {
       setCreated(submitted);
     } catch (cause) {
       setError(
-        cause instanceof OrganizationsApiError && cause.code === 'USERNAME_TAKEN'
-          ? businessHandleCopy[locale].unavailable
-          : cause instanceof OrganizationsApiError &&
-              cause.code === 'ORGANIZATION_REQUIRED_DOCUMENT_MISSING'
-            ? t.documentRequired
-            : cause instanceof OrganizationsApiError && cause.code === 'ORGANIZATION_LOGO_REQUIRED'
-              ? t.logoRequired
-              : t.error,
+        cause instanceof OrganizationsApiError && cause.code === 'MAP_DISTRICT'
+          ? 'Konum, kayıtlı il ve ilçe sınırlarında olmalıdır.'
+          : cause instanceof OrganizationsApiError && cause.code === 'USERNAME_TAKEN'
+            ? businessHandleCopy[locale].unavailable
+            : cause instanceof OrganizationsApiError &&
+                cause.code === 'ORGANIZATION_REQUIRED_DOCUMENT_MISSING'
+              ? t.documentRequired
+              : cause instanceof OrganizationsApiError &&
+                  cause.code === 'ORGANIZATION_LOGO_REQUIRED'
+                ? t.logoRequired
+                : t.error,
       );
     } finally {
       setBusy(false);
@@ -2018,7 +2033,10 @@ export function OrganizationApplyPage({ locale }: { locale: Locale }) {
                         value={orgType}
                         suppressHydrationWarning
                         disabled={preset === 'business' || Boolean(draft)}
-                        onChange={(event) => setOrgType(event.target.value as OrganizationType)}
+                        onChange={(event) => {
+                          setMapLocation(null);
+                          setOrgType(event.target.value as OrganizationType);
+                        }}
                       >
                         {preset === 'institution' ? (
                           <>
@@ -2058,6 +2076,9 @@ export function OrganizationApplyPage({ locale }: { locale: Locale }) {
                           setError(null);
                         }}
                       />
+                    ) : null}
+                    {orgType === 'business' ? (
+                      <CoordinateField disabled={busy || !!draft} onChange={setMapLocation} />
                     ) : null}
                     <label className="ss-label">
                       {t.displayName}
@@ -2379,6 +2400,8 @@ export function OrganizationManagePage({
     });
   }
 
+  const [branchPoint, setBranchPoint] = useState<BusinessPoint | null>(null);
+  const [branchKey, resetBranch] = useState(0);
   async function addBranch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -2387,11 +2410,14 @@ export function OrganizationManagePage({
       const session = await fetchClientSession();
       if (!session.authenticated || !session.user.location) throw new Error('session');
       await createOrganizationProfile(publicId, {
+        mapLocation: item?.type === 'business' ? (branchPoint ?? undefined) : undefined,
         displayName: String(data.get('displayName') ?? ''),
         provinceId: session.user.location.provinceId,
         districtId: session.user.location.districtId,
       });
       form.reset();
+      setBranchPoint(null);
+      resetBranch((n) => n + 1);
     });
   }
 
@@ -2932,18 +2958,31 @@ export function OrganizationManagePage({
                       <StatusBadge status={profile.status} messages={messages} />
                     </div>
                   </div>
+                  {item.type === 'business' &&
+                  item.status === 'active' &&
+                  profile.status === 'active' &&
+                  ['owner', 'admin'].includes(profile.viewerRole ?? '') ? (
+                    <BusinessLocation profile={profile.publicId} />
+                  ) : null}
                 </li>
               ))}
             </ul>
           ) : null}
           <PanelBody>
             <form className="ss-form" onSubmit={(event) => void addBranch(event)}>
+              {item.type === 'business' ? (
+                <CoordinateField key={branchKey} disabled={busy} onChange={setBranchPoint} />
+              ) : null}
               <label className="ss-label">
                 {t.branchName}
                 <input name="displayName" required minLength={2} suppressHydrationWarning />
               </label>
               <div className="ss-form__actions">
-                <button type="submit" className="ss-button ss-button--secondary" disabled={busy}>
+                <button
+                  type="submit"
+                  className="ss-button ss-button--secondary"
+                  disabled={busy || (item.type === 'business' && !branchPoint)}
+                >
                   <IconPlus size={16} />
                   {t.createBranch}
                 </button>

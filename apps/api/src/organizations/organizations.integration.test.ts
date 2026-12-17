@@ -200,6 +200,14 @@ describe('API organizations integration technical acceptance', () => {
       .set('Origin', ORIGIN)
       .send({
         type: params.type ?? 'business',
+        ...((params.type ?? 'business') === 'business'
+          ? {
+              mapLocation:
+                params.districtId === konakDistrictId
+                  ? { latitude: 38.418, longitude: 27.13, confirmed: true }
+                  : { latitude: 36.884, longitude: 30.72, confirmed: true },
+            }
+          : {}),
         businessHandle: params.businessHandle,
         legalName: `${displayName} Legal`,
         registrationNumber: `REG-${RUN_ID}-${orgCounter}`,
@@ -340,6 +348,7 @@ describe('API organizations integration technical acceptance', () => {
       .set('Origin', ORIGIN)
       .send({
         displayName: nextOrgName('Active branch'),
+        mapLocation: { latitude: 36.94, longitude: 30.71, confirmed: true },
         provinceId: antalyaProvinceId,
         districtId: kepezDistrictId,
       });
@@ -695,6 +704,7 @@ describe('API organizations integration technical acceptance', () => {
       email: handle + '@example.com',
       password: 'ValidPass12',
       legalName: 'Kahve Dünyası',
+      mapLocation: { latitude: 36.884, longitude: 30.72, confirmed: true },
       addressText: 'Antalya Test Sokak',
       provinceId: antalyaProvinceId,
       districtId: muratpasaDistrictId,
@@ -855,6 +865,7 @@ describe('API organizations integration technical acceptance', () => {
       .set('Origin', ORIGIN)
       .send({
         displayName: nextOrgName('Branch'),
+        mapLocation: { latitude: 36.94, longitude: 30.71, confirmed: true },
         description: 'branch',
         provinceId: antalyaProvinceId,
         districtId: kepezDistrictId,
@@ -1393,6 +1404,7 @@ describe('API organizations integration technical acceptance', () => {
       .set('Origin', ORIGIN)
       .send({
         displayName: nextOrgName('Second Profile'),
+        mapLocation: { latitude: 36.884, longitude: 30.72, confirmed: true },
         provinceId: antalyaProvinceId,
         districtId: muratpasaDistrictId,
       });
@@ -2108,7 +2120,13 @@ describe('API organizations integration technical acceptance', () => {
           .set('X-SosyoSpark-Native', '1')
           .send(v);
       await owner.agent.get(base).expect(404);
-      await get(owner, '/venue/' + profile).expect(200);
+      expect((await get(owner, '/venue/' + profile).expect(200)).body.pin).toMatchObject({
+        latitude: 36.884,
+        longitude: 30.72,
+      });
+      // Simulate a legacy active business which has never set a point.
+      await created.db
+        .sql`delete from mobile_map_venues where profile_id=(select id from organization_profiles where public_id=${profile})`;
       const pin = {
         profile,
         latitude: 36.884,
@@ -2164,7 +2182,61 @@ describe('API organizations integration technical acceptance', () => {
       }).expect(201);
       await post(member, '/sample', sample).expect(201, { active: false });
       await post(owner, '/venue', { profile, remove: true }).expect(201);
-      expect((await get(friend)).body.places).toHaveLength(0);
+      const queue = '/api/v1/admin/business-locations';
+      const path = '/api/v1/business-locations';
+      const current = async () => (await owner.agent.get(path + '/' + profile).expect(200)).body;
+      expect((await current()).pin).toMatchObject({ latitude: 36.884 });
+      await post(owner, '/venue', { ...pin, latitude: 36.885 }).expect(409);
+      await friend.agent.get(queue).expect(403);
+      const wrong = await signedInAt('wrongmap');
+      await makePlatformRole({
+        userId: wrong.userId,
+        role: 'district_admin',
+        provinceId: antalyaProvinceId,
+        districtId: kepezDistrictId,
+      });
+      const requestId = async () => (await admin.agent.get(queue).expect(200)).body[0].id;
+      const review = (actor: SignedInUser, id: string, decision = 'approved') =>
+        actor.agent
+          .post(queue + '/' + id)
+          .set('Origin', ORIGIN)
+          .send(decision === 'approved' ? { decision } : { decision, reason: 'Yanlış giriş' });
+      const removal = await requestId();
+      await wrong.agent.get(queue).expect(200, []);
+      await review(wrong, removal).expect(403);
+      await review(admin, removal, 'rejected').expect(201);
+      expect((await current()).change.reason).toBe('Yanlış giriş');
+      await owner.agent
+        .post(path)
+        .set('Origin', ORIGIN)
+        .send({ ...pin, latitude: 36.885 })
+        .expect(201, { ok: true, pending: true });
+      expect((await current()).pin.latitude).toBe(36.884);
+      const local = await signedInAt('localmap');
+      await makePlatformRole({
+        userId: local.userId,
+        role: 'district_admin',
+        provinceId: antalyaProvinceId,
+        districtId: muratpasaDistrictId,
+      });
+      const update = await requestId();
+      await review(local, update).expect(201);
+      await review(admin, update).expect(403);
+      expect((await current()).pin.latitude).toBe(36.885);
+      await post(owner, '/venue', { profile, remove: true }).expect(201);
+      const province = await signedInAt('provmap');
+      await makePlatformRole({
+        userId: province.userId,
+        role: 'province_admin',
+        provinceId: antalyaProvinceId,
+      });
+      await review(province, await requestId()).expect(201);
+      expect((await current()).pin).toBeNull();
+      await post(owner, '/venue', pin).expect(201, { ok: true, pending: true });
+      const restore = await requestId();
+      await makePlatformRole({ userId: owner.userId, role: 'super_admin' });
+      await review(owner, restore).expect(403);
+      expect((await current()).pin).toBeNull();
     } finally {
       vi.unstubAllEnvs();
     }

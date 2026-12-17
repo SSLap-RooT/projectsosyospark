@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native';
-import * as Location from 'expo-location';
+import { useMapPosition } from './use-map-position';
 import * as SecureStore from 'expo-secure-store';
 import {
   locationTitle,
@@ -111,9 +111,8 @@ function MapView({ data, refresh }: { data: LiveMap; refresh: () => void }) {
     c = useTheme();
   const [mode, change] = useState<Mode>('near'),
     [list, expand] = useState(false),
-    [selected, select] = useState<string[]>([]),
-    [me, locate] = useState<MapPoint | null>(null),
-    [focus, center] = useState<MapPoint | null>(null);
+    [selected, select] = useState<string[]>([]);
+  const { me, focus, center, recenter, unavailable } = useMapPosition();
   const [flags, toggle] = useState<string[]>([]),
     [category, choose] = useState<MapPlace['category'] | null>(null),
     [available, onlyAvailable] = useState(false),
@@ -153,7 +152,6 @@ function MapView({ data, refresh }: { data: LiveMap; refresh: () => void }) {
     .sort((a, b) => (mode === 'busy' ? (b.band ?? 0) - (a.band ?? 0) : 0) || rank(a) - rank(b));
   const events = data.events.filter((e) => !instant || e.instant);
   const dots: Dot[] = [];
-  if (me) dots.push({ kind: 'me', point: me, id: 'me', label: 'Sen' });
   if (!friendsOnly) {
     if (mode === 'today') {
       for (const event of events)
@@ -177,6 +175,7 @@ function MapView({ data, refresh }: { data: LiveMap; refresh: () => void }) {
   }
   for (const f of friends)
     dots.push({ id: f.id, kind: 'friend', point: f.point, label: f.name, avatar: f.avatar });
+  if (me) dots.push({ kind: 'me', point: me, id: 'me', label: 'Sen' });
   function reset() {
     select([]);
     expand(false);
@@ -192,12 +191,7 @@ function MapView({ data, refresh }: { data: LiveMap; refresh: () => void }) {
           'Konum kapalı',
           'İlçendeki yerleri konum izni vermeden de inceleyebilirsin.',
         );
-      const { coords } = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
-      const point = { latitude: coords.latitude, longitude: coords.longitude };
-      locate(point);
-      center(point);
+      recenter();
     });
   }
   function mark(ids: string[]) {
@@ -227,6 +221,9 @@ function MapView({ data, refresh }: { data: LiveMap; refresh: () => void }) {
   const isDetail = selected.length > 0;
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
+      {unavailable ? (
+        <Txt>Konum alınamadı. Cihazın konum ayarlarını kontrol edip pusulaya dokun.</Txt>
+      ) : null}
       <View style={{ paddingHorizontal: 12, paddingTop: 5, backgroundColor: c.card }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <View style={{ flex: 1 }}>

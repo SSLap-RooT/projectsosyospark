@@ -666,6 +666,7 @@ describe('API auth integration', () => {
       .set('Origin', ORIGIN)
       .set('X-Forwarded-For', nextAuthIp())
       .send({
+        mapLocation: { latitude: 36.884, longitude: 30.72, confirmed: true },
         email,
         phone: '+905551112233',
         password: 'ValidPass12',
@@ -742,6 +743,9 @@ describe('API auth integration', () => {
           ? registerBody()
           : {
               email: unique(kind).email,
+              ...(kind === 'business'
+                ? { mapLocation: { latitude: 36.884, longitude: 30.72, confirmed: true } }
+                : {}),
               password: 'ValidPass12',
               phone: '0555 111 22 33',
               legalName: `Verification ${kind}`,
@@ -752,6 +756,19 @@ describe('API auth integration', () => {
             };
       const path = kind === 'member' ? '/api/v1/auth/register' : `/api/v1/auth/register/${kind}`;
       const isolated = request.agent(created.app.getHttpServer());
+      if (kind === 'business') {
+        const submit = (data: unknown) =>
+          isolated
+            .post(path)
+            .set('Origin', ORIGIN)
+            .set('X-Forwarded-For', nextAuthIp())
+            .send(data as object);
+        await submit({ ...body, mapLocation: undefined }).expect(400);
+        await submit({
+          ...body,
+          mapLocation: { latitude: 40.65, longitude: 35.81, confirmed: true },
+        }).expect(400);
+      }
       const missing = await isolated
         .post(path)
         .set('Origin', ORIGIN)

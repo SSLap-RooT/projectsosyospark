@@ -83,6 +83,7 @@ export class OrganizationsService {
       description: input.description ?? null,
       provinceId: input.provinceId,
       districtId: input.districtId,
+      mapLocation: input.mapLocation,
       addressText: input.addressText ?? null,
       publicPhone: input.publicPhone ?? null,
       publicEmail: input.publicEmail ?? null,
@@ -171,6 +172,7 @@ export class OrganizationsService {
       description: input.description ?? null,
       provinceId: input.provinceId,
       districtId: input.districtId,
+      mapLocation: input.mapLocation,
       addressText: input.addressText ?? null,
       publicPhone: input.publicPhone ?? null,
       publicEmail: input.publicEmail ?? null,
@@ -203,7 +205,14 @@ export class OrganizationsService {
       (manage.type !== 'business' || profile.viewerRole !== 'owner')
     )
       throw notFound();
-    if (active && (input.provinceId || input.districtId)) {
+    if (
+      (active ||
+        (manage.type === 'business' &&
+          ((input.provinceId && input.provinceId !== profile.province.id) ||
+            (input.districtId && input.districtId !== profile.district.id)) &&
+          (await this.organizations.hasVenue(profilePublicId)))) &&
+      (input.provinceId || input.districtId)
+    ) {
       throw organizationError('ORGANIZATION_LOCATION_LOCKED', HttpStatus.BAD_REQUEST);
     }
     if (input.provinceId && input.districtId)

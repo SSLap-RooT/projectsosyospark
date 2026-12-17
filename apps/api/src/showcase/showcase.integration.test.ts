@@ -98,6 +98,7 @@ describe('Showcase (Kişisel Vitrin) System', () => {
       email: `${id}@example.com`,
       password: 'ValidPass12',
       legalName: `${id} Ticaret LTD`,
+      mapLocation: { latitude: 36.884, longitude: 30.72, confirmed: true },
       addressText: 'Muratpasa Mah. No:10 Antalya',
       provinceId: antalyaProvinceId,
       districtId: muratpasaDistrictId,

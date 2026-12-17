@@ -4,7 +4,7 @@ import type { MapConsent } from '@sosyospark/contracts';
 
 export const locationTitle = 'Konum bilgilerinin kullanımı';
 export const mapPurposes =
-  'SosyoSpark, Canlı Harita’da açtığın özelliklere göre konumunu toplar ve sunucusuna gönderir.\n\nArkadaş paylaşımı açıkken yaklaşık konumunu, hariç tuttukların dışında tüm arkadaşların görebilir.\n\nAnonim işletme sayımı için hassas konumun kullanılır. İşletmede üye isimleri gösterilmez.';
+  'İzin verdiğinde harita açıkken mavi noktan ve mesafeler cihazında güncellenir. Bu işlem paylaşımı açmaz.\n\nSosyoSpark, Canlı Harita’da açtığın özelliklere göre konumunu toplar ve sunucusuna gönderir.\n\nArkadaş paylaşımı açıkken yaklaşık konumunu, hariç tuttukların dışında tüm arkadaşların görebilir.\n\nAnonim işletme sayımı için hassas konumun kullanılır. İşletmede üye isimleri gösterilmez.';
 export const backgroundUse =
   '“Ekran kilitliyken de güncelle” seçeneğine ayrıca izin verirsen SosyoSpark bu özellikler için uygulama arka plandayken veya ekran kilitliyken de konum toplar.';
 export const mapControl =
@@ -40,17 +40,17 @@ export function trackingNotice(v: MapConsent, otherDevice: boolean) {
     .join('\n\n');
 }
 
-const oncePurpose = {
+const foregroundPurpose = {
   discovery:
     'İl ve ilçeni bulmak için SosyoSpark konumunu bir kez alıp sunucusuna gönderir. İstersen il ve ilçeni elle seçebilirsin.',
   compass:
-    'SosyoSpark, haritada yerini göstermek ve mesafeleri hesaplamak için konumunu bir kez okur. Bu işlem konumunu SosyoSpark sunucusuna göndermez.',
+    'SosyoSpark, haritada yerini göstermek ve mesafeleri hesaplamak için konumunu harita açıkken günceller. Bu işlem konumunu SosyoSpark sunucusuna göndermez.',
   login:
     'Yakınındaki yerleri bulmak için uygulamayı kullanırken konum izni verebilirsin. Bu adımda konumun okunmaz.',
 };
 
-// One-off requests never enable sharing, counting or a background task.
-export async function requestForegroundUse(purpose: keyof typeof oncePurpose) {
+// Foreground requests never enable sharing, counting or a background task.
+export async function requestForegroundUse(purpose: keyof typeof foregroundPurpose) {
   const status = await Location.getForegroundPermissionsAsync();
   if (!status.granted && !status.canAskAgain) return 'denied';
   if (status.granted && purpose !== 'discovery') return 'granted';
@@ -58,7 +58,7 @@ export async function requestForegroundUse(purpose: keyof typeof oncePurpose) {
     Alert.alert(
       locationTitle,
       [
-        oncePurpose[purpose],
+        foregroundPurpose[purpose],
         'Bu işlem konum paylaşımını veya anonim sayımı başlatmaz.',
         mapPurposes,
         backgroundUse,

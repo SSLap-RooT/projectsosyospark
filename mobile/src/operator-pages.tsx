@@ -345,7 +345,7 @@ function OperatorSettings({
   );
 }
 function OperatorAccountSettings() {
-  const { user, updateUser } = useApp();
+  const { user, updateUser, navigate } = useApp();
   const t = useFeatureCopy('businessHandle');
   const org = user.managedOrganization;
   const business =
@@ -389,6 +389,15 @@ function OperatorAccountSettings() {
         <Txt large translateText>
           Hesap
         </Txt>
+        {org?.type === 'business' &&
+        org.status === 'active' &&
+        ['owner', 'admin'].includes(org.viewerRole ?? '') ? (
+          <Button
+            secondary
+            title="İşletme konumu"
+            onPress={() => navigate({ name: 'mapPin', profile: org.profilePublicId })}
+          />
+        ) : null}
         <FormField
           label={business ? 'İşletme adı' : 'Kurum adı'}
           value={name}
