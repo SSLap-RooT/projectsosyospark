@@ -286,6 +286,7 @@ export function AdminAuditPage({
   return (
     <div className="ss-stack">
       {!regionalOnly ? <AdminSecurity /> : null}
+      <div id="admin-history" style={{ scrollMarginTop: '6rem' }} />
       <Panel>
         <PanelHead title={regionalOnly ? text.regional : text.title} description={text.lead} />
         <PanelBody>

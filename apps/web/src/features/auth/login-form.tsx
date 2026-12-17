@@ -50,6 +50,18 @@ export function LoginForm({ locale, messages, returnUrl, passwordReset = false }
     } catch (error) {
       if (error instanceof AuthApiError) {
         setUnverified(error.code === 'EMAIL_NOT_VERIFIED');
+        const minutes = Math.ceil(Number(error.fieldErrors?.retryAfter?.[0]) / 60);
+        if (error.code === 'RATE_LIMITED' && minutes > 0 && minutes <= 60) {
+          setGeneralError(
+            locale === 'en'
+              ? `Too many incorrect passwords. Try again in ${minutes} min.`
+              : locale === 'de'
+                ? `Zu viele Fehlversuche. Versuche es in ${minutes} Min. erneut.`
+                : `Çok sayıda hatalı giriş yapıldı. ${minutes} dakika sonra tekrar dene.`,
+          );
+          setLoading(false);
+          return;
+        }
         const nextFields: Record<string, string> = {};
         if (error.fieldErrors) {
           for (const [key, messagesForField] of Object.entries(error.fieldErrors)) {

@@ -150,9 +150,14 @@ export async function updateTracking(v: MapConsent): Promise<MapSettings> {
   } catch (error) {
     await stopTracking().catch(() => {});
     if (session && session === (await binding()))
-      await post({ ...v, share: 'off', count: false, background: false, available: null }).catch(
-        () => {},
-      );
+      await post({
+        ...v,
+        share: 'off',
+        showName: false,
+        count: false,
+        background: false,
+        available: null,
+      }).catch(() => {});
     throw error;
   }
 }

@@ -90,3 +90,50 @@
   font-size: 0.88rem;
   color: var(--ss-color-text-muted);
 }
+.adm-sec-tools input[type='search'] {
+  min-height: 44px;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--ss-color-border-default);
+  background: var(--ss-color-bg-surface);
+  color: inherit;
+  border-radius: 0.6rem;
+  font: inherit;
+  min-width: 0;
+  max-width: 100%;
+}
+.adm-sec-list li > div {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.adm-sec-list li > div:first-child {
+  flex: 1 1 22rem;
+}
+.adm-sec-list summary {
+  cursor: pointer;
+  padding: 0.6rem 0;
+  font-weight: 600;
+}
+.adm-priority {
+  display: inline-block;
+  padding: 0.14rem 0.6rem;
+  border-radius: 1rem;
+  font-size: 0.8rem;
+  background: var(--ss-color-bg-surface);
+  border: 1px solid var(--ss-color-border-default);
+}
+.adm-priority[data-risk='Yüksek'] {
+  background: #ffeded;
+  color: #931c24;
+}
+.adm-priority[data-risk='İncele'] {
+  background: #fff1cf;
+  color: #754500;
+}
+.adm-sec-tools button {
+  min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}

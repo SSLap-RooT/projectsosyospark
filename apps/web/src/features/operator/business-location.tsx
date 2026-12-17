@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   mapVenueEditorSchema,
+  mapIcons,
+  mapIconLabels,
   parseBusinessCoordinates,
   type MapPoint,
   type MapVenueEditor,
@@ -118,6 +120,7 @@ export function BusinessLocation({ profile }: { profile: string }) {
   const [value, setValue] = useState<MapVenueEditor | null>(null);
   const [point, setPoint] = useState<BusinessPoint | null>(null);
   const [notice, setNotice] = useState('');
+  const [icon, setIcon] = useState<(typeof mapIcons)[number]>('pin');
   const [busy, setBusy] = useState(false);
   const [revision, reload] = useState(0);
   useEffect(() => {
@@ -132,7 +135,10 @@ export function BusinessLocation({ profile }: { profile: string }) {
       .then(async (res) => {
         if (!res.ok) throw new Error();
         const next = mapVenueEditorSchema.parse(await res.json());
-        if (!signal.signal.aborted) setValue(next);
+        if (!signal.signal.aborted) {
+          setValue(next);
+          setIcon(next.icon ?? 'pin');
+        }
       })
       .catch(() => {
         if (!signal.signal.aborted)
@@ -164,7 +170,9 @@ export function BusinessLocation({ profile }: { profile: string }) {
           ? 'Zaten bekleyen bir talep var.'
           : (await res.json()).pending
             ? 'Talep yönetici onayına gönderildi.'
-            : 'Konum doğrulandı.',
+            : 'icon' in body
+              ? 'Harita ikonu güncellendi.'
+              : 'Konum doğrulandı.',
       );
       reload((n) => n + 1);
     } catch {
@@ -195,6 +203,31 @@ export function BusinessLocation({ profile }: { profile: string }) {
         )
       ) : (
         <>
+          <div className="ss-form__actions">
+            <label>
+              Harita ikonu seç
+              <select
+                style={{ minHeight: 44 }}
+                value={icon}
+                disabled={busy}
+                onChange={(e) => setIcon(e.target.value as typeof icon)}
+              >
+                {mapIcons.map((k) => (
+                  <option key={k} value={k}>
+                    {mapIconLabels[k]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              className={secondary}
+              type="button"
+              disabled={busy || icon === (value.icon ?? 'pin')}
+              onClick={() => void save({ profile, icon })}
+            >
+              İkonu kaydet
+            </button>
+          </div>
           <p>{value.address}</p>
           <div>Yayındaki konum · {value.pin ? <PointLink point={value.pin} /> : 'Henüz yok'}</div>
           {change ? (

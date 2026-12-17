@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
-import type { MapPoint } from '@sosyospark/contracts';
+import { mapIconLabels, type MapPlace, type MapPoint } from '@sosyospark/contracts';
 import type { CameraRef, LngLat } from '@maplibre/maplibre-react-native';
 import { IconMapPin, IconCalendar, IconUsers } from './icons';
 import { Avatar } from './remote-media';
@@ -11,6 +11,7 @@ export type Dot = {
   label: string;
   kind: 'place' | 'friend' | 'event' | 'me';
   badge?: string;
+  icon?: MapPlace['icon'];
   avatar?: string | null;
 };
 const coords = (p: MapPoint): LngLat => [p.longitude, p.latitude];
@@ -133,11 +134,27 @@ export function Canvas({
                       elevation: 3,
                     }}
                   />
+                ) : d.kind === 'place' && !cluster && d.icon && d.icon !== 'pin' ? (
+                  <Text style={{ fontSize: 20 }}>{mapIconLabels[d.icon].split(' ')[0]}</Text>
                 ) : (
                   <Icon size={20} color={color} />
                 )}
                 {cluster || d.badge ? (
-                  <Text style={{ fontWeight: '700', color }}>
+                  <Text
+                    style={{
+                      fontWeight: '700',
+                      color: cluster ? color : c.card,
+                      ...(!cluster
+                        ? {
+                            marginLeft: 3,
+                            paddingHorizontal: 6,
+                            paddingVertical: 2,
+                            borderRadius: 12,
+                            backgroundColor: c.text,
+                          }
+                        : {}),
+                    }}
+                  >
                     {cluster ? '×' + group.length : d.badge}
                   </Text>
                 ) : null}

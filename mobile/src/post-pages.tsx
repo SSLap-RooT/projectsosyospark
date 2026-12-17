@@ -945,11 +945,9 @@ export function SelectedPostComposer({
       ) : null}
       {!scoped ? (
         <>
-          {!fixedTarget ? (
-            <CheckboxField value={friendsOnly} onChange={setFriendsOnly} disabled={busy}>
-              Yalnız arkadaşlarım
-            </CheckboxField>
-          ) : null}
+          <CheckboxField value={friendsOnly} onChange={setFriendsOnly} disabled={busy}>
+            {m.feed.visibilityFriends}
+          </CheckboxField>
           {selectedEvent && selectedEvent.remainingFeedPosts > 0 ? (
             <CheckboxField value={showInFeed} onChange={setShowInFeed} disabled={busy}>
               Şehir akışında da göster
@@ -1123,10 +1121,10 @@ export function SelectedPostComposer({
       <Txt muted>
         {scoped
           ? 'Seçtiğin topluluğun görünürlük kuralları geçerli.'
-          : selectedEvent && !showInFeed
-            ? 'Etkinlik sayfasında paylaşılacak.'
-            : friendsOnly
-              ? 'Arkadaş görünürlüğü seçili.'
+          : friendsOnly
+            ? 'Bu gönderiyi profilinde ve paylaşıldığı sayfalarda yalnızca sen ve arkadaşların görebilir.'
+            : selectedEvent && !showInFeed
+              ? 'Etkinlik sayfasında paylaşılacak.'
               : scope === 'district'
                 ? 'İlçe akışında görünebilir.'
                 : 'İl akışında görünebilir.'}
@@ -1181,6 +1179,7 @@ export function SelectedPostComposer({
                 createPostResponseSchema.parse,
               );
             setBody('');
+            setFriendsOnly(false);
             setMedia([]);
             setOptions(['', '']);
             setPoll(false);

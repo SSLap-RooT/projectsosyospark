@@ -1,5 +1,10 @@
 import {
   Controller,
+  Body,
+  Post,
+  Query,
+  BadRequestException,
+  ConflictException,
   ForbiddenException,
   Get,
   Header,
@@ -11,7 +16,11 @@ import type { RequestHandler } from 'express';
 import type { ApiEnv } from '@sosyospark/config';
 import { createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { API_ENV } from '../tokens.js';
+import { z } from 'zod';
+import type { DatabaseClient } from '@sosyospark/database';
+import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
+import { OriginGuard } from '../auth/origin.guard.js';
+import { DATABASE_CLIENT, API_ENV } from '../tokens.js';
 import { RateLimitService } from '../auth/rate-limit.service.js';
 import { CurrentAuth, SessionGuard, type AuthenticatedRequest } from '../auth/session.guard.js';
 import { resolveClientIp } from '../auth/client-ip.js';
@@ -53,36 +62,111 @@ export function classify(path: string, status: number, agent: string) {
   else return null;
   return { area, kind, bot };
 }
-const stream = 'security:recent:v1';
-const maxAge = 7 * 86400;
+// Retain only browser/OS product identifiers. Do not copy arbitrary header payloads.
+export function browserIdentity(agent: string) {
+  return (
+    agent
+      .slice(0, 512)
+      .match(
+        /\b(?:(?:Chrome|CriOS|EdgA?|Firefox|FxiOS|Safari|Version|Opera|OPR|Mozilla|AppleWebKit|okhttp|SosyoSpark|Googlebot|bingbot|curl|wget|python-requests|HeadlessChrome)\/[\d.]{1,24}|(?:Android|Windows NT|iPhone OS|Mac OS X)[ _][\d._]{1,18}|Linux|Mobile|iPad|iPhone|bot|crawler|spider)\b/gi,
+      ) ?? []
+  )
+    .join(' ')
+    .slice(0, 300);
+}
+const pageSize = 500;
+const clearSchema = z
+  .object({
+    ids: z
+      .array(z.string().regex(/^[1-9]\d{0,17}$/))
+      .min(1)
+      .max(pageSize),
+    confirmed: z.literal(true),
+  })
+  .strict();
+
 @Injectable()
 export class SecurityEvents {
   constructor(
     @Inject(API_ENV) private readonly env: ApiEnv,
     @Inject(RateLimitService) private readonly limits: RateLimitService,
+    @Inject(DATABASE_CLIENT) private readonly database: DatabaseClient,
   ) {}
   private pending = 0;
+  private minute = -1;
+  private written = 0;
+  private traffic = new Map<string, number>();
+  private cleanup = setInterval(() => void this.expire(), 3600000).unref();
+  onModuleInit() {
+    void this.expire();
+  }
+  onModuleDestroy() {
+    clearInterval(this.cleanup);
+  }
+  private async expire() {
+    try {
+      await this.database
+        .sql`delete from security_activity where recorded_at<now()-interval '30 days'`;
+    } catch {
+      this.failedAt = Date.now();
+    }
+  }
+  private failedAt: number | null = null;
   middleware(): RequestHandler {
     return (req: AuthenticatedRequest, res, next) => {
+      const started = Date.now();
       res.once('finish', () => {
-        const summary = classify(req.path, res.statusCode, req.header('user-agent') ?? '');
-        if (!summary || this.pending >= 64) return;
-        const at = Date.now();
+        const at = Date.now(),
+          minute = Math.floor(at / 60000);
+        if (this.minute !== minute) {
+          this.minute = minute;
+          this.traffic.clear();
+          this.written = 0;
+        }
+        const ip = resolveClientIp(req);
+        const key = ip ?? 'unknown';
+        const requests = (this.traffic.get(key) ?? 0) + 1;
+        if (this.traffic.size < 20000 || this.traffic.has(key)) this.traffic.set(key, requests);
+        const agent = req.header('user-agent') ?? '';
+        const summary = classify(req.path, res.statusCode, agent);
+        // Sample sustained bursts even when all requests succeeded.
+        const burst = requests % 60 === 0;
+        if (!summary && !burst) return;
+        // Bound storage and writes under sustained floods. Keep periodic traffic samples.
+        if (requests > 120 && !burst && (summary?.kind === 'bot' || summary?.kind === 'rate'))
+          return;
+        if (this.pending >= 32 || this.written >= 600) {
+          this.failedAt = at;
+          return;
+        }
+        this.written++;
+        const user = req.auth?.user;
         const source = createHmac('sha256', this.env.SESSION_SECRET)
-          .update(
-            JSON.stringify([
-              'security',
-              Math.floor(at / 86400000),
-              resolveClientIp(req) ?? 'unknown',
-            ]),
-          )
+          .update(key)
           .digest('hex')
           .slice(0, 10);
-        const event = { ...summary, at, source, status: res.statusCode };
+        const route: unknown = req.route?.path;
+        const event = {
+          ...(summary ?? { area: 'site', kind: 'traffic', bot: false }),
+          ip: ip ?? null,
+          source,
+          at,
+          status: res.statusCode,
+          retryAfter: res.statusCode === 429 ? Number(res.getHeader('Retry-After')) || null : null,
+          requests,
+          duration: Math.max(0, at - started),
+          method: req.method.slice(0, 12),
+          route: typeof route === 'string' ? route.slice(0, 140) : null,
+          browser: browserIdentity(agent),
+          actor: user
+            ? { id: user.id, username: user.profile.username, name: user.profile.displayName }
+            : null,
+        };
         this.pending++;
-        void this.record(event)
+        void this.database
+          .sql`insert into security_activity(detail) values (${JSON.stringify(event)}::jsonb)`
           .catch(() => {
-            /* The request has already finished. */
+            this.failedAt = at;
           })
           .finally(() => {
             this.pending--;
@@ -91,42 +175,24 @@ export class SecurityEvents {
       next();
     };
   }
-  private async record(event: {
-    area: string;
-    kind: string;
-    bot: boolean;
-    at: number;
-    source: string;
-    status: number;
-  }) {
-    const store = await this.limits.securityStore();
-    await store
-      .multi()
-      .lpush(stream, JSON.stringify(event))
-      .ltrim(stream, 0, 1999)
-      .expire(stream, maxAge)
-      .exec();
-  }
-  async recent() {
-    const store = await this.limits.securityStore();
-    const rows = await store.lrange(stream, 0, 1999);
-    const events = rows.flatMap((raw) => {
-      try {
-        const { at, kind, area, bot, status, source } = JSON.parse(raw);
-        if (
-          !Number.isSafeInteger(at) ||
-          at < Date.now() - maxAge * 1000 ||
-          !Number.isInteger(status) ||
-          !/^[a-f0-9]{10}$/.test(source) ||
-          typeof kind !== 'string' ||
-          typeof area !== 'string'
-        )
-          return [];
-        return [{ at, kind, area, bot: bot === true, status, source }];
-      } catch {
-        return [];
-      }
+  async clear(actor: string, ids: string[]) {
+    await this.limits.assertUserAction(actor, 'security.clear', 30, 60);
+    return this.database.sql.begin(async (tx) => {
+      const removed =
+        await tx`delete from security_activity where id=any(${ids}::bigint[]) returning id`;
+      if (removed.length !== ids.length) throw new ConflictException();
+      await tx`insert into admin_audit_events(actor_user_id,action,target_type,metadata)
+          values(${actor},'security.activity_cleared','security-events',${JSON.stringify({ count: removed.length })}::jsonb)`;
+      return { removed: removed.length };
     });
+  }
+  async recent(before?: string) {
+    if (before !== undefined && !/^[1-9]\d{0,17}$/.test(before)) throw new BadRequestException();
+    const rows = await this.database.sql<{ id: string; detail: Record<string, unknown> }[]>`
+      select id::text, detail from security_activity where recorded_at>=now()-interval '30 days'
+      and id<${before ?? '9223372036854775807'}::bigint order by security_activity.id desc limit ${pageSize + 1}`;
+    const events = rows.slice(0, pageSize).map((row) => ({ ...row.detail, id: row.id }));
+    const next = rows.length > pageSize ? events.at(-1)?.id : null;
     let host = null;
     try {
       const { at, sshDenied, sshOk, alerts, edge, storage } = JSON.parse(
@@ -164,17 +230,29 @@ export class SecurityEvents {
     } catch {
       /* Optional on development and disaster recovery hosts. */
     }
-    return { events, host };
+    return { events, host, next, failedAt: this.failedAt };
   }
 }
 @Controller('admin/security-events')
-@UseGuards(SessionGuard)
+@UseGuards(SessionGuard, OriginGuard)
 export class SecurityEventsController {
   constructor(@Inject(SecurityEvents) private readonly events: SecurityEvents) {}
   @Get()
   @Header('Cache-Control', 'no-store')
-  async list(@CurrentAuth() auth: NonNullable<AuthenticatedRequest['auth']>) {
+  async list(
+    @Query('before') before: string | undefined,
+    @CurrentAuth() auth: NonNullable<AuthenticatedRequest['auth']>,
+  ) {
     if (auth.user.platformRole !== 'super_admin') throw new ForbiddenException();
-    return this.events.recent();
+    return this.events.recent(before);
+  }
+  @Post('clear')
+  @Header('Cache-Control', 'no-store')
+  async clear(
+    @CurrentAuth() auth: NonNullable<AuthenticatedRequest['auth']>,
+    @Body(new ZodValidationPipe(clearSchema)) input: z.infer<typeof clearSchema>,
+  ) {
+    if (auth.user.platformRole !== 'super_admin') throw new ForbiddenException();
+    return this.events.clear(auth.user.id, input.ids);
   }
 }

@@ -4,6 +4,8 @@ import { Alert, Linking, Pressable, Switch, Text, View } from 'react-native';
 import {
   mapSettingsSchema,
   mapCategories,
+  mapIcons,
+  mapIconLabels,
   mapActivities,
   mapVenueEditorSchema,
   type MapPoint,
@@ -109,6 +111,8 @@ function initial(p: MapSettings): MapConsent {
     consent: true,
     showFriends: p.showFriends,
     count: p.count,
+    countVersion: 2,
+    showName: p.showName ?? false,
     excluded: p.excluded,
     background: p.background,
     available: p.available,
@@ -189,7 +193,14 @@ function Preferences({ p, refresh }: { p: MapSettings; refresh: () => void }) {
           title="Hayalet modunu aç · İkisini de durdur"
           disabled={busy}
           onPress={() =>
-            void save({ ...v, share: 'off', count: false, background: false, available: null })
+            void save({
+              ...v,
+              share: 'off',
+              showName: false,
+              count: false,
+              background: false,
+              available: null,
+            })
           }
         />
         <Toggle
@@ -231,6 +242,10 @@ function Preferences({ p, refresh }: { p: MapSettings; refresh: () => void }) {
                 />
               ))}
             </View>
+          </>
+        ) : null}
+        {sharing || v.showName ? (
+          <>
             <Txt>Konumumu gizlediklerim ({v.excluded.length})</Txt>
             <Field label="Arkadaş ara" value={search} onChangeText={filter} />
             {friends.slice(0, limit).map((f) => (
@@ -253,14 +268,28 @@ function Preferences({ p, refresh }: { p: MapSettings; refresh: () => void }) {
       </Card>
       <Card>
         <Toggle
-          title="Anonim işletme sayımına katıl"
+          title="İşletmedeki üye sayısına dahil ol"
           on={v.count}
-          change={(count) => change({ count })}
+          change={(count) => change({ count, showName: count && !!v.showName })}
         />
         <Txt muted>
-          En az 10 dakika aynı yerde kaldığında sayıma katılırsın. İşletmede isim listesi
-          paylaşılmaz. Beş kişinin altında sayı gösterilmez.
+          En az 10 dakika aynı işletmede kaldığında sayıma katılırsın. Tek kişi olsan da tam sayı
+          görünür. Adın ayrı iznin olmadan gösterilmez.
         </Txt>
+        {v.count ? (
+          <>
+            <Toggle
+              title="İşletmede adımı göster"
+              on={!!v.showName}
+              change={(showName) => change({ showName })}
+            />
+            <Txt muted>
+              İşletmeyle aynı il ve ilçedeki üyeler, arkadaşın olmasalar da adını görebilir.
+              Gizlediklerin ve engellenenler göremez. Bu izin arkadaş konum paylaşımından
+              bağımsızdır.
+            </Txt>
+          </>
+        ) : null}
         {active ? (
           <Toggle
             title="Ekran kilitliyken de güncelle"
@@ -309,6 +338,7 @@ export function MapPinPage({ profile }: { profile: string }) {
 }
 function Editor({ value, refresh }: { value: MapVenueEditor; refresh: () => void }) {
   const [pin, place] = useState<MapPoint | null>(value.pin),
+    [icon, setIcon] = useState(value.icon ?? 'pin'),
     [category, choose] = useState(value.pin?.category ?? 'other');
   const pending = value.change?.status === 'pending';
   const changed =
@@ -367,6 +397,28 @@ function Editor({ value, refresh }: { value: MapVenueEditor; refresh: () => void
   return (
     <>
       <Txt large>{value.name}</Txt>
+      <Card>
+        <Txt large>Harita ikonu seç</Txt>
+        <View style={styles.row}>
+          {mapIcons.map((k) => (
+            <Chip key={k} label={mapIconLabels[k]} active={icon === k} press={() => setIcon(k)} />
+          ))}
+        </View>
+        <Button
+          title="İkonu kaydet"
+          disabled={busy || icon === (value.icon ?? 'pin')}
+          onPress={() =>
+            void run(async () => {
+              await api('/api/v1/mobile/map/venue', {
+                method: 'POST',
+                body: { profile: value.profile, icon },
+              });
+              refresh();
+              Alert.alert('Harita ikonu güncellendi');
+            })
+          }
+        />
+      </Card>
       <Txt>{value.address ?? 'Müşteri girişi'}</Txt>
       <Txt muted>{value.pin ? 'Yayındaki konum · ' + format(value.pin) : 'Yayında konum yok'}</Txt>
       {value.change ? (

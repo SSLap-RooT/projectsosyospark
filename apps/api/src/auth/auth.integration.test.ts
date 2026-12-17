@@ -1,3 +1,5 @@
+import { RateLimitService } from './rate-limit.service.js';
+import { sha256Hex } from './lib/session-token.js';
 import { registerMember } from './test-register-member.js';
 import { createTestIpAllocator } from './test-client-ip.js';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -551,6 +553,49 @@ describe('API auth integration', () => {
     expect(response.body.code).toBe('FORBIDDEN_ORIGIN');
   });
 
+  it('locks an account in stages across addresses and resets after a successful login', async () => {
+    const body = registerBody();
+    const reg = await registerMember(created, agent, body, nextAuthIp());
+    expect(reg.status).toBe(200);
+    const key = 'login:attempts:' + sha256Hex(body.email.toLowerCase());
+    const store = await created.app.get(RateLimitService).securityStore();
+    const login = (password: string) =>
+      agent
+        .post('/api/v1/auth/login')
+        .set('Origin', ORIGIN)
+        .set('X-Real-IP', nextAuthIp())
+        .send({ email: body.email.toUpperCase(), password });
+    let sawHour = false,
+      resetDone = false;
+    for (const seconds of [900, 1800, 3600, 3600, 900]) {
+      for (let i = 0; i < 4; i++) await login('WrongPass99').expect(401);
+      const limited = await login('WrongPass99').expect(429);
+      expect(Number(limited.headers['retry-after'])).toBe(seconds);
+      await login(body.password).expect(429);
+      const state = JSON.parse((await store.get(key))!);
+      expect(await store.ttl(key)).toBeGreaterThan(86000);
+      await store.set(key, JSON.stringify({ ...state, untilTime: 0 }), 'EX', 86400);
+      if (seconds === 3600 && state.lastFailure && !resetDone) {
+        if (sawHour) {
+          await login(body.password).expect(200);
+          expect(await store.get(key)).toBeNull();
+          resetDone = true;
+        }
+        sawHour = true;
+      }
+    }
+  }, 30000);
+
+  it('caps outstanding account checks at five', async () => {
+    const service = created.app.get(RateLimitService);
+    const email = unique('parallel').email;
+    const attempts = await Promise.allSettled(
+      Array.from({ length: 8 }, () => service.beginLogin(email)),
+    );
+    const granted = attempts.flatMap((a) => (a.status === 'fulfilled' ? [a.value] : []));
+    expect(granted).toHaveLength(5);
+    await Promise.all(granted.map((f) => f('cancel')));
+  });
   it('21-22. rate limits register and login', async () => {
     const limited = await createApiApp(
       loadApiEnv({

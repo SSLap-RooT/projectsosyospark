@@ -442,7 +442,7 @@ function ComposeSheet({
               messages={messages}
               viewer={{ displayName: user.profile.displayName, avatarUrl: user.profile.avatarUrl }}
               mediaLimit={user.premium.postMediaLimit}
-              showAudience={false}
+              showAudience
               allowPoll={false}
               allowEntityTags
               showToolLabels
@@ -491,7 +491,7 @@ function ComposeSheet({
               messages={messages}
               viewer={{ displayName: user.profile.displayName, avatarUrl: user.profile.avatarUrl }}
               mediaLimit={user.premium.postMediaLimit}
-              showAudience={false}
+              showAudience
               allowPoll={false}
               allowEntityTags
               showToolLabels

@@ -56,6 +56,11 @@ describe('Türkçe güvenlik ekranı', () => {
         {
           at: Date.now(),
           source: 'abcdef1234',
+          id: '25',
+          ip: '192.0.2.4',
+          actor: { id: 'member', name: 'Ada', username: 'ada' },
+          browser: 'Chrome/133',
+          requests: 84,
           status: 401,
           area: 'mobile',
           kind: 'login',
@@ -73,5 +78,13 @@ describe('Türkçe güvenlik ekranı', () => {
     expect(await screen.findByText(/Oturum veya giriş bilgileri geçersiz/)).toBeInTheDocument();
     expect(screen.getByText(/Olası bot/)).toBeInTheDocument();
     expect(screen.queryByText('abcdef1234')).toBeNull();
+    expect(screen.getByText(/Ada \(@ada\)/)).toBeInTheDocument();
+    const person = userEvent.setup();
+    await person.click(screen.getByText('Tarayıcı ve istek ayrıntıları'));
+    expect(screen.getByText(/Chrome\/133/)).toBeInTheDocument();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await person.click(screen.getByText('Filtredeki 1 olayı temizle'));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('1 güvenlik olayı'));
+    confirm.mockRestore();
   });
 });

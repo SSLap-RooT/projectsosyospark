@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { loginAttemptScript } from './login-attempt.js';
 import { Inject, Injectable, type OnModuleDestroy } from '@nestjs/common';
 import type { ApiEnv } from '@sosyospark/config';
 import { buildRedisUrl } from '@sosyospark/config';
@@ -56,6 +58,34 @@ export class RateLimitService implements OnModuleDestroy {
       this.env.AUTH_RATE_LIMIT_LOGIN_IP_MAX,
       this.env.AUTH_RATE_LIMIT_LOGIN_IP_WINDOW_SECONDS,
     );
+  }
+
+  async beginLogin(normalizedEmail: string) {
+    const ticket = randomUUID();
+    const account = sha256Hex(normalizedEmail);
+    const key = `login:attempts:${account}`;
+    const attempt = async (action: 'start' | 'failure' | 'success' | 'cancel') => {
+      try {
+        const store = await this.securityStore();
+        const seconds = await store.eval(
+          loginAttemptScript,
+          2,
+          key,
+          `rl:login:acct:${account}`,
+          action,
+          ticket,
+        );
+        if (typeof seconds !== 'number' || seconds < 0) throw rateLimited();
+        if (seconds > 0)
+          throw new AuthHttpException('RATE_LIMITED', 429, 'Login temporarily limited', {
+            retryAfter: [String(seconds)],
+          });
+      } catch (error) {
+        throw error instanceof AuthHttpException ? error : rateLimited();
+      }
+    };
+    await attempt('start');
+    return attempt;
   }
 
   async assertLoginAccount(normalizedEmail: string): Promise<void> {
