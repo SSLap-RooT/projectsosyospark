@@ -86,6 +86,7 @@
   "infrastructure/deployment/test_postmortem.py",
   "infrastructure/deployment/test_preflight_provenance.py",
   "infrastructure/deployment/test_public_browser_smoke.py",
+  "infrastructure/deployment/test_public_https.py",
   "infrastructure/deployment/test_readiness.py",
   "infrastructure/deployment/test_release.py",
   "infrastructure/deployment/test_resources.py",
