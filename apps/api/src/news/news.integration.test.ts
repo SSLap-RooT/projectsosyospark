@@ -862,9 +862,13 @@ describe('province news repository (real PostgreSQL)', () => {
     expect(
       (await news.list(districtAdmin, { limit: 50 }, true)).items.some((n) => n.publicId === id),
     ).toBe(false);
-    expect(
-      (await news.list(admin, { limit: 50 }, true)).items.some((n) => n.publicId === selfId),
-    ).toBe(false);
+    const queue = await news.list(admin, { limit: 50, status: 'pending' }, true);
+    expect(queue.items.find((n) => n.publicId === selfId)).toMatchObject({ reviewable: false });
+    expect(queue.items.find((n) => n.publicId === id)).toMatchObject({ reviewable: true });
+    expect((await news.pendingCount(admin)).pending).toBeGreaterThan(
+      (await news.pendingCount(districtAdmin)).pending,
+    );
+    await fails(news.pendingCount(author), 'NEWS_REVIEW_FORBIDDEN');
   });
 
   it('serializes concurrent daily submissions and does not refund rejected or removed news', async () => {

@@ -203,3 +203,26 @@
     font-size: 16px;
   }
 }
+
+.pending,
+.notice {
+  color: var(--ss-color-text-link);
+  background: var(--ss-color-primary-soft);
+  padding: 0.45rem 0.85rem;
+  font-size: 0.87rem;
+  border-radius: 0.7rem;
+  line-height: 1.65;
+}
+.pending {
+  display: inline-block;
+  vertical-align: middle;
+}
+.editorial {
+  min-width: 0;
+  border-block: 1px solid var(--ss-color-border);
+}
+.editorial summary {
+  padding: 1rem 0;
+  cursor: pointer;
+  font-weight: 650;
+}

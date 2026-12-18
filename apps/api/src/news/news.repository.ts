@@ -255,6 +255,14 @@ export class NewsRepository {
     };
   }
 
+  async pendingCount(scope: ViewerScope) {
+    const sql = this.database.sql;
+    const filter = this.reviewScope(scope);
+    const [row] = await sql<{ pending: number }[]>`select count(*)::int as pending
+      from local_news n where n.status='pending' and (${filter})`;
+    return { pending: row!.pending };
+  }
+
   async list(scope: ViewerScope, query: NewsListQuery, review = false) {
     const sql = this.database.sql;
     if (review && scope.platformRole === 'standard_user')
@@ -269,7 +277,9 @@ export class NewsRepository {
       )) order by n.created_at desc, n.public_id desc limit ${query.limit + 1}`;
     const page = rows.slice(0, query.limit);
     return {
-      items: await this.hydrate(page.map((r) => r.public_id)),
+      items: (await this.hydrate(page.map((r) => r.public_id))).map((item) =>
+        review ? { ...item, reviewable: item.authorUserId !== scope.userId } : item,
+      ),
       nextCursor: rows.length > query.limit ? (page.at(-1)?.public_id ?? null) : null,
     };
   }
@@ -472,11 +482,12 @@ export class NewsRepository {
   }
   private reviewScope(scope: ViewerScope) {
     const sql = this.database.sql;
-    if (scope.platformRole === 'super_admin') return sql`n.author_user_id <> ${scope.userId}`;
+    // Scoped authors can see the status of their own submissions. Only canReviewNews authorizes decisions.
+    if (scope.platformRole === 'super_admin') return sql`true`;
     if (scope.platformRole === 'province_admin' && scope.adminProvinceId)
-      return sql`n.author_user_id <> ${scope.userId} and n.province_id = ${scope.adminProvinceId}`;
+      return sql`n.province_id = ${scope.adminProvinceId}`;
     if (scope.platformRole === 'district_admin' && scope.adminProvinceId && scope.adminDistrictId)
-      return sql`n.author_user_id <> ${scope.userId} and n.province_id = ${scope.adminProvinceId} and n.district_id = ${scope.adminDistrictId}`;
+      return sql`n.province_id = ${scope.adminProvinceId} and n.district_id = ${scope.adminDistrictId}`;
     throw newsError('NEWS_REVIEW_FORBIDDEN', 403);
   }
 }

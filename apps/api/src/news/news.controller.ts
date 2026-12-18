@@ -71,6 +71,15 @@ export class NewsController {
     );
   }
 
+  @Get('review/count')
+  async reviewCount(
+    @CurrentAuth() auth: { user: SessionUser },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    noStore(res);
+    return this.news.pendingCount(await this.locations.buildViewerScope(auth.user.id));
+  }
+
   @Get('review')
   async review(
     @CurrentAuth() auth: { user: SessionUser },

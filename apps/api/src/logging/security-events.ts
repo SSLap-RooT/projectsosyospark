@@ -76,6 +76,26 @@ export function browserIdentity(agent: string) {
     .slice(0, 300);
 }
 const pageSize = 500;
+const searchSchema = z
+  .object({
+    hours: z.union([z.literal(1), z.literal(24), z.literal(168), z.literal(720)]),
+    q: z.string().trim().max(120).default(''),
+    kind: z
+      .string()
+      .regex(/^[A-Za-z]{1,24}$/)
+      .optional(),
+    area: z.enum(['account', 'verification', 'panel', 'mobile', 'site']).optional(),
+    priority: z.enum(['high', 'review', 'info']).optional(),
+    group: z.enum(['failed', 'bots', 'high']).optional(),
+    ip: z.union([z.ipv4(), z.ipv6()]).optional(),
+    before: z
+      .string()
+      .regex(/^[1-9]\d{0,17}$/)
+      .optional(),
+  })
+  .strict();
+type Search = z.infer<typeof searchSchema>;
+
 const clearSchema = z
   .object({
     ids: z
@@ -187,13 +207,55 @@ export class SecurityEvents {
       return { removed: removed.length };
     });
   }
-  async recent(before?: string) {
+  async search(actor: string, input: Search) {
+    await this.limits.assertUserAction(actor, 'security.search', 90, 60);
+    return this.recent(input.before, input);
+  }
+  async recent(before?: string, filter?: Search) {
     if (before !== undefined && !/^[1-9]\d{0,17}$/.test(before)) throw new BadRequestException();
-    const rows = await this.database.sql<{ id: string; detail: Record<string, unknown> }[]>`
-      select id::text, detail from security_activity where recorded_at>=now()-interval '30 days'
-      and id<${before ?? '9223372036854775807'}::bigint order by security_activity.id desc limit ${pageSize + 1}`;
-    const events = rows.slice(0, pageSize).map((row) => ({ ...row.detail, id: row.id }));
-    const next = rows.length > pageSize ? events.at(-1)?.id : null;
+    const sql = this.database.sql;
+    const size = filter ? 25 : pageSize;
+    const cutoff = new Date(Date.now() - (filter?.hours ?? 720) * 3600000).toISOString();
+    const high = sql`(detail->>'kind' in ('scan','denied','invalid','mockLocation') or coalesce((detail->>'requests')::integer,0)>=180 or (detail->>'status')::integer>=500)`;
+    const attention = sql`((detail->>'status')::integer>=400 or detail->>'bot'='true' or coalesce((detail->>'requests')::integer,0)>=60)`;
+    const failed = sql`detail->>'kind' in ('login','invalid')`;
+    const bots = sql`detail->>'bot'='true'`;
+    const where = sql`recorded_at>=${cutoff}::timestamptz`;
+    const [summary] = filter
+      ? await sql`select count(*)::int as total,
+         (count(*) filter(where ${high}))::int as high,
+         (count(*) filter(where ${failed}))::int as failed,
+         (count(*) filter(where ${bots}))::int as bots
+         from security_activity where ${where}`
+      : [];
+    const conditions = [
+      where,
+      sql`id<${before ?? '9223372036854775807'}::bigint`,
+      ...(filter?.area ? [sql`detail->>'area'=${filter.area}`] : []),
+      ...(filter?.kind ? [sql`detail->>'kind'=${filter.kind}`] : []),
+      ...(filter?.ip ? [sql`detail->>'ip'=${filter.ip}`] : []),
+      ...(filter?.group ? [{ failed, bots, high }[filter.group]] : []),
+      ...(filter?.priority
+        ? [
+            {
+              high,
+              review: sql`not ${high} and ${attention}`,
+              info: sql`not ${high} and not ${attention}`,
+            }[filter.priority],
+          ]
+        : []),
+      ...(filter?.q
+        ? [
+            sql`strpos(lower(translate(concat_ws(' ',detail->>'ip',detail#>>'{actor,name}',detail#>>'{actor,username}',detail#>>'{actor,id}',detail->>'browser',detail->>'status',detail->>'route',detail->>'method'),'İIı','iii')),lower(translate(${filter.q}::text,'İIı','iii')))>0`,
+          ]
+        : []),
+    ];
+    const matches = conditions.reduce((left, right) => sql`${left} and ${right}`);
+    const rows = await sql<
+      { id: string; detail: Record<string, unknown> }[]
+    >`select id::text,detail from security_activity where ${matches} order by security_activity.id desc limit ${size + 1}`;
+    const events = rows.slice(0, size).map((row) => ({ ...row.detail, id: row.id }));
+    const next = rows.length > size ? events.at(-1)?.id : null;
     let host = null;
     try {
       const { at, sshDenied, sshOk, alerts, edge, storage } = JSON.parse(
@@ -231,7 +293,7 @@ export class SecurityEvents {
     } catch {
       /* Optional on development and disaster recovery hosts. */
     }
-    return { events, host, next, failedAt: this.failedAt };
+    return { events, host, next, failedAt: this.failedAt, summary };
   }
 }
 @Controller('admin/security-events')
@@ -246,6 +308,15 @@ export class SecurityEventsController {
   ) {
     if (auth.user.platformRole !== 'super_admin') throw new ForbiddenException();
     return this.events.recent(before);
+  }
+  @Post('search')
+  @Header('Cache-Control', 'no-store')
+  async search(
+    @CurrentAuth() auth: NonNullable<AuthenticatedRequest['auth']>,
+    @Body(new ZodValidationPipe(searchSchema)) input: Search,
+  ) {
+    if (auth.user.platformRole !== 'super_admin') throw new ForbiddenException();
+    return this.events.search(auth.user.id, input);
   }
   @Post('clear')
   @Header('Cache-Control', 'no-store')

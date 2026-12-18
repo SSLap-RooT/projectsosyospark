@@ -114,6 +114,29 @@ describe('yönetici doğrulaması', () => {
       },
       { timeout: 5000 },
     );
+    const search = (client: typeof first, body: object) =>
+      client
+        .post(panel + '/search')
+        .set('Origin', origin)
+        .send(body);
+    await search(second, { hours: 24 }).expect(403);
+    await search(first, { hours: 721 }).expect(400);
+    const results = await search(first, {
+      hours: 24,
+      group: 'bots',
+      q: 'cHrOMe/120',
+      ip: marker,
+      area: 'panel',
+      priority: 'review',
+    }).expect(201);
+    expect(results.body.events).toContainEqual(expect.objectContaining({ id: recorded.id }));
+    expect(results.body.summary.bots).toBeGreaterThan(0);
+    expect(
+      (await search(first, { hours: 24, ip: marker, before: recorded.id }).expect(201)).body.events,
+    ).not.toContainEqual(expect.objectContaining({ id: recorded.id }));
+    expect(
+      (await search(first, { hours: 24, q: '%_missing' }).expect(201)).body.events,
+    ).toHaveLength(0);
     const clean = { confirmed: true, ids: [recorded.id] };
     await second
       .post(panel + '/clear')
