@@ -293,6 +293,43 @@ describe('FeedExperience interactions', () => {
     );
   });
 
+  it.each(['image', 'video'] as const)(
+    'renders news %s before the heading and article text',
+    async (mediaType) => {
+      const title = 'New market';
+      vi.mocked(fetchFeed).mockResolvedValue({
+        posts: [
+          post({
+            body: title + '\n\nOpen on Sunday.',
+            news: { title, publicId: post().publicId, provinceName: 'Amasya', isReporter: false },
+            media: [
+              {
+                id: post().publicId,
+                mediaType,
+                mimeType: mediaType === 'image' ? 'image/jpeg' : 'video/mp4',
+                width: 800,
+                height: 600,
+                sizeBytes: 400,
+                position: 0,
+                url: '/news-media',
+              },
+            ],
+          }),
+        ],
+        nextCursor: null,
+      });
+      render(<FeedExperience messages={messages} locale="en" user={user} />);
+      const heading = await screen.findByRole('heading', { name: title });
+      const media = heading.closest('article')!.querySelector('[src="/news-media"]')!;
+      expect(
+        media.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(
+        heading.compareDocumentPosition(screen.getByText('Open on Sunday.')) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    },
+  );
   it('shows the padded news label only for news and captions generated images', async () => {
     const news = {
       publicId: post().publicId,

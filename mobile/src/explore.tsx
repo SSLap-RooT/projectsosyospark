@@ -1,3 +1,4 @@
+import { CampaignPoster } from './campaign-poster';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
@@ -550,7 +551,7 @@ export function NativeCampaignCard({
   return (
     <DiscoverCard>
       {campaign.imageUrl ? (
-        <RemoteImage uri={campaign.imageUrl} style={{ width: '100%', height: 80 }} />
+        <CampaignPoster compact uri={campaign.imageUrl} title={campaign.title} />
       ) : null}
       <View style={s.body}>
         <DiscoverTitle>{campaign.title}</DiscoverTitle>

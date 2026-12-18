@@ -14,6 +14,18 @@ jest.mock('../../src/app-context', () => ({
   useApp: () => ({ user: { premium: { premiumAdFree: mockOffer } } }),
 }));
 jest.mock('../../src/reference-api/premium', () => ({
+  fetchPremiumHistory: async () => [
+    {
+      eventType: 'extended',
+      subscriptionPublicId: 'x',
+      createdAt: '2026-03-12T12:00:00Z',
+      planCode: 'monthly',
+      startsAt: '2026-03-12T12:00:00Z',
+      expiresAt: '2026-04-11T12:00:00Z',
+      source: 'google_play',
+    },
+    { eventType: 'admin_revoked', subscriptionPublicId: 'y', createdAt: '2026-02-20T12:00:00Z' },
+  ],
   fetchPremiumPlans: async () => [],
   fetchPremiumStatus: async () => ({
     isPremium: false,
@@ -40,4 +52,17 @@ test('standard viewers see the current offer and lose disabled benefits on refre
   await view.rerender(page());
   expect(await screen.findByText(/Günlük hikâye limiti: 6 .* 3/)).toBeOnTheScreen();
   for (const label of benefits) expect(screen.queryByText(label)).toBeNull();
+});
+
+test('Premium history translates purchases and administrative actions in Turkish', async () => {
+  await render(
+    <ThemeProvider>
+      <PremiumPage history />
+    </ThemeProvider>,
+  );
+  expect(await screen.findByText('Premium süresi uzatıldı')).toBeOnTheScreen();
+  expect(screen.getByText('Aylık · Google Play')).toBeOnTheScreen();
+  expect(screen.getByText('Kayıtlı üyelik dönemi')).toBeOnTheScreen();
+  expect(screen.getByText('Yönetici Premium üyeliği sonlandırdı')).toBeOnTheScreen();
+  expect(screen.queryByText(/admin_revoked|extended/)).toBeNull();
 });

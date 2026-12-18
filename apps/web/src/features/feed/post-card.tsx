@@ -1,6 +1,6 @@
 'use client';
 
-import type { Post, PostComment } from '@sosyospark/contracts';
+import { newsPostParts, type Post, type PostComment } from '@sosyospark/contracts';
 import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
@@ -238,11 +238,13 @@ export function PostCard({
 
   const editorialSlug = current.news?.editorialSlug;
   const publicNewsHref = current.news?.publicSlug ? `/haberler/${current.news.publicSlug}` : null;
-  const postText = current.body ? (
-    <p className="post__body">
-      <MentionedText text={current.body} locale={locale} />
-    </p>
-  ) : null;
+  const article = current.news ? newsPostParts(current.body, current.news.title) : null;
+  const postText =
+    current.body && !article ? (
+      <p className="post__body">
+        <MentionedText text={current.body} locale={locale} />
+      </p>
+    ) : null;
 
   return (
     <article className="post">
@@ -402,7 +404,7 @@ export function PostCard({
         </div>
       ) : null}
 
-      {editorialSlug ? null : postText}
+      {postText}
 
       {current.media.length > 0 ? (
         <div className={`post__media post__media--${Math.min(current.media.length, 4)}`}>
@@ -423,8 +425,14 @@ export function PostCard({
         </div>
       ) : null}
 
-      {editorialSlug ? (
+      {article ? (
         <>
+          <h3 className="post__headline">{article.title}</h3>
+          {article.body ? (
+            <p className="post__body">
+              <MentionedText text={article.body} locale={locale} />
+            </p>
+          ) : null}
           {current.news?.imageGenerated ? (
             <p className="post__body ss-muted-text">
               {locale === 'tr'
@@ -434,7 +442,6 @@ export function PostCard({
                   : 'AI-generated illustration'}
             </p>
           ) : null}
-          {postText}
         </>
       ) : null}
 
@@ -763,6 +770,7 @@ export function PostCard({
 }
 
 function QuotedPost({ post, locale }: { post: Post; locale: Locale }) {
+  const article = post.news ? newsPostParts(post.body, post.news.title) : null;
   return (
     <div className="post__quote">
       <div className="post__quote-head">
@@ -770,7 +778,7 @@ function QuotedPost({ post, locale }: { post: Post; locale: Locale }) {
         <strong>{post.author.displayName}</strong>
         <span suppressHydrationWarning>{formatRelative(post.publishedAt, locale)}</span>
       </div>
-      {post.body ? <p>{post.body}</p> : null}
+      {!article && post.body ? <p>{post.body}</p> : null}
       {post.media.length > 0 ? (
         <div className="post__quote-media">
           {post.media
@@ -790,6 +798,12 @@ function QuotedPost({ post, locale }: { post: Post; locale: Locale }) {
               ),
             )}
         </div>
+      ) : null}
+      {article ? (
+        <>
+          <h3 className="post__headline">{article.title}</h3>
+          {article.body ? <p>{article.body}</p> : null}
+        </>
       ) : null}
     </div>
   );

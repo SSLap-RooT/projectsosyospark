@@ -555,7 +555,6 @@ function CampaignImagePicker({
       >
         {preview ? (
           <div className="campaign-upload__preview">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={preview} alt="" />
           </div>
         ) : (
@@ -631,24 +630,26 @@ export function CampaignCard({
   return (
     <article className={`campaign-card${joined ? ' is-joined' : ''}${live ? ' is-live' : ''}`}>
       <div className={`campaign-card__visual campaign-card__media--${campaign.category}`}>
-        <Link className="campaign-card__media" href={href}>
+        <Link className="campaign-card__media" href={href} aria-label={campaign.title}>
           {campaign.imageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
             <img src={campaign.imageUrl} alt="" />
           ) : (
             <span className="campaign-card__fallback">{campaign.benefitText}</span>
           )}
+        </Link>
+      </div>
+      <div className="campaign-card__body">
+        <div className="campaign-card__labels">
           <span className="campaign-card__kicker">{t.categories[campaign.category]}</span>
           <span className={`campaign-card__live${live ? ' is-on' : ''}`}>
             {past ? t.ended : live ? t.live : t.idle}
           </span>
-        </Link>
+        </div>
         <Link
           className="campaign-card__brand"
           href={organizationPath(locale, campaign.organizationSlug)}
         >
           {campaign.organizationLogoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
             <img src={campaign.organizationLogoUrl} alt="" />
           ) : (
             <span className="campaign-card__initials" aria-hidden="true">
@@ -657,8 +658,6 @@ export function CampaignCard({
           )}
           <span>{campaign.organizationName}</span>
         </Link>
-      </div>
-      <div className="campaign-card__body">
         <Link href={href}>
           <h3 className="campaign-card__title">{campaign.title}</h3>
         </Link>
@@ -943,89 +942,130 @@ export function CampaignDetailPage({ locale, publicId }: { locale: Locale; publi
           {t.title}
         </Link>
 
-        {campaign.imageUrl ? (
-          <div className="campaign-detail__hero">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={campaign.imageUrl} alt={campaign.title} />
-          </div>
-        ) : null}
-
-        <header className="campaign-detail__intro">
-          <div className="campaign-detail__intro-row">
-            <Link className="campaign-detail__org" href={orgHref}>
-              {campaign.organizationLogoUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={campaign.organizationLogoUrl} alt="" />
-              ) : (
-                <span className="campaign-card__initials" aria-hidden="true">
-                  {orgInitials(campaign.organizationName)}
-                </span>
-              )}
-              <span>{campaign.organizationName}</span>
-            </Link>
-            <StatusBadge status={campaign.status} messages={messages} />
-          </div>
-          <span className="campaign-detail__kicker">{t.categories[campaign.category]}</span>
-          <h1 className="campaign-detail__title">{campaign.title}</h1>
-          <div className="campaign-detail__offer-badge">{campaign.benefitText}</div>
-          <div className="campaign-detail__facts">
-            <span>
-              <IconClock size={16} /> {formatDate(campaign.startsAt, locale)} –{' '}
-              {formatDate(campaign.endsAt, locale)}
-            </span>
-            <span>
-              <IconMapPin size={16} /> {campaignPlace(campaign)}
-            </span>
-          </div>
-        </header>
-
-        {error ? <InlineAlert>{error}</InlineAlert> : null}
-
-        {campaign.status === 'expired' ? <p className="ss-form__note">{t.endedNote}</p> : null}
-
-        {participation ? (
-          <section className="campaign-code-panel" aria-label={t.yourCode}>
-            <p className="campaign-code-panel__label">{t.yourCode}</p>
-            <div className="campaign-code-panel__code-box">
-              <span className="campaign-code-panel__code">{participation.code}</span>
-              <button
-                type="button"
-                className="ss-button ss-button--secondary ss-button--sm"
-                onClick={() => copyCode(participation.code)}
-              >
-                {copied ? 'Kopyalandı ✓' : 'Kopyala'}
-              </button>
+        <div className="campaign-detail__showcase">
+          {campaign.imageUrl ? (
+            <div className="campaign-detail__hero">
+              <img src={campaign.imageUrl} alt={campaign.title} />
             </div>
-            <p className="campaign-code-panel__hint">{t.showAtStore}</p>
-            <div className="campaign-code-panel__meta">
-              <StatusTag
-                tone={
-                  participation.status === 'redeemed'
-                    ? 'success'
-                    : participation.status === 'expired'
-                      ? 'neutral'
-                      : 'brand'
-                }
-              >
-                {participation.status === 'redeemed'
-                  ? t.used
-                  : participation.status === 'expired'
-                    ? t.expired
-                    : t.unused}
-              </StatusTag>
-              {participation.redeemedAt ? (
+          ) : null}
+
+          <div className="campaign-detail__summary">
+            <header className="campaign-detail__intro">
+              <div className="campaign-detail__intro-row">
+                <Link className="campaign-detail__org" href={orgHref}>
+                  {campaign.organizationLogoUrl ? (
+                    <img src={campaign.organizationLogoUrl} alt="" />
+                  ) : (
+                    <span className="campaign-card__initials" aria-hidden="true">
+                      {orgInitials(campaign.organizationName)}
+                    </span>
+                  )}
+                  <span>{campaign.organizationName}</span>
+                </Link>
+                <StatusBadge status={campaign.status} messages={messages} />
+              </div>
+              <span className="campaign-detail__kicker">{t.categories[campaign.category]}</span>
+              <h1 className="campaign-detail__title">{campaign.title}</h1>
+              <div className="campaign-detail__offer-badge">
+                <IconTicket size={22} />
+                {campaign.benefitText}
+              </div>
+              <div className="campaign-detail__facts">
                 <span>
-                  {participation.organizationName} ·{' '}
-                  {new Date(participation.redeemedAt).toLocaleString(locale)}
+                  <IconClock size={16} /> {formatDate(campaign.startsAt, locale)} –{' '}
+                  {formatDate(campaign.endsAt, locale)}
                 </span>
-              ) : null}
-              <Link className="ss-button ss-button--link" href={authPath(locale, 'campaignCodes')}>
-                {t.myCodes}
-              </Link>
+                <span>
+                  <IconMapPin size={16} /> {campaignPlace(campaign)}
+                </span>
+              </div>
+            </header>
+            <div className="campaign-detail__cta">
+              {participation ? (
+                <>
+                  <Link className="ss-button ss-button--primary" href={orgHref}>
+                    <IconBuilding size={16} />
+                    {t.visitBusiness}
+                  </Link>
+                  <Link
+                    className="ss-button ss-button--secondary"
+                    href={authPath(locale, 'campaignCodes')}
+                  >
+                    {t.myCodes}
+                  </Link>
+                </>
+              ) : campaign.status === 'expired' ? (
+                <Link className="ss-button ss-button--secondary" href={orgHref}>
+                  {t.visitBusiness}
+                </Link>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="ss-button ss-button--primary"
+                    disabled={busy || campaign.status !== 'active'}
+                    onClick={() => void join()}
+                  >
+                    {t.getCode}
+                  </button>
+                  <Link className="ss-button ss-button--secondary" href={orgHref}>
+                    {t.visitBusiness}
+                  </Link>
+                </>
+              )}
             </div>
-          </section>
-        ) : null}
 
+            {error ? <InlineAlert>{error}</InlineAlert> : null}
+
+            {campaign.status === 'expired' ? <p className="ss-form__note">{t.endedNote}</p> : null}
+
+            {participation ? (
+              <section className="campaign-code-panel" aria-label={t.yourCode}>
+                <p className="campaign-code-panel__label">{t.yourCode}</p>
+                <div className="campaign-code-panel__code-box">
+                  <span className="campaign-code-panel__code">{participation.code}</span>
+                  <button
+                    type="button"
+                    className="ss-button ss-button--secondary ss-button--sm"
+                    onClick={() => copyCode(participation.code)}
+                  >
+                    {copied ? 'Kopyalandı ✓' : 'Kopyala'}
+                  </button>
+                </div>
+                <p className="campaign-code-panel__hint">{t.showAtStore}</p>
+                <div className="campaign-code-panel__meta">
+                  <StatusTag
+                    tone={
+                      participation.status === 'redeemed'
+                        ? 'success'
+                        : participation.status === 'expired'
+                          ? 'neutral'
+                          : 'brand'
+                    }
+                  >
+                    {participation.status === 'redeemed'
+                      ? t.used
+                      : participation.status === 'expired'
+                        ? t.expired
+                        : t.unused}
+                  </StatusTag>
+                  {participation.redeemedAt ? (
+                    <span>
+                      {participation.organizationName} ·{' '}
+                      {new Date(participation.redeemedAt).toLocaleString(locale)}
+                    </span>
+                  ) : null}
+                  <Link
+                    className="ss-button ss-button--link"
+                    href={authPath(locale, 'campaignCodes')}
+                  >
+                    {t.myCodes}
+                  </Link>
+                </div>
+              </section>
+            ) : null}
+          </div>
+        </div>
         {campaign.description ? (
           <section className="campaign-detail__section">
             <h2>{t.descriptionLabel}</h2>
@@ -1055,41 +1095,6 @@ export function CampaignDetailPage({ locale, publicId }: { locale: Locale; publi
             </li>
           </ol>
         </section>
-
-        <div className="campaign-detail__cta ss-sticky-cta">
-          {participation ? (
-            <>
-              <Link className="ss-button ss-button--primary" href={orgHref}>
-                <IconBuilding size={16} />
-                {t.visitBusiness}
-              </Link>
-              <Link
-                className="ss-button ss-button--secondary"
-                href={authPath(locale, 'campaignCodes')}
-              >
-                {t.myCodes}
-              </Link>
-            </>
-          ) : campaign.status === 'expired' ? (
-            <Link className="ss-button ss-button--secondary" href={orgHref}>
-              {t.visitBusiness}
-            </Link>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="ss-button ss-button--primary"
-                disabled={busy || campaign.status !== 'active'}
-                onClick={() => void join()}
-              >
-                {t.getCode}
-              </button>
-              <Link className="ss-button ss-button--secondary" href={orgHref}>
-                {t.visitBusiness}
-              </Link>
-            </>
-          )}
-        </div>
       </article>
     </div>
   );
@@ -1462,7 +1467,6 @@ export function OrganizationCampaignsPage({
                 <div className="ss-row campaign-manage__row">
                   {campaign.imageUrl ? (
                     <div className="campaign-manage__thumb">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={campaign.imageUrl} alt="" />
                     </div>
                   ) : (
@@ -1832,7 +1836,6 @@ export function AdminCampaignsPage({ locale }: { locale: Locale }) {
                         {t.viewDetail}
                       </summary>
                       {campaign.imageUrl ? (
-                        // eslint-disable-next-line @next/next/no-img-element
                         <img
                           className="campaign-review__image"
                           src={`${campaign.imageUrl}?v=${campaign.revision}`}

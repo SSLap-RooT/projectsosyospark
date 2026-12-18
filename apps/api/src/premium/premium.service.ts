@@ -55,18 +55,31 @@ export class PremiumService {
 
   async history(userId: string) {
     const rows = await this.database.sql<
-      { subscription_public_id: string; event_type: string; created_at: Date | string }[]
+      {
+        subscription_public_id: string;
+        event_type: string;
+        created_at: Date | string;
+        plan_code: string;
+        starts_at: Date | string;
+        expires_at: Date | string;
+        grant_source: string;
+      }[]
     >`
-      select ups.public_id as subscription_public_id, h.event_type, h.created_at
+      select ups.public_id as subscription_public_id, h.event_type, h.created_at, p.code as plan_code, ups.starts_at, ups.expires_at, ups.grant_source
       from premium_subscription_history h
       join user_premium_subscriptions ups on ups.id = h.subscription_id
+      join premium_plans p on p.id=ups.plan_id
       where ups.user_id = ${userId}
-      order by h.created_at desc
+      order by h.created_at desc, (h.event_type='admin_replaced') asc, h.id desc
       limit 100
     `;
     return rows.map((row) => ({
       subscriptionPublicId: row.subscription_public_id,
       eventType: row.event_type,
+      planCode: row.plan_code,
+      startsAt: iso(row.starts_at),
+      expiresAt: iso(row.expires_at),
+      source: row.grant_source,
       createdAt: iso(row.created_at),
     }));
   }

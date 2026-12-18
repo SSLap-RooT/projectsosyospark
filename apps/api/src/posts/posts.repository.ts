@@ -198,6 +198,7 @@ export class PostsRepository {
         provinceName: string;
         isReporter: boolean;
         publicSlug: string | null;
+        title: string | null;
         editorialSlug: string | null;
         editorialBody: string | null;
         imageGenerated: boolean | null;
@@ -207,13 +208,14 @@ export class PostsRepository {
         exists (select 1 from local_reporters r join user_locations ul on ul.user_id = r.user_id and ul.is_active = true
           where r.user_id = n.author_user_id and r.province_id = n.province_id and r.status = 'active'
             and ul.province_id = r.province_id) as "isReporter", null::text as "editorialSlug",
-        null::text as "editorialBody", null::boolean as "imageGenerated", publication.slug as "publicSlug"
+        null::text as "editorialBody", null::boolean as "imageGenerated", publication.slug as "publicSlug", published.title
       from local_news n join provinces p on p.id = n.province_id
+      left join local_news_revisions published on published.news_id=n.id and published.revision=n.published_revision
       left join public_news_publications publication on publication.origin = 'community' and publication.post_id = n.post_id
       where n.post_id in ${this.database.sql([...postIds])}
       union all
       select n.post_id, n.public_id, p.name, false, n.slug, n.title || chr(10) || chr(10) || n.body,
-        n.image_storage_key is not null and n.image_generated, publication.slug
+        n.image_storage_key is not null and n.image_generated, publication.slug, n.title
       from editorial_news n join provinces p on p.id = n.province_id
       left join public_news_publications publication on publication.origin = 'editorial' and publication.post_id = n.post_id
       where n.status = 'published' and n.post_id in ${this.database.sql([...postIds])}

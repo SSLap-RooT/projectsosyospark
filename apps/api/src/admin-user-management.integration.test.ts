@@ -182,6 +182,14 @@ describe('admin user management integration', () => {
     `;
     const before = await financialCounts();
     await premium.grantByAdmin(actor!.id, target!.id, input);
+    const [history] = await premium.history(target!.id);
+    expect(history).toMatchObject({
+      eventType: 'admin_granted',
+      source: 'admin',
+      planCode: expect.stringMatching(/^(monthly|yearly)$/),
+    });
+    expect(Date.parse(history!.expiresAt)).toBeGreaterThan(Date.parse(history!.startsAt));
+    expect(history).not.toHaveProperty('grantReason');
     const [subscription] = await created.db.sql<
       {
         id: string;

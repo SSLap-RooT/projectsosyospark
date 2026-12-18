@@ -175,7 +175,9 @@ export function CityPage({ province, district }: { province: string; district?: 
               render={(item) => (
                 <Card>
                   {item.imageUrl ? <RemoteImage uri={item.imageUrl} style={styles.image} /> : null}
-                  <Txt large>{item.title}</Txt>
+                  <Txt large bold>
+                    {item.title}
+                  </Txt>
                   <Txt>{item.summary}</Txt>
                   <Button
                     secondary

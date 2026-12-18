@@ -337,7 +337,9 @@ export function NewsPage({ onOpen }: { onOpen: Navigate }) {
       render={(article) => (
         <Card>
           <Photo url={article.imageUrl} />
-          <Txt large>{article.title}</Txt>
+          <Txt large bold>
+            {article.title}
+          </Txt>
           <Txt>{article.summary}</Txt>
           <Txt muted>
             {article.provinceName} · {date(article.publishedAt)}
@@ -361,28 +363,28 @@ export function NewsArticle({ slug }: { slug: string }) {
     >
       {(article) => (
         <>
-          <Photo url={article.imageUrl} />
-          <Txt large>{article.title}</Txt>
+          {article.imageUrl && !article.media.some((m) => m.url === article.imageUrl) ? (
+            <Photo url={article.imageUrl} />
+          ) : null}
+          {article.media
+            .filter((m, index, all) => all.findIndex((other) => other.url === m.url) === index)
+            .map((m) =>
+              m.type === 'video' ? (
+                <NativeVideo key={m.url} uri={m.url} />
+              ) : (
+                <Photo key={m.url} url={m.url} />
+              ),
+            )}
+          <Txt large bold>
+            {article.title}
+          </Txt>
+          {article.sourceUrl && article.summary && article.summary !== article.body ? (
+            <Txt>{article.summary}</Txt>
+          ) : null}
+          {article.body ? <Txt>{article.body}</Txt> : null}
           <Txt muted>
             {article.sourceName} · {date(article.publishedAt)}
           </Txt>
-          <Txt>{article.summary}</Txt>
-          <Txt>{article.body}</Txt>
-          {article.media
-            .filter(
-              (m, index, all) =>
-                m.type === 'image' &&
-                m.url !== article.imageUrl &&
-                all.findIndex((other) => other.type === 'image' && other.url === m.url) === index,
-            )
-            .map((m) => (
-              <Photo key={m.url} url={m.url} />
-            ))}
-          {article.media
-            .filter((m) => m.type === 'video')
-            .map((m) => (
-              <NativeVideo key={m.url} uri={m.url} />
-            ))}
         </>
       )}
     </DataResource>

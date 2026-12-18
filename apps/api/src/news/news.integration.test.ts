@@ -837,6 +837,7 @@ describe('province news repository (real PostgreSQL)', () => {
     expect(post!.interest_id).toBeNull();
     expect((await posts.listNewsForPosts([post!.id]))[0]).toMatchObject({
       publicId: id,
+      title: payload.title,
       isReporter: false,
     });
     const [message] =
@@ -949,6 +950,9 @@ describe('province news repository (real PostgreSQL)', () => {
     };
     await news.submit(author, second, id);
     await fails(news.submit(author, second, id), 'NEWS_REVISION_CONFLICT');
+    const [publishedPost] =
+      await db.sql`select id from posts where public_id=${initial.postPublicId}`;
+    expect((await posts.listNewsForPosts([publishedPost!.id]))[0]?.title).toBe(first.title);
     expect((await posts.findVisiblePostByPublicId(author, initial.postPublicId!))!.body).toContain(
       first.title,
     );

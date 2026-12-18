@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { formatDateTime } from '../../../components/format';
-import { PageHeader, Panel, PanelBody } from '../../../components/ui';
+import { Panel, PanelBody } from '../../../components/ui';
 import { editorialCategoryNames } from '../../../features/news/editorial-copy';
 import { NewsFrame } from '../../../features/news/news-archive-route';
 import { newsArchivePath, publicNewsCopy } from '../../../features/news/public-news';
@@ -88,21 +88,51 @@ export default async function Page({ params }: Props) {
       />
       <div className="ss-page">
         <article className={styles.article} lang="tr">
-          <div className={styles.intro}>
-            <PageHeader
-              title={article.title}
-              eyebrow={[article.provinceName, article.districtName, category]
-                .filter(Boolean)
-                .join(' · ')}
-              back={{
-                href: newsArchivePath('tr', { province: article.provinceSlug }),
-                label: t.archive,
-              }}
-            />
-          </div>
+          <Link
+            className="ss-head__back"
+            href={newsArchivePath('tr', { province: article.provinceSlug })}
+          >
+            {t.archive}
+          </Link>
           <Panel>
             <PanelBody>
+              {article.media.map((media) =>
+                media.type === 'image' ? (
+                  <figure className={styles.articleFigure} key={media.url}>
+                    <img src={media.url} alt={article.imageGenerated ? '' : article.title} />
+                    {article.imageGenerated ? <figcaption>{t.illustration}</figcaption> : null}
+                  </figure>
+                ) : (
+                  <video
+                    key={media.url}
+                    src={media.url}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    aria-label={article.title}
+                  />
+                ),
+              )}
+              <h1 className={styles.headline}>{article.title}</h1>
+              <div className={styles.prose}>
+                {article.sourceUrl && article.summary && article.summary !== article.body ? (
+                  <p>
+                    <strong>{article.summary}</strong>
+                  </p>
+                ) : null}
+                {article.body
+                  .split(/\n+/)
+                  .filter(Boolean)
+                  .map((paragraph, index) => (
+                    <p key={index}>{paragraph}</p>
+                  ))}
+              </div>
               <div className={styles.meta}>
+                <p>
+                  {[article.provinceName, article.districtName, category]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
                 <p>
                   {t.published}{' '}
                   <time dateTime={article.publishedAt}>
@@ -125,36 +155,6 @@ export default async function Page({ params }: Props) {
                     'SosyoSpark'
                   )}
                 </p>
-              </div>
-              {article.media.map((media) =>
-                media.type === 'image' ? (
-                  <figure className={styles.articleFigure} key={media.url}>
-                    <img src={media.url} alt={article.imageGenerated ? '' : article.title} />
-                    {article.imageGenerated ? <figcaption>{t.illustration}</figcaption> : null}
-                  </figure>
-                ) : (
-                  <video
-                    key={media.url}
-                    src={media.url}
-                    controls
-                    playsInline
-                    preload="metadata"
-                    aria-label={article.title}
-                  />
-                ),
-              )}
-              <div className={styles.prose}>
-                {article.sourceUrl && article.summary ? (
-                  <p>
-                    <strong>{article.summary}</strong>
-                  </p>
-                ) : null}
-                {article.body
-                  .split(/\n+/)
-                  .filter(Boolean)
-                  .map((paragraph, index) => (
-                    <p key={index}>{paragraph}</p>
-                  ))}
               </div>
             </PanelBody>
           </Panel>

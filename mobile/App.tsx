@@ -90,7 +90,8 @@ import { NativeShell } from './src/shell';
 import { IconClose } from './src/icons';
 import { endNativeSession } from './src/session-actions';
 import { StoryStrip } from './src/stories';
-import { Avatar, RemoteImage, MediaSessionProvider } from './src/remote-media';
+import { CampaignPoster } from './src/campaign-poster';
+import { Avatar, MediaSessionProvider } from './src/remote-media';
 import { NativeProfile } from './src/profile';
 import { NativeExplore, NativeGroupCard, NativeBusinessCard } from './src/explore';
 import { ShowcaseItemPage, ShowcaseConversationPage } from './src/showcase';
@@ -363,16 +364,40 @@ function Settings() {
 
 function CampaignCard({ campaign }: { campaign: PromoCampaign }) {
   const { navigate } = useApp();
+  const c = useTheme();
   return (
     <Card>
-      {campaign.imageUrl ? <RemoteImage uri={campaign.imageUrl} style={styles.image} /> : null}
-      <Txt large>{campaign.title}</Txt>
-      <Txt muted>{campaign.organizationName}</Txt>
-      <Txt>{campaign.benefitText}</Txt>
+      {campaign.imageUrl ? <CampaignPoster uri={campaign.imageUrl} title={campaign.title} /> : null}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Avatar uri={campaign.organizationLogoUrl} name={campaign.organizationName} />
+        <View style={{ flex: 1 }}>
+          <Txt bold>{campaign.organizationName}</Txt>
+          <Txt muted>
+            {[campaign.district?.name, campaign.province.name].filter(Boolean).join(' · ')}
+          </Txt>
+        </View>
+      </View>
+      <Txt large bold>
+        {campaign.title}
+      </Txt>
+      <View
+        style={{
+          padding: 14,
+          borderRadius: 12,
+          backgroundColor: c.bg,
+          borderLeftWidth: 4,
+          borderLeftColor: c.accent,
+        }}
+      >
+        <Txt bold>{campaign.benefitText}</Txt>
+      </View>
+      <Txt muted>
+        {date(campaign.startsAt)} – {date(campaign.endsAt)}
+      </Txt>
       <Button
         secondary
-        title="Kampanyayı incele"
-        onPress={() => navigate({ name: 'campaign', id: campaign.publicId })}
+        title="İşletmeye git"
+        onPress={() => navigate({ name: 'organization', slug: campaign.organizationSlug })}
       />
     </Card>
   );
@@ -437,12 +462,6 @@ function CampaignDetail({ id }: { id: string }) {
         <>
           <CampaignCard campaign={campaign} />
           <Card>
-            <Txt>{campaign.description}</Txt>
-            <Txt large translateText>
-              Kullanım koşulları
-            </Txt>
-            <Txt>{campaign.termsText}</Txt>
-            <Txt muted>{date(campaign.endsAt)} tarihine kadar</Txt>
             {code ? (
               <>
                 <Txt large translateText>
@@ -450,6 +469,12 @@ function CampaignDetail({ id }: { id: string }) {
                 </Txt>
                 <Txt>{code}</Txt>
               </>
+            ) : campaign.status !== 'active' ? (
+              <Txt muted translateText>
+                {campaign.status === 'expired'
+                  ? 'Kampanya sona erdi.'
+                  : 'Kampanya şu anda katılıma kapalı.'}
+              </Txt>
             ) : (
               <Button
                 disabled={busy}
@@ -467,6 +492,25 @@ function CampaignDetail({ id }: { id: string }) {
                 }
               />
             )}
+            {campaign.status === 'active' ? (
+              <Txt muted translateText>
+                Kampanyadan yararlanmak için kodunu işletmede göster.
+              </Txt>
+            ) : null}
+          </Card>
+          {campaign.description ? (
+            <Card>
+              <Txt bold translateText>
+                Kampanya hakkında
+              </Txt>
+              <Txt>{campaign.description}</Txt>
+            </Card>
+          ) : null}
+          <Card>
+            <Txt bold translateText>
+              Kullanım koşulları
+            </Txt>
+            <Txt>{campaign.termsText}</Txt>
           </Card>
         </>
       )}

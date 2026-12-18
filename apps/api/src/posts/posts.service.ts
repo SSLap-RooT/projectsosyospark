@@ -1066,11 +1066,12 @@ export class PostsService {
     );
     const newsByPostId = new Map(
       newsRows.map(
-        ({ postId, editorialSlug, editorialBody, publicSlug, imageGenerated, ...news }) => [
+        ({ postId, editorialSlug, editorialBody, publicSlug, imageGenerated, title, ...news }) => [
           postId,
           {
             metadata: {
               ...news,
+              ...(title ? { title } : {}),
               ...(publicSlug ? { publicSlug } : {}),
               ...(editorialSlug ? { editorialSlug, imageGenerated: imageGenerated === true } : {}),
             },

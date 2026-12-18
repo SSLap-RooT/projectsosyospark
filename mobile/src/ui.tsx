@@ -72,8 +72,14 @@ export function Txt({
   children,
   muted = false,
   large = false,
+  bold = false,
   translateText = false,
-}: React.PropsWithChildren<{ muted?: boolean; large?: boolean; translateText?: boolean }>) {
+}: React.PropsWithChildren<{
+  muted?: boolean;
+  large?: boolean;
+  bold?: boolean;
+  translateText?: boolean;
+}>) {
   const c = useTheme();
   useLocale();
   return (
@@ -83,7 +89,7 @@ export function Txt({
         fontFamily: 'PlusJakartaSans',
         fontSize: large ? 20 : 14,
         lineHeight: large ? 28 : 23,
-        fontWeight: large ? '600' : '400',
+        fontWeight: bold ? '700' : large ? '600' : '400',
       }}
     >
       {translateText && typeof children === 'string' ? translate(children) : children}

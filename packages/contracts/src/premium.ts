@@ -66,6 +66,10 @@ export const premiumHistoryResponseSchema = z.object({
     z.object({
       subscriptionPublicId: z.string().uuid(),
       eventType: z.string(),
+      planCode: premiumPlanCodeSchema.optional(),
+      startsAt: z.string().datetime().optional(),
+      expiresAt: z.string().datetime().optional(),
+      source: z.enum(['purchase', 'admin', 'google_play']).optional(),
       createdAt: z.string().datetime(),
     }),
   ),

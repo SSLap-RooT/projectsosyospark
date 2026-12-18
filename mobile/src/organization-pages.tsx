@@ -1,4 +1,5 @@
 import { locationField } from './business-coordinates';
+import { CampaignPoster } from './campaign-poster';
 import React, { useState } from 'react';
 import { Alert, Linking, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
@@ -174,7 +175,7 @@ export function NativeOrganizationPage({
                   data.campaigns.map((campaign) => (
                     <Card key={campaign.publicId}>
                       {campaign.imageUrl ? (
-                        <RemoteImage uri={campaign.imageUrl} style={styles.image} />
+                        <CampaignPoster compact uri={campaign.imageUrl} title={campaign.title} />
                       ) : null}
                       <Txt large>{campaign.title}</Txt>
                       <Txt>{campaign.benefitText}</Txt>

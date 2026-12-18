@@ -95,12 +95,12 @@ export function NewsCards({
               </div>
             )}
             <div className={styles.content}>
+              <h3 lang="tr">{item.title}</h3>
+              {item.summary ? <p lang="tr">{item.summary}</p> : null}
               <span className={styles.meta}>{item.provinceName}</span>
               <span className="ss-tag ss-tag--brand">
                 {editorialCategoryNames[locale][item.category]}
               </span>
-              <h3 lang="tr">{item.title}</h3>
-              {item.summary ? <p lang="tr">{item.summary}</p> : null}
               <div className={styles.cardMeta}>
                 <span>
                   {item.publisherDisplayName ??
