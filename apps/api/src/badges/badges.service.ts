@@ -475,7 +475,7 @@ export class BadgesService {
       where ep.user_id = ${userId}
         and ep.status = 'checked_in' and eci.event_id = ep.event_id
         and eci.verified_at is not null
-        and eci.verification_source in ('event_qr', 'event_code', 'organizer', 'ticket_scan','gps')
+        and eci.verification_source::text in ('event_qr', 'event_code', 'organizer', 'ticket_scan', 'gps')
         and eci.attendance_level = 'verified'
     `;
     return Number(rows[0]?.count ?? 0);

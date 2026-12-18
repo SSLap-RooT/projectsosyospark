@@ -43,7 +43,7 @@ export class PassportRepository {
         join event_check_ins ci on ci.participation_id = ep.id and ci.event_id = ep.event_id
         where ep.user_id = ${userId} and ep.status = 'checked_in'
           and ci.attendance_level = 'verified' and ci.verified_at is not null
-          and ci.verification_source in ('event_qr', 'event_code', 'organizer', 'ticket_scan','gps')
+          and ci.verification_source::text in ('event_qr', 'event_code', 'organizer', 'ticket_scan', 'gps')
         order by ci.event_id, ci.verified_at, ci.id
       ), ranked as (
         select id, verified_at, row_number() over (order by verified_at, event_id) as n
@@ -231,7 +231,7 @@ export class PassportRepository {
         join event_check_ins ci on ci.participation_id = ep.id and ci.event_id = ep.event_id
         where ep.user_id = ${userId} and ep.status = 'checked_in'
           and ci.attendance_level = 'verified' and ci.verified_at is not null
-          and ci.verification_source in ('event_qr', 'event_code', 'organizer', 'ticket_scan','gps')
+          and ci.verification_source::text in ('event_qr', 'event_code', 'organizer', 'ticket_scan', 'gps')
         order by ci.event_id, ci.verified_at, ci.id
       ) evidence join events e on e.id = evidence.event_id
       left join provinces pr on pr.id = e.province_id
