@@ -42,7 +42,7 @@ export const adminPageGuidance: Record<Locale, Record<View, string>> = {
     badges:
       'Rozet görselini, açıklamasını ve kazanma koşulunu belirleyin; mevcut rozetleri düzenleyin.',
     survey: 'İlgi alanlarını ve üyelerin yanıtladığı anket sorularını düzenleyin.',
-    news: 'Yetki alanınızdaki haberleri inceleyin; kararlarınızı gerekçesiyle kaydedin. Kendi haberiniz için başka bir yöneticinin onayı gerekir.',
+    news: 'Yetki alanınızdaki haberleri inceleyip kararınızı gerekçesiyle kaydedin. Yalnızca süper yöneticiler kendi haberlerini onaylayabilir.',
     systemMessages:
       'Hedef kitlenizi seçin, mesajınızı hazırlayın ve üyelere sistem mesajı gönderin.',
     chatRules: 'Sohbet kurallarını ve uygulanacak moderasyon ayarlarını düzenleyin.',
@@ -77,7 +77,7 @@ export const adminPageGuidance: Record<Locale, Record<View, string>> = {
       'Manage membership plan availability and usage limits for standard and Premium accounts.',
     badges: 'Set badge images, descriptions and earning requirements; edit existing badges.',
     survey: 'Manage interests and the survey questions members answer.',
-    news: 'Review reports within your scope and record a reason for each decision. Another administrator must review your own reports.',
+    news: 'Review reports within your scope and record a reason for each decision. Only super admins can approve their own reports.',
     systemMessages:
       'Choose your audience, compose your message and send a system message to members.',
     chatRules: 'Edit chat rules and moderation settings.',
@@ -110,7 +110,7 @@ export const adminPageGuidance: Record<Locale, Record<View, string>> = {
     badges:
       'Abzeichenbilder, Beschreibungen und Bedingungen festlegen; vorhandene Abzeichen bearbeiten.',
     survey: 'Interessen und Umfragefragen für Mitglieder bearbeiten.',
-    news: 'Berichte im eigenen Zuständigkeitsbereich prüfen und Entscheidungen begründen. Eigene Berichte müssen andere Administratoren prüfen.',
+    news: 'Berichte im eigenen Zuständigkeitsbereich prüfen und Entscheidungen begründen. Nur Superadmins dürfen eigene Berichte genehmigen.',
     systemMessages:
       'Zielgruppe wählen, Nachricht verfassen und als Systemnachricht an Mitglieder senden.',
     chatRules: 'Chat-Regeln und Moderationseinstellungen bearbeiten.',

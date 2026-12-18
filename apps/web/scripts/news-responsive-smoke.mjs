@@ -144,7 +144,11 @@ try {
         };
       else if (/\/news\/(mine|review)$/.test(url.pathname))
         data = {
-          items: [url.pathname.endsWith('/review') ? { ...item, reviewable: false } : item],
+          items: [
+            url.pathname.endsWith('/review')
+              ? { ...item, reviewable: true, approvalOnly: true }
+              : item,
+          ],
           nextCursor: null,
         };
       else if (url.pathname.endsWith('/news/reporters')) data = { reporters: [], nextOffset: null };
@@ -324,6 +328,7 @@ try {
     await page.getByRole('button', { name: 'Yönetimi göster' }).click();
     await page.getByText(item.title).waitFor();
     await page.getByText(/Bu haberi siz gönderdiniz/).waitFor();
+    await page.getByRole('button', { name: 'Kendi haberimi onayla' }).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Kararı kaydet' }).count(), 0);
     assert.equal(
       await page

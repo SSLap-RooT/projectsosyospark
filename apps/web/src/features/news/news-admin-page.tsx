@@ -129,7 +129,9 @@ export function NewsAdminPage({ locale }: { locale: Locale }) {
             <p className={styles.hint}>{t.revisionVisible}</p>
           ) : null}
           {item.reviewable === false ? (
-            <p className={styles.notice}>{t.ownReview}</p>
+            item.status === 'pending' ? (
+              <p className={styles.notice}>{t.ownReview}</p>
+            ) : null
           ) : item.status !== 'removed' ? (
             <div onChange={() => setEditing(true)}>
               <NewsReview
@@ -194,7 +196,11 @@ function NewsReview({
         setBusy(true);
         setError('');
         try {
-          await decideNews(item.publicId, { decision, reason, expectedRevision: item.revision });
+          await decideNews(item.publicId, {
+            decision: item.approvalOnly ? 'approve' : decision,
+            reason,
+            expectedRevision: item.revision,
+          });
           await onSaved();
         } catch (e) {
           setError(newsErrorText(e, locale));
@@ -203,23 +209,27 @@ function NewsReview({
         }
       }}
     >
-      <label className={styles.field}>
-        {t.decision}
-        <select
-          disabled={busy}
-          value={decision}
-          onChange={(e) => setDecision(e.target.value as NewsDecision['decision'])}
-        >
-          {item.status === 'pending' ? (
-            <>
-              <option value="approve">{t.approve}</option>
-              <option value="reject">{t.reject}</option>
-              <option value="request_changes">{t.request_changes}</option>
-            </>
-          ) : null}
-          <option value="remove">{t.remove}</option>
-        </select>
-      </label>
+      {item.approvalOnly ? (
+        <p className={styles.notice}>{t.selfApprovalHint}</p>
+      ) : (
+        <label className={styles.field}>
+          {t.decision}
+          <select
+            disabled={busy}
+            value={decision}
+            onChange={(e) => setDecision(e.target.value as NewsDecision['decision'])}
+          >
+            {item.status === 'pending' ? (
+              <>
+                <option value="approve">{t.approve}</option>
+                <option value="reject">{t.reject}</option>
+                <option value="request_changes">{t.request_changes}</option>
+              </>
+            ) : null}
+            <option value="remove">{t.remove}</option>
+          </select>
+        </label>
+      )}
       <label className={styles.field}>
         {t.reason}
         <textarea
@@ -233,7 +243,7 @@ function NewsReview({
       </label>
       <div>
         <button disabled={busy} className="ss-button ss-button--primary">
-          {busy ? t.loading : t.saveDecision}
+          {busy ? t.loading : item.approvalOnly ? t.approveOwn : t.saveDecision}
         </button>
       </div>
       {error ? <p role="alert">{error}</p> : null}

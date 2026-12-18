@@ -14,6 +14,7 @@ import { auditScopeColumns } from '../common/audit-scope.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 import { createSystemMessageInTransaction } from '../system-messages/system-messages.service.js';
 import {
+  canApproveOwnNews,
   canReviewNews,
   NEWS_DAILY_LIMIT,
   REPORTER_THRESHOLD,
@@ -156,12 +157,14 @@ export class NewsRepository {
     await this.database.sql.begin(async (sql) => {
       await this.lockUser(sql, candidate.author_user_id);
       const news = await this.lockNews(sql, publicId);
-      if (
-        !canReviewNews(scope, this.policyRow(news)) &&
-        !(input.decision === 'remove' && scope.userId === news.author_user_id)
-      )
-        throw newsError('NEWS_REVIEW_FORBIDDEN', 403);
-      if (scope.userId !== news.author_user_id) await this.assertActiveAdmin(sql, scope);
+      const authorRemoval = input.decision === 'remove' && scope.userId === news.author_user_id;
+      const ownApproval =
+        input.decision === 'approve' && canApproveOwnNews(scope, news.author_user_id);
+      if (!authorRemoval) {
+        if (!ownApproval && !canReviewNews(scope, this.policyRow(news)))
+          throw newsError('NEWS_REVIEW_FORBIDDEN', 403);
+        await this.assertActiveAdmin(sql, scope);
+      }
       if (news.current_revision !== input.expectedRevision)
         throw newsError('NEWS_REVISION_CONFLICT', 409);
       if (news.status === 'removed') throw newsError('NEWS_REMOVED', 409);
@@ -277,9 +280,16 @@ export class NewsRepository {
       )) order by n.created_at desc, n.public_id desc limit ${query.limit + 1}`;
     const page = rows.slice(0, query.limit);
     return {
-      items: (await this.hydrate(page.map((r) => r.public_id))).map((item) =>
-        review ? { ...item, reviewable: item.authorUserId !== scope.userId } : item,
-      ),
+      items: (await this.hydrate(page.map((r) => r.public_id))).map((item) => {
+        if (!review) return item;
+        const approvalOnly =
+          item.status === 'pending' && canApproveOwnNews(scope, item.authorUserId);
+        return {
+          ...item,
+          reviewable: item.authorUserId !== scope.userId || approvalOnly,
+          approvalOnly,
+        };
+      }),
       nextCursor: rows.length > query.limit ? (page.at(-1)?.public_id ?? null) : null,
     };
   }
@@ -405,9 +415,10 @@ export class NewsRepository {
   ) {
     await sql`insert into local_news_history (news_id, actor_user_id, target_user_id, province_id, action, revision, reason)
       values (${news.id}, ${scope.userId}, ${news.author_user_id}, ${news.province_id}, ${action}, ${news.current_revision}, ${reason})`;
-    if (scope.userId !== news.author_user_id || action === 'reporter_publish') {
+    const ownApproval = action === 'approve' && scope.userId === news.author_user_id;
+    if (ownApproval || scope.userId !== news.author_user_id || action === 'reporter_publish') {
       await sql`insert into admin_audit_events (actor_user_id, action, target_type, target_public_id, metadata, province_id, district_id)
-        values (${scope.userId}, ${`news.${action}`}, 'news', ${news.public_id},
+        values (${scope.userId}, ${ownApproval ? 'news.self_approved' : `news.${action}`}, 'news', ${news.public_id},
           ${JSON.stringify({ revision: news.current_revision, reason, provinceId: news.province_id, districtId: news.district_id })}::jsonb,
           ${auditScopeColumns(sql, scope.userId)})`;
     }
@@ -482,7 +493,7 @@ export class NewsRepository {
   }
   private reviewScope(scope: ViewerScope) {
     const sql = this.database.sql;
-    // Scoped authors can see the status of their own submissions. Only canReviewNews authorizes decisions.
+    // Scoped authors can see the status of their own submissions. Decision permissions are rechecked under lock.
     if (scope.platformRole === 'super_admin') return sql`true`;
     if (scope.platformRole === 'province_admin' && scope.adminProvinceId)
       return sql`n.province_id = ${scope.adminProvinceId}`;
