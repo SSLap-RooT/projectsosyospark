@@ -1,4 +1,6 @@
 import { PROFILE_IMAGE_MAX_BYTES } from '@sosyospark/contracts';
+import type { GpsRequest } from '@sosyospark/contracts';
+import { GpsVisits } from './event-gps.js';
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { PassportAchievementService } from '../passport/passport-achievement.service.js';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
@@ -83,6 +85,31 @@ export class EventsService {
     @Inject(EventHostingService) private readonly eventHosting: EventHostingService,
     @Inject(PassportAchievementService) private readonly passport: PassportAchievementService,
   ) {}
+
+  private visits = new GpsVisits();
+  private cleanup = setInterval(() => this.visits.prune(Date.now()), 30000).unref();
+  onModuleDestroy() {
+    clearInterval(this.cleanup);
+  }
+
+  async gps(scope: ViewerScope, slug: string, session: string, request: GpsRequest) {
+    const id = scope.userId;
+    if (request.action === 'stop') {
+      this.visits.stop(id, session, request.revision);
+      return { state: 'stopped', seconds: 0, revision: request.revision };
+    }
+    const event = await this.requireEvent(scope, slug);
+    const progress = this.visits.process(event, id, session, request, Date.now());
+    if (progress.state === 'verified') {
+      await this.events.verifyGps(event, id, () =>
+        this.visits.ready(event, id, session, Date.now()),
+      );
+      this.visits.stop(id, session, progress.revision);
+      await this.passport.syncSafely(id);
+      await this.badges.evaluateAfterCheckIn(id);
+    }
+    return progress;
+  }
 
   async categories() {
     return { categories: await this.events.categories() };
@@ -242,6 +269,8 @@ export class EventsService {
       hostingMode: input.hostingMode,
       venueName: input.venueName?.trim() || null,
       addressText: input.addressText?.trim() || null,
+      attendanceMode: input.attendanceMode ?? 'self_present',
+      gpsAttendance: input.gpsAttendance ?? null,
       mapsUrl: input.mapsUrl?.trim() || null,
       publicParticipantList: input.publicParticipantList,
       summary: input.summary?.trim() || null,
@@ -897,10 +926,15 @@ export class EventsService {
     };
   }
 
-  async verifyAttendanceCode(scope: ViewerScope, slug: string, rawCode: string) {
-    await this.requireEvent(scope, slug);
+  async verifyAttendanceCode(scope: ViewerScope, slug: string, rawCode: string, session: string) {
+    const event = await this.requireEvent(scope, slug);
+    const hybrid = event.gpsAttendance?.mode === 'gps_qr';
+    const ready = () => this.visits.ready(event, scope.userId, session, Date.now());
+    if (hybrid && (!rawCode.startsWith(`sosyospark-attend:${event.publicId}:`) || !ready()))
+      throw eventError('EVENT_GPS_REQUIRED', 403, 'GPS and event QR required');
     const code = extractAttendanceCode(rawCode);
     const result = await this.events.verifyWithCode({
+      ...(hybrid ? { proof: { event, ready } } : {}),
       eventSlug: slug,
       userId: scope.userId,
       codeHash: hashToken(code),
@@ -1239,6 +1273,7 @@ function toEvent(row: EventRow, scope: ViewerScope): Event {
       }),
     viewerCanManageParticipants: canManageEventParticipants(scope, row),
     viewerCanCheckIn: canOpenCheckInSession(scope, row),
+    gpsAttendance: row.gpsAttendance ?? null,
     attendanceMode: row.attendanceMode ?? 'self_present',
     attendanceWindowOpen: isSelfPresentWindowOpen(row, new Date()),
     viewerCanMarkPresent: canMarkSelfPresent({

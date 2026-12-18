@@ -1,3 +1,6 @@
+import { EventGpsCard } from './event-gps-card';
+import { ApiError } from './api-client';
+import { gpsInputs } from '@sosyospark/contracts';
 import { PlanPreferences } from './plan-preferences';
 import { attendanceStep, calendarFile } from '@sosyospark/contracts';
 import { registerPush } from './notifications';
@@ -210,6 +213,13 @@ export function NativeEventPage({ slug }: { slug: string }) {
                     refresh();
                   })
                 }
+              />
+            ) : null}
+            {event.gpsAttendance ? (
+              <EventGpsCard
+                event={event}
+                refresh={refresh}
+                scan={() => navigate({ name: 'eventCheckIn', slug })}
               />
             ) : null}
             {event.viewerParticipation ? (
@@ -529,12 +539,20 @@ function EventForm({
         publicParticipantList: false,
         durationMinutes: '60',
       };
+  if (event?.gpsAttendance)
+    Object.assign(initial, {
+      attendanceMode: event.gpsAttendance.mode,
+      gpsCoordinates: `${event.gpsAttendance.latitude}, ${event.gpsAttendance.longitude}`,
+      gpsRadius: String(event.gpsAttendance.radius),
+    });
+  else initial.gpsRadius = '50';
   if (!event && venue)
     Object.assign(initial, {
       eventType: 'instant',
       venueName: venue.name,
       addressText: venue.address,
       mapsUrl: venue.url,
+      gpsCoordinates: venue.url.split('query=')[1] ?? '',
     });
   if (!event && question) {
     initial.title = question;
@@ -724,7 +742,22 @@ function EventForm({
         { id: 'event_code', name: 'Etkinlik kodu' },
         { id: 'organizer', name: 'Düzenleyen onayı' },
         { id: 'ticket', name: 'Bilet ve QR' },
+        { id: 'gps', name: 'GPS ile otomatik doğrulama' },
+        { id: 'gps_qr', name: 'GPS ve etkinlik QR kodu' },
       ],
+    },
+    {
+      name: 'gpsCoordinates',
+      label: 'Etkinlik koordinatları',
+      hint: 'Mekânı belirle seçeneğini kullan. Google Haritalar’da noktaya sağ tıkla veya basılı tut. Örnek 40.651099, 35.816299. Bu nokta etkinlik haritasında görünür.',
+      visible: (v) => v.attendanceMode === 'gps' || v.attendanceMode === 'gps_qr',
+    },
+    {
+      name: 'gpsRadius',
+      label: 'Doğrulama mesafesi · 10 dakika',
+      kind: 'select',
+      options: [50, 100, 250].map((n) => ({ id: String(n), name: n + ' metre' })),
+      visible: (v) => v.attendanceMode === 'gps' || v.attendanceMode === 'gps_qr',
     },
   ];
   return (
@@ -734,6 +767,19 @@ function EventForm({
       fields={fields}
       initial={initial}
       onSubmit={async (values) => {
+        const mode = text(values, 'attendanceMode');
+        let gpsAttendance;
+        try {
+          gpsAttendance = gpsInputs(
+            mode,
+            text(values, 'gpsCoordinates'),
+            text(values, 'gpsRadius'),
+          );
+        } catch {
+          throw new ApiError('GPS_COORDINATES', 400);
+        }
+        if (gpsAttendance && values.hostingMode !== 'direct_venue')
+          throw new ApiError('GPS_DIRECT_VENUE_REQUIRED', 400);
         const body = {
           title: text(values, 'title'),
           description: text(values, 'description'),
@@ -746,7 +792,8 @@ function EventForm({
           venueName:
             values.hostingMode === 'direct_venue' ? optionalText(values, 'venueName') : null,
           publicParticipantList: values.publicParticipantList === true,
-          attendanceMode: text(values, 'attendanceMode'),
+          gpsAttendance,
+          attendanceMode: gpsAttendance ? 'event_code' : mode,
           ...Object.fromEntries(
             [
               'summary',
@@ -940,7 +987,10 @@ export function EventManagePage({ slug }: { slug: string }) {
                           <Button
                             title="Katılımı doğrula"
                             disabled={
-                              busy || !event.viewerCanCheckIn || p.attendanceLevel === 'verified'
+                              busy ||
+                              event.gpsAttendance?.mode === 'gps_qr' ||
+                              !event.viewerCanCheckIn ||
+                              p.attendanceLevel === 'verified'
                             }
                             onPress={() =>
                               void run(async () => {
@@ -1056,7 +1106,7 @@ export function EventCheckInPage({ slug }: { slug: string }) {
   const { busy, run } = useAction();
   return (
     <Query identity={`check-in/${slug}`} load={() => events.fetchEvent(slug)}>
-      {(event) => (
+      {(event, refresh) => (
         <>
           <Txt large>{event.title}</Txt>
           {event.viewerCanCheckIn ? (
@@ -1064,7 +1114,11 @@ export function EventCheckInPage({ slug }: { slug: string }) {
               <Txt large translateText>
                 Giriş kontrolü
               </Txt>
-              {!session || session.closedAt ? (
+              {event.gpsAttendance?.mode === 'gps_qr' ? (
+                <Txt>
+                  Katılımcılar önce GPS süresini tamamlayıp aşağıdaki ortak QR kodunu okutmalı.
+                </Txt>
+              ) : !session || session.closedAt ? (
                 <Button
                   title="Giriş oturumu aç"
                   disabled={busy}
@@ -1126,7 +1180,7 @@ export function EventCheckInPage({ slug }: { slug: string }) {
               />
               {code ? (
                 <>
-                  <Txt large>{code}</Txt>
+                  {event.gpsAttendance?.mode !== 'gps_qr' ? <Txt large>{code}</Txt> : null}
                   <QrCode value={`sosyospark-attend:${event.publicId}:${code}`} />
                 </>
               ) : null}
@@ -1136,6 +1190,7 @@ export function EventCheckInPage({ slug }: { slug: string }) {
               <Txt large translateText>
                 Katılımını doğrula
               </Txt>
+              {event.gpsAttendance ? <EventGpsCard event={event} refresh={refresh} /> : null}
               <Button
                 title="Buradayım"
                 disabled={busy || !event.viewerCanMarkPresent}
@@ -1149,15 +1204,24 @@ export function EventCheckInPage({ slug }: { slug: string }) {
               <QrScanner
                 onScan={(value) => {
                   const prefix = `sosyospark-attend:${event.publicId}:`;
-                  if (value.startsWith(prefix)) setCode(value.slice(prefix.length));
+                  if (value.startsWith(prefix)) setCode(value);
+                  else setResult('Bu QR kodu bu etkinliğe ait değil.');
                 }}
               />
-              <Field
-                label="Etkinlik kodu"
-                value={code}
-                onChangeText={setCode}
-                autoCapitalize="characters"
-              />
+              {event.gpsAttendance?.mode === 'gps_qr' ? (
+                <Txt>
+                  {code
+                    ? 'Etkinlik QR kodu okundu.'
+                    : 'Konum kontrolü tamamlanınca etkinlik QR kodunu okut.'}
+                </Txt>
+              ) : (
+                <Field
+                  label="Etkinlik kodu"
+                  value={code.split(':').pop() ?? ''}
+                  onChangeText={setCode}
+                  autoCapitalize="characters"
+                />
+              )}
               <Button
                 secondary
                 title="Kodu doğrula"
@@ -1170,6 +1234,13 @@ export function EventCheckInPage({ slug }: { slug: string }) {
                 onPress={() =>
                   void run(async () => {
                     await events.verifyAttendanceCode(slug, code.trim());
+                    if (event.gpsAttendance) {
+                      const { gpsGrant } = await import('./event-tracking');
+                      const { stopEventTracking } = await import('./map-tracking');
+                      if ((await gpsGrant())?.slug === event.slug)
+                        await stopEventTracking('Etkinliğe katılımın doğrulandı.');
+                    }
+                    refresh();
                     setResult('Katılımın doğrulandı.');
                   })
                 }

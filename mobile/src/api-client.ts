@@ -51,7 +51,8 @@ export function createApiClient(options: {
       throw new Error('Invalid API path');
     const session = await options.getSession();
     const headers: Record<string, string> = { Accept: 'application/json', Origin: origin.origin };
-    if (url.pathname.startsWith('/api/v1/mobile/map')) headers['X-SosyoSpark-Native'] = '1';
+    if (url.pathname.startsWith('/api/v1/mobile/map') || url.pathname.endsWith('/gps-attendance'))
+      headers['X-SosyoSpark-Native'] = '1';
     if (session) {
       if (
         !/^(?:__Host-)?sosyospark_session$/.test(session.cookieName) ||
@@ -146,6 +147,17 @@ export const errorMessage = (error: unknown): string => {
     return 'Koordinatlar işletmenin kayıtlı olduğu il ve ilçe sınırlarında olmalı.';
   if (error.code === 'MOBILE_API_UNAVAILABLE')
     return 'Mobil giriş hizmeti şu anda kullanılamıyor. Lütfen daha sonra tekrar dene.';
+  if (error.code === 'GPS_COORDINATES')
+    return 'Koordinatları enlem, boylam şeklinde gir. Örnek 40.651099, 35.816299.';
+  if (error.code === 'GPS_DIRECT_VENUE_REQUIRED')
+    return 'GPS için Mekânı belirle seçeneğini kullan.';
+  if (error.code === 'GPS_PERMISSION') return 'Seçtiğin doğrulama için konum izni gerekli.';
+  if (error.code === 'EVENT_GPS_REQUIRED')
+    return 'Önce GPS doğrulamasını tamamla ve ardından etkinlik QR kodunu okut.';
+  if (error.code === 'EVENT_GPS_LOCKED')
+    return 'Doğrulama süresi başladığı için konum ayarları değiştirilemez.';
+  if (error.code === 'EVENT_GPS_INACTIVE')
+    return 'Etkinliği yenile. GPS için kesin kaydın olmalı ve doğrulama süresi başlamış olmalı.';
   if (error.code === 'INVALID_CREDENTIALS') return 'E-posta veya şifre hatalı.';
   if (error.code === 'EMAIL_NOT_VERIFIED') return 'Önce e-posta adresini doğrula.';
   if (error.status === 401) return 'Oturumun sona erdi. Lütfen yeniden giriş yap.';

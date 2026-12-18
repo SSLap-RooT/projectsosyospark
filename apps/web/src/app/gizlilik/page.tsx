@@ -69,6 +69,17 @@ export default function Page() {
         Canlı eşleşmeler son ölçümden itibaren en geç 185 saniyede geçersiz olur. Geçmiş yoğunluk
         bilgisi kimlik içermeyen aralıklarla 28 gün saklanır.
       </p>
+      <h2>Etkinliklerde GPS doğrulaması</h2>
+      <p>
+        Android uygulamasında etkinliğe özel onay verirseniz hassas konumunuz yaklaşık dakikada bir
+        sunucuya iletilir. Arka planda veya ekran kilitliyken ölçüm için ayrıca seçim yaparsınız. Bu
+        işlem Canlı Harita tercihlerinden bağımsızdır. Etkinlik sayfasından durdurabilirsiniz.
+      </p>
+      <p>
+        Sunucu, konumunuzu etkinlik alanıyla karşılaştırır. Katılımcı koordinatları kaydedilmez ve
+        düzenleyene gösterilmez. İlerlemeniz geçici olarak tutulur. Doğrulanmış katılımınız, zamanı
+        ve yöntemi kaydedilir. Sahte konum bildirimi güvenlik olaylarına eklenir.
+      </p>
       <h2>Güvenlik olayları</h2>
       <p>
         Şüpheli veya yoğun istekler ve giriş denemeleri için IP, tarayıcının bildirdiği ürün ve

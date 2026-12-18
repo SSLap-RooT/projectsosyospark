@@ -38,6 +38,7 @@ type Report = {
   };
 };
 const labels: Record<string, string> = {
+  mockLocation: 'Cihaz sahte konum bildirdi, etkinlik doğrulaması durduruldu',
   traffic: 'Yoğun istek trafiği',
   search: 'Arama motoru olduğunu bildiren istek',
   error: 'Sunucu hatası',

@@ -1,6 +1,7 @@
 'use client';
 import { PlanPreferences } from '../discover/plan-preferences';
-import { calendarFile, attendanceStep } from '@sosyospark/contracts';
+import qrcode from 'qrcode-generator';
+import { gpsInputs, calendarFile, attendanceStep } from '@sosyospark/contracts';
 
 import { EventReviewsPanel } from '../reviews/reviews-panel';
 
@@ -805,7 +806,120 @@ function eventActionError(locale: Locale, caught: unknown, fallback: string): st
   return fallback;
 }
 
+function AttendanceQr({ payload }: { payload: string }) {
+  const qr = qrcode(0, 'M');
+  qr.addData(payload);
+  qr.make();
+  const size = qr.getModuleCount();
+  const cells: string[] = [];
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) if (qr.isDark(y, x)) cells.push(`M${x} ${y}h1v1h-1z`);
+  return (
+    <svg
+      role="img"
+      aria-label="Etkinliğe katılım QR kodu"
+      viewBox={`-4 -4 ${size + 8} ${size + 8}`}
+      style={{
+        width: 'min(100%,18rem)',
+        display: 'block',
+        margin: '1rem auto',
+        background: 'white',
+      }}
+      shapeRendering="crispEdges"
+    >
+      <path fill="black" d={cells.join('')} />
+    </svg>
+  );
+}
+function AttendanceFields({
+  t,
+  event,
+  hosting,
+}: {
+  t: EventCopy;
+  event?: Event;
+  hosting: EventHostingMode;
+}) {
+  const [mode, choose] = useState<string>(
+    event?.gpsAttendance?.mode ?? event?.attendanceMode ?? 'self_present',
+  );
+  const gps = mode === 'gps' || mode === 'gps_qr';
+  return (
+    <fieldset className="ss-fieldset">
+      <legend>{t.attendanceMode}</legend>
+      <label className="ss-label">
+        {t.attendanceMode}
+        <select name="attendanceMode" value={mode} onChange={(e) => choose(e.target.value)}>
+          <option value="self_present">{t.attendanceModeSelf}</option>
+          <option value="event_code">{t.attendanceModeCode}</option>
+          <option value="organizer">{t.attendanceModeOrganizer}</option>
+          <option value="ticket">{t.attendanceModeTicket}</option>
+          <option value="gps">GPS ile otomatik doğrulama</option>
+          <option value="gps_qr">GPS ve etkinlik QR kodu</option>
+        </select>
+      </label>
+      {gps ? (
+        <>
+          <p>
+            {hosting !== 'direct_venue' ? 'Önce mekânı doğrudan belirleyin. ' : ''}Katılımcılar
+            Android uygulamasında izin verip 10 dakika alanda kalır.{' '}
+            {mode === 'gps_qr'
+              ? 'Ardından etkinlik QR kodu da gerekir.'
+              : 'Alternatif olarak etkinlik kodu veya düzenleyen onayı kullanılabilir.'}
+          </p>
+          <label className="ss-label">
+            Etkinlik koordinatları
+            <input
+              name="gpsCoordinates"
+              required
+              maxLength={80}
+              placeholder="40.651099, 35.816299"
+              defaultValue={
+                event?.gpsAttendance
+                  ? `${event.gpsAttendance.latitude}, ${event.gpsAttendance.longitude}`
+                  : ''
+              }
+            />
+            <span className="ss-label__hint">
+              Google Haritalar’da etkinlik noktasına sağ tıklayıp koordinatları kopyalayın. Bu nokta
+              katılımcılara gösterilir.
+            </span>
+          </label>
+          <label className="ss-label">
+            Doğrulama mesafesi
+            <select name="gpsRadius" defaultValue={String(event?.gpsAttendance?.radius ?? 50)}>
+              {[50, 100, 250].map((n) => (
+                <option key={n} value={n}>
+                  {n} metre
+                </option>
+              ))}
+            </select>
+          </label>
+        </>
+      ) : null}
+    </fieldset>
+  );
+}
+function attendanceValues(form: FormData, hosting: EventHostingMode) {
+  const mode = String(form.get('attendanceMode') ?? 'self_present');
+  const gpsAttendance = gpsInputs(
+    mode,
+    String(form.get('gpsCoordinates') ?? ''),
+    String(form.get('gpsRadius') ?? ''),
+  );
+  if (gpsAttendance && hosting !== 'direct_venue') throw new Error('GPS_DIRECT_VENUE_REQUIRED');
+  return {
+    gpsAttendance,
+    attendanceMode: (gpsAttendance ? 'event_code' : mode) as EventAttendanceMode,
+  };
+}
 function eventFormError(locale: Locale, caught: unknown, fallback: string): string {
+  if (caught instanceof Error && caught.message.startsWith('Google Haritalar koordinatını'))
+    return caught.message;
+  if (caught instanceof Error && caught.message === 'GPS_DIRECT_VENUE_REQUIRED')
+    return 'GPS için etkinlik mekânını doğrudan belirleyin.';
+  if (caught instanceof EventsApiError && caught.code === 'EVENT_GPS_LOCKED')
+    return 'Doğrulama süresi başladı. Konum veya yöntem değiştirilemez.';
   const codes =
     caught instanceof EventsApiError
       ? [caught.code, ...Object.values(caught.fieldErrors).flat()]
@@ -1017,6 +1131,7 @@ function AttendanceActions({
   const level = event.viewerAttendance?.level ?? 'none';
   const showPresent = event.viewerCanMarkPresent && level === 'none';
   const showCode =
+    event.gpsAttendance?.mode !== 'gps_qr' &&
     event.attendanceMode === 'event_code' &&
     event.attendanceWindowOpen &&
     (event.joinCta === 'joined' || event.viewerParticipation?.status === 'checked_in') &&
@@ -1922,6 +2037,7 @@ export function CreateEventPage({ locale }: { locale: Locale }) {
         hostingMode,
         venueName: hostingMode === 'direct_venue' ? String(form.get('venueName') ?? '') : null,
         addressText: String(form.get('addressText') || '') || null,
+        ...attendanceValues(form, hostingMode),
         publicParticipantList: form.get('publicParticipantList') === 'on',
         summary: String(form.get('summary') || '') || null,
         agendaText: String(form.get('agendaText') || '') || null,
@@ -2316,6 +2432,7 @@ export function CreateEventPage({ locale }: { locale: Locale }) {
                   {t.publicList}
                 </label>
               </fieldset>
+              <AttendanceFields t={t} hosting={hostingMode} />
               <fieldset className="ss-fieldset">
                 <legend>{t.contact}</legend>
                 <div className="ss-form__grid">
@@ -2455,8 +2572,9 @@ export function EventDetailPage({ locale, slug }: { locale: Locale; slug: string
     100,
     Math.round((event.confirmedCount / Math.max(event.capacity, 1)) * 100),
   );
-  const attendanceHelp =
-    event.attendanceMode === 'event_code'
+  const attendanceHelp = event.gpsAttendance
+    ? `Android uygulamasında ${event.gpsAttendance.radius} metre içinde 10 dakika GPS kontrolü. ${event.gpsAttendance.mode === 'gps_qr' ? 'Ardından QR kodu okutulmalı.' : 'Etkinlik kodu veya düzenleyen onayı da kullanılabilir.'}`
+    : event.attendanceMode === 'event_code'
       ? t.attendanceHelpCode
       : event.attendanceMode === 'organizer'
         ? t.attendanceHelpOrganizer
@@ -2593,7 +2711,7 @@ export function EventDetailPage({ locale, slug }: { locale: Locale; slug: string
                   : t.participants}
               </Link>
             ) : null}
-            {event.viewerCanCheckIn ? (
+            {event.viewerCanCheckIn && event.gpsAttendance?.mode !== 'gps_qr' ? (
               <Link
                 className="ss-button ss-button--secondary ss-button--sm"
                 href={eventCheckInPath(locale, slug)}
@@ -2937,7 +3055,11 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
   const [waitlist, setWaitlist] = useState<EventParticipant[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const [attendanceCode, setAttendanceCode] = useState<string | null>(null);
+  const [attendanceCode, setAttendanceCode] = useState<{
+    qrPayload: string;
+    code: string;
+    eventSlug: string;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [forbidden, setForbidden] = useState(false);
@@ -3070,7 +3192,7 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
         venueName: hostingMode === 'direct_venue' ? String(form.get('venueName') ?? '') : null,
         addressText:
           hostingMode === 'direct_venue' ? String(form.get('addressText') || '') || null : null,
-        attendanceMode: String(form.get('attendanceMode') ?? 'self_present') as EventAttendanceMode,
+        ...attendanceValues(form, hostingMode),
       });
       await load();
       setSaved(true);
@@ -3100,7 +3222,7 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
     setError(null);
     try {
       const opened = await startAttendanceCode(slug);
-      setAttendanceCode(opened.code);
+      setAttendanceCode(opened);
     } catch {
       setError(t.error);
     } finally {
@@ -3149,7 +3271,7 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
                 {participantVerificationLabel(t.verifyParticipants, event, participants)}
               </button>
             ) : null}
-            {event.viewerCanCheckIn ? (
+            {event.viewerCanCheckIn && event.gpsAttendance?.mode !== 'gps_qr' ? (
               <Link
                 className="ss-button ss-button--secondary ss-button--sm"
                 href={eventCheckInPath(locale, slug)}
@@ -3450,19 +3572,7 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
                     {event.organizer.type !== 'user' && event.confirmedCount >= 25 ? (
                       <Note>{hostingModeText(locale).sealedSuggestion}</Note>
                     ) : null}
-                    <label className="ss-label">
-                      {t.attendanceMode}
-                      <select
-                        name="attendanceMode"
-                        defaultValue={event.attendanceMode}
-                        suppressHydrationWarning
-                      >
-                        <option value="self_present">{t.attendanceModeSelf}</option>
-                        <option value="event_code">{t.attendanceModeCode}</option>
-                        <option value="organizer">{t.attendanceModeOrganizer}</option>
-                        <option value="ticket">{t.attendanceModeTicket}</option>
-                      </select>
-                    </label>
+                    <AttendanceFields t={t} event={event} hosting={editHostingMode} />
                     <fieldset className="ss-fieldset">
                       <legend>{t.contact}</legend>
                       <div className="ss-form__grid">
@@ -3548,10 +3658,17 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
                     {t.startCode}
                   </button>
                 </div>
-                {attendanceCode ? (
-                  <p className="ss-head__lead" style={{ marginTop: 12 }}>
-                    {t.codeReady}: <code className="ss-codeblock">{attendanceCode}</code>
-                  </p>
+                {attendanceCode?.eventSlug === slug ? (
+                  <>
+                    <AttendanceQr payload={attendanceCode.qrPayload} />
+                    {event.gpsAttendance?.mode === 'gps_qr' ? (
+                      <p>Katılımcılar 10 dakikalık GPS kontrolünden sonra QR kodunu okutmalı.</p>
+                    ) : (
+                      <p className="ss-head__lead" style={{ marginTop: 12 }}>
+                        {t.codeReady} · <code className="ss-codeblock">{attendanceCode.code}</code>
+                      </p>
+                    )}
+                  </>
                 ) : null}
               </PanelBody>
             </Panel>
@@ -3594,7 +3711,7 @@ export function EventManagePage({ locale, slug }: { locale: Locale; slug: string
                         <button
                           type="button"
                           className="ss-button ss-button--ghost ss-button--sm"
-                          disabled={busy}
+                          disabled={busy || event.gpsAttendance?.mode === 'gps_qr'}
                           onClick={() =>
                             void confirmAttendance(slug, item.publicId).then(() => load())
                           }

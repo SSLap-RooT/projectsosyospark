@@ -1,3 +1,4 @@
+import { gpsMapsUrl, type EventGps, type EventAttendanceMode } from '@sosyospark/contracts';
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { isMemberEventStartAllowed, SMALL_EVENT_MAX_CAPACITY } from '@sosyospark/contracts';
 import { notifyEventCancellation } from '@sosyospark/database';
@@ -111,6 +112,7 @@ export interface EventRow {
   viewerWaitlistPosition: number | null;
   viewerJoinedAt: Date | string | null;
   viewerCheckedInAt: Date | string | null;
+  gpsAttendance: EventGps | null;
   attendanceMode: 'self_present' | 'event_code' | 'organizer' | 'ticket';
   viewerAttendanceLevel: 'self_present' | 'verified' | null;
   viewerSelfPresentAt: Date | string | null;
@@ -300,6 +302,8 @@ export class EventsRepository {
     venueName: string | null;
     addressText: string | null;
     mapsUrl: string | null;
+    gpsAttendance?: EventGps | null;
+    attendanceMode?: EventAttendanceMode;
     publicParticipantList: boolean;
     summary?: string | null;
     agendaText?: string | null;
@@ -383,7 +387,7 @@ export class EventsRepository {
           insert into events (
             slug, title, description, category_id, organizer_type, organizer_user_id, organizer_group_id,
             province_id, district_id, scope, event_type, status, hosting_mode, is_free, capacity, starts_at, ends_at,
-            registration_deadline, venue_name, address_text, maps_url, public_participant_list,
+            registration_deadline, venue_name, address_text, maps_url, gps_attendance,attendance_mode,public_participant_list,
             summary, agenda_text, participant_notes, contact_name, contact_phone, contact_email, contact_url,
             submitted_at, published_at, approved_by_user_id, created_at, updated_at
           )
@@ -392,7 +396,7 @@ export class EventsRepository {
             ${params.organizerType}, ${organizerUserId}, ${organizerGroupId},
             ${provinceId}, ${districtId}, ${params.eventScope}, ${params.eventType}, ${initialStatus}, ${params.hostingMode}, true, ${params.capacity},
             ${startsAt}, ${endsAt}, ${deadline}, ${params.venueName}, ${params.addressText},
-            ${params.mapsUrl}, ${params.publicParticipantList},
+            ${params.gpsAttendance ? gpsMapsUrl(params.gpsAttendance) : params.mapsUrl},${params.gpsAttendance ? JSON.stringify(params.gpsAttendance) : null}::jsonb,${params.attendanceMode ?? 'self_present'}, ${params.publicParticipantList},
             ${params.summary ?? null}, ${params.agendaText ?? null}, ${params.participantNotes ?? null},
             ${params.contactName ?? null}, ${params.contactPhone ?? null}, ${params.contactEmail ?? null},
             ${params.contactUrl ?? null},
@@ -685,6 +689,28 @@ export class EventsRepository {
       if (hasEventEnded(current, now)) return 'event_ended';
       if (['cancelled', 'suspended'].includes(current.status))
         throw new HttpException({ code: 'EVENT_READ_ONLY' }, 409);
+      const gps =
+        values.gpsAttendance === undefined
+          ? current.gpsAttendance
+          : (values.gpsAttendance as EventGps | null);
+      if (
+        gps &&
+        ((values.hostingMode ?? current.hostingMode) !== 'direct_venue' ||
+          (values.attendanceMode ?? current.attendanceMode) !== 'event_code')
+      )
+        throw new HttpException({ code: 'GPS_DIRECT_VENUE_REQUIRED' }, 400);
+      const before = current.gpsAttendance;
+      if (
+        current.status === 'published' &&
+        (before || gps) &&
+        new Date(current.startsAt).getTime() - 900000 <= now.getTime() &&
+        (before?.mode !== gps?.mode ||
+          before?.latitude !== gps?.latitude ||
+          before?.longitude !== gps?.longitude ||
+          before?.radius !== gps?.radius)
+      )
+        throw new HttpException({ code: 'EVENT_GPS_LOCKED' }, 409);
+      if (gps) values.mapsUrl = gpsMapsUrl(gps);
       const dateChanged = (key: 'startsAt' | 'endsAt' | 'registrationDeadline') =>
         values[key] instanceof Date &&
         (values[key] as Date).getTime() !== new Date(current[key]).getTime();
@@ -797,6 +823,7 @@ export class EventsRepository {
           contact_email = ${Object.prototype.hasOwnProperty.call(values, 'contactEmail') ? (values.contactEmail as string | null) : current.contactEmail},
           contact_url = ${Object.prototype.hasOwnProperty.call(values, 'contactUrl') ? (values.contactUrl as string | null) : current.contactUrl},
           public_participant_list = coalesce(${(values.publicParticipantList as boolean | undefined) ?? null}, public_participant_list),
+          gps_attendance=${gps ? JSON.stringify(gps) : null}::jsonb,
           attendance_mode = coalesce(${(values.attendanceMode as string | undefined) ?? null}::event_attendance_mode, attendance_mode),
           updated_at = ${timestamp}
         where id = ${current.id}
@@ -1388,6 +1415,7 @@ export class EventsRepository {
           left join event_host_assignments check_in_host
             on check_in_host.id = ecs.official_host_assignment_id
           where e.slug = ${params.eventSlug}
+            and e.gps_attendance->>'mode' is distinct from 'gps_qr'
             and et.token_hash = ${params.tokenHash}
             and (${params.sessionPublicId ?? null}::uuid is null or ecs.public_id = ${params.sessionPublicId ?? null}::uuid)
             and (${params.officialHostAssignmentPublicId ?? null}::uuid is null
@@ -1402,7 +1430,7 @@ export class EventsRepository {
             )
           order by ecs.opened_at desc
           limit 1
-          for update of et, ep
+          for update of e, et, ep
         `
       )[0];
       if (!ticket) return { ok: false as const, reason: 'invalid' as const };
@@ -1536,7 +1564,33 @@ export class EventsRepository {
     });
   }
 
+  async verifyGps(event: EventRow, userId: string, ready: () => boolean) {
+    return this.database.sql.begin(async (sql) => {
+      const [row] = await sql<{ id: string }[]>`
+        select ep.id from events e join event_participations ep on ep.event_id=e.id
+        where e.id=${event.id} and e.status='published' and ep.status='confirmed'
+        and ep.user_id=${userId} and ep.public_id=${event.viewerParticipationPublicId}
+        and e.gps_attendance->>'mode'='gps' and e.gps_attendance=${JSON.stringify(event.gpsAttendance)}::jsonb
+        and date_trunc('milliseconds',e.starts_at)=${new Date(event.startsAt).toISOString()}::timestamptz
+        and date_trunc('milliseconds',e.ends_at)=${new Date(event.endsAt).toISOString()}::timestamptz
+        and now()>=e.starts_at-interval '15 minutes' and now()<e.ends_at
+        for update of e,ep`;
+      if (!row || !ready()) throw new HttpException({ code: 'EVENT_GPS_INACTIVE' }, 409);
+      const timestamp = new Date().toISOString();
+      await sql`update event_participations set status='checked_in',checked_in_at=${timestamp},updated_at=${timestamp} where id=${row.id}`;
+      await this.upsertAttendance(sql, {
+        eventId: event.id,
+        participationId: row.id,
+        actorUserId: userId,
+        timestamp,
+        level: 'verified',
+        source: 'gps',
+      });
+    });
+  }
+
   async verifyWithCode(params: {
+    proof?: { event: EventRow; ready: () => boolean };
     eventSlug: string;
     userId: string;
     codeHash: string;
@@ -1578,6 +1632,12 @@ export class EventsRepository {
           left join event_participations ep on ep.event_id = e.id and ep.user_id = ${params.userId}
           left join event_check_ins eci on eci.participation_id = ep.id
           where e.slug = ${params.eventSlug}
+            and (e.gps_attendance->>'mode' is distinct from 'gps_qr' or
+              (e.gps_attendance=${params.proof ? JSON.stringify(params.proof.event.gpsAttendance) : null}::jsonb
+              and ep.public_id=${params.proof?.event.viewerParticipationPublicId ?? null}::uuid
+              and date_trunc('milliseconds',e.starts_at)=${params.proof ? new Date(params.proof.event.startsAt).toISOString() : null}::timestamptz
+              and date_trunc('milliseconds',e.ends_at)=${params.proof ? new Date(params.proof.event.endsAt).toISOString() : null}::timestamptz
+              and e.status='published' and now()>=e.starts_at-interval '15 minutes' and now()<e.ends_at))
             and ecs.closed_at is null and ecs.closes_at >= ${timestamp}
             and ecs.code_hash = ${params.codeHash}
             and (
@@ -1592,6 +1652,8 @@ export class EventsRepository {
           for update of e
         `
       )[0];
+      if (params.proof && !params.proof.ready())
+        return { ok: false as const, reason: 'invalid' as const };
       if (!row) return { ok: false as const, reason: 'invalid' as const };
       if (row.event_status === 'cancelled' || row.event_status === 'suspended') {
         return { ok: false as const, reason: 'cancelled' as const };
@@ -1667,9 +1729,11 @@ export class EventsRepository {
           left join event_check_ins eci on eci.participation_id = ep.id
           left join event_host_assignments active_host
             on active_host.event_id = ep.event_id and active_host.status = 'active'
+          join events locked_event on locked_event.id=ep.event_id
           where ep.event_id = ${params.eventId} and ep.public_id = ${params.participationPublicId}
+            and locked_event.gps_attendance->>'mode' is distinct from 'gps_qr'
           limit 1
-          for update of ep
+          for update of locked_event,ep
         `
       )[0];
       if (!row) return { ok: false as const, reason: 'invalid' as const };
@@ -1783,7 +1847,7 @@ export class EventsRepository {
       actorUserId: string;
       timestamp: string;
       level: 'self_present' | 'verified';
-      source: 'none' | 'event_qr' | 'event_code' | 'organizer' | 'ticket_scan';
+      source: 'gps' | 'none' | 'event_qr' | 'event_code' | 'organizer' | 'ticket_scan';
       officialHostAssignmentId?: string;
       ticketId?: string;
       sessionId?: string;
@@ -1922,7 +1986,7 @@ export class EventsRepository {
         e.contact_url as "contactUrl",
         e.public_participant_list as "publicParticipantList",
         e.cover_key as "coverKey",
-        e.attendance_mode as "attendanceMode",
+        e.gps_attendance as "gpsAttendance",e.attendance_mode as "attendanceMode",
         e.rejection_reason as "rejectionReason",
         e.submitted_at as "submittedAt",
         e.published_at as "publishedAt",

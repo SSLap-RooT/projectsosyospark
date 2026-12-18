@@ -24,7 +24,7 @@ export async function refreshBadges(database: DatabaseClient, userId: string): P
           ep.status = 'checked_in' and exists (select 1 from event_check_ins ci
             where ci.participation_id = ep.id and ci.event_id = e.id
               and ci.attendance_level = 'verified' and ci.verified_at is not null
-              and ci.verification_source in ('event_qr', 'event_code', 'organizer', 'ticket_scan')) as verified,
+              and ci.verification_source::text in ('event_qr', 'event_code', 'organizer', 'ticket_scan', 'gps')) as verified,
           exists (select 1 from posts p join post_media pm on pm.post_id = p.id
             where p.event_id = e.id and p.author_user_id = ${userId}
               and p.status = 'published' and pm.media_type = 'image') as photographed
