@@ -2,21 +2,14 @@
   "schemaVersion": 1,
   "mobileImpact": "compatible-api-change",
   "distribution": "server-only",
-  "reason": "Web yönetim panelindeki haber listesi ve güvenlik filtreleri düzenlendi. Haber gönderimi değişmedi. Yönetici listesine eklenen isteğe bağlı alan ve yeni yönetici uçları mevcut Android sürümüyle uyumludur.",
+  "reason": "Süper yönetici kendi bekleyen haberini web panelinde onaylayabilir. Yönetici listesine eklenen isteğe bağlı alan Android haber gönderimini etkilemez.",
   "reviewedPaths": [
-    "apps/api/src/common/admin-audit-query.ts",
-    "apps/api/src/logging/security-events.ts",
-    "apps/api/src/news/news.controller.ts",
+    "apps/api/src/news/news-policy.ts",
     "apps/api/src/news/news.repository.ts",
-    "apps/web/src/features/admin/admin-audit-page.tsx",
     "apps/web/src/features/admin/admin-audit-presentation.tsx",
-    "apps/web/src/features/admin/admin-nav-scroll.tsx",
     "apps/web/src/features/admin/admin-page-guidance.ts",
-    "apps/web/src/features/admin/admin-security.css",
-    "apps/web/src/features/admin/admin-security.tsx",
     "apps/web/src/features/news/news-admin-page.tsx",
     "apps/web/src/features/news/news-copy.ts",
-    "apps/web/src/features/news/news.module.css",
     "packages/contracts/src/news.ts"
   ]
 }

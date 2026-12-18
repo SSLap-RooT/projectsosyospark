@@ -591,8 +591,33 @@ describe('local news UI', () => {
     expect(screen.getByText('Bu ilin SosyoSpark muhabirisin')).toBeInTheDocument();
   });
 
-  it('shows own pending mobile submissions without decision controls and refreshes the queue', async () => {
+  it('offers only a reasoned approval to a super admin for their own pending story', async () => {
     vi.mocked(useIsSuperAdmin).mockReturnValue(true);
+    vi.mocked(fetchNews).mockResolvedValueOnce({
+      items: [{ ...item, reviewable: true, approvalOnly: true }],
+      nextCursor: null,
+    });
+    render(<NewsAdminPage locale="tr" />);
+    const button = await screen.findByRole('button', { name: 'Kendi haberimi onayla' });
+    const form = button.closest('form')!;
+    expect(within(form).queryByRole('combobox')).not.toBeInTheDocument();
+    const reason = within(form).getByRole('textbox');
+    expect(reason).toBeRequired();
+    fireEvent.click(button);
+    expect(decideNews).not.toHaveBeenCalled();
+    fireEvent.change(reason, { target: { value: 'İçerik ve kaynak kontrol edildi.' } });
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(decideNews).toHaveBeenCalledWith(id, {
+        decision: 'approve',
+        reason: 'İçerik ve kaynak kontrol edildi.',
+        expectedRevision: 1,
+      }),
+    );
+    await waitFor(() => expect(screen.queryByText(item.title)).not.toBeInTheDocument());
+  });
+  it('shows regional admins their own pending mobile submissions without decision controls and refreshes the queue', async () => {
+    vi.mocked(useIsSuperAdmin).mockReturnValue(false);
     vi.mocked(fetchReporters).mockResolvedValue({ reporters: [], nextOffset: null });
     vi.mocked(fetchNews).mockResolvedValue({
       items: [{ ...item, reviewable: false }],
@@ -602,6 +627,7 @@ describe('local news UI', () => {
     expect(await screen.findByText(item.title)).toBeVisible();
     expect(screen.getByText(/Bu haberi siz gönderdiniz/)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Kararı kaydet' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Kendi haberimi onayla' })).not.toBeInTheDocument();
     vi.mocked(fetchNews).mockResolvedValue({
       items: [{ ...item, reviewable: true, title: 'Yeni bir haber', publicId: token }],
       nextCursor: null,

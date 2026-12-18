@@ -3,6 +3,10 @@ import type { ViewerScope } from '../locations/viewer-scope.js';
 export const NEWS_DAILY_LIMIT = 2;
 export const REPORTER_THRESHOLD = 10;
 
+export function canApproveOwnNews(scope: ViewerScope, authorUserId: string): boolean {
+  return scope.platformRole === 'super_admin' && scope.userId === authorUserId;
+}
+
 /** The news source district is retained for district-admin review, not audience filtering. */
 export function canReviewNews(
   scope: ViewerScope,

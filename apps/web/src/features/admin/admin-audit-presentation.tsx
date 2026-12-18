@@ -205,6 +205,12 @@ export function auditActionTitle(action: string, target: string, locale: Locale)
     return action === 'security.activity_cleared'
       ? 'Güvenlik olayları toplu temizlendi'
       : 'Güvenlik kayıtlarını temizleme isteği';
+  if (action === 'news.self_approved')
+    return [
+      'Süper yönetici kendi haberini onayladı',
+      'Super admin approved their own story',
+      'Superadmin hat den eigenen Bericht genehmigt',
+    ][localeIndex(locale)]!;
   if (locale === 'tr' && action === 'POST /api/v1/admin/security-events/search')
     return 'Güvenlik kayıtları incelendi';
   const index = localeIndex(locale);

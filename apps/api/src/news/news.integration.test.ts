@@ -848,9 +848,47 @@ describe('province news repository (real PostgreSQL)', () => {
     expect(await posts.findVisiblePostByPublicId(neighbor, published.postPublicId!)).toBeNull();
   });
 
-  it('rejects self approval, out-of-scope admins and revoked assignment snapshots', async () => {
+  it('accepts only an active super admin approval for a pending own story and audits the decision', async () => {
     const selfId = await news.submit(admin, await input(admin));
-    await fails(approve(selfId), 'NEWS_REVIEW_FORBIDDEN');
+    const queue = await news.list(admin, { limit: 50, status: 'pending' }, true);
+    expect(queue.items.find((n) => n.publicId === selfId)).toMatchObject({
+      reviewable: true,
+      approvalOnly: true,
+    });
+    await fails(approve(selfId, 2), 'NEWS_REVISION_CONFLICT');
+    for (const decision of ['reject', 'request_changes'] as const) {
+      await fails(
+        news.decide(admin, selfId, { decision, expectedRevision: 1, reason: 'Yönetici işlemi.' }),
+        'NEWS_REVIEW_FORBIDDEN',
+      );
+    }
+    await approve(selfId);
+    expect(await news.detail(admin, selfId)).toMatchObject({
+      status: 'approved',
+      publishedRevision: 1,
+    });
+    await fails(approve(selfId), 'NEWS_NOT_PENDING');
+    const entries =
+      await db.sql`select metadata->>'reason' as reason from admin_audit_events where actor_user_id=${admin.userId} and target_public_id=${selfId} and action='news.self_approved'`;
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.reason).toBe('İçerik ve konum incelendi.');
+    const revoked = await member('super_admin');
+    const otherId = await news.submit(revoked, await input(revoked));
+    await db.sql`update platform_role_assignments set active=false,revoked_at=now() where user_id=${revoked.userId}`;
+    await fails(approve(otherId, 1, revoked), 'NEWS_REVIEW_FORBIDDEN');
+  });
+  it('rejects regional self approval, out-of-scope admins and revoked assignment snapshots', async () => {
+    for (const reviewer of [districtAdmin, await member('province_admin'), await member()]) {
+      const selfId = await news.submit(reviewer, await input(reviewer));
+      await fails(approve(selfId, 1, reviewer), 'NEWS_REVIEW_FORBIDDEN');
+      if (reviewer.platformRole !== 'standard_user') {
+        const queue = await news.list(reviewer, { limit: 50, status: 'pending' }, true);
+        expect(queue.items.find((n) => n.publicId === selfId)).toMatchObject({
+          reviewable: false,
+          approvalOnly: false,
+        });
+      }
+    }
     const author = await member('standard_user', provinceId, otherDistrictId);
     const id = await news.submit(author, await input(author));
     await fails(approve(id, 1, districtAdmin), 'NEWS_REVIEW_FORBIDDEN');
@@ -863,7 +901,6 @@ describe('province news repository (real PostgreSQL)', () => {
       (await news.list(districtAdmin, { limit: 50 }, true)).items.some((n) => n.publicId === id),
     ).toBe(false);
     const queue = await news.list(admin, { limit: 50, status: 'pending' }, true);
-    expect(queue.items.find((n) => n.publicId === selfId)).toMatchObject({ reviewable: false });
     expect(queue.items.find((n) => n.publicId === id)).toMatchObject({ reviewable: true });
     expect((await news.pendingCount(admin)).pending).toBeGreaterThan(
       (await news.pendingCount(districtAdmin)).pending,

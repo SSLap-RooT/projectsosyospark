@@ -63,7 +63,9 @@ const tr = {
   quotaError: 'Bugünkü 2 haber hakkını kullandın. Mevcut haberlerini düzenleyebilirsin.',
   conflict: 'Bu haber değişmiş. Listeyi yenileyip tekrar dene.',
   access: 'Bu işlem için yetkin yok veya konumun değişmiş.',
-  ownDecision: 'Kendi haberini onaylayamazsın.',
+  approveOwn: 'Kendi haberimi onayla',
+  selfApprovalHint:
+    'Bu haberi siz gönderdiniz. Süper yönetici olarak gerekçenizi yazıp onaylayabilirsiniz. Onayınız yönetici geçmişine kaydedilir.',
   decision: 'Karar',
   saveDecision: 'Kararı kaydet',
   refresh: 'Yenile',
@@ -141,7 +143,9 @@ const en: Copy = {
   quotaError: 'You have used today’s two submissions. You may still revise existing reports.',
   conflict: 'This report changed. Refresh the list and try again.',
   access: 'You do not have permission or your location changed.',
-  ownDecision: 'You cannot approve your own report.',
+  approveOwn: 'Approve my story',
+  selfApprovalHint:
+    'You submitted this story. As a super admin you can approve it with a reason. The decision is recorded in the audit log.',
   decision: 'Decision',
   saveDecision: 'Save decision',
   refresh: 'Refresh',
@@ -219,7 +223,9 @@ const de: Copy = {
     'Das Tageslimit von zwei Berichten ist erreicht. Bestehende Berichte können bearbeitet werden.',
   conflict: 'Dieser Bericht wurde geändert. Liste aktualisieren und erneut versuchen.',
   access: 'Keine Berechtigung oder geänderter Standort.',
-  ownDecision: 'Eigene Berichte können nicht selbst genehmigt werden.',
+  approveOwn: 'Eigenen Bericht genehmigen',
+  selfApprovalHint:
+    'Als Superadmin können Sie Ihren eigenen Bericht mit einer Begründung genehmigen. Die Entscheidung wird protokolliert.',
   decision: 'Entscheidung',
   saveDecision: 'Entscheidung speichern',
   refresh: 'Aktualisieren',

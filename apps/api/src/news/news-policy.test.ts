@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canReviewNews, validNewsMedia } from './news-policy.js';
+import { canApproveOwnNews, canReviewNews, validNewsMedia } from './news-policy.js';
 import type { ViewerScope } from '../locations/viewer-scope.js';
 
 const news = { authorUserId: 'author', provinceId: 'province', districtId: 'district' };
@@ -13,8 +13,18 @@ const scope = (role: ViewerScope['platformRole'], extra = {}) =>
   }) as ViewerScope;
 
 describe('local news policies', () => {
-  it('never permits self approval, including super admins', () => {
-    expect(canReviewNews(scope('super_admin', { userId: 'author' }), news)).toBe(false);
+  it('limits the author exception to super admin approval without general self moderation', () => {
+    for (const role of [
+      'standard_user',
+      'district_admin',
+      'province_admin',
+      'super_admin',
+    ] as const) {
+      const author = scope(role, { userId: 'author' });
+      expect(canReviewNews(author, news)).toBe(false);
+      expect(canApproveOwnNews(author, news.authorUserId)).toBe(role === 'super_admin');
+    }
+    expect(canApproveOwnNews(scope('super_admin'), news.authorUserId)).toBe(false);
   });
   it('enforces province and district assignments', () => {
     expect(canReviewNews(scope('standard_user'), news)).toBe(false);

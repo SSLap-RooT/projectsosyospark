@@ -61,6 +61,7 @@ export const newsMediaSchema = z.object({
 });
 export const newsItemSchema = z.object({
   reviewable: z.boolean().optional(),
+  approvalOnly: z.boolean().optional(),
   publicId: z.string().uuid(),
   postPublicId: z.string().uuid().nullable(),
   authorUserId: z.string().uuid(),
