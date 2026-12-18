@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "mobileImpact": "native-change",
   "distribution": "store-update",
-  "reason": "Etkinlik bazlı GPS ve GPS ile QR katılım doğrulaması için izin açıklaması, konum görevi ve katılım ekranı güncellendi. Mevcut yöntemler korunuyor. Yeni akışlar Android mağaza güncellemesi gerektirir.",
+  "reason": "Etkinlik bazlı GPS ve GPS ile QR katılım doğrulaması için izin açıklaması, konum görevi ve katılım ekranı güncellendi. Mevcut yöntemler korunuyor. Ön plan ve arka plan ölçümleri izin seçimine göre ayrıldı. Pasaport ve ödül sorguları önceki veritabanı sürümleriyle de uyumludur. Yeni akışlar Android mağaza güncellemesi gerektirir.",
   "reviewedPaths": [
     "apps/api/src/badges/badges.service.ts",
     "apps/api/src/badges/refresh-badges.ts",

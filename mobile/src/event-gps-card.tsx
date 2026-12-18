@@ -55,7 +55,7 @@ export function EventGpsCard({
       });
     Alert.alert(
       'Etkinlik için konum kullanımı',
-      'SosyoSpark, katılımını doğrulamak için hassas konumunu yaklaşık dakikada bir toplar ve sunucusuna gönderir. Koordinatların saklanmaz ve düzenleyene gösterilmez. Doğrulanmış katılımın kaydedilir. Bu izin Canlı Harita paylaşımından bağımsızdır.\n\n“Arka planda da” seçilirse uygulama arka plandayken veya ekran kilitliyken de konum toplanır. Android isterse “Her zaman izin ver” seçeneğini kullan. “Uygulama açıkken” seçersen ekranı açık tut.\n\nEtkinlik sayfasından istediğin an durdurabilirsin. Doğrulamada veya etkinlik bitince ölçüm sona erer.' +
+      'SosyoSpark, katılımını doğrulamak için hassas konumunu yaklaşık dakikada bir toplar ve sunucusuna gönderir. Koordinatların saklanmaz ve düzenleyene gösterilmez. Doğrulanmış katılımın kaydedilir. Bu izin Canlı Harita paylaşımından bağımsızdır.\n\n“Arka planda da” seçilirse uygulama arka plandayken veya ekran kilitliyken de konum toplanır. Android isterse “Her zaman izin ver” seçeneğini kullan. “Uygulama açıkken” seçersen SosyoSpark’ı ekranda açık tut.\n\nEtkinlik sayfasından istediğin an durdurabilirsin. Doğrulamada veya etkinlik bitince ölçüm sona erer.' +
         (status?.active ? ' Başlatırsan önceki etkinlik için ölçüm durur.' : ''),
       [
         { text: 'Vazgeç', style: 'cancel' },
@@ -72,7 +72,7 @@ export function EventGpsCard({
       <Txt>
         {gps.radius} metre içinde 10 dakika kal. Hassasiyet en fazla 30 metre olmalı.{' '}
         {gps.mode === 'gps_qr'
-          ? 'Ardından düzenleyenin QR kodunu okut.'
+          ? 'Alanın içindeyken düzenleyenin QR kodunu okut ve katılımını onayla.'
           : 'GPS kullanmak istemiyorsan etkinlik kodu veya düzenleyen onayını kullanabilirsin.'}
       </Txt>
       {mine?.message ? <Txt>{mine.message}</Txt> : null}
@@ -99,6 +99,11 @@ export function EventGpsCard({
             }
           />
         </>
+      ) : open && Date.parse(event.endsAt) - now <= 600000 ? (
+        <Txt muted>
+          Etkinliğin bitmesine 10 dakika veya daha az kaldı. Yeni bir GPS doğrulaması için yeterli
+          süre yok.
+        </Txt>
       ) : open ? (
         <Button title="GPS doğrulamasını başlat" disabled={busy} onPress={confirm} />
       ) : (

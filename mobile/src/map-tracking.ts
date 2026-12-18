@@ -73,7 +73,7 @@ export async function startEventTracking(event: SparkEvent, background: boolean)
   }
 }
 async function runGps(background: boolean, fix?: Location.LocationObject) {
-  if (!(await gpsGrant())) return;
+  if ((await gpsGrant())?.background !== background) return;
   try {
     await sampleGps(background, binding, fix);
   } finally {
