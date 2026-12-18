@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getMessages } from '../locale';
 import { ShowcaseItemFormModal } from '../showcase/showcase-item-form-modal';
 import * as showcaseApi from '../showcase/showcase-api';
-import { PremiumPage } from './premium-pages';
+import { PremiumHistoryPage, PremiumPage } from './premium-pages';
 
 vi.mock('./premium-api', () => ({
   fetchPremiumPlans: async () => [
@@ -30,7 +30,22 @@ vi.mock('./premium-api', () => ({
     dailyStoryLimit: 2,
     adFree: false,
   }),
-  fetchPremiumHistory: async () => [],
+  fetchPremiumHistory: async () => [
+    {
+      subscriptionPublicId: 'first',
+      eventType: 'admin_extended',
+      planCode: 'yearly',
+      source: 'admin',
+      createdAt: '2026-03-03T16:30:00Z',
+      startsAt: '2026-03-03T16:30:00Z',
+      expiresAt: '2027-03-03T16:30:00Z',
+    },
+    {
+      subscriptionPublicId: 'second',
+      eventType: 'internal_event',
+      createdAt: '2026-01-01T00:00:00Z',
+    },
+  ],
 }));
 vi.mock('../uploads/upload-guidance', () => ({ UploadGuidance: () => null }));
 vi.mock('../showcase/showcase-api', async (original) => ({
@@ -41,6 +56,15 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.unstubAllGlobals());
 
 describe('purchase and showcase dialog surfaces', () => {
+  it('describes Premium events in Turkish without exposing internal names', async () => {
+    render(<PremiumHistoryPage locale="tr" />);
+    expect(await screen.findByText('Yönetici Premium süresini uzattı')).toBeVisible();
+    expect(screen.getByText('Yıllık')).toBeVisible();
+    expect(screen.getByText('Yönetici işlemi')).toBeVisible();
+    expect(screen.getByText(/2026.*2027/)).toBeVisible();
+    expect(screen.getByText('Premium üyelik hareketi')).toBeVisible();
+    expect(screen.queryByText(/internal|admin_extended/)).toBeNull();
+  });
   it('opens the selected premium plan in a labelled dialog and restores focus on dismissal', async () => {
     render(<PremiumPage locale="tr" />);
     const user = userEvent.setup();

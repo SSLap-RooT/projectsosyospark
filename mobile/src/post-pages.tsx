@@ -14,6 +14,7 @@ import {
 import { SafeFrame } from './safe-frame';
 import * as Crypto from 'expo-crypto';
 import {
+  newsPostParts,
   createPostRequestSchema,
   createGroupPostRequestSchema,
   createPostResponseSchema,
@@ -143,6 +144,7 @@ export function NativePostCard({
     ? { name: 'organization' as const, slug: post.organization.slug }
     : { name: 'profile' as const, username: post.author.username };
   const member = user.accountKind === 'member';
+  const article = post.news ? newsPostParts(post.body, post.news.title) : null;
   const orderedMedia = [...post.media].sort((a, b) => a.position - b.position);
   const action = (label: string, icon: React.ReactNode, onPress: () => void, count?: number) => (
     <Pressable
@@ -196,7 +198,7 @@ export function NativePostCard({
       </View>
       {post.boosted ? <Txt muted>{m.feed.boostedBadge}</Txt> : null}
       {post.interest ? <Txt muted>{post.interest.name}</Txt> : null}
-      {post.body ? <PostText post={post} /> : null}
+      {!article && post.body ? <PostText post={post} /> : null}
       {post.event ? (
         <Button
           secondary
@@ -221,6 +223,14 @@ export function NativePostCard({
           </View>
         ))}
       </View>
+      {article ? (
+        <>
+          <Txt large bold>
+            {article.title}
+          </Txt>
+          {article.body ? <PostText post={post} body={article.body} /> : null}
+        </>
+      ) : null}
       {post.friendTags.length ? (
         <View style={styles.row}>
           <Txt muted>{m.feed.taggedWith}</Txt>
@@ -525,10 +535,10 @@ export function NativePostCard({
     </Card>
   );
 }
-function PostText({ post }: { post: Post }) {
+function PostText({ post, body = post.body }: { post: Post; body?: string | null }) {
   const c = useTheme(),
     { navigate } = useApp();
-  const parts = (post.body ?? '').split(/(https?:\/\/[^\s<>]+|@[a-zA-Z0-9_.]+)/g);
+  const parts = (body ?? '').split(/(https?:\/\/[^\s<>]+|@[a-zA-Z0-9_.]+)/g);
   return (
     <Text
       selectable

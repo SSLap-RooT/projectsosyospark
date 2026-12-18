@@ -1,4 +1,5 @@
 'use client';
+import { premiumHistoryDetails } from '@sosyospark/contracts';
 import { DirectPurchaseForm } from '../finance/direct-purchases';
 import { Dialog } from '@sosyospark/ui';
 
@@ -352,11 +353,21 @@ export function PremiumHistoryPage({ locale = 'tr' }: { locale?: Locale }) {
   const t = copy[locale];
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
 
+  const [failed, setFailed] = useState(false);
+  const [attempt, retry] = useState(0);
   useEffect(() => {
+    let active = true;
     void fetchPremiumHistory()
-      .then(setHistory)
-      .catch(() => setHistory([]));
-  }, []);
+      .then((items) => {
+        if (active) setHistory(items);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [attempt]);
 
   return (
     <div className="ss-page">
@@ -371,7 +382,25 @@ export function PremiumHistoryPage({ locale = 'tr' }: { locale?: Locale }) {
 
       <TabNav items={premiumTabs(locale, t, 'history')} label={t.title} />
 
-      {history === null ? (
+      {failed ? (
+        <InlineAlert>
+          {locale === 'tr'
+            ? 'Premium geçmişi yüklenemedi.'
+            : locale === 'de'
+              ? 'Premium-Verlauf konnte nicht geladen werden.'
+              : 'Could not load Premium history.'}
+          <button
+            className="ss-button ss-button--secondary ss-button--sm"
+            type="button"
+            onClick={() => {
+              setFailed(false);
+              retry((n) => n + 1);
+            }}
+          >
+            {locale === 'tr' ? 'Tekrar dene' : locale === 'de' ? 'Erneut versuchen' : 'Try again'}
+          </button>
+        </InlineAlert>
+      ) : history === null ? (
         <Panel>
           <RowSkeleton count={3} />
         </Panel>
@@ -390,24 +419,40 @@ export function PremiumHistoryPage({ locale = 'tr' }: { locale?: Locale }) {
           }
         />
       ) : (
-        <Panel>
-          <ul className="ss-rows">
-            {history.map((item) => (
-              <li key={`${item.subscriptionPublicId}-${item.createdAt}`}>
-                <div className="ss-row">
-                  <div className="ss-row__main">
-                    <span className="ss-row__title">
-                      {t.events[item.eventType] ?? item.eventType.replace(/_/g, ' ')}
-                    </span>
-                    <span className="ss-row__meta" suppressHydrationWarning>
-                      {formatDateTime(item.createdAt, locale)}
-                    </span>
-                  </div>
+        <ol className="premium-history">
+          {history.map((item, index) => {
+            const info = premiumHistoryDetails(item, locale);
+            return (
+              <li
+                className="premium-history__entry"
+                key={`${item.subscriptionPublicId}-${item.createdAt}-${index}`}
+              >
+                <div className="premium-history__heading">
+                  <h2>{info.title}</h2>
+                  <time dateTime={item.createdAt} suppressHydrationWarning>
+                    {formatDateTime(item.createdAt, locale)}
+                  </time>
                 </div>
+                {info.plan || info.source ? (
+                  <div className="premium-history__tags">
+                    {info.plan ? <StatusTag tone="brand">{info.plan}</StatusTag> : null}
+                    {info.source ? <StatusTag tone="neutral">{info.source}</StatusTag> : null}
+                  </div>
+                ) : null}
+                {item.startsAt && item.expiresAt ? (
+                  <div className="premium-history__period">
+                    <span>{info.period}</span>
+                    <strong suppressHydrationWarning>
+                      {formatDateTime(item.startsAt, locale)} –{' '}
+                      {formatDateTime(item.expiresAt, locale)}
+                    </strong>
+                  </div>
+                ) : null}
+                {info.note ? <p>{info.note}</p> : null}
               </li>
-            ))}
-          </ul>
-        </Panel>
+            );
+          })}
+        </ol>
       )}
     </div>
   );

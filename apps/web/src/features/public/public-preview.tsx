@@ -1,5 +1,6 @@
 'use client';
 
+import { IconClock, IconMapPin, IconTicket } from '../../components/icons';
 import type { ReactNode } from 'react';
 import { DEFAULT_EVENT_COVER } from '@sosyospark/contracts';
 import type {
@@ -918,41 +919,59 @@ export function PublicCampaignPreviewPage({
             {t.backToCampaigns}
           </EntityLink>
 
-          {preview.imageUrl ? (
-            <div className="campaign-detail__hero">
-              <img src={preview.imageUrl} alt={preview.title} width={1200} height={675} />
-            </div>
-          ) : null}
+          <div className="campaign-detail__showcase">
+            {preview.imageUrl ? (
+              <div className="campaign-detail__hero">
+                <img src={preview.imageUrl} alt={preview.title} width={1200} height={675} />
+              </div>
+            ) : null}
 
-          <header className="campaign-detail__intro">
-            <div className="campaign-detail__intro-row">
-              <span className="campaign-detail__org">
-                {preview.organizationLogoUrl ? (
-                  <img src={preview.organizationLogoUrl} alt="" width={36} height={36} />
-                ) : (
-                  <span className="campaign-card__initials" aria-hidden="true">
-                    {preview.organizationName.slice(0, 2).toUpperCase()}
+            <div className="campaign-detail__summary">
+              <header className="campaign-detail__intro">
+                <div className="campaign-detail__intro-row">
+                  <span className="campaign-detail__org">
+                    {preview.organizationLogoUrl ? (
+                      <img src={preview.organizationLogoUrl} alt="" width={36} height={36} />
+                    ) : (
+                      <span className="campaign-card__initials" aria-hidden="true">
+                        {preview.organizationName.slice(0, 2).toUpperCase()}
+                      </span>
+                    )}
+                    <EntityLink href={organizationPath(locale, preview.organizationSlug)}>
+                      {preview.organizationName}
+                    </EntityLink>
                   </span>
-                )}
-                <EntityLink href={organizationPath(locale, preview.organizationSlug)}>
-                  {preview.organizationName}
+                  <StatusBadge status={preview.status} messages={getMessages(locale)} />
+                </div>
+                <span className="campaign-detail__kicker">{t.categories[preview.category]}</span>
+                <h1 className="campaign-detail__title">{preview.title}</h1>
+                <div className="campaign-detail__offer-badge">
+                  <IconTicket size={22} />
+                  {preview.benefitText}
+                </div>
+                <div className="campaign-detail__facts">
+                  <span>
+                    <IconClock size={16} /> {formatDate(preview.startsAt, locale)} –{' '}
+                    {formatDate(preview.endsAt, locale)}
+                  </span>
+                  <span>
+                    <IconMapPin size={16} />{' '}
+                    {preview.districtName ? `${preview.districtName} · ` : ''}
+                    {preview.provinceName}
+                  </span>
+                </div>
+              </header>
+              <div className="campaign-detail__cta">
+                <GuestButton className="ss-button ss-button--primary">{t.getCode}</GuestButton>
+                <EntityLink
+                  className="ss-button ss-button--secondary"
+                  href={organizationPath(locale, preview.organizationSlug)}
+                >
+                  {t.visitBusiness}
                 </EntityLink>
-              </span>
-              <StatusBadge status={preview.status} messages={getMessages(locale)} />
+              </div>
             </div>
-            <span className="campaign-detail__kicker">{t.categories[preview.category]}</span>
-            <h1 className="campaign-detail__title">{preview.title}</h1>
-            <div className="campaign-detail__offer-badge">{preview.benefitText}</div>
-            <div className="campaign-detail__facts">
-              <span>
-                {formatDate(preview.startsAt, locale)} – {formatDate(preview.endsAt, locale)}
-              </span>
-              <span>
-                {preview.districtName ? `${preview.districtName} · ` : ''}
-                {preview.provinceName}
-              </span>
-            </div>
-          </header>
+          </div>
 
           {preview.description ? (
             <section className="campaign-detail__section">
@@ -983,16 +1002,6 @@ export function PublicCampaignPreviewPage({
               </li>
             </ol>
           </section>
-
-          <div className="campaign-detail__cta ss-sticky-cta">
-            <GuestButton className="ss-button ss-button--primary">{t.getCode}</GuestButton>
-            <EntityLink
-              className="ss-button ss-button--secondary"
-              href={organizationPath(locale, preview.organizationSlug)}
-            >
-              {t.visitBusiness}
-            </EntityLink>
-          </div>
         </article>
       </div>
     </GuestActionProvider>

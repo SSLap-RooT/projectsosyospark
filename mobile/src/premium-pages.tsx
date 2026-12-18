@@ -4,9 +4,39 @@ import * as premium from './reference-api/premium';
 import { Query } from './screen-kit';
 import { useApp } from './app-context';
 import { Button, Card, Txt, styles } from './ui';
-import { useFeatureCopy } from './locale';
+import { premiumHistoryDetails } from '@sosyospark/contracts';
+import { useLocale, useFeatureCopy } from './locale';
 import { dateTime } from './format';
 import { StorePurchase } from './store-purchase';
+
+function HistoryDetails({
+  item,
+}: {
+  item: Awaited<ReturnType<typeof premium.fetchPremiumHistory>>[number];
+}) {
+  const { locale } = useLocale();
+  const info = premiumHistoryDetails(item, locale);
+  return (
+    <Card>
+      <Txt large bold>
+        {info.title}
+      </Txt>
+      <Txt muted>{dateTime(item.createdAt)}</Txt>
+      {info.plan || info.source ? (
+        <Txt bold>{[info.plan, info.source].filter(Boolean).join(' · ')}</Txt>
+      ) : null}
+      {item.startsAt && item.expiresAt ? (
+        <View>
+          <Txt muted>{info.period}</Txt>
+          <Txt>
+            {dateTime(item.startsAt)} – {dateTime(item.expiresAt)}
+          </Txt>
+        </View>
+      ) : null}
+      {info.note ? <Txt muted>{info.note}</Txt> : null}
+    </Card>
+  );
+}
 
 export function PremiumPage({ history = false }: { history?: boolean }) {
   const { navigate, user } = useApp(),
@@ -30,13 +60,10 @@ export function PremiumPage({ history = false }: { history?: boolean }) {
             <Txt large>{t.history}</Txt>
             {items.length ? (
               items.map((item, index) => (
-                <Card key={`${item.subscriptionPublicId}/${item.createdAt}/${index}`}>
-                  <Txt>
-                    {(t.events as Readonly<Record<string, string>>)[item.eventType] ??
-                      item.eventType.replace(/_/g, ' ')}
-                  </Txt>
-                  <Txt muted>{dateTime(item.createdAt)}</Txt>
-                </Card>
+                <HistoryDetails
+                  key={`${item.subscriptionPublicId}/${item.createdAt}/${index}`}
+                  item={item}
+                />
               ))
             ) : (
               <Card>

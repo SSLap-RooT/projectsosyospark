@@ -1908,6 +1908,19 @@
   gap: 0.25rem;
 }
 
+.post__headline {
+  margin: 0;
+  padding: 1rem 1rem 0.45rem;
+  font-size: clamp(1.12rem, 2.2vw, 1.35rem);
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.post__quote .post__headline {
+  padding-inline: 0;
+  font-size: 1rem;
+}
 .post__body {
   margin: 0;
   padding: 0 1rem 0.75rem;

@@ -768,74 +768,19 @@
 }
 
 .discover-campaigns .campaign-card__visual {
-  position: relative;
-  aspect-ratio: 16 / 7.5;
-  height: 5rem;
-  max-height: 5rem;
-  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  flex-shrink: 0;
 }
 
 .discover-campaigns .campaign-card__media {
-  display: block;
   width: 100%;
   height: 100%;
-}
-
-.discover-campaigns .campaign-card__media img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
 }
 
 .discover-campaigns .campaign-card__fallback {
-  display: none;
-}
-
-.discover-campaigns .campaign-card__kicker {
-  position: absolute;
-  top: 0.45rem;
-  left: 0.45rem;
-  font-size: 0.6rem;
-  padding: 0.125rem 0.4rem;
-  border-radius: var(--ss-radius-full);
-  background: rgba(15, 23, 42, 0.75);
-  backdrop-filter: blur(4px);
-  color: #ffffff;
-  font-weight: var(--ss-font-weight-bold);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  z-index: 1;
-}
-
-.discover-campaigns .campaign-card__live {
-  position: absolute;
-  top: 0.45rem;
-  right: 0.45rem;
-  font-size: 0.6rem;
-  min-height: 1.25rem;
-  padding: 0 0.45rem;
-  border-radius: var(--ss-radius-full);
-  background: rgba(15, 23, 42, 0.75);
-  backdrop-filter: blur(4px);
-  color: var(--ss-color-success);
-  font-weight: var(--ss-font-weight-bold);
-  z-index: 1;
-}
-
-.discover-campaigns .campaign-card__brand {
-  position: absolute;
-  left: 0.45rem;
-  bottom: 0.45rem;
-  gap: 0.3rem;
-  font-size: 0.7rem;
-  background: rgba(15, 23, 42, 0.85);
-  backdrop-filter: blur(6px);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: #ffffff;
-  padding: 0.125rem 0.45rem 0.125rem 0.15rem;
-  border-radius: var(--ss-radius-full);
-  min-height: 1.375rem;
-  z-index: 2;
+  inset: 1rem;
+  font-size: 1rem;
+  overflow: hidden;
 }
 
 .discover-campaigns .campaign-card__brand img,

@@ -73,7 +73,14 @@
   gap: 0.45rem;
 }
 
+.headline {
+  font-size: clamp(1.4rem, 3vw, 2rem);
+  line-height: 1.25;
+  margin: 0.85rem 0;
+  font-weight: var(--ss-font-weight-bold);
+}
 .content h3 {
+  font-weight: var(--ss-font-weight-bold);
   flex-basis: 100%;
   margin: 0;
   line-height: 1.35;

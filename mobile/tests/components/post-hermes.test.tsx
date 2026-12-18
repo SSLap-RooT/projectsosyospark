@@ -138,6 +138,32 @@ test('the first feed post renders on a runtime without Array.toSorted', async ()
   await waitFor(() => expect(screen.getByText('First feed post')).toBeOnTheScreen());
   expect(screen.getByRole('button', { name: 'Beğen' })).toBeOnTheScreen();
 });
+test('community news keeps the image above a bold title and separate body', async () => {
+  await render(
+    provider({
+      ...post,
+      body: 'Market\n\nSunday',
+      news: { publicId: 'news', provinceName: 'Amasya', isReporter: false },
+      media: [
+        {
+          id: 'photo',
+          mediaType: 'image',
+          mimeType: 'image/jpeg',
+          position: 0,
+          sizeBytes: 500,
+          width: 100,
+          height: 100,
+          url: 'https://sosyospark.com/market.jpg',
+        },
+      ],
+    }),
+  );
+  expect(screen.getByText('Market')).toHaveStyle({ fontWeight: '700' });
+  const items = screen.getAllByText(/market.jpg|Market|Sunday/);
+  expect(items[0]).toBe(screen.getByTestId('post-image'));
+  expect(items[1]).toBe(screen.getByText('Market'));
+  expect(items[2]).toBe(screen.getByText('Sunday'));
+});
 test('media order and full-screen selection work without changing the API array', async () => {
   const media = [2, 0, 1].map((position) => ({
     id: String(position),

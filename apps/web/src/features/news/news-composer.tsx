@@ -196,7 +196,9 @@ export function NewsComposer({
       {!loading && !items.length ? <p className={styles.hint}>{t.empty}</p> : null}
       {items.map((item) => (
         <article className={styles.item} key={`${item.publicId}:${item.revision}`}>
+          <NewsMedia item={item} />
           <strong>{item.title}</strong>
+          {item.body ? <p className={styles.reportBody}>{item.body}</p> : null}
           <p className={styles.hint}>
             {item.provinceName} / {item.districtName} · {t[item.status]}
           </p>
@@ -204,7 +206,6 @@ export function NewsComposer({
           {item.publishedRevision && item.publishedRevision !== item.revision ? (
             <p className={styles.hint}>{t.revisionVisible}</p>
           ) : null}
-          <NewsMedia item={item} />
           <div className={styles.actions}>
             {item.status !== 'removed' && item.provinceId === eligibility?.provinceId ? (
               <button

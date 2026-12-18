@@ -1175,3 +1175,5 @@ export {
   type PlanPreference,
   type PlanUpdate,
 } from './discover.js';
+
+export { premiumHistoryDetails } from './premium-history.js';

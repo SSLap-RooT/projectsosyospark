@@ -95,7 +95,19 @@ export const newsHistorySchema = z.object({
     }),
   ),
 });
+// Published posts keep their existing title + blank line + body representation for older clients.
+export function newsPostParts(text: string | null | undefined, title?: string) {
+  const full = (text ?? '').trim();
+  if (title && (full === title || full.startsWith(title + '\n\n')))
+    return { title, body: full.slice(title.length).trimStart() };
+  const boundary = full.search(/\r?\n\r?\n/);
+  return boundary < 0
+    ? { title: full, body: '' }
+    : { title: full.slice(0, boundary), body: full.slice(boundary).trimStart() };
+}
+
 export const newsPostMetadataSchema = z.object({
+  title: z.string().optional(),
   publicId: z.string().uuid(),
   provinceName: z.string(),
   isReporter: z.boolean(),

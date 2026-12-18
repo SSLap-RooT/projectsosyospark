@@ -105,13 +105,6 @@ export function NativeNewsComposer({ onPublished }: { onPublished: () => void })
       ) : (
         items.map((item) => (
           <Card key={item.publicId}>
-            <Txt large>{item.title}</Txt>
-            <Txt>{t[item.status]}</Txt>
-            <Txt>{item.body}</Txt>
-            {item.reason ? <Txt>{item.reason}</Txt> : null}
-            {item.publishedRevision && item.revision !== item.publishedRevision ? (
-              <Txt muted>{t.revisionVisible}</Txt>
-            ) : null}
             {item.media.map((media) =>
               media.mediaType === 'video' ? (
                 <NativeVideo key={media.token} uri={media.url} />
@@ -123,6 +116,15 @@ export function NativeNewsComposer({ onPublished }: { onPublished: () => void })
                 />
               ),
             )}
+            <Txt large bold>
+              {item.title}
+            </Txt>
+            {item.body ? <Txt>{item.body}</Txt> : null}
+            <Txt muted>{t[item.status]}</Txt>
+            {item.reason ? <Txt>{item.reason}</Txt> : null}
+            {item.publishedRevision && item.revision !== item.publishedRevision ? (
+              <Txt muted>{t.revisionVisible}</Txt>
+            ) : null}
             {item.postPublicId ? (
               <Button
                 secondary

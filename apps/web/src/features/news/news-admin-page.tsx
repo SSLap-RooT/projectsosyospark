@@ -114,12 +114,13 @@ export function NewsAdminPage({ locale }: { locale: Locale }) {
       {!busy && !error && !items.length ? <p>{t.noReports}</p> : null}
       {items.map((item) => (
         <article className={styles.item} key={`${item.publicId}:${item.revision}:${item.status}`}>
+          <NewsMedia item={item} />
           <h3>{item.title}</h3>
+          {item.body ? <p className={styles.reportBody}>{item.body}</p> : null}
           <p className={styles.hint}>
             @{item.username} · {item.provinceName} / {item.districtName} · {t[item.status]}
           </p>
-          <p className={styles.reportBody}>{item.body}</p>
-          <NewsMedia item={item} />
+
           {item.reason ? (
             <p>
               {t.reason}: {item.reason}
