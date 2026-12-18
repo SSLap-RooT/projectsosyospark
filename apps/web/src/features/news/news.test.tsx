@@ -591,6 +591,25 @@ describe('local news UI', () => {
     expect(screen.getByText('Bu ilin SosyoSpark muhabirisin')).toBeInTheDocument();
   });
 
+  it('shows own pending mobile submissions without decision controls and refreshes the queue', async () => {
+    vi.mocked(useIsSuperAdmin).mockReturnValue(true);
+    vi.mocked(fetchReporters).mockResolvedValue({ reporters: [], nextOffset: null });
+    vi.mocked(fetchNews).mockResolvedValue({
+      items: [{ ...item, reviewable: false }],
+      nextCursor: null,
+    });
+    render(<NewsAdminPage locale="tr" />);
+    expect(await screen.findByText(item.title)).toBeVisible();
+    expect(screen.getByText(/Bu haberi siz gönderdiniz/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Kararı kaydet' })).not.toBeInTheDocument();
+    vi.mocked(fetchNews).mockResolvedValue({
+      items: [{ ...item, reviewable: true, title: 'Yeni bir haber', publicId: token }],
+      nextCursor: null,
+    });
+    fireEvent(window, new Event('news-queue-changed'));
+    expect(await screen.findByText('Yeni bir haber')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Kararı kaydet' })).toBeVisible();
+  });
   it('starts admin review with pending reports and requires a reason plus expected revision', async () => {
     vi.mocked(fetchNews).mockResolvedValue({ items: [item], nextCursor: null });
     render(<NewsAdminPage locale="tr" />);

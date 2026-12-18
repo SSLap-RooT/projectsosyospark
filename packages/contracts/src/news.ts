@@ -60,6 +60,7 @@ export const newsMediaSchema = z.object({
   hasAudio: z.boolean().nullable(),
 });
 export const newsItemSchema = z.object({
+  reviewable: z.boolean().optional(),
   publicId: z.string().uuid(),
   postPublicId: z.string().uuid().nullable(),
   authorUserId: z.string().uuid(),

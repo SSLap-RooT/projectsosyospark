@@ -143,7 +143,10 @@ try {
           reporterStatus: 'none',
         };
       else if (/\/news\/(mine|review)$/.test(url.pathname))
-        data = { items: [item], nextCursor: null };
+        data = {
+          items: [url.pathname.endsWith('/review') ? { ...item, reviewable: false } : item],
+          nextCursor: null,
+        };
       else if (url.pathname.endsWith('/news/reporters')) data = { reporters: [], nextOffset: null };
       else if (url.pathname.endsWith('/history')) data = { events: [] };
       else if (url.pathname.endsWith('/posts/eligibility'))
@@ -201,6 +204,12 @@ try {
         .getByRole('button', { name: 'Geri', exact: true })
         .evaluate((button) => button.getBoundingClientRect().height >= 44),
     );
+    assert(
+      await dialog
+        .getByRole('button', { name: 'Herkese açık haber olarak onaya gönder', exact: true })
+        .isDisabled(),
+    );
+    await dialog.getByRole('checkbox', { name: /Herkese açık arşivde yayımla/i }).uncheck();
     assert(await dialog.getByRole('button', { name: 'Onaya gönder', exact: true }).isDisabled());
     const layout = await dialog.evaluate((node) => {
       const panel = node.querySelector('.compose-sheet__panel');
@@ -253,6 +262,7 @@ try {
     }
     // Mobile keeps its existing bottom-share entry; desktop uses the feed card.
     if (width < 768) await page.getByRole('button', { name: 'Paylaş', exact: true }).click();
+    else await page.locator('.event-feed-composer__open').click();
     await page.getByRole('button', { name: /Serbest paylaşım/ }).click();
     const free = page.getByRole('dialog');
     assert(await free.getByRole('button', { name: 'Geri', exact: true }).isVisible());
@@ -270,6 +280,7 @@ try {
     await page.keyboard.press('Escape');
     await free.waitFor({ state: 'detached' });
     if (width < 768) await page.getByRole('button', { name: 'Paylaş', exact: true }).click();
+    else await page.locator('.event-feed-composer__open').click();
     await page.getByRole('button', { name: /Etkinlik paylaşımı/ }).click();
     const eventDialog = page.getByRole('dialog');
     await eventDialog.getByRole('button', { name: /Katıldığım etkinlik/ }).click();
@@ -312,6 +323,14 @@ try {
     await storyDialog.waitFor({ state: 'detached' });
     await page.getByRole('button', { name: 'Yönetimi göster' }).click();
     await page.getByText(item.title).waitFor();
+    await page.getByText(/Bu haberi siz gönderdiniz/).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Kararı kaydet' }).count(), 0);
+    assert.equal(
+      await page
+        .getByText('Editör ve otomatik haberler')
+        .evaluate((el) => el.closest('details').open),
+      false,
+    );
     assert.equal(await page.getByLabel('Haber durumu').inputValue(), 'pending');
     assert(await page.getByRole('heading', { name: 'Muhabir yetkileri' }).isVisible());
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));

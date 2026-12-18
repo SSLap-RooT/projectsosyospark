@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { NewsDecision, NewsItem } from '@sosyospark/contracts';
 import type { Locale } from '../locale';
 import { useIsSuperAdmin } from '../admin/admin-role';
@@ -18,30 +18,63 @@ export function NewsAdminPage({ locale }: { locale: Locale }) {
   const [error, setError] = useState('');
   const [status, setStatus] = useState<NewsItem['status'] | ''>('pending');
   const superAdmin = useIsSuperAdmin();
+  const generation = useRef(0);
+  const [changed, setChanged] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [paged, setPaged] = useState(false);
   const load = useCallback(
     async (cursor?: string) => {
+      const ticket = ++generation.current;
       setBusy(true);
       setError('');
       try {
         const page = await fetchNews(true, cursor, status || undefined);
+        if (ticket !== generation.current) return;
+        setPaged(!!cursor);
+        if (!cursor) {
+          setChanged(false);
+          setEditing(false);
+        }
         setItems((previous) => (cursor ? [...previous, ...page.items] : page.items));
         setCursor(page.nextCursor);
       } catch (e) {
-        setError(newsErrorText(e, locale));
+        if (ticket === generation.current) setError(newsErrorText(e, locale));
       } finally {
-        setBusy(false);
+        if (ticket === generation.current) setBusy(false);
       }
     },
     [locale, status],
   );
   useEffect(() => {
+    setItems([]);
+    setCursor(null);
     void load();
+    return () => {
+      generation.current += 1;
+    };
   }, [load]);
+  useEffect(() => {
+    const refresh = () => {
+      if (status && status !== 'pending') return;
+      if (editing || paged || busy) setChanged(true);
+      else void load();
+    };
+    window.addEventListener('news-queue-changed', refresh);
+    return () => window.removeEventListener('news-queue-changed', refresh);
+  }, [load, status, editing, paged, busy]);
   return (
     <div className={styles.panel}>
-      {superAdmin ? <EditorialAdmin locale={locale} /> : null}
       <div className={styles.actions}>
-        <h2>{t.review}</h2>
+        <h2>
+          {t.review}{' '}
+          {status === 'pending' && !error && !busy ? (
+            <span className={styles.pending}>
+              {t.pending} · {items.length}
+              {cursor ? '+' : ''}
+            </span>
+          ) : null}
+        </h2>
         <button
           className="ss-button ss-button--secondary"
           disabled={busy}
@@ -73,7 +106,12 @@ export function NewsAdminPage({ locale }: { locale: Locale }) {
         </p>
       ) : null}
       {busy ? <p role="status">{t.loading}</p> : null}
-      {!busy && !items.length ? <p>{t.noReports}</p> : null}
+      {changed ? (
+        <p role="status" className={styles.notice}>
+          {t.queueUpdate}
+        </p>
+      ) : null}
+      {!busy && !error && !items.length ? <p>{t.noReports}</p> : null}
       {items.map((item) => (
         <article className={styles.item} key={`${item.publicId}:${item.revision}:${item.status}`}>
           <h3>{item.title}</h3>
@@ -90,8 +128,19 @@ export function NewsAdminPage({ locale }: { locale: Locale }) {
           {item.publishedRevision && item.publishedRevision !== item.revision ? (
             <p className={styles.hint}>{t.revisionVisible}</p>
           ) : null}
-          {item.status !== 'removed' ? (
-            <NewsReview item={item} locale={locale} onSaved={() => load()} />
+          {item.reviewable === false ? (
+            <p className={styles.notice}>{t.ownReview}</p>
+          ) : item.status !== 'removed' ? (
+            <div onChange={() => setEditing(true)}>
+              <NewsReview
+                item={item}
+                locale={locale}
+                onSaved={async () => {
+                  await load();
+                  window.dispatchEvent(new Event('news-decision-saved'));
+                }}
+              />
+            </div>
           ) : null}
           <NewsHistory publicId={item.publicId} locale={locale} />
         </article>
@@ -104,6 +153,17 @@ export function NewsAdminPage({ locale }: { locale: Locale }) {
         >
           {t.more}
         </button>
+      ) : null}
+      {superAdmin ? (
+        <details
+          className={styles.editorial}
+          onToggle={(e) => {
+            if (e.currentTarget.open) setExpanded(true);
+          }}
+        >
+          <summary>{t.editorial}</summary>
+          {expanded ? <EditorialAdmin locale={locale} /> : null}
+        </details>
       ) : null}
       {superAdmin ? <ReporterManagement locale={locale} /> : null}
     </div>

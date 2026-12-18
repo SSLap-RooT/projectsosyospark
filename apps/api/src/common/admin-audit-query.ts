@@ -90,7 +90,8 @@ export async function listAdminAudit(
         and (${input.targetPublicId ?? null}::text is null or combined.target_public_id = ${input.targetPublicId ?? null})
         and (${input.source ?? null}::text is null or combined.source = ${input.source ?? null})
         and (${input.outcome ?? null}::text is null or combined.metadata->>'outcome' = ${input.outcome ?? null})
-        and (${input.includeReads ?? false} or coalesce(combined.metadata->>'method', '') <> 'GET')
+        and (${input.includeReads ?? false} or (coalesce(combined.metadata->>'method', '') <> 'GET'
+          and combined.action <> 'POST /api/v1/admin/security-events/search'))
         and (${input.from ?? null}::timestamptz is null or combined.created_at >= ${input.from ?? null}::timestamptz)
         and (${input.to ?? null}::timestamptz is null or combined.created_at <= ${input.to ?? null}::timestamptz)
         and (${input.q ?? ''} = '' or concat_ws(' ', combined.actor_username, combined.actor_display_name, combined.action, combined.target_public_id, combined.metadata->>'reason') ilike ${`%${input.q ?? ''}%`})

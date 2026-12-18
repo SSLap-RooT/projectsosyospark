@@ -205,6 +205,8 @@ export function auditActionTitle(action: string, target: string, locale: Locale)
     return action === 'security.activity_cleared'
       ? 'Güvenlik olayları toplu temizlendi'
       : 'Güvenlik kayıtlarını temizleme isteği';
+  if (locale === 'tr' && action === 'POST /api/v1/admin/security-events/search')
+    return 'Güvenlik kayıtları incelendi';
   const index = localeIndex(locale);
   const parts = action
     .split(/[. /]+/)

@@ -15,7 +15,7 @@ export const adminPageGuidance: Record<Locale, Record<View, string>> = {
     appeals:
       'Üyelerin yaptırımlara yaptığı itirazları değerlendirin ve kararınızı gerekçesiyle bildirin.',
     audit:
-      'Yönetim kararlarını kişi, bölge, tarih ve işlem sonucuna göre süzün; gerekçe ve önce/sonra ayrıntılarını inceleyin.',
+      'Kayıtları kişi, tarih veya işlem sonucuna göre filtreleyin. Ayrıntıları açarak işlem nedenlerini ve değişiklikleri inceleyin.',
     activity:
       'İl ve ilçe yöneticilerinin kararlarını, değişikliklerini ve işlem sonuçlarını ayrıntılı inceleyin.',
     suspicious:

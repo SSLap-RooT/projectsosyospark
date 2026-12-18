@@ -50,6 +50,37 @@ describe('Türkçe güvenlik ekranı', () => {
     );
     expect(fetcher).not.toHaveBeenCalled();
   });
+  it('tarih, olay grubu ve üye filtresini sunucuya iletir, filtre değişince ilk sayfaya döner', async () => {
+    const calls: Record<string, unknown>[] = [];
+    vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
+      expect(url).toBe('/api/v1/admin/security-events/search');
+      calls.push(JSON.parse(String(options.body)));
+      return {
+        ok: true,
+        json: async () => ({
+          events: [],
+          next: '99',
+          host: null,
+          summary: { total: 51, high: 7, failed: 3, bots: 1 },
+        }),
+      };
+    });
+    render(
+      <AdminRoleProvider role="super_admin">
+        <AdminSecurity />
+      </AdminRoleProvider>,
+    );
+    const person = userEvent.setup();
+    await person.click(await screen.findByRole('button', { name: /Yüksek öncelik/ }));
+    await person.selectOptions(screen.getByLabelText('Zaman aralığı'), '720');
+    await person.click(screen.getByText('Daha eski'));
+    expect(calls.at(-1)).toMatchObject({ group: 'high', hours: 720, before: '99' });
+    await person.type(screen.getByRole('searchbox'), '@ada');
+    await person.click(screen.getByRole('button', { name: 'Ara' }));
+    expect(calls.at(-1)).toEqual({ group: 'high', hours: 720, q: 'ada' });
+    await person.click(screen.getByText('Tüm filtreleri kaldır'));
+    expect(calls.at(-1)).toEqual({ hours: 720, q: '' });
+  });
   it('kaynağı ve deneme sonucunu anlaşılır biçimde gösterir', async () => {
     const report = {
       events: [

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Locale } from '../locale';
 
 const copy = {
@@ -37,6 +37,43 @@ export function AdminNavScroll({
     items: { key: string; label: string; href: string; icon: ReactNode }[];
   }[];
 }) {
+  const hasNews = groups.some((group) => group.items.some((item) => item.key === 'news'));
+  const [pending, setPending] = useState<number | null>(null);
+  useEffect(() => {
+    if (!hasNews) return;
+    let ticket = 0;
+    let previous: number | undefined;
+    const update = async () => {
+      if (document.hidden) return;
+      const current = ++ticket;
+      try {
+        const response = await fetch('/api/v1/news/review/count', {
+          credentials: 'include',
+          cache: 'no-store',
+        });
+        if (!response.ok) throw new Error();
+        const { pending: count } = await response.json();
+        if (!Number.isSafeInteger(count) || count < 0) throw new Error();
+        if (current !== ticket) return;
+        setPending(count);
+        if (previous !== undefined && previous !== count)
+          window.dispatchEvent(new Event('news-queue-changed'));
+        previous = count;
+      } catch {
+        if (current === ticket) setPending(null);
+      }
+    };
+    void update();
+    const timer = window.setInterval(update, 60000);
+    document.addEventListener('visibilitychange', update);
+    window.addEventListener('news-decision-saved', update);
+    return () => {
+      ticket++;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', update);
+      window.removeEventListener('news-decision-saved', update);
+    };
+  }, [hasNews]);
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState(false);
   const c = copy[locale];
@@ -103,6 +140,22 @@ export function AdminNavScroll({
                     >
                       {item.icon}
                       <span>{item.label}</span>
+                      {item.key === 'news' && !!pending ? (
+                        <strong
+                          className="adm-nav__count"
+                          aria-label={
+                            pending +
+                            ' ' +
+                            {
+                              tr: 'onay bekleyen haber',
+                              en: 'pending stories',
+                              de: 'offene Meldungen',
+                            }[locale]
+                          }
+                        >
+                          {pending}
+                        </strong>
+                      ) : null}
                     </Link>
                   </li>
                 ))}

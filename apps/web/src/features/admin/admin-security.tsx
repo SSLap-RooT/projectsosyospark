@@ -1,6 +1,20 @@
 'use client';
 import { useRef, useState, useEffect, useCallback } from 'react';
-import { Panel, PanelBody, PanelHead } from '../../components/ui';
+import {
+  IconAlert,
+  IconShield,
+  IconGlobe,
+  IconLock,
+  IconRefresh,
+  IconSearch,
+  IconSettings,
+  IconClock,
+  IconTrash,
+  IconWifi,
+  IconDocument,
+  IconClose,
+  IconChevronRight,
+} from '../../components/icons';
 import { useIsSuperAdmin } from './admin-role';
 
 type Activity = {
@@ -21,6 +35,7 @@ type Activity = {
   bot: boolean;
 };
 type Report = {
+  summary?: Record<Group, number>;
   events: Activity[];
   next?: string | null;
   failedAt?: number | null;
@@ -38,10 +53,9 @@ type Report = {
   };
 };
 const labels: Record<string, string> = {
-  mockLocation: 'Cihaz sahte konum bildirdi, etkinlik doğrulaması durduruldu',
+  mockLocation: 'Sahte konum bildirimi',
   traffic: 'Yoğun istek trafiği',
-  search: 'Arama motoru olduğunu bildiren istek',
-  error: 'Sunucu hatası',
+  search: 'Arama motoru isteği',
   login: 'Başarısız giriş',
   invalid: 'Geçersiz doğrulama denemesi',
   verified: 'Yönetici doğrulandı',
@@ -79,101 +93,137 @@ export function outcome(status: number) {
   return 'İstek karşılandı';
 }
 function priority(e: Activity) {
-  if (['scan', 'denied', 'invalid'].includes(e.kind) || (e.requests ?? 0) >= 180 || e.status >= 500)
+  if (
+    ['scan', 'denied', 'invalid', 'mockLocation'].includes(e.kind) ||
+    (e.requests ?? 0) >= 180 ||
+    e.status >= 500
+  )
     return 'Yüksek';
   if (e.status >= 400 || e.bot || (e.requests ?? 0) >= 60) return 'İncele';
   return 'Bilgi';
 }
-export function AdminSecurity() {
+
+type Group = 'total' | 'high' | 'failed' | 'bots';
+type Filters = {
+  hours: number;
+  q: string;
+  area: string;
+  kind: string;
+  priority: string;
+  group: Group;
+  ip: string;
+};
+const defaults: Filters = {
+  hours: 24,
+  q: '',
+  area: '',
+  kind: '',
+  priority: '',
+  group: 'total',
+  ip: '',
+};
+const cards = [
+  ['total', 'Tüm olaylar', IconShield, 'blue'],
+  ['high', 'Yüksek öncelik', IconAlert, 'red'],
+  ['failed', 'Giriş ve kod hataları', IconLock, 'amber'],
+  ['bots', 'Bot belirtileri', IconGlobe, 'violet'],
+] as const;
+const risks = { high: 'Yüksek', review: 'İncele', info: 'Bilgi' };
+const ranges = [
+  [1, 'Son 1 saat'],
+  [24, 'Son 24 saat'],
+  [168, 'Son 7 gün'],
+  [720, 'Son 30 gün'],
+] as const;
+
+export function AdminSecurity({ server = false }: { server?: boolean }) {
   const allowed = useIsSuperAdmin();
   const [report, setReport] = useState<Report | null>(null);
-  const [error, setError] = useState(false);
-  const [filter, setFilter] = useState('all');
-  const [hours, setHours] = useState(24);
-  const [count, setCount] = useState(12);
-  const [source, setSource] = useState('');
-  const [query, search] = useState('');
-  const [working, setWorking] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [criteria, setCriteria] = useState<Filters>(defaults);
+  const [input, setInput] = useState('');
+  const [advanced, expand] = useState(false);
   const [cursor, page] = useState<string[]>([]);
+  const [working, setWorking] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const resultBox = useRef<HTMLElement>(null);
+  const [error, setError] = useState(false);
+  const [notice, setNotice] = useState('');
   const generation = useRef(0);
-  const load = useCallback(async (history: string[] = []) => {
-    const ticket = ++generation.current;
-    const before = history.at(-1);
+  const load = useCallback(async (f: Filters, history: string[] = []) => {
+    const current = ++generation.current;
     setWorking(true);
+    setError(false);
     try {
-      const r = await fetch(
-        '/api/v1/admin/security-events' + (before ? '?before=' + encodeURIComponent(before) : ''),
-        {
-          credentials: 'include',
-          cache: 'no-store',
-        },
-      );
-      if (!r.ok) throw new Error();
-      const data: Report = await r.json();
+      const response = await fetch('/api/v1/admin/security-events/search', {
+        method: 'POST',
+        cache: 'no-store',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hours: f.hours,
+          group: f.group === 'total' ? undefined : f.group,
+          q: f.q.trim().replace(/^@/, ''),
+          area: f.area || undefined,
+          kind: f.kind || undefined,
+          ip: f.ip || undefined,
+          priority: f.priority || undefined,
+          before: history.at(-1),
+        }),
+      });
+      if (!response.ok) throw new Error();
+      const data: Report = await response.json();
       if (!Array.isArray(data.events)) throw new Error();
-      if (ticket !== generation.current) return;
-      page(history);
-      setCount(12);
+      if (current !== generation.current) return;
       setReport(data);
-      setError(false);
+      page(history);
     } catch {
-      if (ticket !== generation.current) return;
-      setReport(null);
-      setError(true);
+      if (current === generation.current) {
+        setError(true);
+        setReport(null);
+      }
     } finally {
-      if (ticket === generation.current) setWorking(false);
+      if (current === generation.current) setWorking(false);
     }
   }, []);
   useEffect(() => {
-    if (allowed) void load();
-  }, [allowed, load]);
+    if (allowed) void load(criteria);
+    return () => {
+      generation.current += 1;
+    };
+  }, [allowed, criteria, load]);
   if (!allowed) return null;
-  const all = (report?.events ?? []).filter((e) => e.at >= Date.now() - 3600000 * hours);
-  const failed = all.filter((e) => ['login', 'invalid'].includes(e.kind));
-  const needle = query.trim().toLowerCase();
-  const selected = all.filter(
-    (e) =>
-      (filter === 'all' || (filter === 'auto' ? e.bot : e.kind === filter)) &&
-      (!source || e.source === source) &&
-      (!needle ||
-        [
-          e.ip,
-          e.actor?.name,
-          e.actor?.username,
-          e.actor?.id,
-          e.browser,
-          e.status,
-          e.route,
-          e.method,
-          priority(e),
-        ]
-          .join(' ')
-          .toLowerCase()
-          .includes(needle)),
-  );
-  const groups = new Map<string, { ip: string; peak: number; total: number; source: string }>();
-  for (const e of all) {
-    if (!e.ip) continue;
-    const group = groups.get(e.source) ?? { ip: e.ip, peak: 0, total: 0, source: e.source };
-    group.total++;
-    group.peak = Math.max(group.peak, e.requests ?? 0);
-    groups.set(e.source, group);
+  const events = report?.events ?? [];
+  const update = (change: Partial<Filters>) => {
+    setNotice('');
+    setCriteria({ ...criteria, q: input.trim(), ...change });
+    if (change.q !== undefined) setInput(change.q);
+  };
+  function reset() {
+    update({ ...defaults, hours: criteria.hours });
+    expand(false);
   }
-  const busiest = [...groups.values()]
-    .sort((a, b) => b.peak - a.peak || b.total - a.total)
-    .slice(0, 5);
+  const active = !!(
+    criteria.q ||
+    criteria.area ||
+    criteria.ip ||
+    criteria.kind ||
+    criteria.priority ||
+    criteria.group !== 'total'
+  );
   async function clear() {
-    const ids = selected.flatMap((e) => (e.id ? [e.id] : []));
+    const ids = events.flatMap((e) => (e.id ? [e.id] : []));
     if (
       working ||
+      input.trim() !== criteria.q ||
       !ids.length ||
+      ids.length !== events.length ||
       !window.confirm(
-        `Bu sayfada filtreye uyan ${ids.length} güvenlik olayı kalıcı olarak silinecek.\n${when(selected[selected.length - 1]!.at)} – ${when(selected[0]!.at)}\nYönetici işlemleri ve sunucu kayıtları korunacak. Devam edilsin mi?`,
+        `Bu sayfadaki ${ids.length} güvenlik olayı kalıcı olarak silinecek.\n${when(events.at(-1)!.at)} – ${when(events[0]!.at)}\nDiğer sayfalar, yönetici geçmişi ve sunucu kayıtları korunacak. Devam edilsin mi?`,
       )
     )
       return;
     setWorking(true);
+    setClearing(true);
     try {
       const response = await fetch('/api/v1/admin/security-events/clear', {
         method: 'POST',
@@ -183,330 +233,451 @@ export function AdminSecurity() {
       });
       if (!response.ok) throw new Error();
       setNotice(`${ids.length} güvenlik olayı temizlendi. Yönetici geçmişi korundu.`);
-      await load(cursor);
+      await load(criteria);
     } catch {
       setNotice('Temizleme doğrulanamadı. Listeyi yenileyip tekrar deneyin.');
     } finally {
       setWorking(false);
+      setClearing(false);
     }
   }
-  const host = report?.host;
-  const origin = (event: Activity) => 1 + all.findIndex((v) => v.source === event.source);
+  const showPage = (history: string[]) => {
+    resultBox.current?.scrollIntoView?.({ block: 'start' });
+    void load(criteria, history);
+  };
+  const groups = new Map<string, number>();
+  for (const e of events)
+    if (e.ip) groups.set(e.ip, Math.max(groups.get(e.ip) ?? 0, e.requests ?? 0));
+  const busiest = [...groups].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const pickIp = (ip: string) => update({ ...defaults, hours: criteria.hours, ip });
   return (
-    <Panel>
-      <PanelHead
-        title="Güvenlik ve erişim hareketleri"
-        description="Son 30 gün · Yalnız süper yönetici · Türkiye saati. Özet ve filtreler yüklenen 500 kayıtlık sayfayı kapsar."
-      />
-      <PanelBody>
-        <a href="#admin-history">Yönetici işlem geçmişine geç ↓</a>
-        <div className="adm-sec-tools">
-          <label className="ss-label">
-            Zaman aralığı
-            <select
-              value={hours}
-              onChange={(e) => {
-                setHours(Number(e.target.value));
-                setSource('');
-                setCount(12);
-              }}
-            >
-              {[1, 24, 168, 720].map((h) => (
-                <option key={h} value={h}>
-                  {h === 720 ? 'Son 30 gün' : h === 168 ? 'Son yedi gün' : 'Son ' + h + ' saat'}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="ss-label">
-            Olay türü
-            <select
-              value={filter}
-              onChange={(e) => {
-                setFilter(e.target.value);
-                setCount(12);
-              }}
-            >
-              <option value="all">Tüm olaylar</option>
-              <option value="auto">Bot belirtisi taşıyanların tümü</option>
-              {Object.entries(labels).map(([k, label]) => (
-                <option key={k} value={k}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="ss-label">
-            Kayıtlarda ara
-            <input
-              type="search"
-              maxLength={120}
-              placeholder="IP, üye, tarayıcı veya durum"
-              value={query}
-              onChange={(e) => {
-                search(e.target.value);
-                setCount(12);
-              }}
-            />
-          </label>
-          <button
-            disabled={working}
-            className="ss-button ss-button--ghost"
-            onClick={() => void load()}
-          >
-            Yenile
-          </button>
-          {source ? (
-            <button className="ss-button" onClick={() => setSource('')}>
-              Kaynak filtresini kaldır
-            </button>
+    <div className="guard" aria-busy={working} inert={clearing}>
+      <div className="guard-bar">
+        <h2>{server ? 'Sunucu durumu' : 'Güvenlik olayları'}</h2>
+        <div className="guard-actions">
+          {!server ? (
+            <label className="guard-range">
+              <IconClock size={17} />
+              <select
+                aria-label="Zaman aralığı"
+                value={criteria.hours}
+                onChange={(e) => update({ hours: Number(e.target.value) })}
+              >
+                {ranges.map(([v, label]) => (
+                  <option key={v} value={v}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
           ) : null}
+          <button className="guard-btn" disabled={working} onClick={() => void load(criteria)}>
+            <IconRefresh size={17} /> Yenile
+          </button>
         </div>
-        {error ? (
-          <p role="alert">
-            Güvenlik kayıtları yüklenemedi. Oturumunuzu kontrol edip yeniden deneyin.
-          </p>
-        ) : !report ? (
-          <p role="status">Kayıtlar yükleniyor…</p>
-        ) : (
-          <>
-            <h2>Güvenlik özeti</h2>
-            {report.failedAt ? (
-              <p className="adm-sec-warning">
-                Son kayıt veya saklama hatası · {when(report.failedAt)}. Bazı kayıtlar eksik
-                olabilir.
+      </div>
+      {error ? (
+        <p className="guard-note" role="alert">
+          Güvenlik kayıtları yüklenemedi. Oturumu kontrol edip yeniden deneyin.
+        </p>
+      ) : null}
+      {!report && !error ? <p role="status">Kayıtlar yükleniyor…</p> : null}
+      {report?.failedAt ? (
+        <p className="guard-note" role="alert">
+          Son kayıt hatası · {when(report.failedAt)}. Bazı olaylar eksik olabilir.
+        </p>
+      ) : null}
+      {server ? (
+        report && <Infrastructure host={report.host} />
+      ) : (
+        <>
+          {report ? (
+            <div className="guard-metrics" aria-label="Zaman aralığındaki olaylar">
+              {cards.map(([group, label, Icon, color]) => (
+                <button
+                  key={group}
+                  data-tone={color}
+                  aria-pressed={criteria.group === group}
+                  onClick={() => update({ group, priority: '', kind: '' })}
+                >
+                  <span className="guard-symbol">
+                    <Icon size={21} />
+                  </span>
+                  <span>
+                    <strong>{report.summary?.[group]?.toLocaleString('tr-TR') ?? '—'}</strong>
+                    {label}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <section ref={resultBox} className="guard-box" style={{ scrollMarginTop: '6rem' }}>
+            <form
+              className="guard-filter"
+              onSubmit={(e) => {
+                e.preventDefault();
+                update({ q: input.trim() });
+              }}
+            >
+              <label className="guard-search">
+                <IconSearch size={19} />
+                <input
+                  type="search"
+                  aria-label="Kayıtlarda ara"
+                  placeholder="IP, üye, tarayıcı veya yanıt kodu"
+                  value={input}
+                  maxLength={120}
+                  onChange={(e) => setInput(e.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                className="guard-btn"
+                aria-expanded={advanced}
+                onClick={() => expand(!advanced)}
+              >
+                <IconSettings size={18} />
+                Filtreler
+              </button>
+              <button className="guard-btn guard-primary">Ara</button>
+            </form>
+            {advanced ? (
+              <div className="guard-more">
+                {(
+                  [
+                    ['kind', 'Olay türü', labels],
+                    ['area', 'Uygulama alanı', areas],
+                    ['priority', 'Öncelik', risks],
+                  ] as const
+                ).map(([key, label, options]) => (
+                  <label key={key}>
+                    {label}
+                    <select
+                      value={criteria[key]}
+                      onChange={(e) => update({ [key]: e.target.value })}
+                    >
+                      <option value="">Tümü</option>
+                      {Object.entries(options).map(([k, v]) => (
+                        <option value={k} key={k}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </div>
+            ) : null}
+            {active ? (
+              <div className="guard-active">
+                {criteria.group !== 'total' && (
+                  <button onClick={() => update({ group: 'total' })}>
+                    {cards.find((c) => c[0] === criteria.group)?.[1]}
+                    <IconClose size={15} />
+                  </button>
+                )}
+                {(['q', 'ip', 'area', 'kind', 'priority'] as const).map((k) =>
+                  criteria[k] ? (
+                    <button key={k} onClick={() => update({ [k]: '' })}>
+                      {k === 'kind'
+                        ? labels[criteria.kind]
+                        : k === 'area'
+                          ? areas[criteria.area]
+                          : k === 'priority'
+                            ? risks[criteria.priority as keyof typeof risks]
+                            : criteria[k]}
+                      <IconClose size={15} />
+                    </button>
+                  ) : null,
+                )}
+                <button className="guard-link" onClick={reset}>
+                  Tüm filtreleri kaldır
+                </button>
+              </div>
+            ) : null}
+            {notice ? (
+              <p className="guard-note" role="status">
+                {notice}
               </p>
             ) : null}
-            <p>
-              Liste filtreleri özeti değiştirmez. Site ve uygulama aynı isteği kaydetmiş olabilir.
-              Sayıları toplamayın.
-            </p>
-            <div className="adm-sec-stats">
-              {[
-                ['Başarısız giriş ve kod denemesi', failed.length],
-                ['Otomatik istek belirtisi', all.filter((e) => e.bot).length],
-                ['Şüpheli tarama', all.filter((e) => e.kind === 'scan').length],
-                ['Sınırlandırılan istek', all.filter((e) => e.kind === 'rate').length],
-              ].map(([label, n]) => (
-                <div key={label}>
-                  <strong>{n}</strong>
-                  <span>{label}</span>
+            {report && (
+              <>
+                <div className="guard-caption">
+                  <strong aria-live="polite">
+                    {working ? 'Güncelleniyor…' : events.length + ' olay gösteriliyor'}
+                  </strong>
+                  <span>Sayfa {cursor.length + 1} · Türkiye saati</span>
                 </div>
-              ))}
-            </div>
-            {busiest.length ? (
-              <section className="adm-sec-host">
-                <h3>En yoğun kaynaklar</h3>
-                <p>
-                  Bir dakika içinde aynı IP üzerinden görülen en yüksek istek sayısı. Ortak ağ veya
-                  vekil sunucu birden fazla üyeyi temsil edebilir.
-                </p>
-                <div className="adm-sec-tools">
-                  {busiest.map((g) => (
-                    <button
-                      type="button"
-                      className="ss-button ss-button--ghost"
-                      key={g.source}
-                      onClick={() => {
-                        setSource(g.source);
-                        setCount(12);
-                      }}
-                    >
-                      {g.ip} · {g.peak} istek/dk · {g.total} olay
-                    </button>
+                {!events.length ? (
+                  <div className="guard-empty">
+                    <IconShield size={36} />
+                    <strong>Bu seçimle eşleşen olay yok.</strong>
+                    {active ? (
+                      <button className="guard-link" onClick={reset}>
+                        Filtreleri sıfırla
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+                <ul className="guard-records">
+                  {events.map((e, i) => (
+                    <EventRow key={e.id ?? i} event={e} pick={pickIp} />
                   ))}
+                </ul>
+                <div className="guard-pager">
+                  <button
+                    className="guard-btn"
+                    disabled={working || !cursor.length}
+                    onClick={() => showPage(cursor.slice(0, -1))}
+                  >
+                    Daha yeni
+                  </button>
+                  <span>{cursor.length + 1}</span>
+                  <button
+                    className="guard-btn"
+                    disabled={working || !report.next}
+                    onClick={() => report.next && showPage([...cursor, report.next])}
+                  >
+                    Daha eski
+                  </button>
                 </div>
-              </section>
-            ) : null}
-            <section className="adm-sec-host">
-              <h3>Sunucu sağlığı</h3>
-              {host && Date.now() - host.at * 1000 < 420000 ? (
-                <>
-                  <p>
-                    Son bir saatte {host.sshOk} başarılı uzak bağlantı, {host.sshDenied} reddedilen
-                    veya geçersiz bağlantı kaydı. Son kontrol {when(host.at * 1000)}.
-                  </p>
-                  {host.storage ? (
-                    <>
-                      <p>
-                        Boş alan ·{' '}
-                        {(host.storage.freeBytes / 2 ** 30).toLocaleString('tr-TR', {
-                          maximumFractionDigits: 2,
-                        })}{' '}
-                        GiB.{' '}
-                        {host.storage.changeBytes === null ? (
-                          'Günlük değişim için ilk 24 saatlik ölçüm bekleniyor.'
-                        ) : (
-                          <>
-                            Yaklaşık 24 saatte kullanılan alan{' '}
-                            {Math.abs(host.storage.changeBytes / 2 ** 20).toLocaleString('tr-TR', {
-                              maximumFractionDigits: 1,
-                            })}{' '}
-                            MiB{' '}
-                            {host.storage.changeBytes < 0
-                              ? 'azaldı'
-                              : host.storage.changeBytes > 0
-                                ? 'arttı'
-                                : 'değişti'}
-                            .
-                          </>
-                        )}
-                      </p>
-                      <p>
-                        {host.storage.archiveAt ? (
-                          <>
-                            Son günlük veritabanı arşivi · {when(host.storage.archiveAt * 1000)} ·{' '}
-                            {Math.floor((host.at - host.storage.archiveAt) / 3600)} saat önce.
-                            Yedekleme sırasında arşiv dizini kontrol edildi. Geri yükleme ayrıca
-                            sınanmalı.
-                          </>
-                        ) : (
-                          'Günlük veritabanı arşivinin zamanı doğrulanamadı.'
-                        )}
-                      </p>
-                    </>
-                  ) : (
-                    <p>Disk ve yedek ayrıntıları izleyiciden henüz alınamadı.</p>
-                  )}
-                  <p>Bilgisayardaki şifreli tam yedeğin durumu sunucudan doğrulanamaz.</p>
-                  {host.edge ? (
-                    <details>
-                      <summary>
-                        Site genelindeki son bir saat · {host.edge.counts.scan} tarama,{' '}
-                        {host.edge.counts.bot} olası bot, {host.edge.counts.search} arama motoru
-                        isteği
-                      </summary>
-                      <p>
-                        {host.edge.counts.denied} diğer reddedilen istek, {host.edge.counts.error}{' '}
-                        diğer sunucu hatası. Bu sayılar uygulama kayıtlarıyla örtüşebilir.{' '}
-                        {host.edge.partial
-                          ? 'Yoğun trafik nedeniyle son kayıtların bir kısmı gösteriliyor.'
-                          : ''}
-                      </p>
-                      <ul className="adm-sec-list">
-                        {host.edge.recent.map((e, i) => (
-                          <li key={i}>
-                            <span>
-                              {e.kind === 'denied' ? 'Erişim reddedildi' : labels[e.kind]} ·{' '}
-                              {outcome(e.status)}
-                            </span>
-                            <time>{when(e.at * 1000)}</time>
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  ) : null}
-                  {host.alerts.length ? (
-                    host.alerts.map((msg) => (
-                      <p className="adm-sec-warning" key={msg}>
-                        {msg}
-                      </p>
-                    ))
-                  ) : (
-                    <p>İzlenen hizmetlerde açık uyarı yok.</p>
-                  )}
-                </>
-              ) : (
-                <p>Güncel sunucu verisi alınamadı.</p>
-              )}
-            </section>
-            <p>
-              Bot belirtileri tarayıcı beyanına göre tahmin edilir. Otomatik istekler tek başına
-              saldırı kanıtı değildir. Kaynak numaraları aynı ağdan gelen istekleri bu listede
-              gruplar. IP ve tarayıcı bilgileri yalnızca uygulamaya ulaşan isteklerde bulunur. Yoğun
-              trafik her 60 istekte bir işaretlenir. Dakikada 120 isteği aşan kaynakların
-              tekrarlanan bot ve sınır olayları örneklenir.
-            </p>
-            <h3>Olay kayıtları</h3>
-            <div className="adm-sec-tools">
-              {source ? (
-                <button className="ss-button" onClick={() => setSource('')}>
-                  Seçili IP filtresini kaldır
+              </>
+            )}
+          </section>
+          {busiest.length > 0 && (
+            <details className="guard-box guard-help">
+              <summary>Bu sayfadaki en yoğun IP adresleri</summary>
+              <p>
+                Bir dakikadaki en yüksek istek sayısı gösterilir. Aynı IP adresini birden fazla kişi
+                kullanabilir.
+              </p>
+              {busiest.map(([ip, n]) => (
+                <button className="guard-btn" key={ip} onClick={() => pickIp(ip)}>
+                  {ip} · {n} istek/dk
                 </button>
-              ) : null}
+              ))}
+            </details>
+          )}
+          <details className="guard-box guard-help">
+            <summary>Kayıtlar nasıl okunur?</summary>
+            <p>
+              Üstteki sayılar seçilen zamanın tamamını kapsar. Bir olay birden çok gruba girebilir.
+              IP, tarayıcı ve hesap ayrıntılarını yalnız süper yönetici görebilir. Güvenlik olayları
+              30 gün tutulur.
+            </p>
+            <p>
+              Bot işareti tarayıcı beyanına dayalı bir tahmindir. Tek başına saldırı kanıtı
+              sayılmaz. Yoğun trafik her 60 istekte bir kaydedilir. Dakikada 120 isteği aşan IP
+              adreslerinde tekrarlanan bot ve sınır olaylarından örnek alınır.
+            </p>
+          </details>
+          {events.length > 0 ? (
+            <div className="guard-clean">
+              <span>Yalnızca bu sayfadaki olaylar silinir.</span>
               <button
-                className="ss-button ss-button--ghost"
-                disabled={working || !cursor.length}
-                onClick={() => void load(cursor.slice(0, -1))}
-              >
-                Daha yeni kayıtlar
-              </button>
-              <span>Sayfa {cursor.length + 1}</span>
-              <button
-                className="ss-button ss-button--ghost"
-                disabled={working || !report.next}
-                onClick={() => report.next && void load([...cursor, report.next])}
-              >
-                Daha eski kayıtlar
-              </button>
-              <button
-                disabled={working || !selected.length || selected.some((e) => !e.id)}
-                className="ss-button ss-button--ghost"
+                className="guard-link"
+                disabled={working || input.trim() !== criteria.q || events.some((e) => !e.id)}
                 onClick={() => void clear()}
               >
-                Filtredeki {selected.length} olayı temizle
+                <IconTrash size={16} />
+                Filtredeki {events.length} olayı temizle
               </button>
             </div>
-            {notice ? <p role="status">{notice}</p> : null}
-            <strong>Filtreye uyanlar · {selected.length} kayıt bulundu</strong>
-            <ul className="adm-sec-list">
-              {selected.slice(0, count).map((e, i) => (
-                <li key={e.id ?? i}>
-                  <div>
-                    <span className="adm-priority" data-risk={priority(e)}>
-                      {priority(e)}
-                    </span>{' '}
-                    <strong>{labels[e.kind] ?? 'Güvenlik olayı'}</strong>{' '}
-                    {e.bot && e.kind !== 'bot' ? <span> · Olası bot</span> : null}
-                    <p>
-                      {areas[e.area] ?? 'Site'} · {outcome(e.status)}
-                    </p>
-                    <p>
-                      {e.ip ?? 'IP belirlenemedi'} ·{' '}
-                      {e.actor
-                        ? e.actor.name + ' (@' + e.actor.username + ')'
-                        : 'Doğrulanmış üye bilgisi yok'}
-                    </p>
-                    {e.requests ? <p>Bu dakika içinde aynı IP’den {e.requests} istek</p> : null}
-                    {e.retryAfter ? (
-                      <p>Hesap için bekleme süresi · {Math.ceil(e.retryAfter / 60)} dakika</p>
-                    ) : null}
-                    <details>
-                      <summary>Tarayıcı ve istek ayrıntıları</summary>
-                      <p>Tarayıcı beyanı · {e.browser || 'Tanınmadı'}</p>
-                      {e.actor ? <p>Üye kimliği · {e.actor.id}</p> : null}
-                      <p>
-                        Yanıt kodu · {e.status}{' '}
-                        {e.duration !== undefined ? ' · ' + e.duration + ' ms' : ''}
-                      </p>
-                      <p>
-                        İşlem · {e.method} {e.route ?? 'Tanımlı bir sayfayla eşleşmedi'}
-                      </p>
-                    </details>
-                  </div>
-                  <div>
-                    <time>{when(e.at)}</time>
-                    <button
-                      className="ss-button ss-button--ghost ss-button--sm"
-                      onClick={() => {
-                        setSource(e.source);
-                        setCount(12);
-                      }}
-                    >
-                      Kaynak {origin(e)} · Aynı kaynağı göster
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-            {selected.length > count ? (
-              <button className="ss-button" onClick={() => setCount((n) => n + 25)}>
-                Daha fazla göster
-              </button>
-            ) : null}
-          </>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}
+
+function EventRow({ event: e, pick }: { event: Activity; pick: (ip: string) => void }) {
+  const risk = priority(e);
+  const Icon =
+    e.kind === 'login' || e.kind === 'invalid'
+      ? IconLock
+      : e.bot
+        ? IconGlobe
+        : risk === 'Yüksek'
+          ? IconAlert
+          : IconShield;
+  const date = when(e.at);
+  return (
+    <li
+      className="guard-row"
+      data-tone={risk === 'Yüksek' ? 'red' : risk === 'İncele' ? 'amber' : 'blue'}
+    >
+      <span className="guard-symbol">
+        <Icon size={19} />
+      </span>
+      <div className="guard-title">
+        <div>
+          <strong>{labels[e.kind] ?? 'Güvenlik olayı'}</strong>
+          <span className="guard-pill">{risk}</span>
+        </div>
+        <small>
+          {areas[e.area] ?? 'Site'}
+          {e.bot && e.kind !== 'bot' ? ' · Olası bot' : ''}
+        </small>
+        <small>{outcome(e.status)}</small>
+      </div>
+      <div className="guard-origin">
+        {e.ip ? (
+          <button
+            title="Bu IP adresine göre filtrele"
+            className="guard-link"
+            onClick={() => pick(e.ip!)}
+          >
+            {e.ip}
+          </button>
+        ) : (
+          <span>IP belirlenemedi</span>
         )}
-      </PanelBody>
-    </Panel>
+        <small>{e.actor ? e.actor.name + ' (@' + e.actor.username + ')' : 'Üye bilgisi yok'}</small>
+        {e.requests ? <small>{e.requests} istek/dk</small> : null}
+      </div>
+      <time dateTime={new Date(e.at).toISOString()}>{date}</time>
+      <details className="guard-detail">
+        <summary>
+          Tarayıcı ve istek ayrıntıları <IconChevronRight size={15} />
+        </summary>
+        <dl>
+          <div>
+            <dt>Tarayıcı beyanı</dt>
+            <dd>{e.browser || 'Tanınmadı'}</dd>
+          </div>
+          <div>
+            <dt>İşlem</dt>
+            <dd>
+              {e.method} {e.route ?? 'Tanımlı bir sayfayla eşleşmedi'}
+            </dd>
+          </div>
+          <div>
+            <dt>Yanıt kodu</dt>
+            <dd>
+              {e.status}
+              {e.duration !== undefined ? ' · ' + e.duration + ' ms' : ''}
+            </dd>
+          </div>
+          {e.actor ? (
+            <div>
+              <dt>Üye kimliği</dt>
+              <dd>{e.actor.id}</dd>
+            </div>
+          ) : null}
+          {e.retryAfter ? (
+            <div>
+              <dt>Bekleme süresi</dt>
+              <dd>{Math.ceil(e.retryAfter / 60)} dakika</dd>
+            </div>
+          ) : null}
+        </dl>
+      </details>
+    </li>
+  );
+}
+function Infrastructure({ host }: { host: Report['host'] }) {
+  if (!host || Date.now() - host.at * 1000 >= 420000)
+    return <p className="guard-note">Güncel sunucu verisi alınamadı.</p>;
+  const { alerts, storage, edge } = host;
+  const change = storage?.changeBytes;
+  return (
+    <>
+      <section className="guard-box guard-health" data-tone={alerts.length ? 'red' : 'green'}>
+        <span className="guard-symbol">{alerts.length ? <IconAlert /> : <IconShield />}</span>
+        <div>
+          <strong>
+            {alerts.length ? alerts.length + ' açık uyarı' : 'İzlenen hizmetlerde açık uyarı yok'}
+          </strong>
+          <small>Son kontrol · {when(host.at * 1000)}</small>
+          {alerts.map((msg, i) => (
+            <p key={i}>{msg}</p>
+          ))}
+        </div>
+      </section>
+      <div className="guard-services">
+        <section>
+          <IconWifi />
+          <h3>Uzak bağlantılar</h3>
+          <strong>{host.sshOk} başarılı</strong>
+          <small>Son bir saatte {host.sshDenied} reddedilen veya geçersiz bağlantı kaydı</small>
+        </section>
+        <section>
+          <IconDocument />
+          <h3>Boş disk alanı</h3>
+          <strong>
+            {storage
+              ? (storage.freeBytes / 2 ** 30).toLocaleString('tr-TR', {
+                  maximumFractionDigits: 2,
+                }) + ' GiB'
+              : 'Ölçüm yok'}
+          </strong>
+          <small>
+            {change == null
+              ? 'Günlük değişim ölçümü bekleniyor'
+              : change === 0
+                ? 'Kullanılan alan değişmedi'
+                : 'Son 24 saatte kullanılan alan ' +
+                  Math.abs(change / 2 ** 20).toLocaleString('tr-TR', { maximumFractionDigits: 1 }) +
+                  ' MiB ' +
+                  (change > 0 ? 'arttı' : 'azaldı')}
+          </small>
+        </section>
+        <section>
+          <IconClock />
+          <h3>Veritabanı yedeği</h3>
+          <strong>
+            {storage?.archiveAt
+              ? Math.floor((host.at - storage.archiveAt) / 3600) + ' saat önce'
+              : 'Doğrulanamadı'}
+          </strong>
+          <small>
+            {storage?.archiveAt ? when(storage.archiveAt * 1000) : 'Arşiv zamanı alınamadı'}
+          </small>
+        </section>
+      </div>
+      <small>
+        Sunucudaki günlük arşivin zamanı gösterilir. Bilgisayardaki şifreli yedek ve geri yükleme
+        sonucu ayrıca kontrol edilmelidir.
+      </small>
+      {edge ? (
+        <section className="guard-box guard-edge">
+          <h3>Site trafiği · Son 1 saat</h3>
+          <dl>
+            {Object.entries({
+              scan: 'Tarama',
+              bot: 'Olası bot',
+              search: 'Arama motoru',
+              denied: 'Diğer retler',
+              error: 'Sunucu hatası',
+            }).map(([k, v]) => (
+              <div key={k}>
+                <dt>{v}</dt>
+                <dd>{edge.counts[k] ?? 0}</dd>
+              </div>
+            ))}
+          </dl>
+          <small>
+            Bu sayılar uygulama kayıtlarıyla örtüşebilir.{' '}
+            {edge.partial ? 'Yoğun trafik nedeniyle son kayıtların bir kısmı gösteriliyor.' : ''}
+          </small>
+          <ul>
+            {edge.recent.map((e, i) => (
+              <li key={i}>
+                <strong>
+                  {e.kind === 'denied'
+                    ? 'Erişim reddedildi'
+                    : e.kind === 'error'
+                      ? 'Sunucu hatası'
+                      : labels[e.kind]}
+                </strong>
+                <span>{outcome(e.status)}</span>
+                <time>{when(e.at * 1000)}</time>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : (
+        <p className="guard-note">Site trafiği bilgisi alınamadı.</p>
+      )}
+    </>
   );
 }

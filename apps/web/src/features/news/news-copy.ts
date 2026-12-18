@@ -45,6 +45,10 @@ const tr = {
   removed: 'Kaldırıldı',
   revisionVisible: 'Düzeltmen incelenirken son onaylı haberin yayında kalır.',
   review: 'Haber yönetimi',
+  ownReview:
+    'Bu haberi siz gönderdiniz. Kendi haberiniz hakkında karar veremezsiniz. Başka bir süper yönetici veya haberin il ya da ilçesinden sorumlu bir yönetici inceleyebilir.',
+  queueUpdate: 'Onay listesi değişti. Yeni kayıtları görmek için yenileyin.',
+  editorial: 'Editör ve otomatik haberler',
   approve: 'Onayla',
   reject: 'Reddet',
   request_changes: 'Düzeltme iste',
@@ -119,6 +123,10 @@ const en: Copy = {
   removed: 'Removed',
   revisionVisible: 'Your last approved report remains visible while the revision is reviewed.',
   review: 'News management',
+  ownReview:
+    'You submitted this story. A different administrator responsible for the area must review it.',
+  queueUpdate: 'The queue changed. Refresh to see the updates.',
+  editorial: 'Editorial and automated news',
   approve: 'Approve',
   reject: 'Reject',
   request_changes: 'Request changes',
@@ -192,6 +200,10 @@ const de: Copy = {
   removed: 'Entfernt',
   revisionVisible: 'Die letzte genehmigte Version bleibt während der Prüfung sichtbar.',
   review: 'Nachrichtenverwaltung',
+  ownReview:
+    'Dieser Beitrag stammt von Ihnen. Ein anderer zuständiger Administrator muss ihn prüfen.',
+  queueUpdate: 'Die Warteschlange hat sich geändert. Bitte aktualisieren.',
+  editorial: 'Redaktion und automatische Nachrichten',
   approve: 'Genehmigen',
   reject: 'Ablehnen',
   request_changes: 'Änderungen anfordern',

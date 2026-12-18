@@ -18,6 +18,7 @@ const origin = 'http://127.0.0.1:3000';
 const scope = { userId: id };
 const repository = {
   list: vi.fn(),
+  pendingCount: vi.fn(),
   submit: vi.fn(),
   detail: vi.fn(),
   mediaKey: vi.fn(),
@@ -69,6 +70,15 @@ describe('news HTTP protections', () => {
     expect(repository.list).not.toHaveBeenCalled();
   });
 
+  it('returns only a private count for the current review scope', async () => {
+    repository.pendingCount.mockResolvedValue({ pending: 3 });
+    const response = await request(app.getHttpServer())
+      .get('/news/review/count')
+      .set('x-test-user', 'member')
+      .expect(200, { pending: 3 });
+    expect(response.headers['cache-control']).toBe('private, no-store');
+    expect(repository.pendingCount).toHaveBeenCalledWith(scope);
+  });
   it('validates list queries and marks private reads no-store', async () => {
     await request(app.getHttpServer())
       .get('/news/review?status=published')
