@@ -38,14 +38,22 @@ Yeni bağlantılarda **Manuel** seçilidir. Önceden kurulmuş otomatik bağlant
 
 ## İsteğe bağlı 1 TL sipariş kontrolü
 
-Paneldeki **1 TL test siparişini kontrol et** bölümü ödeme almaz ve sahte sipariş oluşturmaz. Normal paket fiyatlarını değiştirmeyin. Bu kontrol yalnızca Shopier’de gerçekten ödenmiş bir sipariş için kullanılabilir.
+**Finans → Yapılan Ödemeler → 1 TL test siparişi** bölümü ödeme almaz ve sahte sipariş oluşturmaz. Normal paket fiyatlarını değiştirmeyin. Bu kontrol yalnızca Shopier’de gerçekten ödenmiş bir sipariş için kullanılabilir.
 
 Ayrı bir dijital üründen tek adet alınmış, sipariş notu yalnızca `SS-TEST` ve toplamı 1,00 TL olan bir siparişin ürün ve sipariş numaralarını girin. Bu bir gerçek ödemeyse Shopier’in koşulları ve ücretleri geçerlidir. Denetim, sipariş ayrıntısının okunmasını, notu ve tutarı doğrular. Test notu kullanıcı ödeme kodu olarak kabul edilmez. Test için hak verilmez ve otomatik iade yapılmaz.
 
 ## Normal sipariş ve teslimat
 
-Müşteri web sitesinde tek kullanımlık kod oluşturur ve bir saat içinde yalnızca seçilen paketten bir adet alır. Sipariş notu sadece bu kodu içermelidir. Ürün veya tutar farklıysa ödeme yapılmamalıdır.
+Müşteri web sitesinde Mesafeli Satış Sözleşmesi ile Teslimat ve İade Şartları için ayrı ayrı onay verir, tek kullanımlık kod oluşturur ve bir saat içinde yalnızca seçilen paketten bir adet alır. Sipariş notu sadece bu kodu içermelidir. Ürün veya tutar farklıysa ödeme yapılmamalıdır.
 
 Sunucu, son 24 saatte oluşturulmuş bekleyen kodları yaklaşık 30 saniyede bir kontrol eder. Tarayıcı kapandığında da kontrol sürer. Shopier’deki ödeme durumu, sipariş zamanı, ürün numarası, adet, kod, para birimi, toplam ve iade bilgileri kontrol edilir. Aynı sipariş veya kod ikinci kez hak vermez.
+
+## Yapılan Ödemeler
+
+Yalnızca süper yöneticiler **Finans → Yapılan Ödemeler** bölümüne erişebilir. Ödeme kanalı, sipariş numarası, hesap veya işletme ile arama yapılabilir. Liste, hesaba geçen ödemeleri ve doğrulanan test kayıtlarını içerir. Bekleyen ödeme kodları satış sayılmaz. Saatler Türkiye saatidir.
+
+Shopier ayrıntıları açıldığında mağazadan güncel alıcı ve fatura iletişimi, not ve ürünler okunur. Shopier kişisi ile hakkın verildiği hesap farklı olabilir. Adres, kimlik, vergi ve kart alanları aktarılmaz. Sipariş notunu kişisel veri içerebilen kullanıcı metni olarak ele alın. Yerel kayda alıcı ve not kopyalanmaz. Shopier erişilemezse yalnızca yerel bilgiler gösterilir. Yönetici erişimi denetim kaydına yazılır.
+
+Yeni kodlarda iki onay, sunucu saati ve sürüm ürün kaydında saklanır. Metinler değiştiğinde `checkoutTermsVersion` güncellenmelidir. Eski siparişler için geriye dönük onay üretilmez. Mevcut yasal sayfalar taslak olarak işaretlidir. Satıcı metinlerini kullanıma almadan önce kontrol edin.
 
 Gecikmede yeniden ödeme istemeyin. **Sipariş doğrulama** bölümünden numarasıyla tekrar kontrol edin. Geçerli kodun süresi içinde oluşturulmuş siparişler daha sonra da doğrulanabilir. Hatalı kod, tutar uyuşmazlığı ve teslimattan sonraki iadeler ayrıca incelenmelidir. Sonradan yapılan iade, teslim edilmiş hakkı otomatik geri almaz.

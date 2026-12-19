@@ -11,41 +11,10 @@ import { formatDateTime, formatMoney } from '../../components/format';
 import { InlineAlert, Panel, PanelBody, PanelHead, StatusTag } from '../../components/ui';
 import styles from './shopier.module.css';
 
-const errors: Record<string, string> = {
-  SHOPIER_IN_PROGRESS:
-    'Yarım kalan ürün oluşturma işlemini kontrol edin. Kilidi kaldırmak için en az iki dakika bekleyin.',
-  SHOPIER_AUTH:
-    'Shopier anahtarı kabul etmedi (401). Hesap Yönetimi bölümünden aldığınız kişisel erişim anahtarını kontrol edin.',
-  SHOPIER_ORDERS_ACCESS:
-    'Shopier siparişlerin okunmasına izin vermedi (403). Sipariş erişimi her iki mod için de gerekli.',
-  SHOPIER_ORDER_DETAIL_ACCESS:
-    'Shopier sipariş ayrıntısını açmadı (403). Ödeme doğrulanamadığı için hak verilmedi.',
-  SHOPIER_PRODUCTS_ACCESS:
-    'Shopier ürünleri okumaya izin vermedi (403). Manuel ürün modunu kullanabilirsiniz. Mevcut ayarlar korundu.',
-  SHOPIER_WRITE_ACCESS:
-    'Shopier ürün oluşturma veya güncelleme izni vermedi (403). Manuel ürün modunu kullanabilirsiniz.',
-  SHOPIER_STOCK: 'Shopier’de etkin bir ürünün stoğu tükenmiş. Stoğu kontrol edin.',
-  SHOPIER_MODE: 'Ürün yönetim modu bu işleme uygun değil. Güncel ayarları kontrol edin.',
-  SHOPIER_STALE: 'Ürün veya fiyat değişmiş. Güncel numarayı ve fiyatı yeniden kontrol edin.',
-  SHOPIER_TEST_ORDER:
-    'Test siparişi doğrulanamadı. Not SS-TEST, tutar 1,00 TL, ürün tek adet dijital ve ödeme tamamlanmış olmalı.',
-  SHOPIER_RESPONSE: 'Shopier beklenen biçimde yanıt vermedi. Lütfen daha sonra yeniden deneyin.',
-  SHOPIER_CONNECT: 'Önce Shopier hesabınızı bağlayın.',
-  SHOPIER_RATE_LIMIT: 'Shopier istek sınırına ulaşıldı. Daha sonra tekrar deneyin.',
-  SHOPIER_PRODUCT:
-    'Ürün dijital, TL cinsinden, indirimsiz ve seçeneksiz olmalı. Ürün numarasını kontrol edin.',
-  SHOPIER_DUPLICATE: 'Bu ürün zaten başka bir pakete bağlı.',
-  SHOPIER_PRICE:
-    'Fiyatlar eşleşmiyor. İlk bağlantıda Shopier fiyatını buradaki tutarla aynı yapın. Bağlı üründe fiyatı yeniden eşitleyin.',
-  SHOPIER_LINK_REQUIRED:
-    'Önce etkin bir ürün bağlayın. Önceki oluşturma yarıda kaldıysa Shopier ürünlerinizi kontrol edin.',
-  SHOPIER_ORDER:
-    'Sipariş doğrulanamadı. Sipariş notunu, ödeme zamanını, ürünü, adedi ve tutarı kontrol edin.',
-  SHOPIER_UNREACHABLE:
-    'Shopier yanıt vermedi. Yeni ürün oluşturmadan önce mağazanızı kontrol edin.',
-  SHOPIER_REQUEST_FAILED:
-    'Shopier işlemi kabul etmedi. Ürün numarasını ve hesap izinlerini kontrol edin.',
-};
+import Link from 'next/link';
+import { adminPath } from '../admin/admin-path';
+import type { Locale } from '../locale';
+import { errors } from './shopier-errors';
 const endpoint = '/api/v1/admin/finance/shopier';
 async function request(action?: ShopierAction) {
   const response = await fetch(endpoint, {
@@ -164,7 +133,7 @@ function ManualLink({
     </details>
   );
 }
-export function ShopierPanel() {
+export function ShopierPanel({ locale = 'tr' }: { locale?: Locale }) {
   const message = useRef<HTMLDivElement>(null);
   const [settings, setSettings] = useState<ShopierSettings | null>(null);
   const [error, setError] = useState(''),
@@ -620,64 +589,12 @@ export function ShopierPanel() {
                 </section>
               ))}
             </div>
-            <details className={styles.card}>
-              <summary>Sipariş doğrulama</summary>
-              <p>
-                Bekleyen ödemeler yaklaşık 30 saniyede bir otomatik kontrol edilir. Gecikme olursa
-                sipariş numarasıyla yeniden kontrol edebilirsiniz. Sipariş notundaki kod, ürün,
-                adet, tutar ve ödeme durumu eşleşmelidir.
-              </p>
-              <form
-                className={styles.row}
-                onSubmit={(e) => {
-                  const orderId = field(e, 'order');
-                  void run(
-                    [{ action: 'verify', orderId }],
-                    'Sipariş doğrulandı. Daha önce teslim edildiyse ikinci kez hak verilmedi.',
-                  );
-                }}
-              >
-                <label className="ss-label">
-                  Shopier sipariş numarası
-                  <input name="order" inputMode="numeric" required pattern="[1-9][0-9]{0,39}" />
-                </label>
-                <button disabled={!settings.connected} className="ss-button ss-button--secondary">
-                  Siparişi doğrula
-                </button>
-              </form>
-            </details>
-            <details className={styles.card}>
-              <summary>1 TL test siparişini kontrol et</summary>
-              <p>
-                İsteğe bağlı bu kontrol ödeme başlatmaz ve hak vermez. Normal paket fiyatlarını
-                değiştirmeyin. Ayrı bir dijital ürüne ait, sipariş notu tam olarak{' '}
-                <strong>SS-TEST</strong> olan 1,00 TL tutarındaki tek ürünlü, ödenmiş siparişi
-                kontrol eder.
-              </p>
-              <form
-                className={styles.row}
-                onSubmit={(e) => {
-                  const productId = field(e, 'product'),
-                    orderId = field(e, 'order');
-                  void run(
-                    [{ action: 'checkTestOrder', orderId, productId }],
-                    'Shopier sipariş ayrıntısı okundu. Ürün, SS-TEST notu ve 1,00 TL ödeme doğrulandı. Hak verilmedi.',
-                  );
-                }}
-              >
-                <label className="ss-label">
-                  Test ürün numarası
-                  <input name="product" inputMode="numeric" required pattern="[1-9][0-9]{0,39}" />
-                </label>
-                <label className="ss-label">
-                  Test sipariş numarası
-                  <input name="order" inputMode="numeric" required pattern="[1-9][0-9]{0,39}" />
-                </label>
-                <button className="ss-button ss-button--secondary" disabled={!settings.connected}>
-                  Test siparişini kontrol et
-                </button>
-              </form>
-            </details>
+            <Link
+              className="ss-button ss-button--secondary"
+              href={adminPath(locale, 'adminPayments')}
+            >
+              Yapılan Ödemeler ve sipariş doğrulama →
+            </Link>
             {busy ? <p role="status">Shopier ile iletişim kuruluyor…</p> : null}
           </fieldset>
         )}

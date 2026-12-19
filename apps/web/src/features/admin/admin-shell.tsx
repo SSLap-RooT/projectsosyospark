@@ -15,6 +15,7 @@ import {
   visibleAdminNavGroups,
   type AdminNavKey,
 } from './admin-nav';
+import { adminPath } from './admin-path';
 import { AdminNavScroll } from './admin-nav-scroll';
 import { AdminRoleProvider } from './admin-role';
 import { OnlinePresence } from '../shell/use-online-presence';
@@ -87,7 +88,7 @@ export async function AdminShell({
                 items: group.items.map((item) => ({
                   key: item.key,
                   label: labels.nav[item.key],
-                  href: authPath(locale, item.route),
+                  href: adminPath(locale, item.route),
                   icon: item.icon,
                 })),
               }))}

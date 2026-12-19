@@ -1,5 +1,10 @@
 import { Body, Controller, Get, Header, Inject, Post, UseGuards } from '@nestjs/common';
-import { shopierAction, shopierCheckout } from '@sosyospark/contracts';
+import {
+  paymentSearch,
+  paymentRequest,
+  shopierAction,
+  shopierCheckout,
+} from '@sosyospark/contracts';
 import { OriginGuard } from '../auth/origin.guard.js';
 import { SessionGuard, CurrentAuth } from '../auth/session.guard.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
@@ -13,6 +18,18 @@ export class ShopierAdminController {
   @Header('Cache-Control', 'no-store')
   read(@CurrentAuth() auth: Auth) {
     return this.store.offers(auth.user.id);
+  }
+  @Post('payments')
+  @UseGuards(OriginGuard)
+  @Header('Cache-Control', 'no-store')
+  payments(@CurrentAuth() auth: Auth, @Body(new ZodValidationPipe(paymentSearch)) input: unknown) {
+    return this.store.payments(auth.user.id, paymentSearch.parse(input));
+  }
+  @Post('review')
+  @UseGuards(OriginGuard)
+  @Header('Cache-Control', 'no-store')
+  review(@CurrentAuth() auth: Auth, @Body(new ZodValidationPipe(paymentRequest)) input: unknown) {
+    return this.store.review(auth.user.id, paymentRequest.parse(input));
   }
   @Post()
   @UseGuards(OriginGuard)

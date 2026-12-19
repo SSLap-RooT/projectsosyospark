@@ -10,6 +10,11 @@ import type { ApiEnv } from '@sosyospark/config';
 import type { DatabaseClient, TransactionSql } from '@sosyospark/database';
 import {
   shopierOffer,
+  shopierAgreements,
+  paymentReview,
+  type PaymentSearch,
+  type PaymentRequest,
+  type PaymentReview,
   shopierProductUrl,
   type ShopierMode,
   shopierSettings,
@@ -20,6 +25,7 @@ import {
   type UpdatePremiumPlan,
 } from '@sosyospark/contracts';
 import { API_ENV, DATABASE_CLIENT } from '../tokens.js';
+import { listPayments, findPayment } from './payment-records.js';
 import { FinanceService } from './finance.service.js';
 import { DirectPurchasesService, type PurchaseRow } from './direct-purchases.service.js';
 import { ShopierClient, shopierError, paidOrder, type PaidOrder } from './shopier-client.js';
@@ -120,6 +126,51 @@ export class ShopierService implements OnModuleDestroy, OnModuleInit {
         if (p.active && remote.stockStatus !== 'inStock') shopierError('STOCK');
       }),
     );
+  }
+  async payments(adminId: string, input: PaymentSearch) {
+    await this.finance.assertFinanceAdmin(adminId);
+    return listPayments(this.db, input);
+  }
+
+  async review(adminId: string, input: PaymentRequest): Promise<PaymentReview> {
+    await this.finance.assertFinanceAdmin(adminId);
+    const result = (
+      outcome: PaymentReview['outcome'],
+      record: PaymentReview['record'],
+      order: PaymentReview['order'],
+    ) => paymentReview.parse({ outcome, record, order, checkedAt: new Date().toISOString() });
+    if (input.action === 'view') {
+      const record = await findPayment(this.db, { ref: input.ref });
+      if (!record) shopierError('NOT_FOUND', 404);
+      await this.finance.audit(this.db.sql, adminId, 'payment.view', input.ref, {});
+      if (record.provider !== 'shopier' || !record.orderId) return result('record', record, null);
+      const { client } = await this.db.sql.begin((sql) => this.config(sql));
+      const remote = await client?.inspect(record.orderId).catch(() => null);
+      return result(remote ? 'record' : 'unavailable', record, remote?.order ?? null);
+    }
+    const { client } = await this.db.sql.begin((sql) => this.config(sql));
+    if (!client) shopierError('CONNECT');
+    const test = input.action === 'checkTestOrder';
+    const { order, paid } = await client.inspect(input.orderId, test ? input.productId : undefined);
+    const outcome = test
+      ? 'test'
+      : !paid
+        ? 'invalid'
+        : (await this.apply(paid))
+          ? 'verified'
+          : 'unmatched';
+    await this.finance.audit(
+      this.db.sql,
+      adminId,
+      test
+        ? 'shopier.checkTestOrder'
+        : outcome === 'verified'
+          ? 'shopier.verify'
+          : 'shopier.inspect',
+      input.orderId,
+      test ? { productId: input.productId } : { outcome },
+    );
+    return result(outcome, await findPayment(this.db, { orderId: input.orderId }), order);
   }
   async change(adminId: string, input: ShopierAction) {
     await this.finance.assertFinanceAdmin(adminId);
@@ -286,6 +337,7 @@ export class ShopierService implements OnModuleDestroy, OnModuleInit {
   }
 
   async checkout(userId: string, input: ShopierCheckout) {
+    const agreements = shopierAgreements.parse(input.agreements);
     return this.db.sql.begin(async (sql) => {
       await sql`select pg_advisory_xact_lock_shared(hashtext('shopier-catalog'))`;
       const { client, enabled, mode } = await this.config(sql);
@@ -312,6 +364,7 @@ export class ShopierService implements OnModuleDestroy, OnModuleInit {
       const [prior] = await sql`select public_id,provider_reference,created_at from payment_intents
  where provider='shopier' and status='pending' and user_id=${userId} and organization_profile_id is not distinct from ${profileId}::uuid
  and product_snapshot->>'productId'=${item.product_id} and product_snapshot->>'sku'=${item.sku} and amount_kurus=${item.amount}
+ and product_snapshot->'agreements'->>'version'=${agreements.version}
  and created_at>=now()-interval '1 hour' order by created_at desc limit 1`;
       if (prior)
         return shopierTicket.parse({
@@ -323,6 +376,7 @@ export class ShopierService implements OnModuleDestroy, OnModuleInit {
 
       const code = 'SS-' + randomBytes(12).toString('hex').toUpperCase();
       const snapshot = {
+        agreements: { ...agreements, acceptedAt: new Date().toISOString() },
         mode,
         sku: item.sku,
         priceKurus: item.amount,

@@ -97,8 +97,29 @@ form.row {
   justify-items: center;
   gap: 0.5rem;
 }
+.required {
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: var(--ss-color-text-link);
+  color: var(--ss-color-bg-surface);
+  padding: 0.3rem 0.75rem;
+  border-radius: 2rem;
+}
+.code h3 {
+  line-height: 1.4;
+  color: var(--ss-color-text-primary);
+}
+.check a {
+  color: var(--ss-color-text-link);
+  text-decoration: underline;
+}
 .code strong {
-  font: 700 1.05rem/1.5 monospace;
+  padding: 0.65rem;
+  border-radius: var(--ss-radius-md);
+  background: var(--ss-color-bg-surface);
+  border: 1px dashed currentColor;
+  font: 700 clamp(0.8rem, 3.85vw, 1.05rem)/1.5 monospace;
+  word-break: break-all;
   user-select: all;
   overflow-wrap: anywhere;
   max-width: 100%;

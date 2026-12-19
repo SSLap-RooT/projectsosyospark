@@ -96,7 +96,13 @@ describe('Participation rights UI', () => {
       />,
     );
     expect(screen.queryByLabelText('T.C. Kimlik Numarası')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Ödeme kodu oluştur' }));
+    const submit = screen.getByRole('button', { name: 'Ödeme kodu oluştur' });
+    expect(submit).toBeDisabled();
+    await userEvent.click(screen.getByRole('checkbox', { name: /Mesafeli Satış/ }));
+    expect(submit).toBeDisabled();
+    await userEvent.click(screen.getByRole('checkbox', { name: /Teslimat ve İade/ }));
+    await userEvent.click(submit);
+    expect(await screen.findByText(/“Sipariş notu”/)).toBeVisible();
     expect(await screen.findByText(ticket.code)).toBeVisible();
     expect(screen.getByRole('link', { name: /Shopier’de öde/ })).toHaveAttribute(
       'href',
@@ -105,6 +111,7 @@ describe('Participation rights UI', () => {
     expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).toEqual({
       sku: 'rights-3',
       expectedPriceKurus: '30000',
+      agreements: { distanceSale: true, delivery: true, version: '2026-12-19' },
       organizationProfilePublicId: profileId,
     });
     await waitFor(() =>

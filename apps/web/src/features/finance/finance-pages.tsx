@@ -190,7 +190,7 @@ export function AdminProvidersPage({ locale = 'tr' }: { locale?: Locale }) {
           <p className="ss-head__lead">{t.providersLead}</p>
         </div>
       </header>
-      <ShopierPanel />
+      <ShopierPanel locale={locale} />
       <ProviderList locale={locale} />
     </div>
   );

@@ -1,3 +1,4 @@
+import { checkoutTermsVersion, shopierCheckout } from '@sosyospark/contracts';
 import { ShopierService } from './shopier.service.js';
 
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -895,9 +896,15 @@ it('synchronizes Shopier prices and settles only verified matching orders exactl
     expect(price).toBe('246.80');
     const input = {
       sku: 'rights-3' as const,
+      agreements: { distanceSale: true, delivery: true, version: checkoutTermsVersion } as const,
       expectedPriceKurus: '24680',
       organizationProfilePublicId: businessProfile.publicId,
     };
+    expect(shopierCheckout.safeParse({ ...input, agreements: undefined }).success).toBe(false);
+    expect(
+      shopierCheckout.safeParse({ ...input, agreements: { ...input.agreements, delivery: false } })
+        .success,
+    ).toBe(false);
     await expect(service.checkout(member, input)).rejects.toThrow();
     await expect(
       service.checkout(businessProfile.owner, { ...input, expectedPriceKurus: '1' }),
@@ -907,6 +914,14 @@ it('synchronizes Shopier prices and settles only verified matching orders exactl
     await service.change(actor, { action: 'price', sku: 'rights-3', priceKurus: '24900' });
     const order = {
       id: '1010',
+      shippingInfo: {
+        firstName: 'Örnek',
+        email: 'example@example.org',
+        address: 'excluded',
+        nationalId: 'excluded',
+      },
+      billingInfo: { lastName: 'Alıcı', phone: '123', taxNumber: 'excluded' },
+      paymentToken: 'excluded',
       note: ticket.code,
       dateCreated: new Date().toISOString(),
       currency: 'TRY',
@@ -923,10 +938,44 @@ it('synchronizes Shopier prices and settles only verified matching orders exactl
     );
     await service.reconcile();
     expect((await balance(businessProfile)).availableCredits).toBe(0);
+    const search = { search: '1010', provider: 'shopier' as const, page: 1 };
+    const verify = { action: 'verify' as const, orderId: '1010' };
+    await expect(service.payments(member, search)).rejects.toThrow();
+    await expect(service.review(member, verify)).rejects.toThrow();
+    expect(await service.review(actor, verify)).toMatchObject({
+      outcome: 'unmatched',
+      record: null,
+    });
+    expect((await service.payments(actor, search)).items).toHaveLength(0);
     orders.push(order);
     await Promise.all([service.reconcile(), service.reconcile()]);
     expect((await balance(businessProfile)).availableCredits).toBe(3);
-    const premium = await service.checkout(member, { sku: 'monthly', expectedPriceKurus: '9900' });
+    const results = await service.payments(actor, search);
+    expect(results.items).toHaveLength(1);
+    expect(results.items[0]).toMatchObject({ ref: ticket.publicId, amountKurus: '24680' });
+    expect(JSON.stringify(results)).not.toContain(ticket.code);
+    expect(JSON.stringify(results)).not.toContain('email');
+    const detail = await service.review(actor, { action: 'view', ref: ticket.publicId });
+    expect(detail).toMatchObject({
+      record: {
+        organizationId: businessProfile.publicId,
+        version: checkoutTermsVersion,
+        acceptedAt: expect.any(String),
+      },
+      order: {
+        shippingInfo: { firstName: 'Örnek' },
+        billingInfo: { lastName: 'Alıcı' },
+        note: ticket.code,
+      },
+    });
+    expect(JSON.stringify(detail)).not.toContain('excluded');
+    expect(await service.review(actor, verify)).toMatchObject({ outcome: 'verified' });
+    expect((await balance(businessProfile)).availableCredits).toBe(3);
+    const premium = await service.checkout(member, {
+      sku: 'monthly',
+      agreements: { distanceSale: true, delivery: true, version: checkoutTermsVersion } as const,
+      expectedPriceKurus: '9900',
+    });
     const purchase = {
       ...order,
       note: premium.code,
@@ -969,6 +1018,7 @@ it('supports manual Shopier sales when products are forbidden, with price approv
   const token = randomUUID();
   const input = {
     sku: 'rights-1' as const,
+    agreements: { distanceSale: true, delivery: true, version: checkoutTermsVersion } as const,
     expectedPriceKurus: '10000',
     organizationProfilePublicId: profile.publicId,
   };
@@ -1059,6 +1109,16 @@ it('supports manual Shopier sales when products are forbidden, with price approv
     expect((await balance(profile)).availableCredits).toBe(0);
     orders[0]!.note = 'SS-TEST';
     await service.change(actor, { action: 'checkTestOrder', orderId: '4312', productId: '405' });
+    expect(
+      await service.review(actor, { action: 'checkTestOrder', orderId: '4312', productId: '405' }),
+    ).toMatchObject({
+      outcome: 'test',
+      record: { test: true, email: null },
+      order: { note: 'SS-TEST' },
+    });
+    expect(
+      (await service.payments(actor, { search: '4312', provider: 'shopier', page: 1 })).items,
+    ).toHaveLength(1);
     await expect(
       service.change(actor, { action: 'checkTestOrder', orderId: '4312', productId: '406' }),
     ).rejects.toThrow('SHOPIER_TEST_ORDER');
@@ -1094,12 +1154,17 @@ it('supports manual Shopier sales when products are forbidden, with price approv
     });
     const premium = await service.checkout(member, {
       sku: 'monthly',
+      agreements: { distanceSale: true, delivery: true, version: checkoutTermsVersion } as const,
       expectedPriceKurus: original,
     });
     expect(premium.url).toBe('https://www.shopier.com/406');
     await service.updatePlan(actor, plan!.public_id, { priceKurus: '10500' });
     await expect(
-      service.checkout(member, { sku: 'monthly', expectedPriceKurus: '10500' }),
+      service.checkout(member, {
+        sku: 'monthly',
+        agreements: { distanceSale: true, delivery: true, version: checkoutTermsVersion } as const,
+        expectedPriceKurus: '10500',
+      }),
     ).rejects.toThrow('SHOPIER_DISABLED');
     await service.change(actor, { action: 'unlink', sku: 'monthly', productId: '406' });
     expect(productCalls).toBe(0);

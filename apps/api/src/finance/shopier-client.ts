@@ -1,6 +1,6 @@
 import { HttpException } from '@nestjs/common';
 import { z } from 'zod';
-import { shopierTicket } from '@sosyospark/contracts';
+import { orderDetail, shopierTicket } from '@sosyospark/contracts';
 
 export function shopierError(code: string, status = 409): never {
   throw new HttpException({ code: 'SHOPIER_' + code, message: 'SHOPIER_' + code }, status);
@@ -118,7 +118,10 @@ export class ShopierClient {
   }
   // Separate note and validation path. A test order never reaches fulfillment.
   async checkTestOrder(orderId: string, productId: string) {
-    const parsed = testOrder.safeParse(await this.request('orders/' + id.parse(orderId)));
+    this.assertTest(await this.request('orders/' + id.parse(orderId)), orderId, productId);
+  }
+  private assertTest(raw: unknown, orderId: string, productId: string) {
+    const parsed = testOrder.safeParse(raw);
     if (
       !parsed.success ||
       parsed.data.id !== orderId ||
@@ -158,6 +161,26 @@ export class ShopierClient {
     const checked = await this.get(productId);
     if (checked.priceData.price !== kurus) shopierError('PRICE');
     return checked;
+  }
+  // Keep the permissive, allowlisted display projection separate from strict fulfillment validation.
+  async inspect(orderId: string, testProductId?: string) {
+    const raw = await this.request('orders/' + id.parse(orderId));
+    const data = orderDetail
+      .omit({ refundPendingOrPaid: true, hasReturns: true })
+      .extend({
+        refunds: z.array(z.object({ status: z.string() })).nullish(),
+        returns: z.array(z.unknown()).nullish(),
+      })
+      .safeParse(raw);
+    if (!data.success || data.data.id !== orderId) shopierError('RESPONSE', 502);
+    if (testProductId) this.assertTest(raw, orderId, testProductId);
+    const order = orderDetail.parse({
+      ...data.data,
+      refundPendingOrPaid: !!data.data.refunds?.some((r) => r.status !== 'failed'),
+      hasReturns: !!data.data.returns?.length,
+    });
+    const parsed = paidOrder.safeParse(raw);
+    return { order, paid: parsed.success ? parsed.data : null };
   }
   async order(orderId: string) {
     const parsed = paidOrder.safeParse(await this.request('orders/' + id.parse(orderId)));

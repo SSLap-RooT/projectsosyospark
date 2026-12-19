@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "sources": {
     "apps/web/src/features/events/events-pages.tsx": "9205d19e49ce5601c7f9ad2efa4cde6e3156923e6e2dbbd8c272360955bcfac1",
-    "apps/web/src/features/finance/finance-pages.tsx": "478a992c066a10545323b3b6964e71c0b2617bb0e28843c1f339ebe99dfcb15a",
+    "apps/web/src/features/finance/finance-pages.tsx": "ce7714f8e6438bf2dd5eabd79677cadd8755f418a3d0155fb47d1ff470c86f9b",
     "apps/web/src/features/auctions/auction-shared.ts": "225efef66343c7dc95060be7785df341bfba2c4d98eb07a9aaff60067a46956f",
     "apps/web/src/features/event-hosting/event-hosting-pages.tsx": "6df403dcef40f367837348c6cbbdbd26aeb810f62568f30d838c989bafbbc4ff",
     "apps/web/src/features/organizations/organizations-pages.tsx": "0ad820e37e027a40752715578da130dee547601a12f3a23c7b06bb0be08b7226",
