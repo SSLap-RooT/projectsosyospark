@@ -1,0 +1,115 @@
+.stack,
+.card,
+.code,
+.banner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  align-content: start;
+}
+.stack {
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.stack :is(p, h2, h3) {
+  margin: 0;
+}
+.stack p,
+.stack small,
+.stack label {
+  color: var(--ss-color-text-secondary);
+  line-height: 1.55;
+}
+.stack h2 {
+  font-size: 1.2rem;
+}
+.stack h3 {
+  font-size: 1.05rem;
+}
+.row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  justify-content: space-between;
+  min-width: 0;
+}
+form.row {
+  align-items: flex-end;
+}
+.row label {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+.stack input {
+  display: block;
+  background: var(--ss-color-bg-surface);
+  border: 1px solid var(--ss-color-border-default);
+  border-radius: var(--ss-radius-md);
+  min-height: 44px;
+  min-width: 0;
+  width: 100%;
+  padding: 0.7rem;
+  font: inherit;
+  color: var(--ss-color-text-primary);
+}
+.stack button,
+.stack a[class] {
+  height: auto;
+  min-height: 44px;
+  white-space: normal;
+  text-align: center;
+  max-width: 100%;
+}
+.stack details > summary {
+  cursor: pointer;
+  display: list-item;
+  padding: 0.75rem 0;
+  font-weight: var(--ss-font-weight-semibold);
+  color: var(--ss-color-text-link);
+}
+.stack details[open] > summary {
+  margin-bottom: 0.75rem;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+}
+.card,
+.code,
+.banner {
+  padding: clamp(0.9rem, 2vw, 1.35rem);
+  border-radius: var(--ss-radius-lg);
+  border: 1px solid var(--ss-color-border-subtle);
+  background: var(--ss-color-bg-surface);
+}
+.code,
+.banner {
+  background: var(--ss-color-primary-soft);
+  color: var(--ss-color-text-link);
+}
+.code {
+  text-align: center;
+  justify-items: center;
+  gap: 0.5rem;
+}
+.code strong {
+  font: 700 1.05rem/1.5 monospace;
+  user-select: all;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.price {
+  font-size: 1.4rem;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+:global(.premium-checkout) > .stack {
+  overflow-y: auto;
+  min-height: 0;
+  padding: 0.3rem;
+}

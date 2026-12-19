@@ -89,11 +89,12 @@ export default function Page() {
       </p>
       <h2>Ödemeler ve üçüncü taraf sağlayıcılar</h2>
       <p>
-        Katılım Hakkı, Premium ve reklam satın alımlarında ödeme sağlayıcısı iyzico kullanılır. Kart
-        bilgileri sağlayıcının ödeme sayfasında girilir. SosyoSpark ödeme formu, bu işlem için
-        kimlik numarası, cep telefonu ve fatura/kayıt adresi ister; gerekli alıcı ve işlem bilgileri
-        ödeme başlatılırken sağlayıcıya iletilir. Sağlayıcı kendi hizmetleri kapsamında kişisel veri
-        işleyebilir; ödeme ekranında sunduğu bilgilendirmeler ayrıca incelenmelidir.
+        Web üzerinden Katılım Hakkı ve Premium satın alımlarında ödeme sağlayıcısı Shopier
+        kullanılır. Kart bilgileri Shopier ödeme sayfasında girilir. Siparişi doğru hesaba bağlamak
+        için SosyoSpark’ın verdiği tek kullanımlık kodu sipariş notuna ekleyin. Ödemeyi doğrulamak
+        için Shopier siparişleri kontrol edilir. Sipariş numarası, ürün, tutar, işlem zamanı ve
+        ödeme durumu kodla eşleştirilir. Sipariş notuna başka kişisel bilgi yazmayın. Mobil uygulama
+        içindeki satın almalarda ilgili uygulama mağazasının ödeme koşulları geçerlidir.
       </p>
       <p>
         Hizmetin yürütülmesi için barındırma, depolama ve e-posta gibi teknik hizmet sağlayıcıları

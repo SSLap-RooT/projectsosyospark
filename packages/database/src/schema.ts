@@ -3812,6 +3812,15 @@ export const paymentProviderConfigs = pgTable(
   ],
 );
 
+export const shopierProducts = pgTable('shopier_products', {
+  sku: varchar('sku', { length: 16 }).primaryKey(),
+  quantity: integer('quantity').unique(),
+  priceKurus: bigint('price_kurus', { mode: 'bigint' }),
+  productId: varchar('product_id', { length: 40 }).unique(),
+  creationStartedAt: timestamp('creation_started_at', { withTimezone: true }),
+  creating: boolean('creating').notNull().default(false),
+  syncedAt: timestamp('synced_at', { withTimezone: true }),
+});
 export const paymentIntents = pgTable(
   'payment_intents',
   {
@@ -4970,6 +4979,7 @@ export const schema = {
   walletBalanceSnapshots,
   bankTransferRequests,
   paymentProviderConfigs,
+  shopierProducts,
   paymentIntents,
   paymentWebhookEvents,
   financeAdminAuditEvents,

@@ -1,6 +1,6 @@
 'use client';
 import { premiumHistoryDetails } from '@sosyospark/contracts';
-import { DirectPurchaseForm } from '../finance/direct-purchases';
+import { ShopierCheckoutForm, useShopierOffers } from '../finance/shopier-checkout';
 import { Dialog } from '@sosyospark/ui';
 
 import Link from 'next/link';
@@ -31,7 +31,7 @@ type PremiumPlan = Awaited<ReturnType<typeof fetchPremiumPlans>>[number];
 const copy = {
   tr: {
     title: 'Premium',
-    lead: 'Premium üyelik doğrulanmış iyzico ödemesinden sonra etkinleştirilir.',
+    lead: 'Premium üyelik ödeme doğrulandıktan sonra etkinleştirilir.',
     active: 'Premium aktif',
     standard: 'Standart üyelik',
     expires: 'Bitiş tarihi',
@@ -39,7 +39,7 @@ const copy = {
     monthly: 'Aylık',
     yearly: 'Yıllık',
     days: 'gün',
-    buy: 'iyzico ile satın al',
+    buy: 'Satın al',
     renew: 'Süreyi uzat',
     benefits: 'Premium avantajları',
     groupLimit: 'Grup oluşturma limiti',
@@ -53,7 +53,7 @@ const copy = {
     premiumLimit: 'Premium',
     history: 'Premium geçmişi',
     emptyHistory: 'Henüz premium işlemin yok.',
-    walletNote: 'Premium doğrudan iyzico ile satın alınır.',
+    walletNote: 'Premium üyelik seçtiğiniz süre boyunca geçerlidir.',
     wallet: 'Cüzdan',
     error: 'Satın alma tamamlanamadı.',
     success: 'Premium üyeliğin aktif.',
@@ -67,7 +67,7 @@ const copy = {
   },
   en: {
     title: 'Premium',
-    lead: 'Premium is activated after verified iyzico payment.',
+    lead: 'Premium is activated after payment verification.',
     active: 'Premium active',
     standard: 'Standard membership',
     expires: 'Expires',
@@ -75,7 +75,7 @@ const copy = {
     monthly: 'Monthly',
     yearly: 'Yearly',
     days: 'days',
-    buy: 'Buy with iyzico',
+    buy: 'Buy',
     renew: 'Extend',
     benefits: 'Premium benefits',
     groupLimit: 'Group creation limit',
@@ -89,7 +89,7 @@ const copy = {
     premiumLimit: 'Premium',
     history: 'Premium history',
     emptyHistory: 'You have no premium activity yet.',
-    walletNote: 'Premium is purchased directly through iyzico.',
+    walletNote: 'Premium is valid for the selected period.',
     wallet: 'Wallet',
     error: 'Purchase could not be completed.',
     success: 'Your premium membership is active.',
@@ -103,7 +103,7 @@ const copy = {
   },
   de: {
     title: 'Premium',
-    lead: 'Premium wird nach bestätigter iyzico-Zahlung aktiviert.',
+    lead: 'Premium wird nach bestätigter Zahlung aktiviert.',
     active: 'Premium aktiv',
     standard: 'Standard-Mitgliedschaft',
     expires: 'Läuft ab',
@@ -111,7 +111,7 @@ const copy = {
     monthly: 'Monatlich',
     yearly: 'Jährlich',
     days: 'Tage',
-    buy: 'Mit iyzico kaufen',
+    buy: 'Kaufen',
     renew: 'Verlängern',
     benefits: 'Premium-Vorteile',
     groupLimit: 'Limit für Gruppenerstellung',
@@ -125,7 +125,7 @@ const copy = {
     premiumLimit: 'Premium',
     history: 'Premium-Verlauf',
     emptyHistory: 'Noch keine Premium-Aktivität.',
-    walletNote: 'Premium wird direkt über iyzico gekauft.',
+    walletNote: 'Premium gilt für die gewählte Dauer.',
     wallet: 'Wallet',
     error: 'Kauf konnte nicht abgeschlossen werden.',
     success: 'Deine Premium-Mitgliedschaft ist aktiv.',
@@ -155,6 +155,7 @@ function premiumTabs(locale: Locale, t: PremiumCopy, active: 'plans' | 'history'
 export function PremiumPage({ locale = 'tr' }: { locale?: Locale }) {
   const t = copy[locale];
   const messages = getMessages(locale);
+  const offers = useShopierOffers();
   const [plans, setPlans] = useState<PremiumPlan[] | null>(null);
   const [loadedStatus, setStatus] = useState<Status | null>(null);
   const status = useContext(BenefitsContext) ?? loadedStatus;
@@ -227,14 +228,20 @@ export function PremiumPage({ locale = 'tr' }: { locale?: Locale }) {
             </span>
             <strong>{formatMoney(selected.priceKurus, locale)}</strong>
           </div>
-          <DirectPurchaseForm
-            key={selected.publicId}
-            locale={locale}
-            onBusyChange={setPurchaseBusy}
-            showTotal={false}
-            product={{ purpose: 'premium_purchase', planPublicId: selected.publicId }}
-            totalKurus={selected.priceKurus}
-          />
+          {offers ? (
+            <ShopierCheckoutForm
+              key={selected.publicId}
+              sku={selected.code}
+              locale={locale}
+              onBusyChange={setPurchaseBusy}
+              showTotal={false}
+              offer={offers.find(
+                (o) => o.sku === selected.code && o.priceKurus === selected.priceKurus,
+              )}
+            />
+          ) : (
+            <p role="status">…</p>
+          )}
         </Dialog>
       ) : null}
 
@@ -332,11 +339,29 @@ export function PremiumPage({ locale = 'tr' }: { locale?: Locale }) {
                 <button
                   type="button"
                   className="ss-button ss-button--primary"
-                  disabled={busy}
+                  disabled={
+                    busy ||
+                    !offers?.some(
+                      (o) => o.sku === plan.code && o.priceKurus === plan.priceKurus && o.available,
+                    )
+                  }
                   onClick={() => void buy(plan.publicId)}
                 >
                   <IconCheck size={16} />
-                  {status?.isPremium ? t.renew : t.buy}
+                  {!offers
+                    ? '…'
+                    : !offers.some(
+                          (o) =>
+                            o.sku === plan.code && o.priceKurus === plan.priceKurus && o.available,
+                        )
+                      ? { tr: 'Satışa kapalı', en: 'Unavailable', de: 'Nicht verfügbar' }[locale]
+                      : status?.isPremium
+                        ? t.renew
+                        : {
+                            tr: 'Shopier ile satın al',
+                            en: 'Buy with Shopier',
+                            de: 'Mit Shopier kaufen',
+                          }[locale]}
                 </button>
               </div>
             </article>

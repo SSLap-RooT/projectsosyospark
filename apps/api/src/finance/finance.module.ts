@@ -1,3 +1,5 @@
+import { ShopierService } from './shopier.service.js';
+import { ShopierAdminController, ShopierCheckoutController } from './shopier.controller.js';
 import { Module } from '@nestjs/common';
 import type { ApiEnv } from '@sosyospark/config';
 import { AuthModule } from '../auth/auth.module.js';
@@ -20,6 +22,8 @@ import { IyzicoProvider } from './iyzico-provider.js';
 @Module({
   imports: [AuthModule],
   controllers: [
+    ShopierAdminController,
+    ShopierCheckoutController,
     DirectPurchasesController,
     ParticipationRightsController,
     PaymentCallbacksController,
@@ -27,6 +31,7 @@ import { IyzicoProvider } from './iyzico-provider.js';
     AdminFinanceController,
   ],
   providers: [
+    ShopierService,
     FinancialLedgerService,
     {
       provide: IyzicoProvider,
@@ -54,6 +59,6 @@ import { IyzicoProvider } from './iyzico-provider.js';
       ) => new DirectPurchasesService(db, env, ledger, iyzico),
     },
   ],
-  exports: [FinancialLedgerService, FinanceService],
+  exports: [FinancialLedgerService, FinanceService, ShopierService],
 })
 export class FinanceModule {}

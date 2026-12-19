@@ -1,7 +1,6 @@
 import Link from 'next/link';
 import { legalLinks } from '../legal/legal-links';
 import { CookiePreferencesButton } from '../legal/cookie-consent';
-import { IyzicoPaymentBrand } from '../payments/payment-branding';
 import styles from './site-footer.module.css';
 
 export function SiteFooter() {
@@ -29,7 +28,7 @@ export function SiteFooter() {
           </ul>
         </nav>
         <div className={styles.payment}>
-          <IyzicoPaymentBrand compact />
+          <span>Web ödemeleri · Shopier</span>
         </div>
       </div>
     </footer>

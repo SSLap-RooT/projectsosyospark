@@ -691,6 +691,8 @@ export class FinanceService {
     input: UpdateProviderConfig,
   ) {
     await this.assertFinanceAdmin(actorUserId);
+    if (provider === 'shopier')
+      throwError('SHOPIER_SETTINGS_REQUIRED', 'Use the Shopier settings panel', 400);
     if (provider === 'iyzico' && input.credentials) {
       throwError(
         'IYZICO_CREDENTIALS_ENV_ONLY',
@@ -732,6 +734,8 @@ export class FinanceService {
         'Direct purchases must use the /purchases endpoint',
       );
     }
+    if (input.provider === 'shopier')
+      throwError('SHOPIER_CHECKOUT_REQUIRED', 'Use the Shopier checkout', 400);
     const amount = normalizeKurus(input.amountKurus);
     const config = await this.providerConfig(input.provider);
     if (!config.enabled)
@@ -1407,7 +1411,7 @@ export class FinanceService {
     throw error;
   }
 
-  private async assertFinanceAdmin(userId: string): Promise<void> {
+  async assertFinanceAdmin(userId: string): Promise<void> {
     const row = (
       await this.database.sql<{ id: string }[]>`
         select id from platform_role_assignments
@@ -1446,7 +1450,7 @@ export class FinanceService {
     `;
   }
 
-  private encryptCredentials(credentials: Record<string, string>): string {
+  encryptCredentials(credentials: Record<string, string>): string {
     const iv = randomBytes(12);
     const key = createHash('sha256').update(this.env.FINANCE_ENCRYPTION_KEY).digest();
     const cipher = createCipheriv('aes-256-gcm', key, iv);
@@ -1458,7 +1462,7 @@ export class FinanceService {
     return `v1:${iv.toString('base64')}:${tag.toString('base64')}:${ciphertext.toString('base64')}`;
   }
 
-  private decryptCredentials(value: string): ProviderCredentials {
+  decryptCredentials(value: string): ProviderCredentials {
     if (!value) return {};
     const [version, iv, tag, ciphertext] = value.split(':');
     if (version !== 'v1' || !iv || !tag || !ciphertext)
@@ -1474,7 +1478,7 @@ export class FinanceService {
     ) as ProviderCredentials;
   }
 
-  private async audit(
+  async audit(
     sql: Query,
     actorUserId: string,
     action: string,

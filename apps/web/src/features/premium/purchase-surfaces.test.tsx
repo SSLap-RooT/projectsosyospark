@@ -66,13 +66,21 @@ describe('purchase and showcase dialog surfaces', () => {
     expect(screen.queryByText(/internal|admin_extended/)).toBeNull();
   });
   it('opens the selected premium plan in a labelled dialog and restores focus on dismissal', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json([
+          { sku: 'monthly', title: 'Aylık Premium', priceKurus: '20000', available: true },
+        ]),
+      ),
+    );
     render(<PremiumPage locale="tr" />);
     const user = userEvent.setup();
-    const buy = await screen.findByRole('button', { name: 'iyzico ile satın al' });
+    const buy = await screen.findByRole('button', { name: 'Shopier ile satın al' });
     await user.click(buy);
     const dialog = await screen.findByRole('dialog', { name: 'Premium · Aylık' });
-    expect(within(dialog).getByLabelText('T.C. Kimlik Numarası')).toBeInTheDocument();
-    expect(within(dialog).getByLabelText('Fatura adresi')).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('T.C. Kimlik Numarası')).toBeNull();
+    expect(await within(dialog).findByRole('button', { name: 'Ödeme kodu oluştur' })).toBeVisible();
     expect(within(dialog).getByText('30 gün')).toBeInTheDocument();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());

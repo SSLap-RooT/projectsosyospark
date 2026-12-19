@@ -62,11 +62,47 @@ export const legalReference = {
       },
       {
         type: 'h2',
+        text: 'Canlı Harita ve isteğe bağlı paylaşım',
+      },
+      {
+        type: 'p',
+        text: 'Haritadaki mavi nokta cihazınızda gösterilir. Arkadaşlara yaklaşık konum paylaşımı ve işletme sayımı ayrı izinlere bağlıdır. Sayım için hassas konum sunucuya iletilir. Aynı işletmede en az 10 dakika kaldığınızda, tek kişi olsanız da tam sayıya dahil olursunuz. Adınız varsayılan olarak gizlidir.',
+      },
+      {
+        type: 'p',
+        text: 'Adınızı ayrıca paylaşmayı seçerseniz işletmeyle aynı il ve ilçedeki üyeler, arkadaşınız olmasalar da adınızı ve bulunduğunuz işletmeyi görebilir. Gizledikleriniz ve engellenenler adınızı göremez. Ayrı izin verirseniz uygulama arka plandayken veya ekran kilitliyken de konum güncellenir. Ayarlardan Hayalet modunu açarak paylaşımı ve sayımı durdurabilirsiniz.',
+      },
+      {
+        type: 'p',
+        text: 'Canlı eşleşmeler son ölçümden itibaren en geç 185 saniyede geçersiz olur. Geçmiş yoğunluk bilgisi kimlik içermeyen aralıklarla 28 gün saklanır.',
+      },
+      {
+        type: 'h2',
+        text: 'Etkinliklerde GPS doğrulaması',
+      },
+      {
+        type: 'p',
+        text: 'Android uygulamasında etkinliğe özel onay verirseniz hassas konumunuz yaklaşık dakikada bir sunucuya iletilir. Arka planda veya ekran kilitliyken ölçüm için ayrıca seçim yaparsınız. Bu işlem Canlı Harita tercihlerinden bağımsızdır. Etkinlik sayfasından durdurabilirsiniz.',
+      },
+      {
+        type: 'p',
+        text: 'Sunucu, konumunuzu etkinlik alanıyla karşılaştırır. Katılımcı koordinatları kaydedilmez ve düzenleyene gösterilmez. İlerlemeniz geçici olarak tutulur. Doğrulanmış katılımınız, zamanı ve yöntemi kaydedilir. Sahte konum bildirimi güvenlik olaylarına eklenir.',
+      },
+      {
+        type: 'h2',
+        text: 'Güvenlik olayları',
+      },
+      {
+        type: 'p',
+        text: 'Şüpheli veya yoğun istekler ve giriş denemeleri için IP, tarayıcının bildirdiği ürün ve sürüm, yanıt durumu ve doğrulanmış oturum varsa hesap bilgileri kaydedilir. Ayrıntılı olaylar yalnızca süper yöneticilere açıktır ve 30 gün sonunda otomatik temizlenir. Yönetici işlem geçmişi ayrı tutulur.',
+      },
+      {
+        type: 'h2',
         text: 'Ödemeler ve üçüncü taraf sağlayıcılar',
       },
       {
         type: 'p',
-        text: 'Katılım Hakkı, Premium ve reklam satın alımlarında ödeme sağlayıcısı iyzico kullanılır. Kart bilgileri sağlayıcının ödeme sayfasında girilir. SosyoSpark ödeme formu, bu işlem için kimlik numarası, cep telefonu ve fatura/kayıt adresi ister; gerekli alıcı ve işlem bilgileri ödeme başlatılırken sağlayıcıya iletilir. Sağlayıcı kendi hizmetleri kapsamında kişisel veri işleyebilir; ödeme ekranında sunduğu bilgilendirmeler ayrıca incelenmelidir.',
+        text: 'Web üzerinden Katılım Hakkı ve Premium satın alımlarında ödeme sağlayıcısı Shopier kullanılır. Kart bilgileri Shopier ödeme sayfasında girilir. Siparişi doğru hesaba bağlamak için SosyoSpark’ın verdiği tek kullanımlık kodu sipariş notuna ekleyin. Ödemeyi doğrulamak için Shopier siparişleri kontrol edilir. Sipariş numarası, ürün, tutar, işlem zamanı ve ödeme durumu kodla eşleştirilir. Sipariş notuna başka kişisel bilgi yazmayın. Mobil uygulama içindeki satın almalarda ilgili uygulama mağazasının ödeme koşulları geçerlidir.',
       },
       {
         type: 'p',
@@ -87,6 +123,26 @@ export const legalReference = {
       {
         type: 'p',
         text: 'Verilerin işlenmesinde amaçla sınırlılık, veri minimizasyonu ve yetkili erişim esastır. Saklama ve silme süreçleri, hizmetin gereksinimleri ile uygulanabilir yasal yükümlülükler birlikte değerlendirilerek belirlenmelidir. Hesap kullanımının sona ermesi, saklanması yasal olarak gerekli finansal veya güvenlik kayıtlarının derhal silineceği anlamına gelmez.',
+      },
+      {
+        type: 'h2',
+        text: 'Hesap kapatma ve kişisel verilerin silinmesi',
+      },
+      {
+        type: 'p',
+        text: 'Hesabınıza giriş yaptıktan sonra ayarlardaki Hesabımı kapat seçeneğiyle başvuru yapabilirsiniz. Hesap silme adımlarını inceleyin. Talebiniz alındığı tarihten itibaren en kısa sürede ve en geç 30 gün içinde sonuçlandırılır. Karar yazılı veya elektronik ortamda bildirilir. Ret halinde gerekçe açıklanır.',
+      },
+      {
+        type: 'p',
+        text: 'Onay üzerine oturumlar sonlandırılır. İşlenmesi için hukuki sebep kalmayan veriler silinir, yok edilir veya anonim hale getirilir. Gerekli durumlarda verilerin aktarıldığı üçüncü kişilere bildirim yapılır ve işlemler takip edilir. Yasal yükümlülükler kapsamındaki kayıtlar gerekli süreyle, imha işlem kayıtları ise en az üç yıl saklanır.',
+      },
+      {
+        type: 'h2',
+        text: 'Çocuk güvenliği',
+      },
+      {
+        type: 'p',
+        text: 'Yasaklanan davranışlar ve ihbar yolları için  SosyoSpark Çocuk Güvenliği Standartları sayfasını inceleyebilirsiniz.',
       },
       {
         type: 'h2',
@@ -202,7 +258,7 @@ export const legalReference = {
       },
       {
         type: 'p',
-        text: 'Satın alınabilen hizmetler arasında Premium üyelik, işletmelere yönelik Katılım Hakkı paketleri ve reklam olanakları bulunur. Seçenekler, fiyatlar ve kapsam ilgili hizmet ekranında gösterilir. Ödemeler iyzico üzerinden doğrudan satın alma içindir; harcanabilir TL bakiye oluşmaz.',
+        text: 'Satın alınabilen hizmetler arasında Premium üyelik, işletmelere yönelik Katılım Hakkı paketleri ve reklam olanakları bulunur. Seçenekler, fiyatlar ve kapsam ilgili hizmet ekranında gösterilir. Web üzerinden Katılım Hakkı ve Premium ödemeleri Shopier ile yapılır. Harcanabilir TL bakiye oluşmaz.',
       },
       {
         type: 'h2',
@@ -260,7 +316,7 @@ export const legalReference = {
       },
       {
         type: 'p',
-        text: 'Satın alma iyzico ödeme sayfasında tamamlanır. Hizmetin etkinleştirilmesi, ödeme sonucunun platform tarafından doğrulanmasına bağlıdır; yalnızca ödeme sayfasından geri dönülmesi işlemin başarılı olduğunu göstermez. Katılım Hakları yalnız işletme profiline aittir. Normal kullanıcının etkinlik katılımı Katılım Hakkı gerektirmez.',
+        text: 'Web üzerinden Katılım Hakkı ve Premium alışverişi Shopier ödeme sayfasında tamamlanır. Tek kullanımlık kod sipariş notuna eklenmelidir. Hizmetin etkinleştirilmesi, ödeme sonucunun platform tarafından doğrulanmasına bağlıdır; yalnızca ödeme sayfasından geri dönülmesi işlemin başarılı olduğunu göstermez. Katılım Hakları yalnız işletme profiline aittir. Normal kullanıcının etkinlik katılımı Katılım Hakkı gerektirmez.',
       },
       {
         type: 'p',
@@ -358,7 +414,7 @@ export const legalReference = {
       },
       {
         type: 'p',
-        text: 'Satın alma bedeli ilgili işlem ekranında gösterilir. Ödeme doğrudan iyzico üzerinden yürütülür; harcanabilir TL bakiye oluşmaz. İşlem ve ödeme durumu platform kayıtlarından doğrulanır. Kullanıcı ödeme öncesinde sunulan hizmet bilgilerini ve işlem tutarını kontrol etmelidir.',
+        text: 'Satın alma bedeli ilgili işlem ekranında gösterilir. Web üzerinden Katılım Hakkı ve Premium ödemeleri Shopier üzerinden yapılır. Harcanabilir TL bakiye oluşmaz. İşlem ve ödeme durumu platform kayıtlarından doğrulanır. Kullanıcı ödeme öncesinde sunulan hizmet bilgilerini ve işlem tutarını kontrol etmelidir.',
       },
       {
         type: 'p',
@@ -366,7 +422,7 @@ export const legalReference = {
       },
       {
         type: 'p',
-        text: 'Satın alma iyzico ödeme sayfasında tamamlanır. Hizmetin etkinleştirilmesi, ödeme sonucunun platform tarafından doğrulanmasına bağlıdır; yalnızca ödeme sayfasından geri dönülmesi işlemin başarılı olduğunu göstermez. Katılım Hakları yalnız işletme profiline aittir. Normal kullanıcının etkinlik katılımı Katılım Hakkı gerektirmez.',
+        text: 'Web üzerinden Katılım Hakkı ve Premium alışverişi Shopier ödeme sayfasında tamamlanır. Tek kullanımlık kod sipariş notuna eklenmelidir. Hizmetin etkinleştirilmesi, ödeme sonucunun platform tarafından doğrulanmasına bağlıdır; yalnızca ödeme sayfasından geri dönülmesi işlemin başarılı olduğunu göstermez. Katılım Hakları yalnız işletme profiline aittir. Normal kullanıcının etkinlik katılımı Katılım Hakkı gerektirmez.',
       },
       {
         type: 'p',

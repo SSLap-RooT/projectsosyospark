@@ -11,13 +11,15 @@ import type { IyzicoProvider, IyzicoBuyer, IyzicoVerifiedPayment } from './iyzic
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Query = any;
 type Snapshot = {
+  productId?: string;
+  priceKurus?: string;
   quantity?: number;
   planId?: string;
   durationDays?: number;
   campaignId?: string;
   packageCode?: string;
 };
-type PurchaseRow = {
+export type PurchaseRow = {
   id: string;
   public_id: string;
   user_id: string;
@@ -91,6 +93,9 @@ export class DirectPurchasesService {
   async create(userId: string, raw: DirectPurchase, buyer: IyzicoBuyer) {
     const input = directPurchaseSchema.parse(raw);
     rejectAutomaticAdPurchase(input.purpose);
+    const [web] = await this.database
+      .sql`select 1 from payment_provider_configs where provider='shopier' and environment='live' and encrypted_credentials<>''`;
+    if (web) fail('SHOPIER_CHECKOUT_REQUIRED');
     const [config] = await this.database
       .sql`select enabled, environment from payment_provider_configs where provider = 'iyzico'`;
     if (!config?.enabled) fail('PAYMENT_PROVIDER_DISABLED', 400);
@@ -218,6 +223,16 @@ export class DirectPurchasesService {
       !verified.paymentId
     )
       fail('PAYMENT_VERIFICATION_MISMATCH', 400);
+    return this.fulfill(sql, intent, verified.paymentId, 'iyzico');
+  }
+
+  // The caller has locked the intent and independently verified the provider payment.
+  async fulfill(
+    sql: Query,
+    intent: PurchaseRow,
+    paymentId: string,
+    provider: 'shopier' | 'iyzico',
+  ): Promise<'succeeded'> {
     const product = intent.product_snapshot;
     if (
       !product ||
@@ -231,8 +246,8 @@ export class DirectPurchasesService {
       transactionType: intent.purpose,
       correlationId: intent.public_id,
       idempotencyActorId: intent.user_id,
-      idempotencyOperation: 'payment.iyzico.purchase',
-      idempotencyKey: verified.paymentId,
+      idempotencyOperation: `payment.${provider}.purchase`,
+      idempotencyKey: paymentId,
       descriptionCode: intent.purpose,
       createdByUserId: null,
       entries: [
@@ -240,16 +255,18 @@ export class DirectPurchasesService {
         { accountId: revenue, direction: 'credit', amountKurus: intent.amount_kurus },
       ],
     });
-    await sql`update payment_intents set status = 'succeeded', provider_payment_id = ${verified.paymentId}, ledger_transaction_id = ${ledger.id}, updated_at = now() where id = ${intent.id}`;
+    await sql`update payment_intents set status = 'succeeded', provider_payment_id = ${paymentId}, ledger_transaction_id = ${ledger.id}, updated_at = now() where id = ${intent.id}`;
     if (intent.purpose === 'participation_purchase') {
       if (
         !intent.organization_profile_id ||
-        participationPackagePrice(product.quantity) !== intent.amount_kurus
+        (provider === 'shopier'
+          ? product.priceKurus
+          : participationPackagePrice(product.quantity)) !== intent.amount_kurus
       )
         fail('PARTICIPATION_PAYMENT_INVALID');
       await sql`insert into participation_accounts(organization_profile_id) values (${intent.organization_profile_id}) on conflict do nothing`;
       await sql`insert into participation_movements(organization_profile_id, quantity, type, reason, payment_id, reference)
-        values (${intent.organization_profile_id}, ${product.quantity!}, 'PURCHASE', 'verified_iyzico_purchase', ${intent.id}, ${`PURCHASE:${intent.public_id}`})`;
+        values (${intent.organization_profile_id}, ${product.quantity!}, 'PURCHASE', ${`verified_${provider}_purchase`}, ${intent.id}, ${`PURCHASE:${intent.public_id}`})`;
     } else if (intent.purpose === 'premium_purchase') {
       await sql`select id from users where id = ${intent.user_id} for update`;
       const [active] =

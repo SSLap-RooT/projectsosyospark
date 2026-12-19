@@ -648,8 +648,8 @@ describe('API finance integration technical acceptance', () => {
         environment: 'test',
         credentials: { webhookSecret: `shopier-secret-${RUN_ID}` },
       });
-    expect(enabled.status).toBe(200);
-
+    expect(enabled.status).toBe(400);
+    expect(enabled.body.code).toBe('SHOPIER_SETTINGS_REQUIRED');
     const callback = await request(created.app.getHttpServer())
       .post('/api/v1/payments/webhooks/shopier')
       .send({

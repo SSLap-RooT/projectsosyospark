@@ -5,6 +5,7 @@ export type LegacyPaymentProvider = Exclude<PaymentProvider, 'iyzico'>;
 export type PaymentStatus = 'succeeded' | 'failed' | 'pending';
 
 export interface ProviderCredentials {
+  shopierToken?: string;
   merchantId?: string;
   merchantKey?: string;
   merchantSalt?: string;

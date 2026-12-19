@@ -11,7 +11,8 @@ export function DigitalDeliveryTerms() {
         birlikte değerlendirilir; dijital bilet fiziksel ürün sevkiyatı değildir.
       </p>
       <p>
-        Satın alma iyzico ödeme sayfasında tamamlanır. Hizmetin etkinleştirilmesi, ödeme sonucunun
+        Web üzerinden Katılım Hakkı ve Premium alışverişi Shopier ödeme sayfasında tamamlanır. Tek
+        kullanımlık kod sipariş notuna eklenmelidir. Hizmetin etkinleştirilmesi, ödeme sonucunun
         platform tarafından doğrulanmasına bağlıdır; yalnızca ödeme sayfasından geri dönülmesi
         işlemin başarılı olduğunu göstermez. Katılım Hakları yalnız işletme profiline aittir. Normal
         kullanıcının etkinlik katılımı Katılım Hakkı gerektirmez.

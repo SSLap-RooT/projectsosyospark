@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { SiteFooter } from './site-footer';
 
 describe('SiteFooter', () => {
-  it('renders help and legal routes once and the single combined payment logo', () => {
+  it('renders help and legal routes once and the web payment provider', () => {
     render(<SiteFooter />);
     const footer = screen.getByRole('contentinfo');
     const nav = within(footer).getByRole('navigation', { name: 'Kurumsal ve yasal bilgiler' });
@@ -20,10 +20,7 @@ describe('SiteFooter', () => {
       expect(within(nav).getByRole('link', { name: label })).toHaveAttribute('href', href);
     }
     expect(within(footer).queryByText('Kartla ödeme')).not.toBeInTheDocument();
-    expect(within(footer).getAllByRole('img')).toHaveLength(1);
-    const logo = within(footer).getByRole('img', { name: 'Visa, MasterCard ve iyzico ile Öde' });
-    expect(logo).toHaveProperty('src', new URL('/iyzico-ile-ode.svg', window.location.href).href);
-    expect(logo).toBeVisible();
+    expect(within(footer).getByText(/Web ödemeleri · Shopier/)).toBeVisible();
     expect(within(footer).queryByText('Visa')).not.toBeInTheDocument();
     expect(within(footer).queryByText('MasterCard')).not.toBeInTheDocument();
   });

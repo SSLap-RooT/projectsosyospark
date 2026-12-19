@@ -1,4 +1,5 @@
 'use client';
+import { ShopierPanel } from './shopier-panel';
 import { ParticipationRightsPage } from './direct-purchases';
 
 import { type BankTransferRequest, type ProviderConfig } from '@sosyospark/contracts/finance';
@@ -189,6 +190,7 @@ export function AdminProvidersPage({ locale = 'tr' }: { locale?: Locale }) {
           <p className="ss-head__lead">{t.providersLead}</p>
         </div>
       </header>
+      <ShopierPanel />
       <ProviderList locale={locale} />
     </div>
   );
@@ -351,7 +353,7 @@ function ProviderList({ locale }: { locale: Locale }) {
   const refresh = useCallback(async () => {
     setError(null);
     try {
-      setProviders(await fetchProviders());
+      setProviders((await fetchProviders()).filter((p) => p.provider !== 'shopier'));
     } catch {
       // Hata boş listeyle karıştırılmamalı; kullanıcı yeniden deneyebilmeli.
       setProviders([]);
