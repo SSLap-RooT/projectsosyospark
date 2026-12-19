@@ -1,3 +1,5 @@
+import { ShopierService } from './shopier.service.js';
+
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -813,4 +815,143 @@ describe('Participation rights: real PostgreSQL transactions', () => {
     await hosting.selectHost(admin, auction.publicId, fresh.publicId, 'New participation');
     expect(await balance(b)).toMatchObject({ availableCredits: 2, reservedCredits: 0 });
   });
+});
+
+it('synchronizes Shopier prices and settles only verified matching orders exactly once even after a price change', async () => {
+  const config = { ...env, FINANCE_ENCRYPTION_KEY: randomUUID() } as never;
+  const finance = new FinanceService(db, config, ledger, iyzico as never);
+  const service = new ShopierService(db, config, finance, purchases);
+  const actor = admin.userId;
+  const token = randomUUID();
+  const businessProfile = await business();
+  const member = await user();
+  let price = '300.00';
+  let rejected = false;
+  const orders: unknown[] = [];
+  const mock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+    const target = new URL(String(url));
+    expect(target.origin).toBe('https://api.shopier.com');
+    expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer ' + token);
+    const path = target.pathname;
+    if (path.startsWith('/v1/orders/'))
+      return Response.json(
+        orders
+          .slice()
+          .reverse()
+          .find((o) => (o as { id: string }).id === path.split('/').pop()),
+      );
+    if (path === '/v1/orders') return Response.json(orders);
+    if (path === '/v1/products' && init?.method === 'GET') return Response.json([]);
+    if (path === '/v1/products') {
+      const body = JSON.parse(String(init?.body));
+      if (rejected) return Response.json({}, { status: 422 });
+      expect(body.type).toBe('digital');
+      expect(body.priceData.price).toBe('300.00');
+      return Response.json({ id: '101' });
+    }
+    if (init?.method === 'PUT') {
+      if (rejected) return Response.json({}, { status: 422 });
+      price = JSON.parse(String(init.body)).priceData.price;
+    }
+    const id = path.split('/').pop();
+    return Response.json({
+      id,
+      url: 'https://www.shopier.com/' + id,
+      type: 'digital',
+      priceData: { currency: 'TRY', price: id === '101' ? price : '99.00' },
+      stockStatus: 'inStock',
+    });
+  });
+  try {
+    await expect(service.change(member, { action: 'connect', token })).rejects.toThrow();
+    const settings = await service.change(actor, { action: 'connect', token });
+    expect(JSON.stringify(settings)).not.toContain(token);
+    expect(settings.offers).toHaveLength(6);
+    expect(settings.enabled).toBe(false);
+    expect(
+      (
+        await db.sql`select encrypted_credentials from payment_provider_configs where provider='shopier'`
+      )[0]!.encrypted_credentials,
+    ).not.toContain(token);
+    rejected = true;
+    await expect(service.change(actor, { action: 'create', sku: 'rights-3' })).rejects.toThrow();
+    rejected = false;
+    await expect(service.change(actor, { action: 'create', sku: 'rights-3' })).rejects.toThrow();
+    await expect(service.change(actor, { action: 'release', sku: 'rights-3' })).rejects.toThrow();
+    await db.sql`update shopier_products set creation_started_at=now()-interval '3 minutes' where sku='rights-3'`;
+    await service.change(actor, { action: 'release', sku: 'rights-3' });
+    await service.change(actor, { action: 'create', sku: 'rights-3' });
+    await service.change(actor, { action: 'link', sku: 'monthly', productId: '102' });
+    await service.change(actor, { action: 'enable', enabled: true });
+    rejected = true;
+    await expect(
+      service.change(actor, { action: 'price', sku: 'rights-3', priceKurus: '24680' }),
+    ).rejects.toThrow();
+    expect((await service.storefront()).find((p) => p.sku === 'rights-3')!.priceKurus).toBe(
+      '30000',
+    );
+    rejected = false;
+    await service.change(actor, { action: 'price', sku: 'rights-3', priceKurus: '24680' });
+    expect(price).toBe('246.80');
+    const input = {
+      sku: 'rights-3' as const,
+      expectedPriceKurus: '24680',
+      organizationProfilePublicId: businessProfile.publicId,
+    };
+    await expect(service.checkout(member, input)).rejects.toThrow();
+    await expect(
+      service.checkout(businessProfile.owner, { ...input, expectedPriceKurus: '1' }),
+    ).rejects.toThrow();
+    const ticket = await service.checkout(businessProfile.owner, input);
+    expect(await service.checkout(businessProfile.owner, input)).toEqual(ticket);
+    await service.change(actor, { action: 'price', sku: 'rights-3', priceKurus: '24900' });
+    const order = {
+      id: '1010',
+      note: ticket.code,
+      dateCreated: new Date().toISOString(),
+      currency: 'TRY',
+      paymentStatus: 'paid',
+      totals: { total: '246.80', subtotal: '246.80' },
+      lineItems: [{ productId: '101', type: 'digital', quantity: 1, price: '246.80' }],
+    };
+    orders.push(
+      { ...order, paymentStatus: 'unpaid' },
+      { ...order, note: 'bad' },
+      { ...order, refunds: [{ status: 'succeeded' }] },
+      { ...order, dateCreated: '2022-01-01T00:00:00Z' },
+      { ...order, lineItems: [{ ...order.lineItems[0], productId: '102' }] },
+    );
+    await service.reconcile();
+    expect((await balance(businessProfile)).availableCredits).toBe(0);
+    orders.push(order);
+    await Promise.all([service.reconcile(), service.reconcile()]);
+    expect((await balance(businessProfile)).availableCredits).toBe(3);
+    const premium = await service.checkout(member, { sku: 'monthly', expectedPriceKurus: '9900' });
+    const purchase = {
+      ...order,
+      note: premium.code,
+      dateCreated: new Date().toISOString(),
+      totals: { total: '99', subtotal: '99.00' },
+      lineItems: [{ ...order.lineItems[0], productId: '102', price: '99.00' }],
+    };
+    orders.push(purchase);
+    await service.reconcile();
+    expect(
+      await db.sql`select id from user_premium_subscriptions where user_id=${member}`,
+    ).toHaveLength(0);
+    orders.push({ ...purchase, id: '1011' });
+    await service.change(actor, { action: 'enable', enabled: false });
+    await service.reconcile();
+    expect(
+      await db.sql`select id from user_premium_subscriptions where user_id=${member} and status='active'`,
+    ).toHaveLength(1);
+    await service.change(actor, { action: 'verify', orderId: '1011' });
+    expect(
+      await db.sql`select id from ledger_transactions where idempotency_operation='payment.shopier.purchase' and idempotency_actor_id in (${member},${businessProfile.owner})`,
+    ).toHaveLength(2);
+  } finally {
+    mock.mockRestore();
+    await db.sql`update payment_provider_configs set enabled=false,environment='test',encrypted_credentials='' where provider='shopier'`;
+    await db.sql`update shopier_products set product_id=null,synced_at=null,creating=false,price_kurus=quantity::bigint*10000 where sku in ('rights-3','monthly')`;
+  }
 });

@@ -39,10 +39,10 @@ export default function Page() {
       <PurchaseSummary />
       <h2>3. Ödeme ve hizmetin sunulması</h2>
       <p>
-        Satın alma bedeli ilgili işlem ekranında gösterilir. Ödeme doğrudan iyzico üzerinden
-        yürütülür; harcanabilir TL bakiye oluşmaz. İşlem ve ödeme durumu platform kayıtlarından
-        doğrulanır. Kullanıcı ödeme öncesinde sunulan hizmet bilgilerini ve işlem tutarını kontrol
-        etmelidir.
+        Satın alma bedeli ilgili işlem ekranında gösterilir. Web üzerinden Katılım Hakkı ve Premium
+        ödemeleri Shopier üzerinden yapılır. Harcanabilir TL bakiye oluşmaz. İşlem ve ödeme durumu
+        platform kayıtlarından doğrulanır. Kullanıcı ödeme öncesinde sunulan hizmet bilgilerini ve
+        işlem tutarını kontrol etmelidir.
       </p>
       <DigitalDeliveryTerms />
       <h2>4. İptal, cayma ve iade</h2>

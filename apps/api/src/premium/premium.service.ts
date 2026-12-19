@@ -9,6 +9,7 @@ import type {
 } from '@sosyospark/contracts';
 import type { DatabaseClient } from '@sosyospark/database';
 import { auditScopeColumns } from '../common/audit-scope.js';
+import { ShopierService } from '../finance/shopier.service.js';
 import { FinancialLedgerService } from '../finance/finance.service.js';
 import { DATABASE_CLIENT } from '../tokens.js';
 
@@ -24,6 +25,7 @@ export class PremiumService {
   constructor(
     @Inject(DATABASE_CLIENT) private readonly database: DatabaseClient,
     @Inject(FinancialLedgerService) ledger: FinancialLedgerService,
+    @Inject(ShopierService) private readonly shopier?: ShopierService,
   ) {
     void ledger;
   }
@@ -302,14 +304,8 @@ export class PremiumService {
 
   async updatePlan(actorUserId: string, publicId: string, input: UpdatePremiumPlan) {
     await this.assertSuperAdmin(actorUserId);
-    await this.database.sql`
-      update premium_plans set
-        active = coalesce(${input.active ?? null}, active),
-        price_kurus = coalesce(${input.priceKurus ?? null}, price_kurus),
-        duration_days = coalesce(${input.durationDays ?? null}, duration_days),
-        updated_at = now()
-      where public_id = ${publicId}
-    `;
+    if (!this.shopier) throwPremium('SHOPIER_SERVICE_REQUIRED', 'Missing pricing service');
+    await this.shopier.updatePlan(actorUserId, publicId, input);
     return this.plans(true);
   }
 

@@ -1177,3 +1177,4 @@ export {
 } from './discover.js';
 
 export { premiumHistoryDetails } from './premium-history.js';
+export * from './shopier.js';

@@ -178,7 +178,7 @@ describe('Public legal pages', () => {
     expect(
       screen.getByRole('link', { name: 'SosyoSpark Çocuk Güvenliği Standartları' }),
     ).toHaveAttribute('href', '/cocuk-guvenligi');
-    expect(screen.getByText(/ödeme sağlayıcısı iyzico kullanılır/)).toBeInTheDocument();
+    expect(screen.getByText(/ödeme sağlayıcısı Shopier kullanılır/)).toBeInTheDocument();
     expect(
       screen.getByRole('heading', { name: 'Çerezler ve tarayıcı depolaması' }),
     ).toBeInTheDocument();
