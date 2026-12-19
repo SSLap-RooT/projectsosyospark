@@ -12,10 +12,12 @@ export function DigitalDeliveryTerms() {
       </p>
       <p>
         Web üzerinden Katılım Hakkı ve Premium alışverişi Shopier ödeme sayfasında tamamlanır. Tek
-        kullanımlık kod sipariş notuna eklenmelidir. Hizmetin etkinleştirilmesi, ödeme sonucunun
-        platform tarafından doğrulanmasına bağlıdır; yalnızca ödeme sayfasından geri dönülmesi
-        işlemin başarılı olduğunu göstermez. Katılım Hakları yalnız işletme profiline aittir. Normal
-        kullanıcının etkinlik katılımı Katılım Hakkı gerektirmez.
+        kullanımlık kod sipariş notuna eklenmelidir. Kod bir saat geçerlidir. Sepette yalnızca
+        seçilen paketten bir adet olmalıdır. Mobil uygulamadaki mağaza satın alımlarında bu kod
+        kullanılmaz. Ödeme doğrulandığında hizmet etkinleşir. Ödeme sonrasında hizmet
+        etkinleşmediyse yeniden ödeme yapmadan sipariş numaranızla desteğe başvurun. Katılım Hakları
+        yalnız işletme profiline aittir. Normal kullanıcının etkinlik katılımı Katılım Hakkı
+        gerektirmez.
       </p>
       <p>
         Katılım Haklarının son kullanma tarihi yoktur; hak transferi ve otomatik paket iadesi

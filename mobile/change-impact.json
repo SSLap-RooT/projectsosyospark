@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "mobileImpact": "native-change",
   "distribution": "store-update",
-  "reason": "Shopier ile satış yalnız web sitesini kapsar. Ortak Premium metinleri ve web sitesindeki güncel yasal açıklamalar mobil referansa aktarıldı. Mobil mağaza ödemeleri aynı kaldı. Uygulamada yeni metinlerin görünmesi için mağaza sürümü gerekir.",
+  "reason": "Shopier ile satış yalnız web sitesini kapsar. Mağaza bağlantısı süper yöneticiye özeldir. Ortak Premium metinleri ve güncel yasal açıklamalar mobil referansa aktarıldı. Mobil mağaza ödemeleri aynı kaldı. Uygulamada yeni metinlerin görünmesi için mağaza sürümü gerekir.",
   "reviewedPaths": [
     "apps/api/src/finance/direct-purchases.service.ts",
     "apps/api/src/finance/finance.module.ts",

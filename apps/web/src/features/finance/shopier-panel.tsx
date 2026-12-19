@@ -174,7 +174,8 @@ export function ShopierPanel() {
                 }}
               >
                 <p>
-                  Shopier’de{' '}
+                  Shopier’de Hesap → Hesap güvenliği bölümünden iki aşamalı doğrulamayı açın. Sonra
+                  Hesap bölümünden bir{' '}
                   <a
                     target="_blank"
                     rel="noopener noreferrer"
@@ -182,9 +183,11 @@ export function ShopierPanel() {
                   >
                     kişisel erişim anahtarı
                   </a>{' '}
-                  oluşturun. Ürünleri okuma ve yazma ile siparişleri okuma izinlerini verin.
+                  oluşturun. Anahtar bir kez gösterilir ve mağazanıza geniş erişim verebilir.
+                  Kimseyle paylaşmayın. SosyoSpark ürünlerinizi okur ve günceller, yeni ürün
+                  oluşturur ve siparişlerinizi okur.
                 </p>
-                <small lang="en">products:read · products:write · orders:read</small>
+
                 <label className="ss-label">
                   Kişisel erişim anahtarı
                   <input
