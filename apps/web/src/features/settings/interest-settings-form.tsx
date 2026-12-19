@@ -6,6 +6,7 @@ import type { MemberInterest } from '@sosyospark/contracts';
 import { Button } from '@sosyospark/ui';
 import { IconChevronRight } from '../../components/icons';
 import type { Locale, Messages } from '../locale';
+import { InterestSelectionActions } from '../survey/interest-selection-actions';
 import { fetchMemberInterests, updateMemberInterests } from '../survey/survey-api';
 import { invalidateRequestCache } from '../auth/client-request-cache';
 import styles from './interest-settings.module.css';
@@ -80,14 +81,23 @@ export function InterestSettingsForm({ locale, messages }: { locale: Locale; mes
         : 'Required · cannot be removed';
   return (
     <form className={styles.form} onSubmit={(event) => void save(event)}>
-      <p role="status">
-        {selected.size} / 12 ·{' '}
-        {locale === 'tr'
-          ? 'isteğe bağlı ilgi alanı (zorunlular hariç)'
-          : locale === 'de'
-            ? 'freiwillige Interessen (ohne Pflichtinteressen)'
-            : 'optional interests (required interests excluded)'}
-      </p>
+      {catalog ? (
+        <>
+          <p role="status">
+            {selected.size} {m.optionalInterests}
+          </p>
+          <InterestSelectionActions
+            ids={catalog.filter((i) => !i.mandatory).map((i) => i.publicId)}
+            count={selected.size}
+            labels={m}
+            disabled={busy}
+            onChange={(next) => {
+              setSaved(false);
+              setSelected(next);
+            }}
+          />
+        </>
+      ) : null}
       {!catalog && !error ? <p>{m.interestsLoading}</p> : null}
       {error ? (
         <div role="alert">
@@ -121,13 +131,13 @@ export function InterestSettingsForm({ locale, messages }: { locale: Locale; mes
               <input
                 type="checkbox"
                 checked={item.mandatory || selected.has(item.publicId)}
-                disabled={item.mandatory || (!selected.has(item.publicId) && selected.size >= 12)}
+                disabled={item.mandatory}
                 onChange={() => {
                   setSaved(false);
                   setSelected((current) => {
                     const next = new Set(current);
                     if (next.has(item.publicId)) next.delete(item.publicId);
-                    else if (next.size < 12) next.add(item.publicId);
+                    else next.add(item.publicId);
                     return next;
                   });
                 }}

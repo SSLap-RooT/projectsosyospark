@@ -453,7 +453,7 @@ describe('API survey and recommendations', () => {
     }
   });
 
-  it('counts only optional interests toward the limit of twelve and rejects thirteen atomically', async () => {
+  it('accepts all interests during signup and editing and rejects unavailable choices atomically', async () => {
     const { agent, interest, path } = await interestFixture();
     const optional = await created.db.sql<{ public_id: string }[]>`
       insert into interests (category_id, slug, name)
@@ -465,7 +465,17 @@ describe('API survey and recommendations', () => {
     );
     try {
       const member = await signIn();
-      const ids = optional.slice(0, 12).map((i) => i.public_id);
+      const ids = optional.map((i) => i.public_id);
+      const signup = await member.agent
+        .post('/api/v1/survey/selection')
+        .set('Origin', ORIGIN)
+        .send({ interestPublicIds: ids });
+      expect([200, 201]).toContain(signup.status);
+      expect(
+        signup.body.interests.filter(
+          (i: { selected: boolean; mandatory: boolean }) => i.selected && !i.mandatory,
+        ),
+      ).toHaveLength(ids.length);
       const accepted = await member.agent
         .put('/api/v1/survey/interests')
         .set('Origin', ORIGIN)
@@ -474,9 +484,9 @@ describe('API survey and recommendations', () => {
       const denied = await member.agent
         .put('/api/v1/survey/interests')
         .set('Origin', ORIGIN)
-        .send({ interestPublicIds: optional.map((i) => i.public_id) });
+        .send({ interestPublicIds: [...ids.slice(1), randomUUID()] });
       expect(denied.status).toBe(400);
-      expect(denied.body.code).toBe('INTEREST_OPTIONAL_LIMIT');
+      expect(denied.body.code).toBe('SURVEY_INTEREST_UNAVAILABLE');
       const selected = await created.db.sql<{ public_id: string; mandatory: boolean }[]>`
       select i.public_id, i.mandatory from user_interests ui
       join interests i on i.id = ui.interest_id where ui.user_id = ${member.userId}

@@ -97,7 +97,7 @@ export const memberInterestsResponseSchema = z.object({
 
 export const updateMemberInterestsRequestSchema = z
   .object({
-    interestPublicIds: z.array(z.string().uuid()).max(1012),
+    interestPublicIds: z.array(z.string().uuid()),
   })
   .strict()
   .superRefine((value, ctx) => {

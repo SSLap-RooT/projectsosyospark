@@ -6,7 +6,7 @@ export const interestCopy = {
   tr: {
     title: 'İlgi Alanları',
     records: 'İlgi alanı listesi',
-    lead: 'Zorunlu ilgi alanları tüm üyelere eklenir ve üyeler tarafından kaldırılamaz. Üyeler bunların dışında en fazla 12 ilgi alanı seçebilir.',
+    lead: 'Zorunlu ilgi alanları tüm üyelere eklenir ve üyeler tarafından kaldırılamaz. Üyeler diğer ilgi alanlarından istedikleri kadarını seçebilir.',
     add: 'Yeni İlgi Alanı Ekle',
     edit: 'Düzenle',
     editTitle: 'İlgi alanını düzenle',
@@ -67,7 +67,7 @@ export const interestCopy = {
   en: {
     title: 'Interests',
     records: 'Interest list',
-    lead: 'Required interests are added to all members and cannot be removed by them. Members can choose up to 12 additional interests.',
+    lead: 'Required interests are added to all members and cannot be removed by them. Members can choose any number of additional interests.',
     add: 'Add New Interest',
     edit: 'Edit',
     editTitle: 'Edit interest',
@@ -127,7 +127,7 @@ export const interestCopy = {
   de: {
     title: 'Interessen',
     records: 'Interessenliste',
-    lead: 'Pflichtinteressen gelten für alle Mitglieder und können von ihnen nicht entfernt werden. Zusätzlich sind bis zu 12 freiwillige Interessen möglich.',
+    lead: 'Pflichtinteressen gelten für alle Mitglieder und können von ihnen nicht entfernt werden. Mitglieder können beliebig viele weitere Interessen auswählen.',
     add: 'Neues Interesse hinzufügen',
     edit: 'Bearbeiten',
     editTitle: 'Interesse bearbeiten',

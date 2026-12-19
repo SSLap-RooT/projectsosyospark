@@ -259,7 +259,7 @@ describe('mobile free posting', () => {
 });
 
 describe('profile interest management', () => {
-  it('locks required interests and allows twelve optional interests in addition', async () => {
+  it('locks required interests and allows additional interests beyond the original twelve', async () => {
     const required = { ...catalog[0]!, mandatory: true, selected: true };
     const optional = Array.from({ length: 13 }, (_, index) => ({
       ...catalog[1]!,
@@ -272,10 +272,9 @@ describe('profile interest management', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Hobiler/ }));
     expect(screen.getByRole('checkbox', { name: /Doğa yürüyüşü/ })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: /Doğa yürüyüşü/ })).toBeDisabled();
-    expect(screen.getByRole('checkbox', { name: 'İlgi 12' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'İlgi 0' }));
-    expect(screen.getByRole('checkbox', { name: 'İlgi 12' })).toBeEnabled();
     fireEvent.click(screen.getByRole('checkbox', { name: 'İlgi 12' }));
+    expect(screen.getByRole('checkbox', { name: 'İlgi 12' })).toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'İlgi 0' }));
     fireEvent.click(screen.getByRole('button', { name: messages.profile.saveSubmit }));
     await waitFor(() =>
       expect(updateMemberInterests).toHaveBeenCalledWith(

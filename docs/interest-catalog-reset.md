@@ -59,7 +59,7 @@ Başarısızlığı geçmek için audit kaydını silmeyin veya migration reset 
 
 Audit kaydını/sayıları kontrol edin. Yeni kategorileri ve alanları oluşturun,
 zorunlu olanları işaretleyin. Yeni/mevcut üyede kategori adımları, tümünü geçme,
-12 isteğe bağlı alan ve kilitli zorunlu alanları doğrulayın. Etkinlik gönderilerinin
+tüm kategorilerden toplu seçim, 12’den fazla alanı kaydetme ve zorunlu alanların kilitli kaldığını doğrulayın. Etkinlik gönderilerinin
 korunduğunu ve eski ilgi gönderilerinin erişilemediğini kontrol edin.
 
 Temizlik verileri yalnızca doğrulanmış yedekten geri getirilebilir. Tam geri

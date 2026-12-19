@@ -281,6 +281,12 @@ export interface Messages {
     bioHint: string;
     interestsLabel: string;
     interestsHint: string;
+    selectAllInterests: string;
+    allInterestsSelected: string;
+    clearInterests: string;
+    optionalInterests: string;
+    finishInterests: string;
+    clearInterestCategory: string;
     interestsLoading: string;
     interestsRequired: string;
     interestsLoadError: string;
@@ -1023,7 +1029,13 @@ const tr: Messages = {
     bioHint: 'En fazla 500 karakter',
     interestsLabel: 'İlgi alanlarım',
     interestsHint:
-      'En fazla 12 isteğe bağlı ilgi alanı seçebilirsin. Zorunlu ilgi alanları kaldırılamaz ve bu sınıra dahil değildir.',
+      'İstediğin kadar ilgi alanı seçebilirsin. Zorunlu alanlar otomatik eklenir ve kaldırılamaz.',
+    selectAllInterests: 'Tüm ilgi alanlarını seç',
+    allInterestsSelected: 'Tümü seçildi',
+    clearInterests: 'Seçimleri temizle',
+    optionalInterests: 'isteğe bağlı seçim',
+    finishInterests: 'Seçtiklerimle bitir',
+    clearInterestCategory: 'Bu kategoriyi temizleyip geç',
     interestsLoading: 'İlgi alanları yükleniyor…',
     interestsRequired: 'En az bir ilgi alanı seçmelisin.',
     interestsLoadError: 'İlgi alanları yüklenemedi. Lütfen tekrar dene.',
@@ -1909,7 +1921,13 @@ const en: Messages = {
     bioHint: 'Up to 500 characters',
     interestsLabel: 'My interests',
     interestsHint:
-      'Choose up to 12 optional interests. Required interests cannot be removed and do not count towards this limit.',
+      'Choose as many interests as you like. Required interests are added automatically and cannot be removed.',
+    selectAllInterests: 'Select all interests',
+    allInterestsSelected: 'All selected',
+    clearInterests: 'Clear choices',
+    optionalInterests: 'optional choices',
+    finishInterests: 'Finish with my choices',
+    clearInterestCategory: 'Clear this category and skip',
     interestsLoading: 'Loading interests…',
     interestsRequired: 'Select at least one interest.',
     interestsLoadError: 'Interests could not be loaded. Please try again.',
@@ -2796,7 +2814,13 @@ const de: Messages = {
     bioHint: 'Maximal 500 Zeichen',
     interestsLabel: 'Meine Interessen',
     interestsHint:
-      'Wählen Sie bis zu 12 freiwillige Interessen. Pflichtinteressen können nicht entfernt werden und zählen nicht zum Limit.',
+      'Wähle beliebig viele Interessen. Pflichtinteressen werden automatisch hinzugefügt und können nicht entfernt werden.',
+    selectAllInterests: 'Alle Interessen auswählen',
+    allInterestsSelected: 'Alle ausgewählt',
+    clearInterests: 'Auswahl löschen',
+    optionalInterests: 'freiwillige Auswahlen',
+    finishInterests: 'Auswahl übernehmen',
+    clearInterestCategory: 'Kategorie leeren und überspringen',
     interestsLoading: 'Interessen werden geladen…',
     interestsRequired: 'Wählen Sie mindestens ein Interesse aus.',
     interestsLoadError: 'Interessen konnten nicht geladen werden. Bitte erneut versuchen.',

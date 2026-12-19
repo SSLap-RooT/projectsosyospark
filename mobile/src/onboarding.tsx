@@ -14,6 +14,7 @@ import {
 import { api } from './runtime';
 import { errorMessage } from './api-client';
 import { SelectField, f } from './forms';
+import { useMessages } from './locale';
 import { IconCheck } from './icons';
 import { Button, Card, Txt, styles, useTheme } from './ui';
 
@@ -128,6 +129,7 @@ export function LocationOnboarding({ onComplete }: { onComplete: (user: SessionU
 
 export function InterestOnboarding({ onComplete }: { onComplete: (user: SessionUser) => void }) {
   const c = useTheme();
+  const labels = useMessages().profile;
   const [interests, setInterests] = useState<MemberInterest[] | null>(null),
     [selected, setSelected] = useState(new Set<string>()),
     [step, setStep] = useState(0),
@@ -170,6 +172,9 @@ export function InterestOnboarding({ onComplete }: { onComplete: (user: SessionU
   const categories = [...groups.values()],
     category = categories[step],
     last = step >= categories.length - 1;
+  const optionalIds = (interests ?? []).filter((i) => !i.mandatory).map((i) => i.publicId);
+  const all = optionalIds.length > 0 && selected.size === optionalIds.length;
+  const hasSelection = category?.items.some((i) => selected.has(i.publicId));
   const finish = async (ids: Set<string>) => {
     if (pending.current) return;
     pending.current = true;
@@ -203,9 +208,7 @@ export function InterestOnboarding({ onComplete }: { onComplete: (user: SessionU
           Paylaşımlar, takip ettiğin ilgi alanlarına göre gösterilir. Her kategoriden istediğini
           seçebilir veya geçebilirsin.
         </Txt>
-        <Txt muted translateText>
-          Zorunlu ilgi alanları herkese otomatik eklenir, kaldırılamaz ve 12 seçim hakkından düşmez.
-        </Txt>
+        <Txt muted>{labels.interestsHint}</Txt>
         {error ? (
           <>
             <Txt>{error}</Txt>
@@ -216,14 +219,46 @@ export function InterestOnboarding({ onComplete }: { onComplete: (user: SessionU
           <ActivityIndicator color={c.accent} />
         ) : (
           <>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <View
+              style={{
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                gap: 8,
+                justifyContent: 'space-between',
+              }}
+            >
               <Txt muted>{category ? `${step + 1} / ${categories.length}` : ''}</Txt>
-              <Txt muted>{selected.size} / 12 isteğe bağlı seçim</Txt>
+              <Txt muted>
+                {selected.size} {labels.optionalInterests}
+              </Txt>
             </View>
+            {optionalIds.length > 0 ? (
+              <Button
+                secondary
+                title={all ? labels.allInterestsSelected : labels.selectAllInterests}
+                disabled={busy || all}
+                onPress={() => setSelected(new Set(optionalIds))}
+              />
+            ) : null}
+            {all ? (
+              <Button
+                title={labels.finishInterests}
+                disabled={busy}
+                onPress={() => void finish(selected)}
+              />
+            ) : null}
+            {selected.size > 0 ? (
+              <Button
+                secondary
+                disabled={busy}
+                title={labels.clearInterests}
+                onPress={() => setSelected(new Set())}
+              />
+            ) : null}
             <Txt large>{category?.name ?? 'Şu anda seçilebilir bir ilgi alanı bulunmuyor.'}</Txt>
             {category?.items.map((i) => {
               const checked = i.mandatory || selected.has(i.publicId),
-                disabled = busy || i.mandatory || (!checked && selected.size >= 12);
+                disabled = busy || i.mandatory;
               return (
                 <Pressable
                   key={i.publicId}
@@ -234,7 +269,7 @@ export function InterestOnboarding({ onComplete }: { onComplete: (user: SessionU
                     setSelected((current) => {
                       const next = new Set(current);
                       if (next.has(i.publicId)) next.delete(i.publicId);
-                      else if (next.size < 12) next.add(i.publicId);
+                      else next.add(i.publicId);
                       return next;
                     })
                   }
@@ -284,7 +319,7 @@ export function InterestOnboarding({ onComplete }: { onComplete: (user: SessionU
                 <Button
                   secondary
                   disabled={busy}
-                  title="Bu kategoriyi geç"
+                  title={hasSelection ? labels.clearInterestCategory : 'Bu kategoriyi geç'}
                   onPress={() => advance(true)}
                 />
               ) : null}
@@ -294,18 +329,12 @@ export function InterestOnboarding({ onComplete }: { onComplete: (user: SessionU
                 onPress={() => advance()}
               />
             </View>
-            <Button
-              secondary
-              disabled={busy}
-              title={selected.size ? 'Seçtiklerimle bitir' : 'Tümünü geç'}
-              onPress={() => void finish(selected)}
-            />
-            {selected.size > 0 ? (
+            {!all ? (
               <Button
-                disabled={busy}
                 secondary
-                title="Seçimleri temizle"
-                onPress={() => setSelected(new Set())}
+                disabled={busy}
+                title={selected.size ? labels.finishInterests : 'Tümünü geç'}
+                onPress={() => void finish(selected)}
               />
             ) : null}
           </>
