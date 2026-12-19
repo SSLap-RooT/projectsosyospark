@@ -7,7 +7,8 @@ import { InlineAlert, PageContainer, Panel, PanelBody, PanelHead } from '../../c
 import { postLoginPath } from '../auth/account-kind';
 import { clearClientSession, fetchClientSession } from '../auth/client-session';
 import { authPath } from '../auth/routes';
-import type { Locale } from '../locale';
+import { InterestSelectionActions } from './interest-selection-actions';
+import { getMessages, type Locale } from '../locale';
 import { completeInterestSelection, fetchMemberInterests } from './survey-api';
 import styles from './interest-onboarding.module.css';
 
@@ -16,8 +17,6 @@ const copy = {
     title: 'İlgi alanlarını seç',
     lead: 'Paylaşımlar, takip ettiğin ilgi alanlarına göre gösterilir. Her kategoriden istediğini seçebilir veya geçebilirsin.',
     mandatory: 'Zorunlu',
-    note: 'Zorunlu ilgi alanları herkese otomatik eklenir, kaldırılamaz ve 12 seçim hakkından düşmez.',
-    optional: 'isteğe bağlı seçim',
     next: 'Devam',
     back: 'Geri',
     skip: 'Bu kategoriyi geç',
@@ -33,8 +32,6 @@ const copy = {
     title: 'Choose your interests',
     lead: 'Posts are shown based on the interests you follow. Choose from each category or skip it.',
     mandatory: 'Required',
-    note: 'Required interests are added to everyone, cannot be removed and do not count towards your 12 choices.',
-    optional: 'optional choices',
     next: 'Continue',
     back: 'Back',
     skip: 'Skip this category',
@@ -50,8 +47,6 @@ const copy = {
     title: 'Wähle deine Interessen',
     lead: 'Beiträge werden anhand deiner Interessen angezeigt. Wähle in jeder Kategorie oder überspringe sie.',
     mandatory: 'Pflicht',
-    note: 'Pflichtinteressen gelten für alle, können nicht entfernt werden und zählen nicht zu deinen 12 Auswahlen.',
-    optional: 'freiwillige Auswahlen',
     next: 'Weiter',
     back: 'Zurück',
     skip: 'Kategorie überspringen',
@@ -67,6 +62,7 @@ const copy = {
 
 export function InterestSurveyPage({ locale }: { locale: Locale; required: boolean }) {
   const t = copy[locale];
+  const labels = getMessages(locale).profile;
   const router = useRouter();
   const [interests, setInterests] = useState<MemberInterest[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -106,6 +102,9 @@ export function InterestSurveyPage({ locale }: { locale: Locale; required: boole
   }
   const categories = [...groups.values()];
   const category = categories[step];
+  const optionalIds = (interests ?? []).filter((i) => !i.mandatory).map((i) => i.publicId);
+  const all = optionalIds.length > 0 && selected.size === optionalIds.length;
+  const hasSelection = category?.items.some((i) => selected.has(i.publicId));
   const last = step >= categories.length - 1;
 
   async function finish(ids: Set<string>) {
@@ -145,7 +144,7 @@ export function InterestSurveyPage({ locale }: { locale: Locale; required: boole
       <Panel>
         <PanelHead title={t.title} description={t.lead} />
         <PanelBody>
-          <p className={styles.note}>{t.note}</p>
+          <p className={styles.note}>{labels.interestsHint}</p>
           {error ? <InlineAlert>{t.error}</InlineAlert> : null}
           {!interests ? (
             <p role="status">
@@ -162,9 +161,24 @@ export function InterestSurveyPage({ locale }: { locale: Locale; required: boole
               <div className={styles.progress} aria-live="polite">
                 <span>{categories.length ? `${step + 1} / ${categories.length}` : ''}</span>
                 <span>
-                  {selected.size} / 12 {t.optional}
+                  {selected.size} {labels.optionalInterests}
                 </span>
               </div>
+              <InterestSelectionActions
+                ids={optionalIds}
+                count={selected.size}
+                labels={labels}
+                onChange={setSelected}
+              />
+              {all ? (
+                <button
+                  type="button"
+                  className="ss-button ss-button--primary"
+                  onClick={() => void finish(selected)}
+                >
+                  {busy ? t.saving : labels.finishInterests}
+                </button>
+              ) : null}
               {category ? (
                 <>
                   <h2 ref={heading} tabIndex={-1} className={styles.heading}>
@@ -176,15 +190,12 @@ export function InterestSurveyPage({ locale }: { locale: Locale; required: boole
                         <input
                           type="checkbox"
                           checked={interest.mandatory || selected.has(interest.publicId)}
-                          disabled={
-                            interest.mandatory ||
-                            (!selected.has(interest.publicId) && selected.size >= 12)
-                          }
+                          disabled={interest.mandatory}
                           onChange={() =>
                             setSelected((current) => {
                               const next = new Set(current);
                               if (next.has(interest.publicId)) next.delete(interest.publicId);
-                              else if (next.size < 12) next.add(interest.publicId);
+                              else next.add(interest.publicId);
                               return next;
                             })
                           }
@@ -214,7 +225,7 @@ export function InterestSurveyPage({ locale }: { locale: Locale; required: boole
                     className="ss-button ss-button--ghost"
                     onClick={() => advance(true)}
                   >
-                    {t.skip}
+                    {hasSelection ? labels.clearInterestCategory : t.skip}
                   </button>
                 ) : null}
                 <button
@@ -225,31 +236,13 @@ export function InterestSurveyPage({ locale }: { locale: Locale; required: boole
                   {busy ? t.saving : last ? t.finish : t.next}
                 </button>
               </div>
-              <button
-                type="button"
-                className={styles.skipAll}
-                onClick={() => void finish(selected)}
-              >
-                {selected.size
-                  ? locale === 'tr'
-                    ? 'Seçtiklerimle bitir'
-                    : locale === 'en'
-                      ? 'Finish with my choices'
-                      : 'Auswahl übernehmen'
-                  : t.skipAll}
-              </button>
-              {selected.size > 0 ? (
+              {!all ? (
                 <button
-                  disabled={busy}
                   type="button"
-                  className="ss-button"
-                  onClick={() => setSelected(new Set())}
+                  className={styles.skipAll}
+                  onClick={() => void finish(selected)}
                 >
-                  {locale === 'tr'
-                    ? 'Seçimleri temizle'
-                    : locale === 'en'
-                      ? 'Clear choices'
-                      : 'Auswahl löschen'}
+                  {selected.size ? labels.finishInterests : t.skipAll}
                 </button>
               ) : null}
             </fieldset>

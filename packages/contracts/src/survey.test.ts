@@ -72,7 +72,17 @@ describe('member interest contracts', () => {
     ).toEqual({ interestPublicIds: [first, second] });
   });
 
-  it('rejects duplicate, oversized, and unknown fields', () => {
+  it('accepts every distinct interest regardless of the size of the catalog', () => {
+    const interestPublicIds = Array.from(
+      { length: 1013 },
+      (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+    );
+    expect(
+      updateMemberInterestsRequestSchema.parse({ interestPublicIds }).interestPublicIds,
+    ).toEqual(interestPublicIds);
+  });
+
+  it('rejects duplicates, invalid identifiers and unknown fields', () => {
     expect(updateMemberInterestsRequestSchema.safeParse({ interestPublicIds: [] }).success).toBe(
       true,
     );
@@ -80,7 +90,7 @@ describe('member interest contracts', () => {
       updateMemberInterestsRequestSchema.safeParse({ interestPublicIds: [first, first] }).success,
     ).toBe(false);
     expect(
-      updateMemberInterestsRequestSchema.safeParse({ interestPublicIds: Array(13).fill(first) })
+      updateMemberInterestsRequestSchema.safeParse({ interestPublicIds: [first, 'invalid'] })
         .success,
     ).toBe(false);
     expect(

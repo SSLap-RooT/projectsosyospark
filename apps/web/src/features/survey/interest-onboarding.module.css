@@ -14,8 +14,24 @@
   margin: 0;
   min-width: 0;
 }
+.bulk {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-block: 10px;
+}
+.bulk button,
+.actions button {
+  min-height: 44px;
+  height: auto;
+  max-width: 100%;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .progress {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 8px;
   font-size: 0.8rem;

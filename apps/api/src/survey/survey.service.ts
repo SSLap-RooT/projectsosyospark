@@ -83,8 +83,8 @@ export class SurveyService {
       // Same order as catalog writes and registration: serialize mandatory-policy changes.
       await sql`select pg_advisory_xact_lock(hashtextextended('interest-catalog', 0))`;
       await sql`select pg_advisory_xact_lock(hashtextextended(${`${userId}:member-interests`}, 0))`;
-      const available = await sql<{ id: string; mandatory: boolean }[]>`
-        select i.id, i.mandatory from interests i
+      const available = await sql<{ id: string }[]>`
+        select i.id from interests i
         join interest_categories c on c.id = i.category_id
         where i.public_id = any(${input.interestPublicIds}::uuid[]) and i.active and c.active
       `;
@@ -93,13 +93,6 @@ export class SurveyService {
           'SURVEY_INTEREST_UNAVAILABLE',
           HttpStatus.BAD_REQUEST,
           'One or more interests are unavailable',
-        );
-      }
-      if (available.filter((interest) => !interest.mandatory).length > 12) {
-        throw surveyError(
-          'INTEREST_OPTIONAL_LIMIT',
-          HttpStatus.BAD_REQUEST,
-          'At most 12 optional interests',
         );
       }
       await sql`delete from user_interests ui using interests i
