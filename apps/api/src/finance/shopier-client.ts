@@ -26,44 +26,56 @@ export const productSchema = z.object({
   options: z.array(z.unknown()).max(0).nullish(),
   variants: z.array(z.unknown()).max(0).nullish(),
 });
-export const paidOrder = z
-  .object({
-    id,
-    paymentStatus: z.literal('paid'),
-    currency: z.literal('TRY'),
-    dateCreated: z.string().refine((s) => Number.isFinite(Date.parse(s))),
-    note: z
-      .string()
-      .trim()
-      .toUpperCase()
-      .regex(/^SS-[0-9A-F]{24}$/),
-    totals: z.object({
-      total: money,
-      subtotal: money,
-      shipping: money.optional(),
-      discount: money.optional(),
-    }),
-    lineItems: z
-      .array(
-        z.object({
-          productId: id,
-          type: z.literal('digital'),
-          quantity: z.literal(1),
-          price: money,
-        }),
-      )
-      .length(1),
-    refunds: z.array(z.object({ status: z.literal('failed') })).nullish(),
-    returns: z.array(z.unknown()).max(0).nullish(),
-  })
-  .refine(
-    (o) =>
-      o.lineItems.length === 1 &&
-      o.totals.total === o.lineItems[0]!.price &&
-      o.totals.total === o.totals.subtotal &&
-      (!o.totals.shipping || o.totals.shipping === '0') &&
-      (!o.totals.discount || o.totals.discount === '0'),
-  );
+const orderFields = z.object({
+  id,
+  paymentStatus: z.literal('paid'),
+  currency: z.literal('TRY'),
+  dateCreated: z.string().refine((s) => Number.isFinite(Date.parse(s))),
+  note: z.string().trim().toUpperCase(),
+  totals: z.object({
+    total: money,
+    subtotal: money,
+    shipping: money.optional(),
+    discount: money.optional(),
+  }),
+  lineItems: z
+    .array(
+      z.object({
+        productId: id,
+        type: z.literal('digital'),
+        quantity: z.literal(1),
+        price: money,
+      }),
+    )
+    .length(1),
+  refunds: z.array(z.object({ status: z.literal('failed') })).nullish(),
+  returns: z.array(z.unknown()).max(0).nullish(),
+});
+const verifiedOrder = (note: z.ZodString) =>
+  orderFields
+    .extend({ note })
+    .refine(
+      (o) =>
+        o.lineItems.length === 1 &&
+        o.totals.total === o.lineItems[0]!.price &&
+        o.totals.total === o.totals.subtotal &&
+        (!o.totals.shipping || o.totals.shipping === '0') &&
+        (!o.totals.discount || o.totals.discount === '0'),
+    );
+export const paidOrder = verifiedOrder(
+  z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^SS-[0-9A-F]{24}$/),
+);
+const testOrder = verifiedOrder(
+  z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^SS-TEST$/),
+);
 export type PaidOrder = z.infer<typeof paidOrder>;
 function priceData(kurus: string) {
   const amount = BigInt(kurus);
@@ -88,15 +100,32 @@ export class ShopierClient {
       redirect: 'error',
       signal: AbortSignal.timeout(6500),
     }).catch(() => shopierError('UNREACHABLE', 502));
-    if ([401, 403].includes(response.status)) shopierError('ACCESS', 403);
+    if (response.status === 401) shopierError('AUTH', 403);
+    if (response.status === 403) {
+      if (path.startsWith('orders'))
+        shopierError(path.startsWith('orders/') ? 'ORDER_DETAIL_ACCESS' : 'ORDERS_ACCESS', 403);
+      shopierError(method === 'GET' ? 'PRODUCTS_ACCESS' : 'WRITE_ACCESS', 403);
+    }
     if (response.status === 429) shopierError('RATE_LIMIT', 429);
     if (!response.ok) shopierError('REQUEST_FAILED', 502);
     return response.json().catch(() => shopierError('RESPONSE', 502));
   }
-  async test() {
-    for (const path of ['products?limit=1', 'orders?limit=1']) {
-      if (!Array.isArray(await this.request(path))) shopierError('RESPONSE', 502);
-    }
+  async testOrders() {
+    if (!Array.isArray(await this.request('orders?limit=1'))) shopierError('RESPONSE', 502);
+  }
+  async testProducts() {
+    if (!Array.isArray(await this.request('products?limit=1'))) shopierError('RESPONSE', 502);
+  }
+  // Separate note and validation path. A test order never reaches fulfillment.
+  async checkTestOrder(orderId: string, productId: string) {
+    const parsed = testOrder.safeParse(await this.request('orders/' + id.parse(orderId)));
+    if (
+      !parsed.success ||
+      parsed.data.id !== orderId ||
+      parsed.data.totals.total !== '100' ||
+      parsed.data.lineItems[0]!.productId !== productId
+    )
+      shopierError('TEST_ORDER');
   }
   async get(productId: string) {
     const parsed = productSchema.safeParse(await this.request('products/' + id.parse(productId)));

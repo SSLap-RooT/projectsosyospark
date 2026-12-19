@@ -17,7 +17,7 @@ import styles from './shopier.module.css';
 const copy = {
   tr: {
     pay: 'Ödeme kodu oluştur',
-    lead: 'Kodunu başkalarıyla paylaşma. Kodu kopyala ve Shopier’de sipariş notuna yapıştır. Sepette yalnızca bu paketten bir adet olmalı.',
+    lead: 'Kodunu başkalarıyla paylaşma. Kodu kopyala ve Shopier’de sipariş notuna yapıştır. Sepette yalnızca bu paketten bir adet olmalı. Shopier’de ürün veya toplam tutar farklıysa ödeme yapma.',
     copy: 'Kodu kopyala',
     copied: 'Kopyalandı',
     manual: 'Kodu seçip elle kopyalayabilirsin.',
@@ -35,7 +35,7 @@ const copy = {
   },
   en: {
     pay: 'Generate payment code',
-    lead: 'Copy this code into your Shopier order note. Buy one unit of this product only.',
+    lead: 'Copy this code into your Shopier order note. Buy one unit of this product only. Do not pay if the product or total differs.',
     copy: 'Copy code',
     copied: 'Copied',
     manual: 'Select and copy the code manually.',
@@ -52,7 +52,7 @@ const copy = {
   },
   de: {
     pay: 'Zahlungscode erstellen',
-    lead: 'Kopiere den Code in die Bestellnotiz bei Shopier. Kaufe nur ein Stück dieses Produkts.',
+    lead: 'Kopiere den Code in die Bestellnotiz bei Shopier. Kaufe nur ein Stück dieses Produkts. Bei abweichendem Produkt oder Gesamtpreis nicht bezahlen.',
     copy: 'Code kopieren',
     copied: 'Kopiert',
     manual: 'Code bitte manuell kopieren.',

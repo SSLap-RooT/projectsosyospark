@@ -6,6 +6,7 @@ export type PaymentStatus = 'succeeded' | 'failed' | 'pending';
 
 export interface ProviderCredentials {
   shopierToken?: string;
+  shopierMode?: 'manual' | 'automatic';
   merchantId?: string;
   merchantKey?: string;
   merchantSalt?: string;

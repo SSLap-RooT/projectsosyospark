@@ -1,19 +1,51 @@
-# Web satışlarını Shopier ile açma
+# Shopier ile web satışı
 
-Bu ayarlar yalnızca web sitesindeki katılım hakları ile aylık ve yıllık Premium paketlerini kapsar. Mobil mağaza ürünleri ve fiyatları ayrı yönetilir.
+Süper yönetici hesabıyla [Ödeme sağlayıcıları](https://sosyospark.com/yonetim/finans/odeme-saglayicilari) sayfasını açın. Bu ayarlar web sitesindeki katılım hakkı paketlerini ve Premium üyelikleri kapsar. Mobil mağaza fiyatları ayrı yönetilir.
+
+## Mod seçimi
+
+| İşlem              | Manuel ürün yönetimi                        | Otomatik ürün yönetimi                           |
+| ------------------ | ------------------------------------------- | ------------------------------------------------ |
+| Ürünleri oluşturma | Shopier hesabından                          | SosyoSpark panelinden                            |
+| Ürün bağlantısı    | Süper yönetici ürünü ve fiyatı onaylar      | Sunucu Shopier’den okur                          |
+| Fiyat değişikliği  | Her iki panelde yapılır ve tekrar onaylanır | SosyoSpark fiyatı Shopier’e gönderir ve doğrular |
+| Stok takibi        | Satıcı kontrol eder                         | Ödeme kodu verilirken kontrol edilir             |
+| Ödeme ve teslimat  | Sipariş API’si ile otomatik                 | Sipariş API’si ile otomatik                      |
+
+Yeni bağlantılarda **Manuel** seçilidir. Önceden kurulmuş otomatik bağlantılar korunur. Ürün sorguları 403 döndüğünde manuel modu kullanabilirsiniz. Her iki modda da sipariş listesine ve tek sipariş ayrıntısına erişim gerekir.
 
 ## İlk kurulum
 
-1. Dağıtımdan sonra süper yönetici hesabınızla [Ödeme sağlayıcıları](https://sosyospark.com/yonetim/finans/odeme-saglayicilari) sayfasını açın. Web satışları başlangıçta kapalıdır.
-2. Shopier’de Hesap → Hesap güvenliği bölümünde iki aşamalı doğrulamayı etkinleştirin. Hesap menüsünde bir [kişisel erişim anahtarı](https://developer.shopier.com/docs/creating-and-using-pats) oluşturun. Anahtar yalnızca bir kez gösterilir ve tüm mağazanıza erişim sağlayabilir. Kimseyle paylaşmayın. SosyoSpark [ürün okuma ve yazma, sipariş okuma](https://developer.shopier.com/docs/permission-scopes) işlevlerini kullanır (`products:read`, `products:write`, `orders:read`). Anahtarı yalnızca **Shopier bağlantısı** alanına girin. Sunucu okuma erişimini kontrol eder. Yazma izni ilk oluşturma veya fiyat değişikliğinde kullanılır. Anahtar şifrelenerek saklanır. Anahtarı yenilemek satışları durdurur.
-3. Bir, üç, beş ve on katılım hakkı için başlangıç fiyatları sırasıyla 100, 300, 500 ve 1.000 TL’dir. Bunlar paket toplamıdır. Premium planlarının güncel fiyatlarını Yönetim → Premium bölümünde kontrol edin.
-4. Önce mevcut ürünleri ürün numarasıyla bağlayın. Ürün dijital, TL cinsinden, indirimsiz ve seçeneksiz olmalıdır. Mağaza fiyatı paneldeki tutarla aynı olmalıdır. Her ürün yalnız bir pakete bağlanabilir.
-5. **Eksik ürünleri Shopier’de oluştur** seçeneğiyle kalan ürünleri topluca oluşturun. İşlem gerçek mağazada her ürün için ayrı kayıt açar. Yeni ürünler site logosu, özel listeleme ve 9.999 adet stok ile oluşturulur. İşlem kesilirse mağazanızı kontrol edin. Varsa ürünü numarasıyla bağlayın. Oluşmadığından eminseniz iki dakika sonra kilidi kaldırıp yeniden deneyin.
-6. Mağazada görseli, ürün açıklamasını, stok ve vergi ayarlarını gözden geçirin. Sipariş notunun kullanılabildiğini ve ek ücret veya kampanya indirimi uygulanmadığını kontrol edin. **Satışları aç** seçeneği yalnızca bağlı ve etkin paketleri açar. Satışları durdurmak yeni ödeme kodu verilmesini durdurur. Mağazadaki ilanları kapatmak için Shopier’i kullanın.
+1. Shopier hesabınızda iki aşamalı doğrulamayı etkinleştirin. Hesap Yönetimi → [Kişisel Erişim Anahtarı](https://help.shopier.com/help/kisisel-erisim-anahtari-nedir) bölümünden aldığınız anahtarı sadece bağlantı alanına girin. Anahtarı kimseyle paylaşmayın. Sunucuda şifrelenerek saklanır.
+2. Modu seçip **Bağlantıyı doğrula ve kaydet** düğmesine basın. Satışlar kapalı başlar. Sipariş listesinin okunması, tek sipariş ayrıntısının okunabileceğini garanti etmez.
+3. Bir, üç, beş ve on katılım hakkı için başlangıç fiyatları sırasıyla 100, 300, 500 ve 1.000 TL’dir. Fiyatlar paket toplamıdır. Aylık ve yıllık Premium fiyatlarını Yönetim → Premium bölümünde kontrol edin.
+4. Her ürün dijital, TL cinsinden, indirimsiz, seçeneksiz ve stokta olmalıdır. Sipariş notu alanı görünür olmalıdır. Müşterinin ek ücret veya kampanya nedeniyle farklı bir tutar ödemediğinden emin olun. Her ürünü yalnızca bir pakete bağlayın.
+5. Ürün ve sipariş kontrollerini tamamladıktan sonra **Satışları aç** seçeneğini kullanın. Yalnızca onaylı ve etkin ürünlerden yeni ödeme kodu alınabilir. **Satışları durdur** yeni kodları durdurur. Mağazada ilan kapatmak için Shopier’i kullanın.
 
-## Fiyat ve teslimat kontrolü
+## Manuel modda ürün bağlama
 
-- Fiyatı SosyoSpark panelinden değiştirin. Bağlı üründe mağaza fiyatı tekrar okunup doğrulanınca panel kaydedilir. İletişim kesilirse iki taraftaki fiyatı kontrol edin. **Fiyatı yeniden eşitle** paneldeki tutarı Shopier’e gönderir. Fiyatlar farklıyken yeni ödeme kodu verilmez. Fiyat değişikliği öncesi açık siparişlere dikkat edin.
-- Müşteri web sitesinde kod oluşturur ve bir saat içinde Shopier’de tek paketten bir adet alır. Sipariş notunda yalnızca bu kod bulunmalıdır. Kodun bağlı olduğu hesaba teslimat yapılır. Kodu kimseyle paylaşmayın.
-- Sunucu son 24 saatte oluşturulmuş bekleyen kodları yaklaşık 30 saniyede bir kontrol eder. Tarayıcı kapandığında da denetim sürer. Webhook kurulumu gerekmez. Ödenmiş siparişin zamanı, kodu, ürünü, adedi, para birimi, tutarı ve iade bilgileri denetlenir. Aynı sipariş veya kod ikinci kez hak vermez.
-- İlk satışta hem Shopier siparişini hem hesap hareketini kontrol edin. Bir gecikmede yeniden ödeme istemeyin. **Sipariş doğrulama** bölümünde sipariş numarasını kullanın. Geçerli kodun süresi içinde oluşturulmuş siparişler daha sonra da doğrulanabilir. Eksik veya yanlış kodda otomatik teslimat yapılmaz. Böyle bir siparişi ve teslimattan sonraki iadeleri ayrıca inceleyin. Sonradan yapılan iade, teslim edilmiş hakkı otomatik geri almaz.
+- Shopier’de hazırladığınız ürünün sayısal numarasını ya da doğrudan ürün bağlantısını ilgili paketin **Manuel ürün bağla** bölümüne girin. Kısaltılmış veya takip parametreli bağlantı yerine ürün numarasını kullanın.
+- **Shopier’de ürünü aç** bağlantısından satıcı hesabını, ürünü ve toplam fiyatı kontrol edin. Aynı ürünün müşteri olarak açılabildiğini de doğrulayın. Kontrol kutusunu işaretleyip **Ürünü ve fiyatı onayla** düğmesine basın. Sunucu bu modda mağazadaki ürün bilgilerini okuyamaz.
+- Fiyatı önce SosyoSpark’ta değiştirin. İlgili paket yeni satışlara kapanır. Shopier’de aynı fiyatı kaydedin ve SosyoSpark’ta tekrar onaylayın. Bekleyen kodlar oluşturulduğu andaki tutarla doğrulandığından fiyat değişikliğini mümkünse açık sipariş yokken yapın.
+- **Bağlantıyı kaldır** yalnızca SosyoSpark eşleştirmesini kaldırır. Shopier’deki ürün ve önceki ödeme kayıtları korunur.
+
+## Otomatik mod ve mod değişikliği
+
+- Önce mevcut ürünleri numaralarıyla bağlayın. **Eksik ürünleri Shopier’de oluştur** gerçek mağazada her eksik paket için ayrı bir ürün açar. Yeni ürünler site logosu, özel listeleme ve 9.999 adet stokla oluşturulur. Satıştan önce görünürlük, stok ve vergi ayarlarını gözden geçirin.
+- Ürün oluştururken bağlantı kesilirse önce Shopier mağazanızı kontrol edin. Ürün varsa numarasıyla bağlayın. Oluşmadığından eminseniz iki dakika sonra kilidi kaldırıp yeniden deneyin.
+- Ürünleri okuma ve yazma yetkileri farklıdır. Okuma kontrolünün geçmesi yazma yetkisini garanti etmez. Bağlı ürünlerde fiyatı SosyoSpark’tan değiştirin. İletişim kesilirse tutarları karşılaştırın. **Fiyatı yeniden eşitle** paneldeki tutarı tekrar Shopier’e gönderir.
+- Mod değiştirdiğinizde veya anahtarı yenilediğinizde numaralar korunur ve satışlar durur. Manuel moda geçtiğinizde ürünleri tekrar onaylayın. Otomatik moda geçişte bağlı ürünlerin bilgileri kontrol edilir. Kontrol başarısız olursa eski mod ve satış durumu korunur.
+
+## İsteğe bağlı 1 TL sipariş kontrolü
+
+Paneldeki **1 TL test siparişini kontrol et** bölümü ödeme almaz ve sahte sipariş oluşturmaz. Normal paket fiyatlarını değiştirmeyin. Bu kontrol yalnızca Shopier’de gerçekten ödenmiş bir sipariş için kullanılabilir.
+
+Ayrı bir dijital üründen tek adet alınmış, sipariş notu yalnızca `SS-TEST` ve toplamı 1,00 TL olan bir siparişin ürün ve sipariş numaralarını girin. Bu bir gerçek ödemeyse Shopier’in koşulları ve ücretleri geçerlidir. Denetim, sipariş ayrıntısının okunmasını, notu ve tutarı doğrular. Test notu kullanıcı ödeme kodu olarak kabul edilmez. Test için hak verilmez ve otomatik iade yapılmaz.
+
+## Normal sipariş ve teslimat
+
+Müşteri web sitesinde tek kullanımlık kod oluşturur ve bir saat içinde yalnızca seçilen paketten bir adet alır. Sipariş notu sadece bu kodu içermelidir. Ürün veya tutar farklıysa ödeme yapılmamalıdır.
+
+Sunucu, son 24 saatte oluşturulmuş bekleyen kodları yaklaşık 30 saniyede bir kontrol eder. Tarayıcı kapandığında da kontrol sürer. Shopier’deki ödeme durumu, sipariş zamanı, ürün numarası, adet, kod, para birimi, toplam ve iade bilgileri kontrol edilir. Aynı sipariş veya kod ikinci kez hak vermez.
+
+Gecikmede yeniden ödeme istemeyin. **Sipariş doğrulama** bölümünden numarasıyla tekrar kontrol edin. Geçerli kodun süresi içinde oluşturulmuş siparişler daha sonra da doğrulanabilir. Hatalı kod, tutar uyuşmazlığı ve teslimattan sonraki iadeler ayrıca incelenmelidir. Sonradan yapılan iade, teslim edilmiş hakkı otomatik geri almaz.

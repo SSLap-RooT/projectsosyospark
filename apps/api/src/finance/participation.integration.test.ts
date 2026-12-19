@@ -864,7 +864,7 @@ it('synchronizes Shopier prices and settles only verified matching orders exactl
   });
   try {
     await expect(service.change(member, { action: 'connect', token })).rejects.toThrow();
-    const settings = await service.change(actor, { action: 'connect', token });
+    const settings = await service.change(actor, { action: 'connect', token, mode: 'automatic' });
     expect(JSON.stringify(settings)).not.toContain(token);
     expect(settings.offers).toHaveLength(6);
     expect(settings.enabled).toBe(false);
@@ -953,5 +953,180 @@ it('synchronizes Shopier prices and settles only verified matching orders exactl
     mock.mockRestore();
     await db.sql`update payment_provider_configs set enabled=false,environment='test',encrypted_credentials='' where provider='shopier'`;
     await db.sql`update shopier_products set product_id=null,synced_at=null,creating=false,price_kurus=quantity::bigint*10000 where sku in ('rights-3','monthly')`;
+  }
+});
+it('supports manual Shopier sales when products are forbidden, with price approval and fail-closed mode switches', async () => {
+  const config = { ...env, FINANCE_ENCRYPTION_KEY: randomUUID() } as never;
+  const service = new ShopierService(
+    db,
+    config,
+    new FinanceService(db, config, ledger, iyzico as never),
+    purchases,
+  );
+  const actor = admin.userId;
+  const profile = await business();
+  const member = await user();
+  const token = randomUUID();
+  const input = {
+    sku: 'rights-1' as const,
+    expectedPriceKurus: '10000',
+    organizationProfilePublicId: profile.publicId,
+  };
+  const link = {
+    action: 'manualLink',
+    sku: 'rights-1',
+    productId: '405',
+    confirmed: true,
+    previousProductId: null,
+    priceKurus: '10000',
+  } as const;
+  const [plan] =
+    await db.sql`select public_id,price_kurus::text from premium_plans where code='monthly'`;
+  const original = plan!.price_kurus;
+  let canReadProduct = false,
+    canReadOrders = false,
+    productCalls = 0,
+    detail = true;
+  const orders: {
+    id: string;
+    note: string;
+    dateCreated: string;
+    currency: string;
+    paymentStatus: string;
+    totals: { total: string; subtotal: string };
+    lineItems: { productId: string; type: string; quantity: number; price: string }[];
+  }[] = [];
+  const mock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+    const path = new URL(String(url)).pathname;
+    expect(init?.method).toBe('GET');
+    if (path === '/v1/orders')
+      return canReadOrders ? Response.json(orders) : Response.json({}, { status: 403 });
+    if (path.startsWith('/v1/orders/'))
+      return detail
+        ? Response.json(orders.find((o) => o.id === path.split('/').pop()))
+        : Response.json({}, { status: 403 });
+    productCalls++;
+    if (!canReadProduct) return Response.json({}, { status: 403 });
+    const id = path.split('/').pop();
+    return Response.json({
+      id,
+      url: 'https://www.shopier.com/' + id,
+      type: 'digital',
+      stockStatus: 'inStock',
+      priceData: { currency: 'TRY', price: '105.00' },
+    });
+  });
+  try {
+    const connect = { action: 'connect', mode: 'manual', token } as const;
+    await expect(service.change(actor, connect)).rejects.toThrow('SHOPIER_ORDERS_ACCESS');
+    canReadOrders = true;
+    const ready = await service.change(actor, connect);
+    expect(ready).toMatchObject({ mode: 'manual', connected: true, enabled: false });
+    expect(JSON.stringify(ready)).not.toContain(token);
+    await expect(service.change(member, link)).rejects.toThrow();
+    await expect(service.change(actor, { ...link, priceKurus: '1' })).rejects.toThrow(
+      'SHOPIER_STALE',
+    );
+    await service.change(actor, link);
+    await expect(
+      service.change(actor, { ...link, sku: 'rights-3', priceKurus: '30000' }),
+    ).rejects.toThrow('SHOPIER_DUPLICATE');
+    await expect(service.change(actor, { action: 'create', sku: 'rights-3' })).rejects.toThrow(
+      'SHOPIER_MODE',
+    );
+    await expect(service.change(actor, { action: 'sync', sku: link.sku })).rejects.toThrow(
+      'SHOPIER_MODE',
+    );
+    await service.change(actor, { action: 'enable', enabled: true });
+    const ticket = await service.checkout(profile.owner, input);
+    expect(ticket.url).toBe('https://www.shopier.com/405');
+    const order = {
+      id: '4311',
+      note: ticket.code,
+      dateCreated: new Date().toISOString(),
+      currency: 'TRY',
+      paymentStatus: 'paid',
+      totals: { total: '100.00', subtotal: '100' },
+      lineItems: [{ productId: '405', type: 'digital', quantity: 1, price: '100.00' }],
+    };
+    orders.push({
+      ...order,
+      id: '4312',
+      totals: { total: '1', subtotal: '1' },
+      lineItems: [{ ...order.lineItems[0]!, price: '1' }],
+    });
+    await service.reconcile();
+    expect((await balance(profile)).availableCredits).toBe(0);
+    orders[0]!.note = 'SS-TEST';
+    await service.change(actor, { action: 'checkTestOrder', orderId: '4312', productId: '405' });
+    await expect(
+      service.change(actor, { action: 'checkTestOrder', orderId: '4312', productId: '406' }),
+    ).rejects.toThrow('SHOPIER_TEST_ORDER');
+    await expect(service.change(actor, { action: 'verify', orderId: '4312' })).rejects.toThrow(
+      'SHOPIER_ORDER',
+    );
+    orders.push(order);
+    detail = false;
+    await service.reconcile();
+    expect((await balance(profile)).availableCredits).toBe(0);
+    await service.change(actor, {
+      action: 'price',
+      mode: 'manual',
+      sku: 'rights-1',
+      priceKurus: '10500',
+    });
+    await expect(
+      service.checkout(profile.owner, { ...input, expectedPriceKurus: '10500' }),
+    ).rejects.toThrow('SHOPIER_DISABLED');
+    detail = true;
+    await Promise.all([service.reconcile(), service.reconcile()]);
+    expect((await balance(profile)).availableCredits).toBe(1);
+    await service.change(actor, {
+      ...link,
+      previousProductId: link.productId,
+      priceKurus: '10500',
+    });
+    await service.change(actor, {
+      ...link,
+      sku: 'monthly',
+      productId: '406',
+      priceKurus: original,
+    });
+    const premium = await service.checkout(member, {
+      sku: 'monthly',
+      expectedPriceKurus: original,
+    });
+    expect(premium.url).toBe('https://www.shopier.com/406');
+    await service.updatePlan(actor, plan!.public_id, { priceKurus: '10500' });
+    await expect(
+      service.checkout(member, { sku: 'monthly', expectedPriceKurus: '10500' }),
+    ).rejects.toThrow('SHOPIER_DISABLED');
+    await service.change(actor, { action: 'unlink', sku: 'monthly', productId: '406' });
+    expect(productCalls).toBe(0);
+    await expect(service.change(actor, { action: 'mode', mode: 'automatic' })).rejects.toThrow(
+      'SHOPIER_PRODUCTS_ACCESS',
+    );
+    expect(await service.offers(actor)).toMatchObject({ mode: 'manual', enabled: true });
+    canReadProduct = true;
+    expect(await service.change(actor, { action: 'mode', mode: 'automatic' })).toMatchObject({
+      mode: 'automatic',
+      enabled: false,
+    });
+    await service.change(actor, { action: 'enable', enabled: true });
+    await service.checkout(profile.owner, { ...input, expectedPriceKurus: '10500' });
+    const changed = await service.change(actor, { action: 'mode', mode: 'manual' });
+    expect(changed.enabled).toBe(false);
+    expect(changed.offers.find((p) => p.sku === 'rights-1')).toMatchObject({
+      productId: '405',
+      syncedAt: null,
+    });
+    await expect(service.change(actor, { action: 'enable', enabled: true })).rejects.toThrow(
+      'SHOPIER_LINK_REQUIRED',
+    );
+  } finally {
+    mock.mockRestore();
+    await db.sql`update payment_provider_configs set enabled=false,environment='test',encrypted_credentials='' where provider='shopier'`;
+    await db.sql`update shopier_products set product_id=null,synced_at=null,creating=false,price_kurus=quantity::bigint*10000 where sku in ('rights-1','monthly')`;
+    await db.sql`update premium_plans set price_kurus=${original} where code='monthly'`;
   }
 });
