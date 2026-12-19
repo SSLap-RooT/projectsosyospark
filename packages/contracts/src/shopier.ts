@@ -56,11 +56,20 @@ export const shopierAction = z.discriminatedUnion('action', [
   z.object({ action: z.literal('verify'), orderId: id }).strict(),
 ]);
 export type ShopierAction = z.infer<typeof shopierAction>;
+export const checkoutTermsVersion = '2026-12-19';
+export const shopierAgreements = z
+  .object({
+    distanceSale: z.literal(true),
+    delivery: z.literal(true),
+    version: z.literal(checkoutTermsVersion),
+  })
+  .strict();
 export const shopierCheckout = z
   .object({
     sku: shopierSku,
     organizationProfilePublicId: z.string().uuid().optional(),
     expectedPriceKurus: price,
+    agreements: shopierAgreements,
   })
   .strict()
   .refine((v) => v.sku.startsWith('rights-') === !!v.organizationProfilePublicId);

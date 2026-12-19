@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  checkoutTermsVersion,
   shopierOffer,
   shopierTicket,
   type ShopierOffer,
@@ -16,6 +17,13 @@ import styles from './shopier.module.css';
 
 const copy = {
   tr: {
+    terms: 'Mesafeli Satış Sözleşmesi’ni',
+    delivery: 'Teslimat ve İade Şartları’nı',
+    accept: 'okudum ve kabul ediyorum.',
+    required: 'Zorunlu adım',
+    paste: 'Bu kodu Shopier’de “Sipariş notu” alanına yapıştır.',
+    missing: 'Kod yoksa ödeme hesabınla otomatik olarak eşleştirilemez.',
+    agreement: 'Ödeme öncesi onaylar',
     pay: 'Ödeme kodu oluştur',
     lead: 'Kodunu başkalarıyla paylaşma. Kodu kopyala ve Shopier’de sipariş notuna yapıştır. Sepette yalnızca bu paketten bir adet olmalı. Shopier’de ürün veya toplam tutar farklıysa ödeme yapma.',
     copy: 'Kodu kopyala',
@@ -34,6 +42,13 @@ const copy = {
     failed: 'Ödeme durumu yüklenemedi. Otomatik kontrol devam ediyor.',
   },
   en: {
+    terms: 'Distance sales agreement',
+    delivery: 'Delivery and return terms',
+    accept: 'I have read and agree to these terms.',
+    required: 'Required step',
+    paste: 'Paste this code into the Shopier “Order note” field.',
+    missing: 'Without the code we cannot match the payment to your account automatically.',
+    agreement: 'Checkout agreements',
     pay: 'Generate payment code',
     lead: 'Copy this code into your Shopier order note. Buy one unit of this product only. Do not pay if the product or total differs.',
     copy: 'Copy code',
@@ -51,6 +66,13 @@ const copy = {
     failed: 'Status unavailable. Automatic checking continues.',
   },
   de: {
+    terms: 'Fernabsatzvertrag',
+    delivery: 'Liefer- und Rückgabebedingungen',
+    accept: 'Ich habe die Bedingungen gelesen und akzeptiere sie.',
+    required: 'Erforderlich',
+    paste: 'Füge diesen Code bei Shopier in die Bestellnotiz ein.',
+    missing: 'Ohne Code kann die Zahlung nicht automatisch deinem Konto zugeordnet werden.',
+    agreement: 'Zustimmung vor dem Kauf',
     pay: 'Zahlungscode erstellen',
     lead: 'Kopiere den Code in die Bestellnotiz bei Shopier. Kaufe nur ein Stück dieses Produkts. Bei abweichendem Produkt oder Gesamtpreis nicht bezahlen.',
     copy: 'Code kopieren',
@@ -105,6 +127,9 @@ export function ShopierCheckoutForm({
   showTotal?: boolean;
 }) {
   const t = copy[locale];
+  const notice = useRef<HTMLElement>(null);
+  const [sale, setSale] = useState(false);
+  const [delivery, setDelivery] = useState(false);
   const [ticket, setTicket] = useState<ShopierTicket | null>(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
@@ -112,6 +137,7 @@ export function ShopierCheckoutForm({
   const [state, setState] = useState<'waiting' | 'done' | 'expired' | 'failed'>('waiting');
   useEffect(() => {
     if (!ticket) return;
+    notice.current?.focus();
     let active = true,
       timer: ReturnType<typeof setTimeout>;
     const check = async () => {
@@ -147,7 +173,7 @@ export function ShopierCheckoutForm({
     };
   }, [ticket]);
   async function begin() {
-    if (!offer?.available || busy) return;
+    if (!offer?.available || busy || !sale || !delivery) return;
     setBusy(true);
     onBusyChange?.(true);
     setError('');
@@ -159,6 +185,7 @@ export function ShopierCheckoutForm({
         body: JSON.stringify({
           sku,
           organizationProfilePublicId,
+          agreements: { distanceSale: sale, delivery, version: checkoutTermsVersion },
           expectedPriceKurus: offer.priceKurus,
         }),
       });
@@ -192,13 +219,16 @@ export function ShopierCheckoutForm({
           Ödeme toplamı <strong>{formatMoney(offer.priceKurus, locale)}</strong>
         </p>
       ) : null}
-      <p>{t.lead}</p>
+      {!ticket ? <p>{t.lead}</p> : null}
       {ticket ? (
         state === 'expired' ? (
           <InlineAlert>{t.expired}</InlineAlert>
         ) : (
           <>
-            <div className={styles.code}>
+            <section tabIndex={-1} ref={notice} className={styles.code} aria-label={t.required}>
+              <span className={styles.required}>{t.required}</span>
+              <h3>{t.paste}</h3>
+              <p>{t.missing}</p>
               <strong dir="ltr">{ticket.code}</strong>
               <button
                 type="button"
@@ -222,7 +252,8 @@ export function ShopierCheckoutForm({
                   minute: '2-digit',
                 })}
               </small>
-            </div>
+            </section>
+            <p>{t.lead}</p>
             <a
               className="ss-button ss-button--primary"
               target="_blank"
@@ -247,11 +278,44 @@ export function ShopierCheckoutForm({
           amountKurus: offer.priceKurus,
         }}
       />
+      {!ticket ? (
+        <fieldset className={styles.modes} disabled={busy}>
+          <legend>{t.agreement}</legend>
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              required
+              checked={sale}
+              onChange={(e) => setSale(e.currentTarget.checked)}
+            />
+            <span>
+              <a href="/mesafeli-satis-sozlesmesi" target="_blank" rel="noopener noreferrer">
+                {t.terms}
+              </a>{' '}
+              {t.accept}
+            </span>
+          </label>
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              required
+              checked={delivery}
+              onChange={(e) => setDelivery(e.currentTarget.checked)}
+            />
+            <span>
+              <a href="/teslimat-ve-iade" target="_blank" rel="noopener noreferrer">
+                {t.delivery}
+              </a>{' '}
+              {t.accept}
+            </span>
+          </label>
+        </fieldset>
+      ) : null}
       {error ? <InlineAlert>{error}</InlineAlert> : null}
       {!ticket ? (
         <button
           type="button"
-          disabled={busy}
+          disabled={busy || !sale || !delivery}
           className="ss-button ss-button--primary"
           onClick={() => void begin()}
         >

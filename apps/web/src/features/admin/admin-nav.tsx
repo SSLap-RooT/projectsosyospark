@@ -19,7 +19,7 @@ import {
   IconUsers,
   IconWallet,
 } from '../../components/icons';
-import type { AuthRouteKey } from '../auth/routes';
+import type { AdminRoute } from './admin-path';
 import type { Locale } from '../locale';
 
 export type AdminNavKey =
@@ -44,6 +44,7 @@ export type AdminNavKey =
   | 'premium'
   | 'finance'
   | 'financeEft'
+  | 'financePayments'
   | 'financeProviders'
   | 'badges'
   | 'survey'
@@ -59,7 +60,7 @@ export type AdminNavKey =
 
 export interface AdminNavItem {
   key: AdminNavKey;
-  route: AuthRouteKey;
+  route: AdminRoute;
   icon: ReactElement;
   /** Finance and global config stay super-admin only. */
   superAdminOnly?: boolean;
@@ -134,6 +135,12 @@ export const ADMIN_NAV_GROUPS: {
     items: [
       { key: 'finance', route: 'adminFinance', icon: <IconWallet />, superAdminOnly: true },
       { key: 'financeEft', route: 'adminFinanceEft', icon: <IconWallet />, superAdminOnly: true },
+      {
+        key: 'financePayments',
+        route: 'adminPayments',
+        icon: <IconWallet />,
+        superAdminOnly: true,
+      },
       {
         key: 'financeProviders',
         route: 'adminFinanceProviders',
@@ -232,6 +239,7 @@ const LABELS: Record<Locale, AdminLabels> = {
       premium: 'Premium',
       finance: 'İşlemler',
       financeEft: 'EFT',
+      financePayments: 'Yapılan Ödemeler',
       financeProviders: 'Ödeme sağlayıcıları',
       badges: 'Rozetler',
       survey: 'İlgi Alanları',
@@ -283,6 +291,7 @@ const LABELS: Record<Locale, AdminLabels> = {
       premium: 'Premium',
       finance: 'Transactions',
       financeEft: 'Transfers',
+      financePayments: 'Payments',
       financeProviders: 'Providers',
       badges: 'Badges',
       survey: 'Interests',
@@ -334,6 +343,7 @@ const LABELS: Record<Locale, AdminLabels> = {
       premium: 'Premium',
       finance: 'Buchungen',
       financeEft: 'Überweisungen',
+      financePayments: 'Zahlungen',
       financeProviders: 'Anbieter',
       badges: 'Abzeichen',
       survey: 'Interessen',
