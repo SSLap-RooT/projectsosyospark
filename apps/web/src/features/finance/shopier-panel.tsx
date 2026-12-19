@@ -1,14 +1,35 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { shopierSettings, type ShopierSettings, type ShopierAction } from '@sosyospark/contracts';
+import {
+  shopierProductUrl,
+  shopierSettings,
+  type ShopierSettings,
+  type ShopierAction,
+} from '@sosyospark/contracts';
 import { formatDateTime, formatMoney } from '../../components/format';
 import { InlineAlert, Panel, PanelBody, PanelHead, StatusTag } from '../../components/ui';
 import styles from './shopier.module.css';
 
 const errors: Record<string, string> = {
-  SHOPIER_IN_PROGRESS: 'Ürün oluşturma işleminin üzerinden en az iki dakika geçmesini bekleyin.',
-  SHOPIER_ACCESS: 'Anahtarı ve Shopier izinlerini kontrol edin.',
+  SHOPIER_IN_PROGRESS:
+    'Yarım kalan ürün oluşturma işlemini kontrol edin. Kilidi kaldırmak için en az iki dakika bekleyin.',
+  SHOPIER_AUTH:
+    'Shopier anahtarı kabul etmedi (401). Hesap Yönetimi bölümünden aldığınız kişisel erişim anahtarını kontrol edin.',
+  SHOPIER_ORDERS_ACCESS:
+    'Shopier siparişlerin okunmasına izin vermedi (403). Sipariş erişimi her iki mod için de gerekli.',
+  SHOPIER_ORDER_DETAIL_ACCESS:
+    'Shopier sipariş ayrıntısını açmadı (403). Ödeme doğrulanamadığı için hak verilmedi.',
+  SHOPIER_PRODUCTS_ACCESS:
+    'Shopier ürünleri okumaya izin vermedi (403). Manuel ürün modunu kullanabilirsiniz. Mevcut ayarlar korundu.',
+  SHOPIER_WRITE_ACCESS:
+    'Shopier ürün oluşturma veya güncelleme izni vermedi (403). Manuel ürün modunu kullanabilirsiniz.',
+  SHOPIER_STOCK: 'Shopier’de etkin bir ürünün stoğu tükenmiş. Stoğu kontrol edin.',
+  SHOPIER_MODE: 'Ürün yönetim modu bu işleme uygun değil. Güncel ayarları kontrol edin.',
+  SHOPIER_STALE: 'Ürün veya fiyat değişmiş. Güncel numarayı ve fiyatı yeniden kontrol edin.',
+  SHOPIER_TEST_ORDER:
+    'Test siparişi doğrulanamadı. Not SS-TEST, tutar 1,00 TL, ürün tek adet dijital ve ödeme tamamlanmış olmalı.',
+  SHOPIER_RESPONSE: 'Shopier beklenen biçimde yanıt vermedi. Lütfen daha sonra yeniden deneyin.',
   SHOPIER_CONNECT: 'Önce Shopier hesabınızı bağlayın.',
   SHOPIER_RATE_LIMIT: 'Shopier istek sınırına ulaşıldı. Daha sonra tekrar deneyin.',
   SHOPIER_PRODUCT:
@@ -55,6 +76,94 @@ function readPrice(input: string) {
   return value > 0n ? value.toString() : null;
 }
 
+function ManualLink({
+  item,
+  onConfirm,
+}: {
+  item: ShopierSettings['offers'][number];
+  onConfirm: (action: ShopierAction) => void;
+}) {
+  const [entry, setEntry] = useState(item.productId ?? '');
+  const [accepted, setAccepted] = useState(false);
+  const match =
+    /^(?:https:\/\/(?:www\.)?shopier\.com\/(?:[A-Za-z0-9_-]+\/)?)?([1-9]\d{0,39})\/?$/i.exec(
+      entry.trim(),
+    );
+  const id = match?.[1];
+  return (
+    <details open={!!item.productId && !item.syncedAt}>
+      <summary>
+        {!item.productId
+          ? 'Manuel ürün bağla'
+          : !item.syncedAt
+            ? 'Fiyatı ve ürünü onayla'
+            : 'Ürünü kontrol et veya değiştir'}
+      </summary>
+      <form
+        className={styles.stack}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!id || !accepted) return;
+          if (
+            window.confirm(
+              `${item.title} için ${id} numaralı ürünü ${formatMoney(item.priceKurus, 'tr')} fiyatıyla onaylıyor musunuz?`,
+            )
+          )
+            onConfirm({
+              action: 'manualLink',
+              sku: item.sku,
+              productId: id,
+              previousProductId: item.productId,
+              priceKurus: item.priceKurus,
+              confirmed: true,
+            });
+        }}
+      >
+        <label className="ss-label">
+          Shopier ürün numarası veya bağlantısı
+          <input
+            name="product"
+            required
+            maxLength={240}
+            autoComplete="off"
+            value={entry}
+            onChange={(e) => {
+              setEntry(e.target.value);
+              setAccepted(false);
+            }}
+          />
+        </label>
+        {id ? (
+          <a target="_blank" rel="noopener noreferrer" href={shopierProductUrl(id)}>
+            Shopier’de {id} numaralı ürünü aç ↗
+          </a>
+        ) : (
+          <small>
+            {entry
+              ? 'Geçerli bir Shopier ürün numarası girin.'
+              : 'Ürün numarasını veya shopier.com ile başlayan doğrudan ürün bağlantısını yapıştırın.'}
+          </small>
+        )}
+        <label className={styles.check}>
+          <input
+            required
+            type="checkbox"
+            disabled={!id}
+            checked={accepted}
+            onChange={(e) => setAccepted(e.target.checked)}
+          />
+          <span>
+            Ürünün mağazama ait, dijital, stokta, indirimsiz ve seçeneksiz olduğunu, ödeme tutarının{' '}
+            {formatMoney(item.priceKurus, 'tr')} olduğunu kontrol ettim.
+          </span>
+        </label>
+        <button disabled={!accepted || !id} className="ss-button ss-button--secondary">
+          Ürünü ve fiyatı onayla
+        </button>
+      </form>
+    </details>
+  );
+}
 export function ShopierPanel() {
   const message = useRef<HTMLDivElement>(null);
   const [settings, setSettings] = useState<ShopierSettings | null>(null);
@@ -106,6 +215,8 @@ export function ShopierPanel() {
     }
   }
   const pending = settings?.offers.filter((o) => !o.productId && !o.creating) ?? [];
+  const manual = settings?.mode === 'manual';
+  const ready = settings?.offers.filter((o) => o.productId && o.syncedAt).length ?? 0;
   const linked = settings?.offers.filter((o) => o.productId).length ?? 0;
   return (
     <Panel>
@@ -132,6 +243,9 @@ export function ShopierPanel() {
                 <strong>
                   {linked} / {settings.offers.length} ürün bağlı
                 </strong>
+                <StatusTag tone="neutral">
+                  {manual ? 'Manuel ürün yönetimi' : 'Otomatik ürün yönetimi'}
+                </StatusTag>
                 <span>{settings.pending} ödeme bekleniyor</span>
               </div>
               <div className={styles.row}>
@@ -139,13 +253,13 @@ export function ShopierPanel() {
                 <button
                   type="button"
                   className="ss-button ss-button--primary"
-                  disabled={!settings.enabled && (!settings.connected || !linked)}
+                  disabled={!settings.enabled && (!settings.connected || !ready)}
                   onClick={() =>
                     void run(
                       [{ action: 'enable', enabled: !settings.enabled }],
                       settings.enabled
                         ? 'Yeni kod oluşturma kapatıldı. Mevcut siparişler kontrol edilmeye devam edecek.'
-                        : 'Bağlı ürünlerde satış açıldı.',
+                        : 'Onaylı ve etkin ürünlerde satış açıldı.',
                     )
                   }
                 >
@@ -153,26 +267,88 @@ export function ShopierPanel() {
                 </button>
               </div>
             </div>
+            {settings.connected ? (
+              <div className={styles.card}>
+                <h2>{manual ? 'Manuel ürün yönetimi' : 'Otomatik ürün yönetimi'}</h2>
+                <p>
+                  {manual
+                    ? 'Ürünleri ve fiyatları Shopier’de siz düzenlersiniz. Burada ürün numarasını ve fiyatı onaylarsınız.'
+                    : 'SosyoSpark, ürünleri Shopier’den kontrol eder ve bağlı ürünlerde fiyatı günceller.'}{' '}
+                  Sipariş doğrulaması her iki modda da otomatiktir.
+                </p>
+                <button
+                  type="button"
+                  className="ss-button ss-button--secondary"
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        manual
+                          ? 'Bağlı ürünler ve fiyatlar Shopier’den kontrol edilecek. Başarılı olursa satışlar yeniden açılana kadar duracak. Devam edilsin mi?'
+                          : 'Ürün numaraları korunacak. Her ürünün fiyatını manuel onaylayıp satışları yeniden açmanız gerekecek. Devam edilsin mi?',
+                      )
+                    )
+                      void run(
+                        [{ action: 'mode', mode: manual ? 'automatic' : 'manual' }],
+                        manual
+                          ? 'Otomatik moda geçildi. Satışları tekrar açabilirsiniz.'
+                          : 'Manuel moda geçildi. Bağlı ürünleri kontrol edip onaylayın.',
+                      );
+                  }}
+                >
+                  {manual ? 'Otomatik moda geç' : 'Manuel moda geç'}
+                </button>
+              </div>
+            ) : null}
             <details className={styles.card} open={!settings.connected}>
               <summary>Shopier bağlantısı</summary>
               <form
                 className={styles.stack}
                 onSubmit={(e) => {
                   const token = field(e, 'token');
+                  const mode = settings.connected
+                    ? settings.mode
+                    : field(e, 'mode') === 'automatic'
+                      ? 'automatic'
+                      : 'manual';
                   if (
                     settings.connected &&
                     !window.confirm(
-                      'Anahtar güncellendiğinde yeni satışlar durur. Bağlantıyı kontrol edip satışları tekrar açmanız gerekir. Devam edilsin mi?',
+                      'Anahtar güncellendiğinde yeni satışlar durur. Manuel modda kayıtlı ürünleri tekrar onaylamanız gerekir. Bağlantıyı kontrol edip satışları tekrar açmanız gerekir. Devam edilsin mi?',
                     )
                   )
                     return;
                   e.currentTarget.reset();
                   void run(
-                    [{ action: 'connect', token }],
-                    'Bağlantı doğrulandı. Ürünleri kontrol ettikten sonra satışları açabilirsiniz.',
+                    [{ action: 'connect', token, mode }],
+                    mode === 'manual'
+                      ? 'Sipariş listesi okundu. Satışa açılacak her ürünü numarası ve fiyatıyla onaylayın.'
+                      : 'Otomatik bağlantı doğrulandı. Ürünleri kontrol ettikten sonra satışları açabilirsiniz.',
                   );
                 }}
               >
+                {!settings.connected ? (
+                  <fieldset className={styles.modes}>
+                    <legend>Ürünleri nasıl yönetmek istiyorsunuz?</legend>
+                    <label className={styles.check}>
+                      <input type="radio" name="mode" value="manual" defaultChecked />
+                      <span>
+                        <strong>Manuel</strong>
+                        <br />
+                        Shopier’de oluşturduğunuz ürünü numarasıyla bağlayın. Yalnızca sipariş
+                        erişimi gerekir.
+                      </span>
+                    </label>
+                    <label className={styles.check}>
+                      <input type="radio" name="mode" value="automatic" />
+                      <span>
+                        <strong>Otomatik</strong>
+                        <br />
+                        Ürünleri bu panelden oluşturun ve fiyatları eşitleyin. Shopier ürün okuma ve
+                        yazma izni gerekir.
+                      </span>
+                    </label>
+                  </fieldset>
+                ) : null}
                 <p>
                   Shopier’de Hesap → Hesap güvenliği bölümünden iki aşamalı doğrulamayı açın. Sonra
                   Hesap bölümünden bir{' '}
@@ -184,8 +360,7 @@ export function ShopierPanel() {
                     kişisel erişim anahtarı
                   </a>{' '}
                   oluşturun. Anahtar bir kez gösterilir ve mağazanıza geniş erişim verebilir.
-                  Kimseyle paylaşmayın. SosyoSpark ürünlerinizi okur ve günceller, yeni ürün
-                  oluşturur ve siparişlerinizi okur.
+                  Kimseyle paylaşmayın. Her iki modda da ödeme doğrulaması için siparişler okunur.
                 </p>
 
                 <label className="ss-label">
@@ -209,10 +384,12 @@ export function ShopierPanel() {
               <h2>Ürünler ve web fiyatları</h2>
               <p>
                 Katılım paketlerinin toplam fiyatını TL olarak girin. Premium fiyatlarını Yönetim →
-                Premium bölümünden değiştirin. Bağlı ürünlerin fiyatı Shopier’de doğrulandıktan
-                sonra kaydedilir. Mobil mağaza fiyatları ayrı kalır.
+                Premium bölümünden değiştirin. Mobil mağaza fiyatları ayrı kalır.
+                {manual
+                  ? ' Fiyat değişince o paket satışa kapanır. Shopier’de tutarı güncelleyin, ardından burada tekrar onaylayın.'
+                  : ' Bağlı ürünlerde fiyat, Shopier tarafından doğrulandıktan sonra kaydedilir.'}
               </p>
-              {pending.length ? (
+              {!manual && pending.length ? (
                 <button
                   type="button"
                   className="ss-button ss-button--secondary"
@@ -232,24 +409,47 @@ export function ShopierPanel() {
                   Eksik ürünleri Shopier’de oluştur ({pending.length})
                 </button>
               ) : null}
-              <small>
-                Yeni ürünler site logosu, 9.999 adet stok ve özel listeleme ile oluşturulur.
-                Shopier’de görünürlük, stok ve vergi ayarlarını satıştan önce inceleyin.
-              </small>
+              {manual ? (
+                <small>
+                  Shopier’de sipariş notu alanının açık olduğundan emin olun. Ürün ve stok bilgileri
+                  bu modda otomatik kontrol edilmez.
+                </small>
+              ) : (
+                <small>
+                  Yeni ürünler site logosu, 9.999 adet stok ve özel listeleme ile oluşturulur.
+                  Shopier’de görünürlük, stok ve vergi ayarlarını satıştan önce inceleyin.
+                </small>
+              )}
             </div>
             <div className={styles.grid}>
               {settings.offers.map((item) => (
-                <section key={item.sku} className={styles.card}>
+                <section
+                  key={`${settings.mode}-${item.sku}-${item.productId}-${item.priceKurus}-${item.syncedAt}`}
+                  className={styles.card}
+                >
                   <div className={styles.row}>
                     <h3>{item.title}</h3>
                     <StatusTag tone={item.available ? 'success' : 'neutral'}>
-                      {item.available ? 'Satışta' : item.productId ? 'Bağlı' : 'Bağlanmadı'}
+                      {item.available
+                        ? 'Satışta'
+                        : item.productId
+                          ? item.syncedAt
+                            ? 'Bağlı'
+                            : 'Onay bekliyor'
+                          : 'Bağlanmadı'}
                     </StatusTag>
                   </div>
                   <strong className={styles.price}>{formatMoney(item.priceKurus, 'tr')}</strong>
                   {item.productId ? (
                     <small>
-                      Ürün no {item.productId} · Son eşitleme {formatDateTime(item.syncedAt, 'tr')}
+                      Ürün no {item.productId}
+                      {item.syncedAt ? (
+                        <>
+                          {' '}
+                          · {manual ? 'Son onay' : 'Son eşitleme'}{' '}
+                          {formatDateTime(item.syncedAt, 'tr')}
+                        </>
+                      ) : null}
                     </small>
                   ) : null}
                   {item.sku.startsWith('rights-') ? (
@@ -263,13 +463,15 @@ export function ShopierPanel() {
                         }
                         if (
                           window.confirm(
-                            `${item.title} paketinin web fiyatı ${formatMoney(priceKurus, 'tr')} olarak değiştirilsin mi?`,
+                            `${item.title} paketinin web fiyatı ${formatMoney(priceKurus, 'tr')} olarak değiştirilsin mi?${manual && item.productId ? ' Bu paketin satışı tekrar onaylayana kadar duracak.' : ''}`,
                           )
                         )
                           void run(
-                            [{ action: 'price', sku: item.sku, priceKurus }],
+                            [{ action: 'price', mode: settings.mode, sku: item.sku, priceKurus }],
                             item.productId
-                              ? 'Web ve Shopier fiyatları eşitlendi.'
+                              ? manual
+                                ? 'Web fiyatı kaydedildi. Shopier fiyatını kontrol edip onaylayın.'
+                                : 'Web ve Shopier fiyatları eşitlendi.'
                               : 'Paket fiyatı kaydedildi.',
                           );
                       }}
@@ -313,72 +515,108 @@ export function ShopierPanel() {
                       </button>
                     </>
                   ) : null}
+                  {manual ? (
+                    settings.connected ? (
+                      <ManualLink
+                        item={item}
+                        onConfirm={(action) =>
+                          void run([action], 'Ürün ve fiyat manuel olarak onaylandı.')
+                        }
+                      />
+                    ) : null
+                  ) : (
+                    <>
+                      {item.productId ? (
+                        <button
+                          className="ss-button ss-button--secondary"
+                          type="button"
+                          onClick={() =>
+                            void run(
+                              [{ action: 'sync', sku: item.sku }],
+                              'Shopier fiyatı doğrulandı.',
+                            )
+                          }
+                        >
+                          Fiyatı yeniden eşitle
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="ss-button ss-button--secondary"
+                          disabled={!settings.connected || item.creating}
+                          onClick={() => {
+                            if (window.confirm(`Shopier’de ${item.title} oluşturulsun mu?`))
+                              void run(
+                                [{ action: 'create', sku: item.sku }],
+                                'Ürün oluşturuldu ve bağlandı.',
+                              );
+                          }}
+                        >
+                          Shopier’de oluştur
+                        </button>
+                      )}
+                      <details>
+                        <summary>
+                          {item.productId ? 'Bağlı ürünü değiştir' : 'Mevcut ürünü bağla'}
+                        </summary>
+                        <form
+                          className={styles.stack}
+                          onSubmit={(e) => {
+                            const productId = field(e, 'product');
+                            if (
+                              window.confirm(
+                                `${productId} numaralı Shopier ürünü ${item.title} ile eşleştirilsin mi?`,
+                              )
+                            )
+                              void run(
+                                [{ action: 'link', sku: item.sku, productId }],
+                                'Ürün doğrulandı ve bağlandı.',
+                              );
+                          }}
+                        >
+                          <small>
+                            Shopier fiyatı yukarıdakiyle aynı olmalı. Dijital, indirimsiz,
+                            seçeneksiz bir ürün kullanın.
+                          </small>
+                          <label className="ss-label">
+                            Shopier ürün numarası
+                            <input
+                              name="product"
+                              inputMode="numeric"
+                              required
+                              pattern="[1-9][0-9]{0,39}"
+                            />
+                          </label>
+                          <button
+                            disabled={!settings.connected}
+                            className="ss-button ss-button--secondary"
+                          >
+                            Kontrol et ve bağla
+                          </button>
+                        </form>
+                      </details>
+                    </>
+                  )}
                   {item.productId ? (
                     <button
-                      className="ss-button ss-button--secondary"
-                      type="button"
-                      onClick={() =>
-                        void run([{ action: 'sync', sku: item.sku }], 'Shopier fiyatı doğrulandı.')
-                      }
-                    >
-                      Fiyatı yeniden eşitle
-                    </button>
-                  ) : (
-                    <button
                       type="button"
                       className="ss-button ss-button--secondary"
-                      disabled={!settings.connected || item.creating}
                       onClick={() => {
-                        if (window.confirm(`Shopier’de ${item.title} oluşturulsun mu?`))
-                          void run(
-                            [{ action: 'create', sku: item.sku }],
-                            'Ürün oluşturuldu ve bağlandı.',
-                          );
-                      }}
-                    >
-                      Shopier’de oluştur
-                    </button>
-                  )}
-                  <details>
-                    <summary>
-                      {item.productId ? 'Bağlı ürünü değiştir' : 'Mevcut ürünü bağla'}
-                    </summary>
-                    <form
-                      className={styles.stack}
-                      onSubmit={(e) => {
-                        const productId = field(e, 'product');
                         if (
+                          item.productId &&
                           window.confirm(
-                            `${productId} numaralı Shopier ürünü ${item.title} ile eşleştirilsin mi?`,
+                            'Paket satıştan kalkacak. Mağazadaki ürün silinmeyecek ve daha önce oluşturulan kodlar kontrol edilmeye devam edecek. Bağlantı kaldırılsın mı?',
                           )
                         )
                           void run(
-                            [{ action: 'link', sku: item.sku, productId }],
-                            'Ürün doğrulandı ve bağlandı.',
+                            [{ action: 'unlink', sku: item.sku, productId: item.productId }],
+                            'Ürün bağlantısı kaldırıldı.',
                           );
                       }}
                     >
-                      <small>
-                        Shopier fiyatı yukarıdakiyle aynı olmalı. Dijital, indirimsiz, seçeneksiz
-                        bir ürün kullanın.
-                      </small>
-                      <label className="ss-label">
-                        Shopier ürün numarası
-                        <input
-                          name="product"
-                          inputMode="numeric"
-                          required
-                          pattern="[1-9][0-9]{0,39}"
-                        />
-                      </label>
-                      <button
-                        disabled={!settings.connected}
-                        className="ss-button ss-button--secondary"
-                      >
-                        Kontrol et ve bağla
-                      </button>
-                    </form>
-                  </details>
+                      Bağlantıyı kaldır
+                    </button>
+                  ) : null}
                 </section>
               ))}
             </div>
@@ -405,6 +643,38 @@ export function ShopierPanel() {
                 </label>
                 <button disabled={!settings.connected} className="ss-button ss-button--secondary">
                   Siparişi doğrula
+                </button>
+              </form>
+            </details>
+            <details className={styles.card}>
+              <summary>1 TL test siparişini kontrol et</summary>
+              <p>
+                İsteğe bağlı bu kontrol ödeme başlatmaz ve hak vermez. Normal paket fiyatlarını
+                değiştirmeyin. Ayrı bir dijital ürüne ait, sipariş notu tam olarak{' '}
+                <strong>SS-TEST</strong> olan 1,00 TL tutarındaki tek ürünlü, ödenmiş siparişi
+                kontrol eder.
+              </p>
+              <form
+                className={styles.row}
+                onSubmit={(e) => {
+                  const productId = field(e, 'product'),
+                    orderId = field(e, 'order');
+                  void run(
+                    [{ action: 'checkTestOrder', orderId, productId }],
+                    'Shopier sipariş ayrıntısı okundu. Ürün, SS-TEST notu ve 1,00 TL ödeme doğrulandı. Hak verilmedi.',
+                  );
+                }}
+              >
+                <label className="ss-label">
+                  Test ürün numarası
+                  <input name="product" inputMode="numeric" required pattern="[1-9][0-9]{0,39}" />
+                </label>
+                <label className="ss-label">
+                  Test sipariş numarası
+                  <input name="order" inputMode="numeric" required pattern="[1-9][0-9]{0,39}" />
+                </label>
+                <button className="ss-button ss-button--secondary" disabled={!settings.connected}>
+                  Test siparişini kontrol et
                 </button>
               </form>
             </details>

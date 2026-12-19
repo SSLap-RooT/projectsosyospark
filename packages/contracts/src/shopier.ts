@@ -10,10 +10,15 @@ export const shopierSku = z.enum([
 export type ShopierSku = z.infer<typeof shopierSku>;
 const id = z.string().regex(/^[1-9][0-9]{0,39}$/);
 const price = z.string().regex(/^[1-9][0-9]{0,9}$/);
+export const shopierMode = z.enum(['manual', 'automatic']);
+export type ShopierMode = z.infer<typeof shopierMode>;
+export const shopierProductUrl = (productId: string) =>
+  'https://www.shopier.com/' + id.parse(productId);
 export const shopierAction = z.discriminatedUnion('action', [
   z
     .object({
       action: z.literal('connect'),
+      mode: shopierMode.optional(),
       token: z
         .string()
         .trim()
@@ -22,11 +27,31 @@ export const shopierAction = z.discriminatedUnion('action', [
         .regex(/^[!-~]+$/),
     })
     .strict(),
+  z.object({ action: z.literal('mode'), mode: shopierMode }).strict(),
+  z
+    .object({
+      action: z.literal('manualLink'),
+      sku: shopierSku,
+      productId: id,
+      previousProductId: id.nullable(),
+      priceKurus: price,
+      confirmed: z.literal(true),
+    })
+    .strict(),
+  z.object({ action: z.literal('unlink'), sku: shopierSku, productId: id }).strict(),
+  z.object({ action: z.literal('checkTestOrder'), orderId: id, productId: id }).strict(),
   z.object({ action: z.literal('enable'), enabled: z.boolean() }).strict(),
   z.object({ action: z.literal('release'), sku: shopierSku }).strict(),
   z.object({ action: z.literal('create'), sku: shopierSku }).strict(),
   z.object({ action: z.literal('link'), sku: shopierSku, productId: id }).strict(),
-  z.object({ action: z.literal('price'), sku: shopierSku, priceKurus: price }).strict(),
+  z
+    .object({
+      action: z.literal('price'),
+      mode: shopierMode.optional(),
+      sku: shopierSku,
+      priceKurus: price,
+    })
+    .strict(),
   z.object({ action: z.literal('sync'), sku: shopierSku }).strict(),
   z.object({ action: z.literal('verify'), orderId: id }).strict(),
 ]);
@@ -48,6 +73,7 @@ export const shopierOffer = z.object({
 });
 export type ShopierOffer = z.infer<typeof shopierOffer>;
 export const shopierSettings = z.object({
+  mode: shopierMode,
   connected: z.boolean(),
   enabled: z.boolean(),
   pending: z.number(),

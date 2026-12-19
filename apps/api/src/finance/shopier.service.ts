@@ -10,6 +10,8 @@ import type { ApiEnv } from '@sosyospark/config';
 import type { DatabaseClient, TransactionSql } from '@sosyospark/database';
 import {
   shopierOffer,
+  shopierProductUrl,
+  type ShopierMode,
   shopierSettings,
   shopierTicket,
   type ShopierAction,
@@ -54,10 +56,15 @@ export class ShopierService implements OnModuleDestroy, OnModuleInit {
   private async config(sql: TransactionSql) {
     const [row] =
       await sql`select enabled,encrypted_credentials from payment_provider_configs where provider='shopier' and environment='live'`;
-    const token = row?.encrypted_credentials
-      ? this.finance.decryptCredentials(row.encrypted_credentials).shopierToken
+    const credentials = row?.encrypted_credentials
+      ? this.finance.decryptCredentials(row.encrypted_credentials)
       : undefined;
+    const token = credentials?.shopierToken;
+    // Credentials saved before modes were added belong to automatic connections.
+    const mode: ShopierMode = credentials?.shopierMode ?? (token ? 'automatic' : 'manual');
     return {
+      mode,
+      token,
       enabled: Boolean(token && row?.enabled),
       client: token ? new ShopierClient(token) : null,
     };
@@ -72,12 +79,13 @@ export class ShopierService implements OnModuleDestroy, OnModuleInit {
   async offers(adminId?: string) {
     if (adminId) await this.finance.assertFinanceAdmin(adminId);
     const settings = await this.db.sql.begin(async (sql) => {
-      const { enabled, client } = await this.config(sql);
+      const { enabled, client, mode } = await this.config(sql);
       const products = await this.catalog(sql);
       const [stats] = adminId
         ? await sql`select count(*)::int as count from payment_intents where provider='shopier' and status='pending' and created_at>=now()-interval '24 hours'`
         : [];
       return shopierSettings.parse({
+        mode,
         connected: !!client,
         enabled,
         pending: stats?.count ?? 0,
@@ -100,9 +108,29 @@ export class ShopierService implements OnModuleDestroy, OnModuleInit {
   private async lock(sql: TransactionSql) {
     await sql`select pg_advisory_xact_lock(hashtext('shopier-catalog'))`;
   }
+  private async validateConnection(client: ShopierClient, mode: ShopierMode, items: Row[]) {
+    await client.testOrders();
+    if (mode === 'manual') return;
+    const linked = items.filter((p) => p.product_id);
+    if (!linked.length) await client.testProducts();
+    await Promise.all(
+      linked.map(async (p) => {
+        const remote = await client.get(p.product_id!);
+        if (remote.priceData.price !== p.amount) shopierError('PRICE');
+        if (p.active && remote.stockStatus !== 'inStock') shopierError('STOCK');
+      }),
+    );
+  }
   async change(adminId: string, input: ShopierAction) {
     await this.finance.assertFinanceAdmin(adminId);
-    if (input.action === 'verify') {
+    if (input.action === 'checkTestOrder') {
+      const { client } = await this.db.sql.begin((sql) => this.config(sql));
+      if (!client) shopierError('CONNECT');
+      await client.checkTestOrder(input.orderId, input.productId);
+      await this.finance.audit(this.db.sql, adminId, 'shopier.checkTestOrder', input.orderId, {
+        productId: input.productId,
+      });
+    } else if (input.action === 'verify') {
       const { client } = await this.db.sql.begin((sql) => this.config(sql));
       if (!client) shopierError('CONNECT');
       const order = await client.order(input.orderId);
@@ -112,8 +140,9 @@ export class ShopierService implements OnModuleDestroy, OnModuleInit {
       // Persist the reservation before POST. If a network reply is lost never duplicate a listing.
       const { client, product } = await this.db.sql.begin(async (sql) => {
         await this.lock(sql);
-        const { client } = await this.config(sql);
+        const { client, mode } = await this.config(sql);
         if (!client) shopierError('CONNECT');
+        if (mode !== 'automatic') shopierError('MODE');
         const product = (await this.catalog(sql)).find((p) => p.sku === input.sku);
         if (!product || product.product_id || product.creating || !product.active)
           shopierError('LINK_REQUIRED');
@@ -123,29 +152,39 @@ export class ShopierService implements OnModuleDestroy, OnModuleInit {
       });
       const productId = await client.create(title(product), product.amount, this.env.APP_ORIGIN);
       await this.changeProduct(adminId, { action: 'link', sku: product.sku, productId }, true);
-    } else if (input.action === 'enable' || input.action === 'connect') {
+    } else if (input.action === 'enable' || input.action === 'connect' || input.action === 'mode') {
       await this.db.sql.begin(async (sql) => {
         await this.lock(sql);
-        if (input.action === 'connect') {
-          const client = new ShopierClient(input.token);
-          await client.test();
-          const products = await this.catalog(sql);
-          for (const item of products) if (item.product_id) await client.get(item.product_id);
-          const encrypted = this.finance.encryptCredentials({ shopierToken: input.token });
+        const current = await this.config(sql);
+        const items = await this.catalog(sql);
+        const mode = input.action === 'enable' ? current.mode : (input.mode ?? current.mode);
+        if (input.action === 'enable') {
+          if (input.enabled) {
+            if (!current.client) shopierError('CONNECT');
+            if (!items.some((p) => p.active && p.product_id && p.synced_at))
+              shopierError('LINK_REQUIRED');
+            await this.validateConnection(current.client, mode, items);
+          }
+          await sql`update payment_provider_configs set enabled=${input.enabled},updated_at=now(),updated_by_user_id=${adminId} where provider='shopier'`;
+        } else {
+          if (input.action === 'mode' && current.mode === mode) return;
+          const token = input.action === 'connect' ? input.token : current.token;
+          if (!token) shopierError('CONNECT');
+          if (items.some((p) => p.creating)) shopierError('IN_PROGRESS');
+          await this.validateConnection(new ShopierClient(token), mode, items);
+          const encrypted = this.finance.encryptCredentials({
+            shopierToken: token,
+            shopierMode: mode,
+          });
           await sql`insert into payment_provider_configs(provider,environment,enabled,encrypted_credentials,credential_version,updated_by_user_id)
  values ('shopier','live',false,${encrypted},1,${adminId}) on conflict(provider) do update set
  enabled=false,environment='live',encrypted_credentials=excluded.encrypted_credentials,credential_version=payment_provider_configs.credential_version+1,updated_by_user_id=${adminId},updated_at=now()`;
-        } else {
-          if (input.enabled) {
-            const { client } = await this.config(sql);
-            if (!client) shopierError('CONNECT');
-            if (!(await this.catalog(sql)).some((p) => p.product_id && p.active && p.synced_at))
-              shopierError('LINK_REQUIRED');
-            await client.test();
-          }
-          await sql`update payment_provider_configs set enabled=${input.enabled},updated_at=now(),updated_by_user_id=${adminId} where provider='shopier'`;
+          // Do not carry manual attestations across a seller or mode change.
+          await sql`update shopier_products set synced_at=case when ${mode === 'automatic'} then now() else null end where product_id is not null`;
         }
         await this.finance.audit(sql, adminId, 'shopier.' + input.action, 'shopier', {
+          previousMode: current.mode,
+          mode,
           enabled: input.action === 'enable' && input.enabled,
         });
       });
@@ -169,24 +208,52 @@ export class ShopierService implements OnModuleDestroy, OnModuleInit {
         await this.finance.audit(sql, adminId, 'shopier.release', item.sku, {});
         return;
       }
-      if (input.action === 'price' && !item.quantity) shopierError('PRODUCT');
+      const { client, mode } = await this.config(sql);
+      if (input.action === 'unlink') {
+        if (item.product_id !== input.productId) shopierError('STALE');
+        await sql`update shopier_products set product_id=null,synced_at=null where sku=${item.sku}`;
+        await this.finance.audit(sql, adminId, 'shopier.unlink', item.sku, {
+          productId: item.product_id,
+        });
+        return;
+      }
+      if (input.action === 'create') shopierError('MODE');
+      if (input.action === 'price') {
+        if (!item.quantity) shopierError('PRODUCT');
+        if ((input.mode ?? 'automatic') !== mode) shopierError('MODE');
+      } else if ((input.action === 'manualLink') !== (mode === 'manual')) shopierError('MODE');
+      if (
+        input.action === 'manualLink' &&
+        (!input.confirmed ||
+          input.previousProductId !== item.product_id ||
+          input.priceKurus !== item.amount)
+      )
+        shopierError('STALE');
       const amount = input.action === 'price' ? input.priceKurus : item.amount;
-      const id = input.action === 'link' ? input.productId : item.product_id;
+      const id =
+        input.action === 'link' || input.action === 'manualLink'
+          ? input.productId
+          : item.product_id;
       if (input.action !== 'price' && !id) shopierError('LINK_REQUIRED');
       if (id) {
+        if (!client) shopierError('CONNECT');
         if (products.some((p) => p.sku !== item.sku && p.product_id === id))
           shopierError('DUPLICATE');
         if (created && (!item.creating || item.product_id)) shopierError('DUPLICATE');
-        const { client } = await this.config(sql);
-        if (!client) shopierError('CONNECT');
-        if (input.action === 'link') {
-          const remote = await client.get(id);
-          if (remote.priceData.price !== amount) shopierError('PRICE');
-        } else await client.sync(id, amount);
+        if (mode === 'automatic') {
+          if (input.action === 'link') {
+            const remote = await client.get(id);
+            if (remote.priceData.price !== amount) shopierError('PRICE');
+          } else await client.sync(id, amount);
+        }
       }
+      if (mode === 'manual' && input.action === 'price' && amount === item.amount) return;
+      const approved = !!id && (mode === 'automatic' || input.action === 'manualLink');
       await sql`update shopier_products set product_id=${id},price_kurus=${item.quantity ? amount : null},
- creation_started_at=case when ${id !== null} then null else creation_started_at end,creating=case when ${id !== null} then false else creating end,synced_at=case when ${id !== null} then now() else null end where sku=${item.sku}`;
+ creation_started_at=case when ${id !== null} then null else creation_started_at end,creating=case when ${id !== null} then false else creating end,synced_at=case when ${approved} then now() else null end where sku=${item.sku}`;
       await this.finance.audit(sql, adminId, 'shopier.' + input.action, item.sku, {
+        mode,
+        previousProductId: item.product_id,
         productId: id,
         previous: item.amount,
         priceKurus: amount,
@@ -203,11 +270,11 @@ export class ShopierService implements OnModuleDestroy, OnModuleInit {
       const product = (await this.catalog(sql)).find((p) => p.sku === plan.code);
       if (input.priceKurus !== undefined && !/^[1-9][0-9]{0,9}$/.test(input.priceKurus))
         shopierError('PRICE');
-      if (input.priceKurus && product?.product_id) {
-        const { client } = await this.config(sql);
+      if (input.priceKurus && product?.product_id && input.priceKurus !== plan.price_kurus) {
+        const { client, mode } = await this.config(sql);
         if (!client) shopierError('CONNECT');
-        await client.sync(product.product_id, input.priceKurus);
-        await sql`update shopier_products set synced_at=now() where sku=${product.sku}`;
+        if (mode === 'automatic') await client.sync(product.product_id, input.priceKurus);
+        await sql`update shopier_products set synced_at=case when ${mode === 'automatic'} then now() else null end where sku=${product.sku}`;
       }
       await sql`update premium_plans set active=coalesce(${input.active ?? null},active),
  price_kurus=coalesce(${input.priceKurus ?? null},price_kurus),duration_days=coalesce(${input.durationDays ?? null},duration_days),updated_at=now() where public_id=${publicId}`;
@@ -220,7 +287,8 @@ export class ShopierService implements OnModuleDestroy, OnModuleInit {
 
   async checkout(userId: string, input: ShopierCheckout) {
     return this.db.sql.begin(async (sql) => {
-      const { client, enabled } = await this.config(sql);
+      await sql`select pg_advisory_xact_lock_shared(hashtext('shopier-catalog'))`;
+      const { client, enabled, mode } = await this.config(sql);
       if (!enabled || !client) shopierError('DISABLED');
       const [user] =
         await sql`select account_kind from users where id=${userId} and status='active' for update`;
@@ -234,9 +302,13 @@ export class ShopierService implements OnModuleDestroy, OnModuleInit {
       if (!item?.product_id || !item.active || !item.synced_at || !!profileId !== !!item.quantity)
         shopierError('DISABLED');
       if (input.expectedPriceKurus !== item.amount) shopierError('PRICE');
-      const remote = await client.get(item.product_id);
-      if (remote.priceData.price !== item.amount) shopierError('PRICE');
-      if (remote.stockStatus !== 'inStock') shopierError('STOCK');
+      let url = shopierProductUrl(item.product_id);
+      if (mode === 'automatic') {
+        const remote = await client.get(item.product_id);
+        if (remote.priceData.price !== item.amount) shopierError('PRICE');
+        if (remote.stockStatus !== 'inStock') shopierError('STOCK');
+        url = remote.url;
+      }
       const [prior] = await sql`select public_id,provider_reference,created_at from payment_intents
  where provider='shopier' and status='pending' and user_id=${userId} and organization_profile_id is not distinct from ${profileId}::uuid
  and product_snapshot->>'productId'=${item.product_id} and product_snapshot->>'sku'=${item.sku} and amount_kurus=${item.amount}
@@ -245,12 +317,13 @@ export class ShopierService implements OnModuleDestroy, OnModuleInit {
         return shopierTicket.parse({
           publicId: prior.public_id,
           code: prior.provider_reference,
-          url: remote.url,
+          url,
           expiresAt: new Date(new Date(prior.created_at).getTime() + hour).toISOString(),
         });
 
       const code = 'SS-' + randomBytes(12).toString('hex').toUpperCase();
       const snapshot = {
+        mode,
         sku: item.sku,
         priceKurus: item.amount,
         productId: item.product_id,
@@ -260,11 +333,11 @@ export class ShopierService implements OnModuleDestroy, OnModuleInit {
       };
       const [intent] =
         await sql`insert into payment_intents(user_id,organization_profile_id,provider,purpose,amount_kurus,status,idempotency_key,provider_reference,product_snapshot,redirect_url)
- values(${userId},${profileId},'shopier',${item.quantity ? 'participation_purchase' : 'premium_purchase'},${item.amount},'pending',${randomUUID()},${code},${JSON.stringify(snapshot)}::jsonb,${remote.url}) returning public_id,created_at`;
+ values(${userId},${profileId},'shopier',${item.quantity ? 'participation_purchase' : 'premium_purchase'},${item.amount},'pending',${randomUUID()},${code},${JSON.stringify(snapshot)}::jsonb,${url}) returning public_id,created_at`;
       return shopierTicket.parse({
         publicId: intent!.public_id,
         code,
-        url: remote.url,
+        url,
         expiresAt: new Date(new Date(intent!.created_at).getTime() + hour).toISOString(),
       });
     });

@@ -1613,68 +1613,79 @@ function PremiumAdminView({ locale }: { locale: Locale }) {
                   </div>
                 </div>
                 {editingPlanId === plan.publicId ? (
-                  <form
-                    className="ss-form ss-form--inline"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      const data = new FormData(event.currentTarget);
-                      const lira = String(data.get('priceLira') ?? '').trim();
-                      const match = lira.match(/^(\d+)(?:[.,](\d{1,2}))?$/);
-                      if (!match) {
-                        setError(t.invalidPrice);
-                        return;
+                  <>
+                    <p className="ss-form__note">
+                      {
+                        {
+                          tr: 'Manuel modda fiyat değişince bu planın web satışı durur. Shopier’de fiyatı da değiştirin ve Ödeme sağlayıcıları bölümünde tekrar onaylayın.',
+                          en: 'In manual mode, changing this price pauses web sales of this plan until you match it in Shopier and confirm it under payment providers.',
+                          de: 'Im manuellen Modus pausiert der Webverkauf nach einer Preisänderung, bis Sie den Preis in Shopier anpassen und unter Zahlungsanbieter bestätigen.',
+                        }[locale]
                       }
-                      const priceKurus = String(
-                        BigInt(match[1]!) * 100n + BigInt((match[2] ?? '0').padEnd(2, '0')),
-                      );
-                      if (!/^[1-9][0-9]*$/.test(priceKurus)) {
-                        setError(t.invalidPrice);
-                        return;
-                      }
-                      setBusy(true);
-                      setError(null);
-                      setNotice(null);
-                      void updateAdminPremiumPlan(plan.publicId, { priceKurus })
-                        .then((next) => {
-                          setPlans(next);
-                          setEditingPlanId(null);
-                          setNotice(t.saved);
-                        })
-                        .catch(() => setError(t.error))
-                        .finally(() => setBusy(false));
-                    }}
-                  >
-                    <label className="ss-label">
-                      {t.price} (₺)
-                      <input
-                        name="priceLira"
-                        type="text"
-                        inputMode="decimal"
-                        required
-                        disabled={busy}
-                        defaultValue={formatMoney(plan.priceKurus, locale)
-                          .replace(/[^\d.,]/g, '')
-                          .trim()}
-                      />
-                    </label>
-                    <div className="ss-btn-row">
-                      <button
-                        type="submit"
-                        className="ss-button ss-button--primary ss-button--sm"
-                        disabled={busy}
-                      >
-                        {t.save}
-                      </button>
-                      <button
-                        type="button"
-                        className="ss-button ss-button--ghost ss-button--sm"
-                        disabled={busy}
-                        onClick={() => setEditingPlanId(null)}
-                      >
-                        {t.dismiss}
-                      </button>
-                    </div>
-                  </form>
+                    </p>
+                    <form
+                      className="ss-form ss-form--inline"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const data = new FormData(event.currentTarget);
+                        const lira = String(data.get('priceLira') ?? '').trim();
+                        const match = lira.match(/^(\d+)(?:[.,](\d{1,2}))?$/);
+                        if (!match) {
+                          setError(t.invalidPrice);
+                          return;
+                        }
+                        const priceKurus = String(
+                          BigInt(match[1]!) * 100n + BigInt((match[2] ?? '0').padEnd(2, '0')),
+                        );
+                        if (!/^[1-9][0-9]*$/.test(priceKurus)) {
+                          setError(t.invalidPrice);
+                          return;
+                        }
+                        setBusy(true);
+                        setError(null);
+                        setNotice(null);
+                        void updateAdminPremiumPlan(plan.publicId, { priceKurus })
+                          .then((next) => {
+                            setPlans(next);
+                            setEditingPlanId(null);
+                            setNotice(t.saved);
+                          })
+                          .catch(() => setError(t.error))
+                          .finally(() => setBusy(false));
+                      }}
+                    >
+                      <label className="ss-label">
+                        {t.price} (₺)
+                        <input
+                          name="priceLira"
+                          type="text"
+                          inputMode="decimal"
+                          required
+                          disabled={busy}
+                          defaultValue={formatMoney(plan.priceKurus, locale)
+                            .replace(/[^\d.,]/g, '')
+                            .trim()}
+                        />
+                      </label>
+                      <div className="ss-btn-row">
+                        <button
+                          type="submit"
+                          className="ss-button ss-button--primary ss-button--sm"
+                          disabled={busy}
+                        >
+                          {t.save}
+                        </button>
+                        <button
+                          type="button"
+                          className="ss-button ss-button--ghost ss-button--sm"
+                          disabled={busy}
+                          onClick={() => setEditingPlanId(null)}
+                        >
+                          {t.dismiss}
+                        </button>
+                      </div>
+                    </form>
+                  </>
                 ) : null}
               </li>
             ))}
